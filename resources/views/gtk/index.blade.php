@@ -26,13 +26,15 @@
             padding: 12px 16px;
             word-break: break-word;
         }
+        /* Kolom beku: Nama GTK. Bila ada kolom centang massal di paling kiri,
+           kolom beku menjadi yang kedua; tanpa itu ia kolom pertama. */
         .table-freeze th:first-child,
-        .table-freeze td:first-child {
+        .table-freeze td:first-child,
+        .table-freeze th:second-child,
+        .table-freeze td:second-child {
             position: sticky;
             left: 0;
             z-index: 100;
-            min-width: 150px;
-            max-width: 200px;
             box-shadow: 2px 0 5px rgba(0,0,0,0.1);
             white-space: normal;
             word-wrap: break-word;

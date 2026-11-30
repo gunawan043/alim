@@ -36,7 +36,7 @@
             {{-- Kelas = tingkat (1, 2, 3), bukan rombel: halaqah boleh lintas rombel. --}}
             <div class="col-md-4">
                 <label class="form-label">Kelas</label>
-                <select name="grade_level_id" class="form-select">
+                <select name="grade_level_id" class="form-select" data-searchable data-placeholder="Pilih kelas...">
                     <option value="">—</option>
                     @foreach($gradeLevels as $grade)<option value="{{ $grade->id }}" @selected((string)$val('grade_level_id')===(string)$grade->id)>{{ $grade->name }}</option>@endforeach
                 </select>
@@ -53,7 +53,7 @@
 
             <div class="col-md-4">
                 <label class="form-label">Guru Halaqah <span class="text-danger">*</span></label>
-                <select name="teacher_id" class="form-select" required>
+                <select name="teacher_id" class="form-select" data-searchable data-placeholder="Cari nama guru..." required>
                     <option value="">—</option>
                     @foreach($teachers as $teacher)<option value="{{ $teacher->id }}" @selected((string)$val('teacher_id')===(string)$teacher->id)>{{ $teacher->name }}</option>@endforeach
                 </select>

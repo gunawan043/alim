@@ -676,6 +676,38 @@
                 </div>
 
                 <div class="card-header py-2 bg-light border-bottom">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <form method="GET" class="d-flex align-items-center gap-2 me-auto">
+                            @foreach (request()->except([\App\Support\StudentOrder::QUERY_KEY, 'page']) as $k => $v)
+                                @if (is_scalar($v) && $v !== '')
+                                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                                @endif
+                            @endforeach
+                            <label for="studentSort" class="text-muted small fw-semibold mb-0 text-nowrap">
+                                <i class="ri-sort-asc me-1"></i>Urutkan:
+                            </label>
+                            <select name="{{ \App\Support\StudentOrder::QUERY_KEY }}" id="studentSort"
+                                    class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
+                                @foreach (\App\Support\StudentOrder::options() as $value => $label)
+                                    <option value="{{ $value }}" @selected($studentOrder === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </form>
+                        @if ($canManageStudentOrder ?? false)
+                            <form method="POST" action="{{ route('user.students.order-default', ['userId' => $userId]) }}"
+                                  class="d-flex align-items-center gap-2">
+                                @csrf
+                                <input type="hidden" name="order" value="{{ $studentOrder }}">
+                                <button type="submit" class="btn btn-light btn-sm text-nowrap"
+                                        title="Simpan urutan ini sebagai bawaan untuk semua daftar santri sekolah ini">
+                                    <i class="ri-save-line me-1"></i>Jadikan bawaan sekolah
+                                </button>
+                            </form>
+                        @endif
+                    </div>
+                </div>
+
+                <div class="card-header py-2 bg-light border-bottom">
                     <div class="d-flex flex-wrap align-items-center">
                         <span class="text-muted small fw-semibold me-2"><i class="ri-filter-3-line me-1"></i>Filter Cepat:</span>
                         <a href="{{ request()->fullUrlWithQuery(['status' => null, 'gender' => null, 'is_pip_eligible' => null, 'alumni_filter' => null, 'profile_incomplete' => null, 'arsip' => null, 'page' => null]) }}"

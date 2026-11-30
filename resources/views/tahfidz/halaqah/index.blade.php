@@ -145,7 +145,7 @@
                             <div class="col-md-6"><label class="form-label">Tahun Ajaran <span class="text-danger">*</span></label><select name="academic_year_id" id="halaqah_academic_year_id" class="form-select" required>@foreach($formYears as $ay)<option value="{{ $ay->id }}" @selected((string)old('academic_year_id', $academicYearId)===(string)$ay->id)>{{ $ay->name }} — {{ ucfirst($ay->semester) }}</option>@endforeach</select></div>
                             <div class="col-md-6">
                                 <label class="form-label">Kelas</label>
-                                <select name="grade_level_id" id="halaqah_grade_level_id" class="form-select"><option value="">—</option>@foreach($formGradeLevels as $grade)<option value="{{ $grade->id }}" @selected((string)old('grade_level_id')===(string)$grade->id)>{{ $grade->name }}</option>@endforeach</select>
+                                <select name="grade_level_id" id="halaqah_grade_level_id" class="form-select" data-searchable data-placeholder="Pilih kelas..."><option value="">—</option>@foreach($formGradeLevels as $grade)<option value="{{ $grade->id }}" @selected((string)old('grade_level_id')===(string)$grade->id)>{{ $grade->name }}</option>@endforeach</select>
                                 <div class="form-text">Halaqah boleh lintas rombel, tetapi satu kelas.</div>
                             </div>
                             <div class="col-md-6"><label class="form-label">Nama Halaqah <span class="text-danger">*</span></label><input name="name" id="halaqah_name" class="form-control" value="{{ old('name') }}" required maxlength="100" placeholder="Mis. Halaqah Umar bin Khattab"></div>
@@ -158,7 +158,7 @@
                             <div class="col-md-4"><label class="form-label">Kode</label><input name="code" id="halaqah_code" class="form-control" value="{{ old('code') }}" maxlength="20"></div>
                             <div class="col-md-4">
                                 <label class="form-label">Guru Halaqah <span class="text-danger">*</span></label>
-                                <select name="teacher_id" id="halaqah_teacher_id" class="form-select" required><option value="">—</option>@foreach($formTeachers as $teacher)<option value="{{ $teacher->id }}" @selected((string)old('teacher_id')===(string)$teacher->id)>{{ $teacher->name }}</option>@endforeach</select>
+                                <select name="teacher_id" id="halaqah_teacher_id" class="form-select" data-searchable data-placeholder="Cari nama guru..." required><option value="">—</option>@foreach($formTeachers as $teacher)<option value="{{ $teacher->id }}" @selected((string)old('teacher_id')===(string)$teacher->id)>{{ $teacher->name }}</option>@endforeach</select>
                                 <div class="form-text">
                                     @if($formTeachers->isEmpty())
                                         <span class="text-warning">Belum ada Guru Tahfidz terdaftar di satuan pendidikan ini.</span>

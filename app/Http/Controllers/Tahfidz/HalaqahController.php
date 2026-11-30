@@ -833,7 +833,8 @@ class HalaqahController extends Controller
                 ->whereIn('id', $schoolGtkIds)
                 ->where(function ($q) {
                     $q->whereHas('roles', fn ($r) => $r->where('name', 'like', '%Tahfidz%')->orWhere('name', 'like', '%Tahfiz%')->orWhere('name', 'like', '%Musyrif%'))
-                        ->orWhereHas('tugasTambahan', fn ($t) => $t->where('nama_tugas', 'like', '%Tahfidz%')->orWhere('nama_tugas', 'like', '%Tahfiz%')->orWhere('nama_tugas', 'like', '%Musyrif%'));
+                        ->orWhereHas('tugasTambahan', fn ($t) => $t->where('nama_tugas', 'like', '%Tahfidz%')->orWhere('nama_tugas', 'like', '%Tahfiz%')->orWhere('nama_tugas', 'like', '%Musyrif%'))
+                        ->orWhereHas('employment', fn ($e) => $e->where('jabatan', 'like', '%Tahfidz%')->orWhere('jabatan', 'like', '%Tahfiz%'));
                 })
                 ->pluck('id')
         );

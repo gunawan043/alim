@@ -370,6 +370,148 @@
 
 @push('scripts')
 <script>
+
+    // ── Tarik santri ke halaqah (alur seperti rombel: cari → pilih → tarik) ──
+    const PULL_AVAILABLE_URL = @json(route('user.tahfidz.halaqah.members.available', ['userId' => $userId, 'id' => $group->id]));
+    const PULL_SUBMIT_URL = @json(route('user.tahfidz.halaqah.members.pull', ['userId' => $userId, 'id' => $group->id]));
+    const PULL_CSRF = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+    let pullStudents = [];
+    let pullSelected = new Set();
+
+    function pullState(state) {
+        document.getElementById('pullList').style.display = state === 'list' ? '' : 'none';
+        document.getElementById('pullLoading').style.display = state === 'loading' ? '' : 'none';
+        document.getElementById('pullEmpty').style.display = state === 'empty' ? '' : 'none';
+        document.getElementById('pullError').style.display = state === 'error' ? '' : 'none';
+    }
+
+    function openPullModal() {
+        pullStudents = [];
+        pullSelected = new Set();
+        document.getElementById('pullSearch').value = '';
+        document.getElementById('pullSelectAll').checked = false;
+        pullState('loading');
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('pullModal')).show();
+        loadPullStudents();
+    }
+
+    async function loadPullStudents() {
+        pullState('loading');
+        try {
+            const res = await fetch(PULL_AVAILABLE_URL, {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            if (! res.ok) {
+                let message = 'Server error: ' + res.status;
+                try { message = (await res.json()).message || message; } catch (_) {}
+                throw new Error(message);
+            }
+            pullStudents = (await res.json()).data || [];
+            pullRender();
+        } catch (err) {
+            document.getElementById('pullErrorText').textContent = 'Gagal memuat data santri: ' + err.message;
+            pullState('error');
+        }
+    }
+
+    function pullRender() {
+        const term = document.getElementById('pullSearch').value.trim().toLowerCase();
+        const visible = pullStudents.filter(function (s) {
+            if (! term) return true;
+            return [s.name, s.nis, s.nisn].filter(Boolean).join(' ').toLowerCase().includes(term);
+        });
+
+        const list = document.getElementById('pullList');
+        list.innerHTML = visible.map(function (s) {
+            const others = s.group_name ? ' <span class="badge bg-warning-subtle text-warning ms-1">dari ' + pullEscape(s.group_name) + '</span>' : '';
+            return '<label class="list-group-item d-flex align-items-center gap-2 py-2">' +
+                '<input class="form-check-input pull-checkbox flex-shrink-0" type="checkbox" value="' + s.id + '"' + (pullSelected.has(s.id) ? ' checked' : '') + '>' +
+                '<span class="flex-grow-1"><span class="fw-medium">' + pullEscape(s.name) + '</span>' + others +
+                '<span class="text-muted small d-block">NIS ' + pullEscape(s.nis || '-') + (s.class_name ? ' · ' + pullEscape(s.class_name) : '') + '</span></span>' +
+                '</label>';
+        }).join('');
+
+        list.querySelectorAll('.pull-checkbox').forEach(function (box) {
+            box.addEventListener('change', function () {
+                if (this.checked) pullSelected.add(this.value); else pullSelected.delete(this.value);
+                pullUpdateSelection();
+            });
+        });
+
+        if (! pullStudents.length) {
+            document.getElementById('pullEmptyText').textContent = 'Semua santri sekolah ini sudah masuk halaqah.';
+            pullState('empty');
+        } else if (! visible.length) {
+            document.getElementById('pullEmptyText').textContent = 'Tidak ada santri yang cocok dengan pencarian.';
+            pullState('empty');
+        } else {
+            pullState('list');
+        }
+
+        pullUpdateSelection();
+    }
+
+    function pullEscape(value) {
+        const div = document.createElement('div');
+        div.textContent = value ?? '';
+        return div.innerHTML;
+    }
+
+    function pullUpdateSelection() {
+        const badge = document.getElementById('pullBadge');
+        const submit = document.getElementById('pullSubmit');
+        badge.style.display = pullSelected.size ? '' : 'none';
+        badge.textContent = pullSelected.size + ' dipilih';
+        submit.disabled = pullSelected.size === 0;
+        document.getElementById('pullInfo').textContent = pullSelected.size ? pullSelected.size + ' santri akan dimasukkan' : '';
+    }
+
+    function pullToggleAll(box) {
+        document.querySelectorAll('.pull-checkbox').forEach(function (cb) {
+            cb.checked = box.checked;
+            if (box.checked) pullSelected.add(cb.value); else pullSelected.delete(cb.value);
+        });
+        pullUpdateSelection();
+    }
+
+    async function submitPull() {
+        if (! pullSelected.size) return;
+        const button = document.getElementById('pullSubmit');
+        button.disabled = true;
+        try {
+            const res = await fetch(PULL_SUBMIT_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': PULL_CSRF,
+                },
+                body: JSON.stringify({ student_ids: Array.from(pullSelected) }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (! res.ok || json.success === false) {
+                throw new Error(json.message || 'Santri gagal dimasukkan.');
+            }
+            window.location.reload();
+        } catch (err) {
+            button.disabled = false;
+            if (window.Swal) {
+                Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+            } else {
+                alert(err.message);
+            }
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        document.getElementById('pullSearch')?.addEventListener('input', function () {
+            clearTimeout(window.__pullTimer);
+            window.__pullTimer = setTimeout(pullRender, 200);
+        });
+    });
     @php
         $scheduleStoreUrl = route('user.tahfidz.halaqah.schedules.store', ['userId'=>$userId,'id'=>$group->id]);
         $scheduleUpdateUrl = route('user.tahfidz.halaqah.schedules.update', ['userId'=>$userId,'id'=>$group->id,'scheduleId'=>'__ID__']);

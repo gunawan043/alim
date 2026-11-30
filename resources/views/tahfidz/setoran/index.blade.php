@@ -32,6 +32,7 @@
             <div><h5 class="card-title mb-0"><i class="ri-file-add-line text-primary me-1"></i>Setoran Tahfizh</h5><p class="text-muted mb-0 small">Input harian guru halaqah; setoran baru otomatis masuk progres. Verifikasi manual tersedia untuk audit.</p></div>
             <div class="d-flex gap-2">
                 <a href="{{ route('user.tahfidz.halaqah.index', ['userId'=>$userId]) }}" class="btn btn-soft-info"><i class="ri-team-line me-1"></i>Halaqah</a>
+                <a href="{{ route('user.tahfidz.setoran-bulk.index', ['userId'=>$userId]) }}" class="btn btn-primary"><i class="ri-file-add-line me-1"></i>Input Harian</a>
                 @if($groups->isNotEmpty())
                     <button type="button" class="btn btn-primary" onclick="openSetoranModal()"><i class="ri-add-line me-1"></i>Input Setoran</button>
                 @endif

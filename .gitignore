@@ -5,6 +5,10 @@ yarn-error.log
 .env
 .env.backup
 .env.staging
+.env.local-mysql
+.env.prod-snapshot
+.env.active-profile
+database/alim_prod_snapshot.sqlite
 .phpunit.result.cache
 true,
 *.sql
