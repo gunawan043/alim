@@ -70,6 +70,7 @@
                         <table id="formatif-table" class="table table-bordered table-hover align-middle mb-0 js-tools-table" style="min-width:1500px;">
                             <thead class="table-light">
                                 <tr style="font-size:.80rem;">
+                                    <th rowspan="2" style="vertical-align:middle;width:40px;min-width:40px;text-align:center;">#</th>
                                     <th rowspan="2" style="vertical-align:middle;width:70px;min-width:70px;text-align:center;">NIS</th>
                                     <th rowspan="2" style="vertical-align:middle;min-width:200px;">Nama Siswa</th>
                                     @foreach(['lkpd' => 'Mengerjakan LKPD', 'diskusi' => 'Diskusi Kelompok', 'kuis' => 'Kuis/Tes Singkat', 'antarteman' => 'Penilaian Antarteman'] as $aspectKey => $aspectLabel)
@@ -104,8 +105,9 @@
                                 @forelse($students as $i => $s)
                                 @php $n = $formatifMap->get($s->student_id); @endphp
                                 <tr data-student="{{ $s->student_id }}" data-name-prefix="formatif[{{ $s->student_id }}]">
+                                    <td class="text-center fw-bold text-muted" style="vertical-align:middle;">{{ $i + 1 }}</td>
                                     <td class="text-muted text-center"><code>{{ $s->student->nis ?? '-' }}</code></td>
-                                    <td><span class="">{{ $s->student->name }}</span>                                    </td>
+<td><span class="">{{ $s->student->name }}</span>                                    </td>
                                     @php
                                         $tfAspects = [
                                             'lkpd' => ['scores' => $n->lkpd_scores ?? [], 'scalar' => $n->skor_lkpd ?? null],

@@ -1,4 +1,4 @@
-{{-- Tools tabel seragam Buku Nilai: pencarian nama dan gaya tabel Leger. --}}
+{{-- Tools tabel seragam Buku Nilai: pencarian nama, pengurutan kolom, gaya tabel Leger. --}}
 <style>
     .js-tools-table { font-size: 12px; }
     /* Header beku (lapisan teratas, latar opak) */
@@ -8,9 +8,43 @@
     .js-tools-table input { width: 100%; height: 28px; border: 0; border-radius: 0; background: transparent; text-align: center; font-size: 12px; color: var(--bs-body-color); }
     .js-tools-table input::placeholder { text-align: center; opacity: .45; }
     .js-tools-table input:focus { border: 0; outline: none; box-shadow: none; background: rgba(var(--bs-primary-rgb), .06); }
+    .js-tools-table th[data-tt-dir] { cursor: pointer; }
+    .js-tools-table th[data-tt-dir="asc"]::after { content: " ▲"; font-size: 9px; color: var(--bs-primary); }
+    .js-tools-table th[data-tt-dir="desc"]::after { content: " ▼"; font-size: 9px; color: var(--bs-primary); }
 </style>
 <script>
 (function () {
+    function cellVal(cell) {
+        if (!cell) return null;
+        var inp = cell.querySelector('input, select');
+        var raw = (inp ? inp.value : cell.textContent).trim();
+        if (raw === '' || raw === '\u2014' || raw === '-' || raw === '---') return null;
+        var n = parseFloat(raw.replace(',', '.'));
+        return isNaN(n) ? raw.toLowerCase() : n;
+    }
+
+    function headerColumns(table) {
+        var rows = table.querySelectorAll('thead tr');
+        var occupied = [];
+        var list = [];
+        rows.forEach(function (tr, r) {
+            var c = 0;
+            tr.querySelectorAll('th, td').forEach(function (cell) {
+                occupied[r] = occupied[r] || [];
+                while (occupied[r][c]) c++;
+                var cs = parseInt(cell.getAttribute('colspan') || '1', 10);
+                var rs = parseInt(cell.getAttribute('rowspan') || '1', 10);
+                list.push({ th: cell, colIndex: c });
+                for (var rr = r; rr < r + rs; rr++) {
+                    occupied[rr] = occupied[rr] || [];
+                    for (var cc = c; cc < c + cs; cc++) occupied[rr][cc] = true;
+                }
+                c += cs;
+            });
+        });
+        return list;
+    }
+
     function applyTops(table) {
         var top = 0;
         table.querySelectorAll('thead tr').forEach(function (tr) {
@@ -43,6 +77,77 @@
                 var nameCell = row.querySelector('[data-col="name"]') || row.children[2] || row.children[1];
                 var name = (nameCell ? nameCell.textContent : '').toLowerCase();
                 row.style.display = (q === '' || name.indexOf(q) !== -1) ? '' : 'none';
+            });
+        });
+    }
+
+    // Kunci teks yang sebanding langsung, tanpa localeCompare: perbedaan
+    // locale membuat "Aisyah"/"AQEELA" dan sejenisnya bertukar tempat antar
+    // browser. Spasi = 00, a=01 … z=26, karakter lain = 99 — sama untuk huruf
+    // besar dan kecil, panjang selalu 120 karakter.
+    function nameKey(text) {
+        var s = String(text || '').toLowerCase().trim();
+        var out = '';
+
+        // Selalu 60 karakter: kekosongan diisi kode 00 (spasi) supaya nama
+        // pendek tidak dianggap "lebih panjang" dari nama panjang.
+        for (var i = 0; i < 60; i++) {
+            var c = i < s.length ? s.charAt(i) : ' ';
+            var n = c === ' ' ? 0 : (c >= 'a' && c <= 'z' ? c.charCodeAt(0) - 96 : 99);
+            out += (n < 10 ? '0' : '') + n;
+        }
+
+        return out;
+    }
+
+    function cellText(cell) {
+        if (!cell) return '';
+        var inp = cell.querySelector('input, select');
+        return (inp ? inp.value : cell.textContent).trim();
+    }
+
+    // Kolom nomor (#, No) dan NIS tidak bisa diurutkan: nomor baris hanya
+    // mengikuti urutan tampil, dan urutan NIS membuat daftar terkelompok
+    // menurut nama depan, bukan abjad.
+    var LOCKED = ['#', 'no', 'nomor', 'nis'];
+
+    function initSort(table) {
+        headerColumns(table).forEach(function (entry) {
+            var th = entry.th;
+            var idx = entry.colIndex;
+            var label = th.textContent.trim().toLowerCase();
+            if (LOCKED.indexOf(label) !== -1) return;
+
+            th.style.cursor = 'pointer';
+            th.addEventListener('click', function () {
+                var dir = th.getAttribute('data-tt-dir') === 'asc' ? 'desc' : 'asc';
+                table.querySelectorAll('th[data-tt-dir]').forEach(function (h) { h.removeAttribute('data-tt-dir'); });
+                th.setAttribute('data-tt-dir', dir);
+                var flip = dir === 'desc' ? -1 : 1;
+
+                rowsOf(table).sort(function (a, b) {
+                    var va = cellVal(a.children[idx]);
+                    var vb = cellVal(b.children[idx]);
+                    if (va === null && vb === null) return 0;
+                    if (va === null) return 1;
+                    if (vb === null) return -1;
+                    if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * flip;
+
+                    // Teks (nama): bandingkan kuncinya, bukan localeCompare.
+                    // Perbedaan locale membalik urutan "Aisyah"/"AQEELA".
+                    var ka = nameKey(cellText(a.children[idx]));
+                    var kb = nameKey(cellText(b.children[idx]));
+
+                    return ka === kb ? 0 : (ka < kb ? -flip : flip);
+                }).forEach(function (r) { table.querySelector('tbody').appendChild(r); });
+
+                // Nomor urut (#) ditulis ulang agar tidak bertentangan dengan
+                // urutan baris — inilah tanda daftar terkelompok menurut absen.
+                var no = 0;
+                rowsOf(table).forEach(function (row) {
+                    var first = row.children[0];
+                    if (first && /^\s*\d+\s*$/.test(first.textContent)) first.textContent = ++no;
+                });
             });
         });
     }
@@ -88,10 +193,8 @@
 
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('table.js-tools-table').forEach(function (table) {
-            // Daftar santri selalu urut nama lengkap A–Z mengikuti urutan
-            // server; sort per kolom sengaja tidak dipasang karena mengklik
-            // header membuat daftar teracak menurut isi sel.
             initSearch(table);
+            initSort(table);
             applyTops(table);
             window.addEventListener('resize', function () { applyTops(table); });
         });

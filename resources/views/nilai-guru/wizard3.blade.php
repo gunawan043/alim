@@ -145,6 +145,7 @@
                         <table id="sumatif-table" class="table table-bordered table-hover align-middle mb-0 js-tools-table">
                             <thead class="table-light">
                                 <tr>
+                                    <th rowspan="2" style="vertical-align:middle;text-align:center;">#</th>
                                     <th rowspan="2" style="vertical-align:middle;text-align:center;">NIS</th>
                                     <th rowspan="2" style="vertical-align:middle;text-align:center;">Nama Siswa</th>
                                     <th colspan="{{ count($columns) }}" style="vertical-align:middle;text-align:center;">
@@ -219,8 +220,9 @@
                                 @forelse($students as $i => $s)
                                 @php $n = $sumatifMap->get($s->student_id); $shVals = $shMap[$s->student_id] ?? []; @endphp
                                 <tr>
+                                    <td class="text-center fw-bold text-muted">{{ $i + 1 }}</td>
                                     <td class="text-muted text-center"><code>{{ $s->student->nis ?? '-' }}</code></td>
-                                    <td><span class="">{{ $s->student->name }}</span>                                    </td>
+<td><span class="">{{ $s->student->name }}</span>                                    </td>
                                     @foreach($columns as $col)
                                         @if($col['id'] === 's6')
                                             @php

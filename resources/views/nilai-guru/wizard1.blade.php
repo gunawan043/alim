@@ -198,8 +198,9 @@
                                             <tr class="presensi-row" data-sid="{{ $s->student_id }}"
                                                 data-name="{{ strtolower($s->student->name ?? '') }}"
                                                 data-status="{{ $cur }}">
+                                                <td class="text-center text-muted">{{ $i + 1 }}</td>
                                                 <td class="text-muted"><code>{{ $s->student->nis ?? '-' }}</code></td>
-                                                <td class=""><span class="">{{ $s->student->name }}</span>                                                </td>
+                                                <td class=""><span class="">{{ $s->student->name }}</span></td>
                                                 <td>
                                                     <div class="status-group d-inline-flex gap-2" data-sid="{{ $s->student_id }}">
                                                         @foreach(['hadir' => 'H', 'terlambat' => 'T', 'sakit' => 'S', 'izin' => 'I', 'alpa' => 'A'] as $st => $letter)
@@ -302,6 +303,7 @@
                                 <table class="table table-bordered table-hover align-middle mb-0 js-tools-table" id="presensiTable">
                                     <thead class="table-light">
                                         <tr>
+                                            <th style="width:50px">#</th>
                                             <th>Tanggal</th>
                                             <th>Hari</th>
                                             <th class="text-center">Hadir</th>
