@@ -143,4 +143,89 @@ class NilaiUrutSantriTest extends TestCase
         // "10" < "2" bila dibandingkan sebagai teks; harus urut angka.
         $this->assertSame(['Dua', 'Sembilan', 'Sepuluh'], $names);
     }
+
+    /**
+     * Kasus nyata kelas 9B: santri yang masuk belakangan lewat promosi massal
+     * mendapat nomor absen 27–38, sehingga daftar tampil terkelompok menurut
+     * inisial (AA, AB, AF, AI …) padahal seharusnya urut NIS sekolah.
+     */
+    public function test_bawaan_sekolah_nis_membuat_daftar_nilai_urut_nis(): void
+    {
+        $school = School::factory()->create();
+        $ay = AcademicYear::create([
+            'name' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_active' => true,
+            'start_date' => '2026-07-01',
+            'end_date' => '2027-06-30',
+        ]);
+        $grade = GradeLevel::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $school->id,
+            'level' => 9,
+            'name' => 'Kelas 9',
+            'is_active' => true,
+        ]);
+
+        $group = StudyGroup::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $school->id,
+            'academic_year_id' => $ay->id,
+            'grade_level_id' => $grade->id,
+            'name' => '9B',
+            'is_active' => true,
+        ]);
+
+        StudentOrder::saveDefault($school->id, StudentOrder::NIS);
+        request()->attributes->set('schoolContextId', $school->id);
+
+        // [nama, nis, nomor absen] — absen sengaja berantakan seperti produksi.
+        $rows = [
+            ['ASSYFA ARYANI', '2349', 5],
+            ['Aisyah Gamar Bamualim', '2344', 28],
+            ['Aulia Azahro', '2350', 6],
+            ['Alqowi Izzatunnafs', '2346', 3],
+            ['ARINA IZYAN FAIRUZ', '2348', 29],
+            ['AZRA NUR INAYAH', '2351', 7],
+            ['AQEELA IZZATUN NISA', '2347', 4],
+        ];
+
+        foreach ($rows as [$name, $nis, $absen]) {
+            $student = Student::create([
+                'id' => (string) Str::uuid(),
+                'school_id' => $school->id,
+                'name' => $name,
+                'nis' => $nis,
+                'nisn' => (string) random_int(1000000000, 9999999999),
+                'gender' => 'P',
+                'status' => 'active',
+            ]);
+
+            StudentClassHistory::create([
+                'id' => (string) Str::uuid(),
+                'student_id' => $student->id,
+                'study_group_id' => $group->id,
+                'academic_year_id' => $ay->id,
+                'attendance_number' => $absen,
+                'is_active' => true,
+            ]);
+        }
+
+        $names = StudentClassHistory::with('student')
+            ->where('study_group_id', $group->id)
+            ->orderedByStudent()
+            ->get()
+            ->map(fn ($h) => $h->student->name)
+            ->all();
+
+        $this->assertSame([
+            'Aisyah Gamar Bamualim',
+            'Alqowi Izzatunnafs',
+            'AQEELA IZZATUN NISA',
+            'ARINA IZYAN FAIRUZ',
+            'ASSYFA ARYANI',
+            'Aulia Azahro',
+            'AZRA NUR INAYAH',
+        ], $names);
+    }
 }

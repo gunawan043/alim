@@ -87,6 +87,14 @@ class StudentClassHistory extends Model
      */
     public function scopeOrderedByStudent(Builder $q, ?string $order = null): Builder
     {
+        // Tanpa argumen: `?sort=` request → bawaan sekolah → nama. Sama dengan
+        // Student::preferredOrder() supaya daftar nilai tidak berbeda urutan
+        // dari daftar santri.
+        $order ??= StudentOrder::resolve(
+            request(),
+            request()->attributes->get('schoolContextId')
+        );
+
         if ($order === StudentOrder::NIS) {
             // Urutan NIS membandingkan angka, bukan teks. Subquery ORDER BY
             // hanya boleh satu kolom, jadi angkanya dipadatkan menjadi satu
