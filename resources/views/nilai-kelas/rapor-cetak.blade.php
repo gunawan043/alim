@@ -493,19 +493,27 @@
             width: 100%;
             table-layout: fixed;
             border-collapse: collapse;
-            margin-top: 12px;
+            margin-top: 3mm;
         }
         .ttd-grid td {
             border: none;
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
             text-align: center;
-            vertical-align: bottom;
-            padding: 4px 8px;
+            vertical-align: top;
+            padding: 0 8px;
         }
+        /* Tanggal duduk di kolom kanan, sebaris dengan judul TTD, supaya jarak
+           dari tanggal ke garis tanda tangan selalu sama dengan kolom lain.
+           Dulu tanggal memakai baris colspan sendiri; begitu tanggal menjadi
+           dua baris (Masehi + Hijriah) tinggi baris itu berubah dan jarak ke
+           tanda tangan jadi tidak seragam. */
         .ttd-grid td.ttd-date {
             text-align: right;
-            padding: 0 8px 14px 8px;
+            vertical-align: top;
+            padding: 0 8px;
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
+            line-height: 1.25;
+            position: relative;
         }
         /* Dua baris tanggal (Masehi & Hijriah) rata pada kolom tanggal.
            Jangan memakai float: Dompdf mengabaikan tinggi float di dalam sel
@@ -513,7 +521,13 @@
         .date-lines {
             line-height: 1.25;
             white-space: nowrap;
+            /* Dirapatkan ke kerangka: judul Kepala Sekolah tetap sebaris
+               dengan judul lain, dan tanggal tidak mendorong garis TTD
+               turun seperti sebelumnya. */
+            margin-top: 0.4mm;
         }
+        /* Kolom TTD di kiri: tanggal memakai kolom kanan, jadi lebar kolom
+           judul disamakan agar tiga tanda tangan tetap sejajar. */
         .ttd-grid td.ttd-col {
             width: 33.33%;
             text-align: center;
@@ -822,21 +836,12 @@
             ?? $studyGroup->homeroomTeacher?->gtkProfile?->nupy;
     @endphp
     <table class="ttd-grid" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
-        <tr>
-            <td colspan="3" class="ttd-date" style="text-align: {{ $isArabic ? 'center' : 'right' }};">
-                @php
-                    $masehiDate = $isArabic
-                        ? \App\Support\ArabicText::formatDate($printDate).' مـ'
-                        : $printDate->translatedFormat('d F Y').' M';
-                    $hijriLine = $isArabic ? $hijriDate : $hijriDateLatin;
-                @endphp
-                <div class="date-lines">
-                    <span class="date-city">{!! $text($cityText($printCity)) !!}{{ $isArabic ? '،' : ',' }}</span>
-                    {!! $text($masehiDate) !!}<br>
-                    {!! $text($hijriLine) !!}
-                </div>
-            </td>
-        </tr>
+        @php
+            $masehiDate = $isArabic
+                ? \App\Support\ArabicText::formatDate($printDate).' مـ'
+                : \App\Support\ArabicText::formatMasehiDate($printDate).' M';
+            $hijriLine = $isArabic ? $hijriDate : $hijriDateLatin;
+        @endphp
         <tr>
             <td class="ttd-col">
                 <div class="ttd-title">{!! $text($label('orang_tua')) !!}</div>
@@ -857,7 +862,10 @@
                 <div class="ttd-name"><strong>{!! $text(($isArabic && ! empty($waliNameAr)) ? $waliNameAr : ($waliName ?? '................................')) !!}</strong></div>
                 <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($waliNupy ?? '...................') }}</div>
             </td>
-            <td class="ttd-col">
+            {{-- Kolom kanan: judul dan tanda tangan sama persis dengan dua
+                 kolom lain. Tanggal diletakkan setelah NUPY agar tidak
+                 menggeser tinggi garis tanda tangan. --}}
+            <td class="ttd-date" style="text-align: {{ $isArabic ? 'center' : 'right' }};">
                 <div class="ttd-title">{!! $text($label('mengetahui_kepala')) !!}</div>
                 <div class="ttd-sig-area" style="height: {{ $sigAreaHeight }}mm;">
                     <div class="signature-stack"
@@ -877,6 +885,11 @@
                 <div class="signature-line">____________________</div>
                 <div class="ttd-name"><strong>{!! $text(($isArabic && ! empty($kspNameAr)) ? $kspNameAr : ($principal['display_name'] ?? $studyGroup->school?->principal_full_name ?? '................................')) !!}</strong></div>
                 <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($principal['nupy'] ?? $studyGroup->school?->principal_nupy_display ?? '...................') }}</div>
+                <div class="date-lines">
+                    <span class="date-city">{!! $text($cityText($printCity)) !!}{{ $isArabic ? '،' : ',' }}</span>
+                    {!! $text($masehiDate) !!}<br>
+                    {!! $text($hijriLine) !!}
+                </div>
             </td>
         </tr>
     </table>

@@ -50,7 +50,7 @@
     $printCity = $distributionCity ?: ($studyGroup->school?->city?->display_name ?? 'Mataram');
     // Hijri::parse() mengubah locale objek tanggal yang dilewatkan, jadi setiap
     // format memakai salinan sendiri agar tanggal Masehi tidak ikut berubah.
-    $printDateLatin = \Carbon\Carbon::parse($printDate)->locale('id')->translatedFormat('d F Y');
+    $printDateLatin = \App\Support\ArabicText::formatMasehiDate($printDate);
     $hijriDate = \App\Support\ArabicText::formatHijriDate(\Carbon\Carbon::parse($printDate))
         ?: \App\Support\ArabicText::formatDate(\Carbon\Carbon::parse($printDate));
     $hijriDateLatin = \App\Support\ArabicText::formatHijriDateLatin(\Carbon\Carbon::parse($printDate));

@@ -217,6 +217,35 @@ final class ArabicText
     }
 
     /**
+     * Tanggal Masehi berbahasa Indonesia (contoh: "30 November 2026").
+     *
+     * Sengaja TIDAK memakai Carbon::translatedFormat(): nama bulan di sana
+     * diambil dari data ICU pada mesin, dan pada sebagian server kalender
+     * bawaannya Hijriah sehingga tanggal Masehi tercetak "30 Dzulqaidah 2026".
+     */
+    public static function formatMasehiDate(\DateTimeInterface|string|null $date): string
+    {
+        if (! $date) {
+            return '';
+        }
+
+        $date = $date instanceof \DateTimeInterface ? $date : new \DateTimeImmutable((string) $date);
+
+        $months = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        return sprintf(
+            '%d %s %d',
+            (int) $date->format('j'),
+            $months[(int) $date->format('n')] ?? '',
+            (int) $date->format('Y'),
+        );
+    }
+
+    /**
      * Tanggal Hijriah berbahasa Arab (contoh: "٥ ربيع الآخر ١٤٤٨ هـ").
      * Memakai paket pharaonic/laravel-hijri; kosong bila konversi gagal.
      */
