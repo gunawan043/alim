@@ -425,20 +425,28 @@
             padding-left: 2px;
             white-space: nowrap;
         }
-        /* Blok predikat: label di kiri, nilai predikat di tengah sel. */
+        /* Blok predikat (merge kolom NILAI..KETERANGAN): "PREDIKAT <nilai>"
+           sebaris, rata kiri horizontal dan centre vertikal. */
         table.nilai tr.summary td.summary-pred {
-            text-align: center;
-            position: relative;
+            text-align: left;
+            vertical-align: middle;
+            padding-left: 6px;
+        }
+        table.nilai tr.summary td.summary-pred .pred-line {
+            text-align: left;
+            white-space: nowrap;
+            line-height: 1.2;
         }
         table.nilai tr.summary td.summary-pred .pred-label {
             text-align: left;
-            display: block;
+            font-size: {{ (float) $layout['table_font_size'] }}pt;
         }
         table.nilai tr.summary td.summary-pred .pred-value {
-            text-align: center;
-            display: block;
-            /* Ukuran predikat +2pt dari teks tabel lain. */
-            font-size: {{ (float) $layout['table_font_size'] + 2 }}pt;
+            text-align: left;
+            /* Predikat +2pt dari ukuran font tabel. */
+            font-size: {{ (float) $layout['table_font_size'] + 2 }}pt !important;
+            white-space: nowrap;
+            line-height: 1.2;
         }
 
         /* Tinggi baris body dikunci agar seragam; header tetap menyesuaikan.
@@ -585,11 +593,23 @@
         /* Blok tanggal di atas label jabatan kolom kanan. Baris Hijriah
            dijorokkan selebar "Kota, " agar awal kedua baris sejajar; HANYA
            baris kedua yang menjorok, bukan rata tengah. */
+        /* Baris lokasi+tanggal di atas ketiga judul jabatan. */
+        .ttd-grid td.ttd-date-cell {
+            border: none;
+            padding: 0;
+            vertical-align: top;
+        }
+        /* Lebar mengikuti isi; didorong rata kanan memakai margin-auto
+           (Dompdf mengabaikan text-align pada sel berisi tabel). */
         .date-lines {
-            width: 100%;
+            width: auto;
             border-collapse: collapse;
-            margin-top: 0.8mm;
+            margin: 0 0 0.8mm 0;
             line-height: 1.2;
+        }
+        .ttd-date-cell > .date-lines {
+            margin-{{ $isArabic ? 'right' : 'left' }}: auto;
+            margin-{{ $isArabic ? 'left' : 'right' }}: 0;
         }
         .date-lines td {
             border: none;
@@ -598,10 +618,11 @@
             line-height: 1.2;
             white-space: nowrap;
             vertical-align: top;
-            text-align: {{ $isArabic ? 'left' : 'right' }};
         }
-        .date-lines td.date-indent {
-            padding: 0;
+        /* Penjorok baris Hijriah: elemen ber-padding dihormati Dompdf sebagai
+           lebar, sehingga awal baris kedua tepat di bawah "Kota, ". */
+        .date-lines .date-indent {
+            display: inline;
         }
 
         /* Kolom tanda tangan: kanan (tanggal + Kepala Sekolah) diberi porsi
@@ -789,13 +810,13 @@
                 {{-- Ringkasan SAS seperti naskah. Label memakai kolom NO..MATA
                      PELAJARAN; ":" dan nilainya memakai kolom KKTP+BOBOT yang
                      di-merge, rata kiri. Blok PREDIKAT memakai kolom
-                     NILAI..KETERANGAN yang di-merge: label di kiri, predikat
-                     di tengah. Urutan sel mengikuti arah kolom (RTL dibalik). --}}
+                     NILAI..KETERANGAN yang di-merge, sebaris: "PREDIKAT <nilai>"
+                     di kiri, centre secara vertikal. Urutan sel mengikuti arah
+                     kolom (RTL dibalik). --}}
                 @if($isArabic)
                     <tr class="summary">
                         <td class="summary-pred" rowspan="2" colspan="4">
-                            <span class="pred-label">{!! $text($label('predikat')) !!}</span>
-                            <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                            <div class="pred-line"><span class="pred-label">{!! $text($label('predikat')) !!}</span> <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span></div>
                         </td>
                         <td class="summary-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
                         <td class="summary-colon">:</td>
@@ -812,8 +833,7 @@
                         <td class="summary-colon">:</td>
                         <td class="summary-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
                         <td class="summary-pred" rowspan="2" colspan="3">
-                            <span class="pred-label">{!! $text($label('predikat')) !!}</span>
-                            <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                            <div class="pred-line"><span class="pred-label">{!! $text($label('predikat')) !!}</span> <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span></div>
                         </td>
                     </tr>
                     <tr class="summary">
@@ -962,19 +982,36 @@
             $cityIndentChars = max(0, mb_strlen($cityPrefix));
             $masehiDate = $printMasehiText.($isArabic ? ' مـ' : ' M');
             $hijriLine = $printHijriText;
-            // Garis TTD kanan harus turun sebesar dua baris tanggal agar tetap
-            // sejajar; ruang TTD kanan dipotong sama banyak.
-            $dateLineMm = (float) $footerPt * 1.25 * 0.3528;
-            $dateIndentPx = max(1, (int) round($cityIndentChars * $footerPt * 0.32));
-            $sigAreaRightMm = max(4.0, $sigAreaHeight - 2 * $dateLineMm);
+            // Lebar penjorok baris Hijriah diukur dari render Dompdf:
+            // 9 karakter "Mataram, " tercetak ~28px, jadi ~3.11px/karakter.
+            $dateIndentPx = max(1, (int) round(mb_strlen($cityPrefix) * 3.5));
         @endphp
-        {{-- Baris 1: judul jabatan ketiga kolom, selalu sejajar. --}}
+        {{-- Baris 1: lokasi + tanggal (Masehi & Hijriah) di ATAS ketiga judul,
+             rata kanan; baris Hijriah dijorokkan agar awal kedua baris sejajar. --}}
+        <tr class="ttd-date-row">
+            <td colspan="3" class="ttd-date-cell">
+                {{-- Satu tabel berisi dua baris. Dompdf mengabaikan lebar
+                     sel kosong, jadi penjorok baris Hijriah dibuat dengan
+                     tabel bersarang ber-padding di dalam selnya. --}}
+                <table class="date-lines" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
+                    <tr>
+                        <td class="date-main">{!! $text($cityText($printCity)) !!}{{ $isArabic ? '،' : ',' }} {!! $text($masehiDate) !!}</td>
+                    </tr>
+                    <tr>
+                        <td class="date-hijri">
+                            <span class="date-indent" style="padding-{{ $isArabic ? 'right' : 'left' }}: {{ $dateIndentPx }}px;"></span>{!! $text($hijriLine) !!}
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+        {{-- Baris 2: judul jabatan ketiga kolom, selalu sejajar. --}}
         <tr class="ttd-head-row">
             <td class="ttd-col"><div class="ttd-title">{!! $text($label('orang_tua')) !!}</div></td>
             <td class="ttd-col"><div class="ttd-title">{!! $text($label('wali_kelas')) !!}</div></td>
             <td class="ttd-date"><div class="ttd-title">{!! $text($label('mengetahui_kepala')) !!}</div></td>
         </tr>
-        {{-- Baris 2: ruang tanda tangan, garis, nama, dan tanggal di kanan. --}}
+        {{-- Baris 3: ruang tanda tangan, garis, dan nama. --}}
         <tr>
             <td class="ttd-col">
                 <div class="ttd-sig-area" style="height: {{ $sigAreaHeight }}mm;"></div>
@@ -994,21 +1031,7 @@
                 <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($waliNupy ?? '...................') }}</div>
             </td>
             <td class="ttd-date">
-                {{-- Tanggal di ATAS nama jabatan; garis TTD tetap sejajar karena
-                     ruang TTD kanan dipotong sebesar tinggi dua baris tanggal. --}}
-                <table class="date-lines" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
-                    <tr>
-                        <td class="date-main" colspan="2">
-                            <span class="date-city">{!! $text($cityText($printCity)) !!}{{ $isArabic ? '،' : ',' }}</span>
-                            {!! $text($masehiDate) !!}
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="date-indent" style="width: {{ $dateIndentPx }}px;"></td>
-                        <td class="date-hijri">{!! $text($hijriLine) !!}</td>
-                    </tr>
-                </table>
-                <div class="ttd-sig-area" style="height: {{ $sigAreaRightMm }}mm;">
+                <div class="ttd-sig-area" style="height: {{ $sigAreaHeight }}mm;">
                     <div class="signature-stack"
                          style="width: {{ max((float) $layout['ttd_ksp_width'], (float) $layout['stamp_width']) }}mm; height: {{ max((float) $layout['ttd_ksp_height'], (float) $layout['stamp_height']) }}mm;">
                         @if(! ($hideTtdStamp ?? false) && ($layout['show_stamp'] ?? false) && ! empty($stampBase64))
