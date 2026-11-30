@@ -110,7 +110,9 @@ class StudentOrder
 
         $name = $query->getModel()->qualifyColumn('name');
 
-        return $query->orderByRaw(self::nameSortKeySql($name));
+        return $query->orderByRaw(
+            self::nameSortKeySql($name, $query->getConnection()->getDriverName())
+        );
     }
 
     /**
@@ -182,7 +184,7 @@ class StudentOrder
      * Ekspresi SQL untuk kunci urut nama, hasilnya harus sama dengan
      * nameSortKey() (portabel SQLite & MySQL).
      */
-    public static function nameSortKeySql(string $column = 'name'): string
+    public static function nameSortKeySql(string $column = 'name', string $driver = 'sqlite'): string
     {
         $arms = ["WHEN ' ' THEN '00'"];
 
@@ -198,7 +200,10 @@ class StudentOrder
             $packs[] = "(CASE SUBSTR({$normalized}, {$pos}, 1) {$when} ELSE '99' END)";
         }
 
-        return '('.implode(' || ', $packs).')';
+        // MySQL: `||` berarti OR, jadi penyambungan memakai CONCAT.
+        return $driver === 'mysql'
+            ? 'CONCAT('.implode(', ', $packs).')'
+            : '('.implode(' || ', $packs).')';
     }
 
     /**

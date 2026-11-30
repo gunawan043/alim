@@ -102,7 +102,7 @@ class StudentClassHistory extends Model
         // ORDER BY subquery hanya menerima satu kolom, jadi nama dipadatkan
         // menjadi kunci berpanjang tetap (StudentOrder::nameSortKeySql()).
         return $q->orderByRaw(
-            '(select '.StudentOrder::nameSortKeySql('name')
+            '(select '.StudentOrder::nameSortKeySql('name', $q->getConnection()->getDriverName())
             .' from students where students.id = student_class_histories.student_id and students.deleted_at is null limit 1)'
         );
     }
