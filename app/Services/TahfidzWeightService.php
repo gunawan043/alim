@@ -9,22 +9,26 @@ use App\Models\TahfidzWeightSetting;
  * Bobot NR Final mapel tahfidz — sumber tunggal milik DEPARTEMEN.
  *
  * Guru hanya mengisi nilai; bobot ditetapkan departemen sekali per sekolah
- * dan tahun ajaran, terpisah untuk semester ganjil (tanpa SAS) dan genap
- * (dengan SAS). Buku halaqah diberi SALINAN bobot ini agar rapor, leger,
+ * dan tahun ajaran, terpisah untuk semester ganjil dan genap — keduanya
+ * kini memakai bobot SAS yang sama. Buku halaqah diberi SALINAN bobot ini agar rapor, leger,
  * dan cetak membaca angka yang sama tanpa query tambahan.
  */
 class TahfidzWeightService
 {
     /**
-     * Bobot semester GANJIL — SAS belum ada.
+     * Bobot semester GANJIL.
+     *
+     * Sejak 30 Nov 2026 ganjil memakai bobot SAS yang sama dengan genap
+     * (keputusan user: "selalu pakai bobot SAS"), sehingga siswa tetap punya
+     * kolom SAS yang berbobot di semester mana pun.
      */
     public const DEFAULT_GANJIL = [
         'npt' => 25.0,
-        'ziyadah' => 20.0,
-        'rabt' => 20.0,
+        'ziyadah' => 10.0,
+        'rabt' => 10.0,
         'tikrar' => 10.0,
-        'sts' => 25.0,
-        'sas' => 0.0,
+        'sts' => 20.0,
+        'sas' => 25.0,
     ];
 
     /**
@@ -176,12 +180,6 @@ class TahfidzWeightService
 
         $errors = [];
         foreach (['ganjil' => $ganjil, 'genap' => $genap] as $semester => $weights) {
-            // Semester ganjil tidak mengenal SAS: bobot SAS wajib 0, bukan
-            // diisi lalu gagal validasi karena totalnya lewat 100%.
-            if ($semester === 'ganjil') {
-                $weights['sas'] = 0;
-            }
-
             foreach ($calculator->validateWeights($weights) as $field => $message) {
                 $errors[$semester.'.'.$field] = $message;
             }
@@ -190,8 +188,6 @@ class TahfidzWeightService
         if ($errors !== []) {
             return $errors;
         }
-
-        $ganjil['sas'] = 0;
 
         foreach (['ganjil' => $ganjil, 'genap' => $genap] as $semester => $weights) {
             $attributes = ['updated_by' => $userId];

@@ -40,7 +40,7 @@
             <h5 class="card-title mb-1">Bobot NR Final Tahfidz</h5>
             <p class="text-muted mb-0 small">
                 Bobot ini dipakai seluruh halaqah di sekolah ini dan tidak dapat diubah guru.
-                Semester <strong>ganjil</strong> tidak mengenal SAS, sehingga bobot SAS bernilai 0.
+                Semester <strong>ganjil</strong> maupun <strong>genap</strong> sama-sama memakai SAS.
                 {{ $weightSaved ? 'Setelan tersimpan untuk tahun ajaran ini.' : 'Belum pernah diatur — angka di bawah masih bawaan sistem.' }}
             </p>
         </div>
@@ -67,7 +67,7 @@
                         <thead class="table-light">
                             <tr>
                                 <th style="width:180px;">Kolom</th>
-                                <th class="text-center">Semester Ganjil<br><small class="fw-normal text-muted">tanpa SAS</small></th>
+                                <th class="text-center">Semester Ganjil<br><small class="fw-normal text-muted">dengan SAS</small></th>
                                 <th class="text-center">Semester Genap<br><small class="fw-normal text-muted">dengan SAS</small></th>
                             </tr>
                         </thead>
@@ -79,8 +79,7 @@
                                         <div class="input-group input-group-sm mx-auto" style="max-width:150px;">
                                             <input type="number" name="ganjil[{{ $key }}]" class="form-control text-center thf-weight"
                                                    data-set="ganjil" min="0" max="100" step="0.5"
-                                                   value="{{ $key === 'sas' ? 0 : rtrim(rtrim(number_format((float) ($weightGanjil[$key] ?? 0), 2, '.', ''), '0'), '.') }}"
-                                                   @if($key === 'sas') readonly title="Semester ganjil tidak mengenal SAS" @endif>
+                                                   value="{{ rtrim(rtrim(number_format((float) ($weightGanjil[$key] ?? 0), 2, '.', ''), '0'), '.') }}">
                                             <span class="input-group-text">%</span>
                                         </div>
                                     </td>
