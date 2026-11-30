@@ -58,14 +58,28 @@
                         @if($group)
                             <span class="badge bg-info-subtle text-info"><i class="ri-team-line me-1"></i>Halaqah {{ $group->name }}</span>
                         @endif
+                        <span id="autosave-indicator" class="badge bg-light text-primary border d-flex align-items-center gap-1" style="font-size:.75rem;">
+                            <span id="autosave-dot" class="rounded-circle bg-secondary" style="width:8px;height:8px;display:inline-block;"></span>
+                            <span id="autosave-text">Menunggu perubahan…</span>
+                        </span>
                     </div>
                 </div>
                 <div class="col-md-auto d-flex justify-content-md-end align-items-center gap-2 flex-wrap">
-                    @if($group)
-                        <a class="btn btn-outline-primary btn-sm" data-bs-toggle="collapse" href="#collapseBobotTahfidz" role="button" aria-expanded="false" aria-controls="collapseBobotTahfidz">
-                            <i class="ri-settings-3-line me-1"></i> Pengaturan Bobot
-                        </a>
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="autoPublishToggle"
+                               {{ $ab->auto_publish ? 'checked' : '' }}>
+                        <label class="form-check-label small" for="autoPublishToggle">
+                            Auto publish
+                        </label>
+                    </div>
+                    @if($ab->auto_publish)
+                        <span class="badge bg-success-subtle text-success" style="font-size:11px;padding:6px 10px;">
+                            <i class="ri-checkbox-circle-line me-1"></i>Terpublikasi ke wali
+                        </span>
                     @endif
+                    <a class="btn btn-outline-primary btn-sm" data-bs-toggle="collapse" href="#collapseBobotTahfidz" role="button" aria-expanded="false" aria-controls="collapseBobotTahfidz">
+                        <i class="ri-settings-3-line me-1"></i> Pengaturan NR Final
+                    </a>
                     <select class="form-select form-select-sm" style="width:auto;" onchange="location.href=this.value">
                         @foreach($books as $b)
                             <option value="{{ route('user.schools.guru-mapel.w3', ['userId' => $userId, 'adminBookId' => $b->id]) }}" {{ $b->id == $ab->id ? 'selected' : '' }}>
@@ -75,23 +89,21 @@
                     </select>
                 </div>
             </div>
-            @if($group)
-                <div class="collapse mt-2" id="collapseBobotTahfidz">
-                    <div class="border rounded p-2" style="background:#f8f9fa;">
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <span class="fw-semibold" style="font-size:.75rem;">Bobot NR Final (Departemen Tahfidz):</span>
-                            @foreach(\App\Services\TahfidzGradebookCalculator::KEYS as $key)
-                                <div class="input-group input-group-sm" style="width:118px;">
-                                    <span class="input-group-text" style="font-size:.7rem;">{{ strtoupper($key) }} %</span>
-                                    <input type="number" class="form-control text-center" value="{{ rtrim(rtrim(number_format((float) ($weights[$key] ?? 0), 2, '.', ''), '0'), '.') }}" readonly
-                                           title="Bobot diatur Departemen Tahfidz">
-                                </div>
-                            @endforeach
-                            <span class="badge bg-success" style="font-size:.7rem;">Total: {{ rtrim(rtrim(number_format((float) array_sum($weights), 2, '.', ''), '0'), '.') }}%</span>
-                        </div>
+            <div class="collapse mt-2" id="collapseBobotTahfidz">
+                <div class="border rounded p-2" style="background:#f8f9fa;">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="fw-semibold" style="font-size:.75rem;">Bobot NR Final (Departemen Tahfidz):</span>
+                        @foreach(\App\Services\TahfidzGradebookCalculator::KEYS as $key)
+                            <div class="input-group input-group-sm" style="width:118px;">
+                                <span class="input-group-text" style="font-size:.7rem;">{{ strtoupper($key) }} %</span>
+                                <input type="number" class="form-control text-center" value="{{ rtrim(rtrim(number_format((float) ($weights[$key] ?? 0), 2, '.', ''), '0'), '.') }}" readonly
+                                       title="Bobot diatur Departemen Tahfidz">
+                            </div>
+                        @endforeach
+                        <span class="badge bg-success" style="font-size:.7rem;">Total: {{ rtrim(rtrim(number_format((float) array_sum($weights), 2, '.', ''), '0'), '.') }}%</span>
                     </div>
                 </div>
-            @endif
+            </div>
         </div>
     </div>
 
@@ -109,7 +121,7 @@
                 </div>
 
                 @if($isRosterMode)
-                    <div class="card-body pb-0">
+                    <div class="mx-3 mt-3">
                         <div class="alert alert-light border d-flex gap-2 align-items-start mb-0">
                             <i class="ri-information-line fs-5 text-primary"></i>
                             <div class="small">
@@ -134,7 +146,7 @@
                     </div>
                 @else
                     @if($groups->count() > 1)
-                        <div class="card-body pb-0">
+                        <div class="mx-3 mt-3">
                             <form method="GET" class="d-flex align-items-center gap-2 flex-wrap">
                                 <label class="form-label small mb-0"><i class="ri-filter-3-line me-1"></i>Halaqah</label>
                                 <select name="group_id" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
@@ -149,24 +161,25 @@
                         </div>
                     @endif
 
-                    <form id="form-tahfidz" method="POST" action="{{ route('user.schools.guru-mapel.w3.store', ['userId' => $userId, 'adminBookId' => $ab->id]) }}">
+                    <form id="form-nilai" method="POST" action="{{ route('user.schools.guru-mapel.w3.store', ['userId' => $userId, 'adminBookId' => $ab->id]) }}">
                         @csrf
                         <input type="hidden" name="tahfidz_group_id" value="{{ $group?->id }}">
+                        @php $autosaveUrl = route('user.schools.guru-mapel.autosave', ['userId' => $userId, 'adminBookId' => $ab->id]); @endphp
 
                         <div class="table-responsive nilai-scroll mx-3 my-3">
-                            <table id="tahfidz-table" class="table table-bordered table-hover align-middle mb-0">
+                            <table id="tahfidz-table" class="table table-bordered table-hover align-middle mb-0 js-tools-table">
                                 <thead class="table-light">
                                     <tr>
-                                        <th style="vertical-align:middle;text-align:center;width:50px;">#</th>
-                                        <th style="vertical-align:middle;text-align:center;width:90px;">NIS</th>
-                                        <th style="vertical-align:middle;min-width:200px;">Nama Siswa</th>
-                                        <th style="vertical-align:middle;min-width:70px;text-align:center;">NPT<br><small style="font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['npt'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
-                                        <th style="vertical-align:middle;min-width:70px;text-align:center;">Ziyadah<br><small style="font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['ziyadah'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
-                                        <th style="vertical-align:middle;min-width:70px;text-align:center;">Rabt<br><small style="font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['rabt'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
-                                        <th style="vertical-align:middle;min-width:70px;text-align:center;">Tikrar<br><small style="font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['tikrar'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
-                                        <th style="vertical-align:middle;min-width:70px;text-align:center;">STS<br><small style="font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['sts'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
-                                        <th style="vertical-align:middle;min-width:70px;text-align:center;">SAS<br><small style="font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['sas'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
-                                        <th style="vertical-align:middle;min-width:80px;text-align:center;">NR Final</th>
+                                        <th rowspan="2" style="vertical-align:middle;text-align:center;width:50px;">#</th>
+                                        <th rowspan="2" style="vertical-align:middle;text-align:center;width:90px;">NIS</th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:200px;">Nama Siswa</th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">NPT<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['npt'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">Ziyadah<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['ziyadah'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">Rabt<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['rabt'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">Tikrar<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['tikrar'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">STS<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['sts'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">SAS<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['sas'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:80px;text-align:center;">NR Final</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -180,12 +193,14 @@
                                         <tr>
                                             <td class="text-center fw-bold text-muted">{{ $i + 1 }}</td>
                                             <td class="text-muted text-center"><code>{{ $row['member']['nis'] ?? '-' }}</code></td>
-                                            <td><span class="">{{ mb_strtoupper($row['member']['name']) }}</span></td>
+                                            <td><span>{{ mb_strtoupper($row['member']['name']) }}</span></td>
                                             @foreach(\App\Services\TahfidzGradebookCalculator::KEYS as $key)
                                                 @php
                                                     $val = $score?->{$key};
+                                                    $isAuto = false;
                                                     if ($val === null && in_array($key, ['npt', 'tikrar'], true)) {
                                                         $val = $auto[$key] ?? null;
+                                                        $isAuto = $val !== null;
                                                     }
                                                 @endphp
                                                 <td>
@@ -193,9 +208,9 @@
                                                            value="{{ $val !== null ? rtrim(rtrim(number_format((float) $val, 2, '.', ''), '0'), '.') : '' }}"
                                                            min="0" max="100" step="0.01" placeholder="---"
                                                            data-student="{{ $sid }}" data-key="{{ $key }}"
-                                                           class="score-input{{ $score?->{$key} === null && $val !== null ? ' auto-value' : '' }}"
+                                                           class="input-tahfidz{{ $isAuto ? ' auto-value' : '' }}"
                                                            {{ $locked ? 'readonly' : '' }}
-                                                           style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;">
+                                                           style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;{{ $isAuto ? 'font-style:italic;color:#6c757d;' : '' }}">
                                                 </td>
                                             @endforeach
                                             <td class="bg-light text-center fw-bold" style="font-style:italic;color:#0d6efd;">
@@ -211,11 +226,10 @@
                         <div class="card-footer border-top-dashed bg-light">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                                 <span class="text-muted" style="font-size:.75rem;">
-                                    NPT &amp; Tikrar bisa diisi manual atau otomatis (dari setoran &amp; target halaqah).
-                                    &bull; NR Final = jumlah (nilai &times; bobot) dibagi total bobot kolom yang terisi.
+                                    NPT &amp; Tikrar dapat diisi manual atau otomatis dari setoran &amp; target halaqah &bull; NR Final = jumlah (nilai &times; bobot) dibagi total bobot kolom yang terisi
                                 </span>
                                 <div class="d-flex flex-wrap align-items-center gap-2">
-                                    <span id="hit-status" class="text-muted" style="font-size:.8rem;"></span>
+                                    <span id="save-status" class="text-muted" style="font-size:.8rem;"></span>
                                     @if($rows->isNotEmpty() && ! ($ab->isPublished() && ! $ab->auto_publish))
                                         <button type="submit" class="btn btn-primary">
                                             <i class="ri-save-line me-1"></i> Simpan Nilai
@@ -235,58 +249,22 @@
                 <div class="card-body" style="font-size:.75rem;">
                     <ol class="mb-0 ps-3">
                         <li class="mb-2">Isi <strong>NPT, Ziyadah, Rabt, Tikrar, STS,</strong> dan <strong>SAS</strong> untuk setiap santri (0–100).</li>
-                        <li class="mb-2"><strong>NPT</strong> dan <strong>Tikrar</strong> otomatis terisi dari target hafalan dan setoran halaqah, tetapi tetap boleh disesuaikan manual.</li>
+                        <li class="mb-2"><strong>NPT</strong> dan <strong>Tikrar</strong> otomatis terisi dari target hafalan dan setoran halaqah (tampil miring), tetapi tetap boleh diubah manual.</li>
                         <li class="mb-2"><strong>NR Final</strong> dihitung otomatis = jumlah (nilai &times; bobot) dibagi total bobot kolom yang terisi, dengan bobot dari Departemen Tahfidz.</li>
-                        <li>Klik <strong>Simpan Nilai</strong> untuk menyimpan.</li>
+                        <li class="mb-2">Tempel (<kbd>Ctrl</kbd>+<kbd>V</kbd>) satu kolom atau matriks dari Excel mulai dari sel yang dipilih — sel terisi ke bawah/ke samping sesuai posisinya.</li>
+                        <li class="mb-2"><kbd>Ctrl</kbd>+<kbd>Z</kbd> membatalkan perubahan terakhir, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> mengulanginya. Klik judul kolom untuk mengurutkan, kotak cari untuk menyaring santri.</li>
+                        <li>Klik <strong>Simpan Nilai</strong> atau biarkan tersimpan otomatis (autosave) saat berpindah sel.</li>
                     </ol>
                 </div>
             </div>
         </div>
     </div>
 
-    @if(session('success'))
-        <x-modal-success id="savedModalW3" title="Tersimpan!" message="{{ session('success') }}" />
-    @endif
     <style>
-    /* ── Buku Nilai Tahfidz — tabel gaya Leger (tema terang/gelap) ── */
     .nilai-scroll { max-height: 72vh; overflow: auto; }
-    #tahfidz-table { font-size: 12px; }
-    #tahfidz-table thead th {
-        position: sticky; top: 0; z-index: 30;
-        background: var(--bs-tertiary-bg); font-weight: 600;
-    }
-    #tahfidz-table thead tr:first-child th:nth-child(-n+3) { z-index: 40; }
-    #tahfidz-table tbody td:nth-child(-n+3) {
-        position: sticky; z-index: 10; background: var(--bs-body-bg);
-    }
-    #tahfidz-table thead tr:first-child th:nth-child(1), #tahfidz-table tbody td:nth-child(1) { left: 0; width: 50px; min-width: 50px; max-width: 50px; }
-    #tahfidz-table thead tr:first-child th:nth-child(2), #tahfidz-table tbody td:nth-child(2) { left: 50px; width: 90px; min-width: 90px; max-width: 90px; }
-    #tahfidz-table thead tr:first-child th:nth-child(3), #tahfidz-table tbody td:nth-child(3) { left: 140px; min-width: 200px; white-space: nowrap; }
-    #tahfidz-table tbody td:nth-child(3) { box-shadow: inset -1px 0 0 var(--bs-border-color); }
-    @media (max-width: 991.98px) {
-        #tahfidz-table thead tr:first-child th:nth-child(-n+3),
-        #tahfidz-table tbody td:nth-child(-n+3) { left: auto !important; }
-    }
-    #tahfidz-table tbody tr:hover td { background: rgba(var(--bs-primary-rgb), .05); }
-    #tahfidz-table tbody tr:hover td:nth-child(-n+3) { background: var(--bs-secondary-bg); }
-    #tahfidz-table input {
-        width: 100%; height: 28px; border: 0; border-radius: 0;
-        background: transparent; text-align: center;
-        font-size: 12px; color: var(--bs-body-color);
-    }
-    #tahfidz-table input::placeholder { text-align: center; opacity: .45; }
-    #tahfidz-table input:focus { outline: none; border: 0; box-shadow: none; background: rgba(var(--bs-primary-rgb), .06); }
-    /* Nilai otomatis (NPT/Tikrar) tampil miring; begitu diubah manual jadi normal */
-    #tahfidz-table input.auto-value { font-style: italic; color: var(--bs-secondary-color); }
     </style>
-    @if(session('success'))
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-                var el = document.getElementById('savedModalW3');
-                if (el && window.bootstrap) bootstrap.Modal.getOrCreateInstance(el).show();
-            });
-        </script>
-    @endif
+
+    @include('nilai-guru.partials.table-tools')
 @endsection
 
 @push('scripts')
@@ -296,54 +274,159 @@
     var table = document.getElementById('tahfidz-table');
     if (!table) return;
 
-    var statusEl = document.getElementById('hit-status');
+    var statusEl = document.getElementById('save-status');
+    var dotEl = document.getElementById('autosave-dot');
+    var textEl = document.getElementById('autosave-text');
+    var form = document.getElementById('form-nilai');
+    var csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
 
-    function num(v) {
-        var n = parseFloat(v);
-        return isNaN(n) ? null : n;
+    var debounceTimer = null;
+    var saveInFlight = false;
+    var DEBOUNCE_MS = 1500;
+
+    function setIndicator(dotColor, text) {
+        if (!dotEl || !textEl) return;
+        dotEl.className = 'rounded-circle ' + dotColor;
+        textEl.textContent = text;
     }
 
+    function showSuccess() {
+        var time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        setIndicator('bg-success', 'Tersimpan otomatis ' + time);
+        if (statusEl) statusEl.textContent = '';
+        window.setTimeout(function () { setIndicator('bg-secondary', 'Menunggu perubahan…'); }, 3000);
+    }
+
+    function showError(msg) {
+        setIndicator('bg-danger', msg || 'Gagal menyimpan');
+        if (statusEl) {
+            statusEl.textContent = msg || 'Gagal menyimpan';
+            statusEl.style.color = '#dc3545';
+        }
+        window.setTimeout(function () { setIndicator('bg-secondary', 'Menunggu perubahan…'); }, 4000);
+    }
+
+    // ── NR Final di browser (sama dengan TahfidzGradebookCalculator) ──
     function hitungNr(row) {
         var sum = 0, wsum = 0;
-        row.querySelectorAll('.score-input').forEach(function (input) {
-            var key = input.dataset.key;
-            var w = parseFloat(weights[key] || 0);
-            var v = num(input.value);
-            if (v === null || v === '' || w <= 0) return;
-            sum += v * w;
-            wsum += w;
+        row.querySelectorAll('.input-tahfidz').forEach(function (input) {
+            var wt = parseFloat(weights[input.dataset.key] || 0);
+            var raw = input.value.trim();
+            var v = raw === '' ? NaN : parseFloat(raw);
+            if (isNaN(v) || wt <= 0) return;
+            sum += v * wt;
+            wsum += wt;
         });
-        if (wsum <= 0) return null;
-        return Math.round((sum / wsum) * 100) / 100;
+        return wsum > 0 ? Math.round((sum / wsum) * 100) / 100 : null;
     }
 
     function refreshRow(row) {
-        var sid = row.querySelector('.score-input')?.dataset.student;
-        var out = sid ? document.getElementById('nrf-' + sid) : null;
+        var inp = row.querySelector('.input-tahfidz');
+        var out = inp ? document.getElementById('nrf-' + inp.dataset.student) : null;
         var nr = hitungNr(row);
         if (out) out.textContent = nr !== null ? nr.toFixed(2) : '-';
     }
 
+    function refreshAll() {
+        table.querySelectorAll('tbody tr').forEach(function (row) {
+            if (row.querySelector('.input-tahfidz')) refreshRow(row);
+        });
+    }
+
     table.addEventListener('input', function (e) {
         var input = e.target;
-        if (!input.classList.contains('score-input')) return;
+        if (!input.classList.contains('input-tahfidz')) return;
+        // Nilai otomatis menjadi isian manual begitu guru mengetik.
         input.classList.remove('auto-value');
+        input.style.fontStyle = '';
+        input.style.color = '';
         refreshRow(input.closest('tr'));
+        triggerSave();
     });
 
-    // Ganti nilai otomatis saat guru mulai mengetik (jangan menimpa isian manual).
     table.addEventListener('focusin', function (e) {
         var input = e.target;
-        if (input.classList.contains('score-input') && input.classList.contains('auto-value')) {
+        if (input.classList.contains('input-tahfidz') && input.classList.contains('auto-value')) {
             input.select();
         }
     });
 
-    document.querySelectorAll('#tahfidz-table tbody tr').forEach(refreshRow);
+    // ── Autosave (debounced) ──
+    function doSave() {
+        if (!form || saveInFlight) return;
+        saveInFlight = true;
+        setIndicator('bg-warning', 'Menyimpan…');
+        if (statusEl) { statusEl.textContent = ''; statusEl.style.color = '#0d6efd'; }
 
-    var form = document.getElementById('form-tahfidz');
-    if (form && statusEl) {
-        form.addEventListener('submit', function () { statusEl.textContent = 'Menyimpan…'; });
+        var formData = new FormData(form);
+        formData.append('type', 'tahfidz');
+
+        fetch(@json($autosaveUrl), {
+            method: 'POST',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken,
+            },
+            body: formData,
+        })
+        .then(function (res) {
+            saveInFlight = false;
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+        })
+        .then(function (data) {
+            if (!data.saved) {
+                showError(data.message);
+                return;
+            }
+            if (data.saved_rows) {
+                data.saved_rows.forEach(function (row) {
+                    var out = document.getElementById('nrf-' + row.student_id);
+                    if (out) out.textContent = (row.nr_final !== null && row.nr_final !== undefined)
+                        ? Number(row.nr_final).toFixed(2) : '-';
+                });
+            }
+            showSuccess();
+        })
+        .catch(function () {
+            saveInFlight = false;
+            showError();
+        });
+    }
+
+    function triggerSave() {
+        window.clearTimeout(debounceTimer);
+        debounceTimer = window.setTimeout(doSave, DEBOUNCE_MS);
+    }
+
+    refreshAll();
+
+    // ── Auto publish toggle ──
+    var autoPublishToggle = document.getElementById('autoPublishToggle');
+    if (autoPublishToggle) {
+        autoPublishToggle.addEventListener('change', function () {
+            var target = this.checked;
+            this.disabled = true;
+            fetch(@json(route('user.schools.guru-mapel.w3.publish-mode', ['userId' => $userId, 'adminBookId' => $ab->id])), {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+                body: JSON.stringify({ auto_publish: target ? 1 : 0 }),
+            })
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (!data.success) throw new Error(data.message || 'Gagal mengubah mode publikasi.');
+                window.location.reload();
+            })
+            .catch(function (error) {
+                autoPublishToggle.checked = !target;
+                autoPublishToggle.disabled = false;
+                alert(error.message || 'Gagal mengubah mode publikasi.');
+            });
+        });
     }
 })();
 </script>

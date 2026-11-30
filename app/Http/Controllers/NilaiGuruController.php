@@ -1032,6 +1032,109 @@ class NilaiGuruController extends Controller
     }
 
     /**
+     * Autosave nilai tahfidz (dipanggil dari w3 lewat endpoint autosave).
+     *
+     * Memakai jalur simpan yang sama dengan wizard3StoreTahfidz — halaqah
+     * ditulis ke buku halaqah, rombel tanpa halaqah ke tabel skor rombel —
+     * sehingga nilai autosave dan tombol Simpan tidak pernah berbeda.
+     */
+    private function autoSaveTahfidz(Request $request, array $book)
+    {
+        $adminBook = $book['adminBook'];
+
+        $validated = $request->validate([
+            'tahfidz_group_id' => 'nullable|exists:tahfidz_groups,id',
+            'scores' => 'array',
+            'scores.*.npt' => 'nullable|numeric|min:0|max:100',
+            'scores.*.ziyadah' => 'nullable|numeric|min:0|max:100',
+            'scores.*.rabt' => 'nullable|numeric|min:0|max:100',
+            'scores.*.tikrar' => 'nullable|numeric|min:0|max:100',
+            'scores.*.sts' => 'nullable|numeric|min:0|max:100',
+            'scores.*.sas' => 'nullable|numeric|min:0|max:100',
+        ]);
+
+        $scores = $validated['scores'] ?? [];
+
+        if ($scores === []) {
+            return response()->json(['saved' => true, 'skipped' => true]);
+        }
+
+        // Hanya santri rombel buku ini yang boleh menerima nilai di sini.
+        $roster = StudentClassHistory::query()
+            ->where('study_group_id', $adminBook->study_group_id)
+            ->where('academic_year_id', $adminBook->academic_year_id)
+            ->where('is_active', true)
+            ->get(['student_id', 'study_group_id'])
+            ->keyBy('student_id');
+
+        $group = null;
+
+        if (! empty($validated['tahfidz_group_id'])) {
+            $group = $this->tahfidzHalaqahForBook($adminBook, (string) $request->route('userId'))
+                ->pluck('group')
+                ->firstWhere('id', $validated['tahfidz_group_id']);
+
+            if (! $group) {
+                return response()->json([
+                    'saved' => false,
+                    'message' => 'Halaqah ini bukan halaqah rombel buku tersebut.',
+                ], 403);
+            }
+        }
+
+        if ($group) {
+            $gradebook = $this->tahfidzGradebookFor($adminBook, $group);
+
+            $members = app(TahfidzGradebookService::class)
+                ->activeMembers($group, (string) $adminBook->academic_year_id)
+                ->filter(fn ($m) => $roster->has($m['student_id']))
+                ->values();
+
+            $saved = app(TahfidzGradebookService::class)->saveScores($gradebook, $scores, $members);
+        } else {
+            $saved = $this->saveTahfidzRosterScores($adminBook, $scores, $roster);
+        }
+
+        return response()->json([
+            'saved' => true,
+            'saved_count' => $saved,
+            'saved_rows' => $this->tahfidzSavedRows($adminBook, $group, array_keys($scores)),
+        ]);
+    }
+
+    /**
+     * Baris nilai tahfidz terkini untuk respons autosave (nr_final per santri).
+     *
+     * @param  array<int, string>  $studentIds
+     * @return array<int, array{student_id: string, nr_final: ?float}>
+     */
+    private function tahfidzSavedRows(TeacherAdminBook $book, ?TahfidzGroup $group, array $studentIds): array
+    {
+        if ($studentIds === []) {
+            return [];
+        }
+
+        $query = \App\Models\TahfidzGradebookScore::query()
+            ->whereIn('student_id', $studentIds);
+
+        if ($group) {
+            $query->where('tahfidz_gradebook_id', $this->tahfidzGradebookFor($book, $group)?->id);
+        } else {
+            $query->whereNull('tahfidz_gradebook_id')
+                ->where('study_group_id', $book->study_group_id)
+                ->where('academic_year_id', $book->academic_year_id);
+        }
+
+        return $query->get()
+            ->map(fn ($row) => [
+                'student_id' => (string) $row->student_id,
+                'nr_final' => $row->nr_final !== null ? (float) $row->nr_final : null,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * Simpan nilai tahfidz per rombel (tanpa buku halaqah).
      *
      * Baris ditulis ke tahfidz_gradebook_scores dengan study_group_id rombel
@@ -1790,6 +1893,9 @@ class NilaiGuruController extends Controller
 
         try {
             switch ($request->input('type')) {
+                case 'tahfidz':
+                    return $this->autoSaveTahfidz($request, $book);
+
                 case 'formatif':
                     $savedRows = $this->saveFormatifRows($book, (array) ($data['formatif'] ?? []));
                     $saved = $savedRows !== [];
