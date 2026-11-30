@@ -188,8 +188,10 @@ class NilaiKelasController extends Controller
             ->values();
 
         // Susunan kolom mengikuti pengaturan TINGKAT di Peta Kurikulum:
-        // blok Pondok lebih dulu, lalu Dinas, sesuai nomor urut.
+        // blok Pondok lebih dulu, lalu Dinas, sesuai nomor urut. Untuk Kelas
+        // 11 & 12, kolom dibatasi mapel jurusan rombel ini saja.
         $orderService = app(\App\Services\RaporSubjectOrderService::class);
+        $subjectMap = $orderService->filterByTrack($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
         $subjectMap = $orderService->sortSubjects($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
 
         // FALLBACK MAPEL: buku admin belum dibuat, tetapi rombel sudah punya
@@ -206,7 +208,9 @@ class NilaiKelasController extends Controller
                 ->filter()
                 ->values();
 
-            $subjectMap = app(\App\Services\RaporSubjectOrderService::class)
+            $subjectMap = $orderService
+                ->filterByTrack($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
+            $subjectMap = $orderService
                 ->sortSubjects($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
 
             if ($subjectMap->isNotEmpty()) {
@@ -1500,9 +1504,11 @@ class NilaiKelasController extends Controller
             ->values();
 
         // Susunan kolom mengikuti pengaturan TINGKAT di Peta Kurikulum:
-        // blok Pondok lebih dulu, lalu Dinas, sesuai nomor urut.
-        $subjectMap = app(\App\Services\RaporSubjectOrderService::class)
-            ->sortSubjects($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
+        // blok Pondok lebih dulu, lalu Dinas, sesuai nomor urut. Untuk Kelas
+        // 11 & 12, kolom dibatasi mapel jurusan rombel ini saja.
+        $orderService = app(\App\Services\RaporSubjectOrderService::class);
+        $subjectMap = $orderService->filterByTrack($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
+        $subjectMap = $orderService->sortSubjects($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
 
         $bookMap = $subjectMap->mapWithKeys(fn ($s) => [
             $s->id => TeacherAdminBook::with('subject', 'kktp')
