@@ -106,10 +106,19 @@
         return (inp ? inp.value : cell.textContent).trim();
     }
 
-    // Kolom nomor (#, No) dan NIS tidak bisa diurutkan: nomor baris hanya
-    // mengikuti urutan tampil, dan urutan NIS membuat daftar terkelompok
-    // menurut nama depan, bukan abjad.
-    var LOCKED = ['#', 'no', 'nomor', 'nis'];
+    // Kolom nomor (#, No) tidak bisa diurutkan karena isinya hanya nomor
+    // baris. Kolom NIS DAN Nama bisa diklik: NIS diurutkan sebagai angka
+    // (9 sebelum 10, "AMPi 024001" menurut angkanya), nama sebagai teks A–Z.
+    var LOCKED = ['#', 'no', 'nomor'];
+
+    // NIS boleh berawalan huruf ("AMPi 024001", "2024/AB/001"). Semua digit
+    // dipadatkan agar dibandingkan sebagai angka, sisanya sebagai teks.
+    function nisKey(text) {
+        var raw = String(text || '').trim();
+        var digits = raw.replace(/\D/g, '');
+
+        return [digits === '' ? 1 : 0, digits === '' ? 0 : Number(digits), raw.toLowerCase()];
+    }
 
     function initSort(table) {
         headerColumns(table).forEach(function (entry) {
@@ -117,6 +126,8 @@
             var idx = entry.colIndex;
             var label = th.textContent.trim().toLowerCase();
             if (LOCKED.indexOf(label) !== -1) return;
+
+            var isNis = label === 'nis';
 
             th.style.cursor = 'pointer';
             th.addEventListener('click', function () {
@@ -126,6 +137,17 @@
                 var flip = dir === 'desc' ? -1 : 1;
 
                 rowsOf(table).sort(function (a, b) {
+                    if (isNis) {
+                        var ka2 = nisKey(cellText(a.children[idx]));
+                        var kb2 = nisKey(cellText(b.children[idx]));
+
+                        for (var i = 0; i < 3; i++) {
+                            if (ka2[i] !== kb2[i]) return (ka2[i] < kb2[i] ? -1 : 1) * flip;
+                        }
+
+                        return 0;
+                    }
+
                     var va = cellVal(a.children[idx]);
                     var vb = cellVal(b.children[idx]);
                     if (va === null && vb === null) return 0;
