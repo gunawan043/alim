@@ -55,6 +55,9 @@
         ?: \App\Support\ArabicText::formatDate(\Carbon\Carbon::parse($printDate));
     $hijriDateLatin = \App\Support\ArabicText::formatHijriDateLatin(\Carbon\Carbon::parse($printDate));
     $printDateAr = \App\Support\ArabicText::formatDate(\Carbon\Carbon::parse($printDate));
+    // Lebar teks "Kota, " (px, font 6.2pt) untuk menjorokkan baris Hijriah
+    // agar awal kedua baris tanggal sejajar.
+    $cityPrefixWidth = (int) round(mb_strlen($printCity.', ') * 1.6);
     $waliNupy = $studyGroup->homeroomTeacher?->employment?->nupy
         ?? $studyGroup->homeroomTeacher?->gtkProfile?->nupy;
 
@@ -426,6 +429,28 @@
             line-height: 1.3;
         }
 
+        /* Tanggal di atas nama jabatan kolom kanan. Baris kedua dijorokkan
+           selebar "Kota, " agar awal kedua baris sejajar. */
+        .approval-date {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .approval-date td {
+            width: auto;
+            padding: 0;
+            text-align: right;
+            font-size: 6.2pt;
+            line-height: 1.2;
+            white-space: nowrap;
+            vertical-align: top;
+        }
+        .approval-date-col {
+            text-align: right;
+        }
+        .approval-date-col .role,
+        .approval-date-col .role-ar {
+            text-align: right;
+        }
         .sig-area {
             display: flex;
             align-items: flex-end;
@@ -729,38 +754,6 @@
             </tbody>
         </table>
 
-        {{-- Diberikan di & tanggal: diletakkan sebelum blok tanda tangan --}}
-        <table class="issued">
-            <tr>
-                <td class="issued-id">
-                    <table class="issued-inner">
-                        <tr>
-                            <td class="lbl">{{ $li('diberikan_di') }}</td>
-                            <td class="sep">:</td>
-                            <td>{{ $printCity }}</td>
-                        </tr>
-                        <tr>
-                            <td class="lbl">{{ $li('tanggal') }}</td>
-                            <td class="sep">:</td>
-                            <td>
-                                {{ $printDateLatin }} M<br>
-                                {{ $hijriDateLatin }}
-                            </td>
-                        </tr>
-                    </table>
-                </td>
-                <td class="issued-ar">
-                    <div>{!! $ar($la('diberikan_di').' : '.\App\Support\ArabicText::cityName($printCity)) !!}</div>
-                    <table class="issued-ar-dates" dir="rtl">
-                        <tr>
-                            <td class="lbl">{!! $ar($la('tanggal').' :') !!}</td>
-                            <td class="val">{!! $ar($printDateAr.' مـ') !!}<br>{!! $ar($hijriDate) !!}</td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
-        </table>
-
         {{-- Pengesahan --}}
         @php
             // Ruang tanda tangan mengikuti gambar yang benar-benar ada; bila
@@ -793,7 +786,25 @@
                     <div class="sig-name">{{ $waliName ?? '................................' }}</div>
                     <div class="sig-detail">{{ $li('nip') }} {{ $waliNupy ?? '...................' }}</div>
                 </td>
-                <td>
+                <td class="approval-date-col">
+                    {{-- Tanggal (Masehi + Hijriah) diletakkan di ATAS nama
+                         jabatan; baris kedua sejajar dengan awal baris
+                         pertama. --}}
+                    {{-- Tanggal (Masehi + Hijriah) di ATAS nama jabatan. Baris
+                         kedua dijorokkan selebar "Kota, " (sel kosong) agar
+                         awal kedua baris sejajar. --}}
+                    <table class="approval-date" dir="ltr">
+                        <tr>
+                            <td class="date-cell" colspan="2">
+                                <span class="date-city">{{ $printCity }},</span>
+                                {{ $printDateLatin }} M
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="date-pad-cell" style="width: {{ $cityPrefixWidth }}px;"></td>
+                            <td class="date-cell">{{ $hijriDateLatin }}</td>
+                        </tr>
+                    </table>
                     <div class="role">{{ $li('mengetahui_kepala') }}</div>
                     <div class="role-ar">{!! $ar($la('mengetahui_kepala')) !!}</div>
                     <div class="sig-area" style="height: {{ $sigAreaHeight }}mm;">

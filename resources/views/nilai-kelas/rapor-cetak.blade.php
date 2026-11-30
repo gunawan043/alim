@@ -33,11 +33,15 @@
         : (string) $value;
     $printDate = $distributionDate ?? now();
     $printCity = $distributionCity ?: ($studyGroup->school?->city?->display_name ?? 'Mataram');
-    $hijriDate = $isArabic
+    // Tanggal diletakkan di atas nama jabatan: "Kota, <Masehi>" lalu baris
+    // kedua "<Hijriah>" yang rata dengan awal baris Masehi (bukan di tengah).
+    // Kota sengaja dipisah dari tanggalnya supaya baris kedua bisa menjorok.
+    $printMasehiText = $isArabic
+        ? \App\Support\ArabicText::formatDate($printDate)
+        : \App\Support\ArabicText::formatMasehiDate($printDate);
+    $printHijriText = $isArabic
         ? (\App\Support\ArabicText::formatHijriDate($printDate) ?: \App\Support\ArabicText::formatDate($printDate))
-        : '';
-    // Rapor Indonesia juga mencantumkan tanggal Hijriah di samping tanggal Masehi.
-    $hijriDateLatin = $isArabic ? '' : \App\Support\ArabicText::formatHijriDateLatin($printDate);
+        : \App\Support\ArabicText::formatHijriDateLatin($printDate);
     $layout = array_merge(\App\Models\RaporDistributionSetting::defaultLayout(), $layout ?? []);
     // Kolom Bobot & Jumlah hanya untuk rapor SAS (nilai akhir).
     $showBobot = (($santri[array_key_first($santri)]['Jenis'] ?? 'sts') === 'sas');
@@ -241,29 +245,20 @@
         }
         .signature-stack {
             position: relative;
-            display: inline-block;
+            display: block;
+            margin: 0 auto;
             vertical-align: bottom;
         }
-        .signature-image {
+        /* Dompdf tidak mendukung absolut/transform: gambar TTD & stempel
+           dijadikan blok biasa yang ditumpuk, bukan diposisikan absolut. */
+        .signature-stack .stamp-image,
+        .signature-stack .ttd-image {
             display: block;
-            object-fit: contain;
-        }
-        .signature-stack .stamp-image {
-            position: absolute;
-            left: 50%;
-            top: 50%;
-            transform: translate(-50%, -50%);
-            z-index: 1;
-            opacity: 0.9;
+            margin: 0 auto -100%;
             object-fit: contain;
         }
         .signature-stack .ttd-image {
-            position: absolute;
-            left: 50%;
-            bottom: 0;
-            transform: translateX(-50%);
-            z-index: 2;
-            object-fit: contain;
+            margin-top: 0;
         }
         .signature-line {
             letter-spacing: 1px;
@@ -502,11 +497,11 @@
             vertical-align: top;
             padding: 0 8px;
         }
-        /* Tanggal duduk di kolom kanan, sebaris dengan judul TTD, supaya jarak
-           dari tanggal ke garis tanda tangan selalu sama dengan kolom lain.
-           Dulu tanggal memakai baris colspan sendiri; begitu tanggal menjadi
-           dua baris (Masehi + Hijriah) tinggi baris itu berubah dan jarak ke
-           tanda tangan jadi tidak seragam. */
+        /* Kolom kanan memuat judul Kepala Sekolah dan tanggal di atas nama
+           jabatan. Baris kedua tanggal (Hijriah) dijorokkan selebar "Kota, "
+           agar awal kedua baris sejajar. Jangan memakai float: Dompdf
+           mengabaikan tinggi float di dalam sel sehingga tanggal menimpa
+           baris tanda tangan di bawahnya. */
         .ttd-grid td.ttd-date {
             text-align: right;
             vertical-align: top;
@@ -515,19 +510,38 @@
             line-height: 1.25;
             position: relative;
         }
-        /* Dua baris tanggal (Masehi & Hijriah) rata pada kolom tanggal.
-           Jangan memakai float: Dompdf mengabaikan tinggi float di dalam sel
-           sehingga tanggal menimpa baris tanda tangan di bawahnya. */
-        .date-lines {
-            line-height: 1.25;
-            white-space: nowrap;
-            /* Dirapatkan ke kerangka: judul Kepala Sekolah tetap sebaris
-               dengan judul lain, dan tanggal tidak mendorong garis TTD
-               turun seperti sebelumnya. */
-            margin-top: 0.4mm;
+        /* Pembungkus judul + tanggal di kolom kanan. */
+        .ttd-date-wrap {
+            width: 100%;
+            border-collapse: collapse;
         }
-        /* Kolom TTD di kiri: tanggal memakai kolom kanan, jadi lebar kolom
-           judul disamakan agar tiga tanda tangan tetap sejajar. */
+        .ttd-date-wrap td {
+            border: none;
+            padding: 0;
+            vertical-align: top;
+        }
+        /* min-height dari .ttd-title tidak perlu di sini: tingginya sudah
+           ditentukan lewat atribut height sel agar selaras dengan judul di
+           kolom lain (min-height membuat sel ini lebih tinggi ~1mm). */
+        .ttd-date-wrap td.ttd-title-flat {
+            min-height: 0;
+            line-height: 1.3;
+        }
+        .date-lines-tbl {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 1.2mm;
+            line-height: 1.2;
+        }
+        .date-lines-tbl td {
+            border: none;
+            padding: 0;
+            font-size: {{ $layout['footer_font_size'] + 1 }}pt;
+            line-height: 1.2;
+            white-space: nowrap;
+            vertical-align: top;
+        }
+        /* Kolom TTD berlebar sama agar tiga tanda tangan tetap sejajar. */
         .ttd-grid td.ttd-col {
             width: 33.33%;
             text-align: center;
@@ -827,6 +841,8 @@
     @php
         // Ruang tanda tangan mengikuti gambar yang benar-benar ada; bila belum
         // ada TTD/stempel, cukup 10mm agar tidak menyisakan ruang kosong.
+        $footerPt = (float) ($layout['footer_font_size'] ?? 9) + 1;
+        $titleRowMm = round($footerPt * 1.3 * 0.3528, 2);
         $sigAreaHeight = max(
             ! empty($ttdWaliBase64) ? (float) ($layout['ttd_wali_height'] ?? 0) : 0,
             ! empty($ttdKspBase64) ? (float) ($layout['ttd_ksp_height'] ?? 0) : 0,
@@ -837,10 +853,22 @@
     @endphp
     <table class="ttd-grid" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
         @php
-            $masehiDate = $isArabic
-                ? \App\Support\ArabicText::formatDate($printDate).' مـ'
-                : \App\Support\ArabicText::formatMasehiDate($printDate).' M';
-            $hijriLine = $isArabic ? $hijriDate : $hijriDateLatin;
+            // Tanggal: baris 1 "Kota, <Masehi>", baris 2 "<Hijriah>" yang
+            // rata dengan awal baris Masehi. Baris 2 disisipi spasi selebar
+            // "Kota, " sehingga awal keduanya sejajar tanpa menjorok ke tengah.
+            $cityPrefix = $cityText($printCity).($isArabic ? '، ' : ', ');
+            $cityPrefixWidth = max(0, (int) round(mb_strlen($cityPrefix) * 2.45));
+            $masehiDate = $printMasehiText.($isArabic ? ' مـ' : ' M');
+            $hijriLine = $printHijriText;
+            // Dua sel judul (panel kiri/kanan) harus setinggi satu baris judul
+            // saja — 1.3em + leading Dompdf. Ditaruh eksplisit karena judul
+            // kanan berada di tabel bersarang sehingga tingginya tidak sama.
+            // Judul kanan memakai baris tabel sendiri setinggi baris judul
+            // kolom lain. Tanggal = 2 baris, jadi garis TTD kanan turun
+            // sebesar tinggi baris tanggal; ruang TTD kanan dipotong sama
+            // banyak agar total tinggi kolom tetap identik.
+            $dateBlockMm = round(2 * $footerPt * 1.2 * 0.3528, 2);
+            $sigAreaRightMm = max(4.0, $sigAreaHeight - $dateBlockMm);
         @endphp
         <tr>
             <td class="ttd-col">
@@ -862,12 +890,34 @@
                 <div class="ttd-name"><strong>{!! $text(($isArabic && ! empty($waliNameAr)) ? $waliNameAr : ($waliName ?? '................................')) !!}</strong></div>
                 <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($waliNupy ?? '...................') }}</div>
             </td>
-            {{-- Kolom kanan: judul dan tanda tangan sama persis dengan dua
-                 kolom lain. Tanggal diletakkan setelah NUPY agar tidak
-                 menggeser tinggi garis tanda tangan. --}}
+            {{-- Kolom kanan: tabel bersarang dua baris — baris 1 judul (sejajar
+                 dengan judul dua kolom lain) dan baris 2 tanggal. Tanggal jadi
+                 berada di ATAS Nama/NUPY kepala sekolah. --}}
             <td class="ttd-date" style="text-align: {{ $isArabic ? 'center' : 'right' }};">
-                <div class="ttd-title">{!! $text($label('mengetahui_kepala')) !!}</div>
-                <div class="ttd-sig-area" style="height: {{ $sigAreaHeight }}mm;">
+                <table class="ttd-date-wrap" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
+                    <tr>
+                        <td class="ttd-title ttd-title-flat" style="height: {{ $titleRowMm }}mm;">{!! $text($label('mengetahui_kepala')) !!}</td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <table class="date-lines-tbl" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
+                                <tr>
+                                    <td class="date-cell" style="text-align: {{ $isArabic ? 'left' : 'right' }};" colspan="2">
+                                        <span class="date-city">{!! $text($cityText($printCity)) !!}{{ $isArabic ? '،' : ',' }}</span>
+                                        {!! $text($masehiDate) !!}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    {{-- Sel kosong selebar "Kota, " agar baris
+                                         Hijriah sejajar dengan awal baris Masehi. --}}
+                                    <td class="date-pad-cell" style="width: {{ $cityPrefixWidth }}px;"></td>
+                                    <td class="date-cell" style="text-align: {{ $isArabic ? 'left' : 'right' }};">{!! $text($hijriLine) !!}</td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+                <div class="ttd-sig-area" style="height: {{ $sigAreaRightMm }}mm;">
                     <div class="signature-stack"
                          style="width: {{ max((float) $layout['ttd_ksp_width'], (float) $layout['stamp_width']) }}mm; height: {{ max((float) $layout['ttd_ksp_height'], (float) $layout['stamp_height']) }}mm;">
                         @if(! ($hideTtdStamp ?? false) && ($layout['show_stamp'] ?? false) && ! empty($stampBase64))
@@ -885,11 +935,6 @@
                 <div class="signature-line">____________________</div>
                 <div class="ttd-name"><strong>{!! $text(($isArabic && ! empty($kspNameAr)) ? $kspNameAr : ($principal['display_name'] ?? $studyGroup->school?->principal_full_name ?? '................................')) !!}</strong></div>
                 <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($principal['nupy'] ?? $studyGroup->school?->principal_nupy_display ?? '...................') }}</div>
-                <div class="date-lines">
-                    <span class="date-city">{!! $text($cityText($printCity)) !!}{{ $isArabic ? '،' : ',' }}</span>
-                    {!! $text($masehiDate) !!}<br>
-                    {!! $text($hijriLine) !!}
-                </div>
             </td>
         </tr>
     </table>
