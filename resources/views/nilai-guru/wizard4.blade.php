@@ -107,7 +107,7 @@
                                 <tr data-student="{{ $s->student_id }}" data-name-prefix="formatif[{{ $s->student_id }}]">
                                     <td class="text-center fw-bold text-muted" style="vertical-align:middle;">{{ $i + 1 }}</td>
                                     <td class="text-muted text-center"><code>{{ $s->student->nis ?? '-' }}</code></td>
-<td><span class="">{{ $s->student->name }}</span>                                    </td>
+<td><span class="">{{ mb_strtoupper($s->student->name) }}</span>                                    </td>
                                     @php
                                         $tfAspects = [
                                             'lkpd' => ['scores' => $n->lkpd_scores ?? [], 'scalar' => $n->skor_lkpd ?? null],

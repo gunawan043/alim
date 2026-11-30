@@ -200,7 +200,7 @@
                                                 data-status="{{ $cur }}">
                                                 <td class="text-center text-muted">{{ $i + 1 }}</td>
                                                 <td class="text-muted"><code>{{ $s->student->nis ?? '-' }}</code></td>
-                                                <td class=""><span class="">{{ $s->student->name }}</span></td>
+                                                <td class=""><span class="">{{ mb_strtoupper($s->student->name) }}</span></td>
                                                 <td>
                                                     <div class="status-group d-inline-flex gap-2" data-sid="{{ $s->student_id }}">
                                                         @foreach(['hadir' => 'H', 'terlambat' => 'T', 'sakit' => 'S', 'izin' => 'I', 'alpa' => 'A'] as $st => $letter)

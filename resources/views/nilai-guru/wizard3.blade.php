@@ -222,7 +222,7 @@
                                 <tr>
                                     <td class="text-center fw-bold text-muted">{{ $i + 1 }}</td>
                                     <td class="text-muted text-center"><code>{{ $s->student->nis ?? '-' }}</code></td>
-<td><span class="">{{ $s->student->name }}</span>                                    </td>
+<td><span class="">{{ mb_strtoupper($s->student->name) }}</span>                                    </td>
                                     @foreach($columns as $col)
                                         @if($col['id'] === 's6')
                                             @php
