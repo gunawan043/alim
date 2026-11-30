@@ -278,12 +278,16 @@ class RaporSubjectOrderService
             ->when($academicYearId, fn ($q) => $q->forAcademicYear($academicYearId))
             ->orderByAcademicYearFirst()
             ->get()
-            ->sortBy(fn (GradeLevelSubject $meta) => [
-                // Jurusan rombel didahulukan, lalu mapel umum, terakhir
-                // baris jurusan lain — yang hanya jadi cadangan tampilan.
-                ! RombelSubjectProvisioner::isTrackUmum($meta->track)
-                    && strtolower(trim((string) $meta->track)) === $peminatan ? 0 : 1,
-            ])
+            ->sortBy(fn (GradeLevelSubject $meta) => sprintf(
+                // Kunci STRING, bukan array: perbandingan array berhenti di
+                // jumlah elemen sehingga prioritas jurusan tidak berlaku.
+                // 0 = baris jurusan rombel ini, 1 = mapel umum, 2 = jurusan lain.
+                '%d|%06d',
+                RombelSubjectProvisioner::isTrackUmum($meta->track)
+                    ? 1
+                    : (strtolower(trim((string) $meta->track)) === $peminatan ? 0 : 2),
+                (int) $meta->sort_order,
+            ))
             ->unique('subject_id')
             ->keyBy('subject_id');
     }
