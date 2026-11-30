@@ -409,14 +409,17 @@
             font-weight: bold;
             text-align: center;
             padding: 2px 4px;
-            /* Label naskah rapor memakai huruf kapital (JUMLAH NILAI,
-               RATA-RATA, PREDIKAT); tidak berlaku untuk aksara Arab. */
-            text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
         }
+        /* Label naskah rapor memakai huruf kapital (JUMLAH NILAI, RATA-RATA,
+           PREDIKAT). Diterapkan per label, bukan pada td.summary, supaya
+           tidak menimpa ukuran font blok predikat; tidak untuk aksara Arab. */
         table.nilai tr.summary td.summary-label {
             text-align: left;
             padding-left: 4px;
-            white-space: nowrap;
+            /* Label boleh turun baris bila terlalu panjang — dengan begitu
+               ":" dan nilainya tidak tertimpa. */
+            white-space: normal;
+            text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
         }
         /* ":" rata kiri di kolom KKTP, nilainya rata kiri di kolom BOBOT —
            begitu posisi ":" dan nilai konsisten untuk kedua baris. */
@@ -431,25 +434,26 @@
             white-space: nowrap;
         }
         /* Blok predikat (merge kolom NILAI..KETERANGAN): label "PREDIKAT:"
-           menempel di kiri sel, nilai predikat di tengah-tengah sel — seperti
-           naskah. Nilai predikat +2pt dari ukuran font tabel. */
+           di kiri sel, nilai predikat menyusul. SELURUH blok — label dan
+           nilai — memakai ukuran +2pt dari ukuran font tabel. */
         table.nilai tr.summary td.summary-pred {
             text-align: left;
             vertical-align: middle;
             padding-left: 6px;
+            font-size: {{ (float) $layout['table_font_size'] + 2 }}pt;
         }
         table.nilai tr.summary td.summary-pred .pred-label {
             text-align: left;
-            font-size: {{ (float) $layout['table_font_size'] }}pt;
+            font-size: {{ (float) $layout['table_font_size'] + 2 }}pt;
             white-space: nowrap;
+            text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
         }
         table.nilai tr.summary td.summary-pred .pred-value {
-            /* Nilai predikat menyusul label, rata kiri seperti naskah. */
+            /* Nilai predikat menyusul label, ukuran sama dengan labelnya. */
             text-align: left;
-            font-size: {{ (float) $layout['table_font_size'] + 2 }}pt !important;
+            font-size: {{ (float) $layout['table_font_size'] + 2 }}pt;
             line-height: 1.2;
             white-space: nowrap;
-            padding-left: 8mm;
         }
 
         /* Tinggi baris body dikunci agar seragam; header tetap menyesuaikan.
