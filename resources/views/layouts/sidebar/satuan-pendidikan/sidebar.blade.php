@@ -550,6 +550,14 @@
         && ! $hasTeachingAssignments
         && ! $teacherOnMapelTahfidz;
 
+    // Menu halaqah hanya disembunyikan untuk guru yang SEMATA-MATA memakai
+    // buku mapel tahfidz. Guru berjabatan tahfidz atau yang memang memegang
+    // halaqah tetap butuh pintu ke halaqahnya, meskipun juga mengampu mapel
+    // bertanda tahfidz — tanpa ini menunya hilang dan halaman terasa terkunci.
+    $showTahfidzHalaqahMenus = ! $teacherOnMapelTahfidz
+        || $isGuruTahfidz
+        || $isGuruHalaqah;
+
     // Label section mengikuti peran yang sedang dipakai, supaya GTK yang
     // merangkap Waka + Wali Kelas + Guru Mapel melihat batas yang jelas.
     $mengajarLabel  = $tahfidzOwnsTeacherMenus
@@ -618,7 +626,7 @@
     @if($showTahfidzTeacher)
         @include('layouts.sidebar.satuan-pendidikan.partials.modul-tahfidz', [
             'tahfidzMode' => 'teacher',
-            'showHalaqahMenus' => ! $teacherOnMapelTahfidz,
+            'showHalaqahMenus' => $showTahfidzHalaqahMenus,
         ])
     @endif
 
