@@ -55,9 +55,10 @@
         ?: \App\Support\ArabicText::formatDate(\Carbon\Carbon::parse($printDate));
     $hijriDateLatin = \App\Support\ArabicText::formatHijriDateLatin(\Carbon\Carbon::parse($printDate));
     $printDateAr = \App\Support\ArabicText::formatDate(\Carbon\Carbon::parse($printDate));
-    // Lebar teks "Kota, " (px, font 6.2pt) untuk menjorokkan baris Hijriah
-    // agar awal kedua baris tanggal sejajar.
-    $cityPrefixWidth = (int) round(mb_strlen($printCity.', ') * 1.6);
+    // Spasi tak terlihat (NBSP) selebar "Kota, " agar baris Hijriah sejajar
+    // dengan awal baris Masehi.
+    $NBSP = "\u{00A0}";
+    $cityIndentChars = mb_strlen($printCity.', ');
     $waliNupy = $studyGroup->homeroomTeacher?->employment?->nupy
         ?? $studyGroup->homeroomTeacher?->gtkProfile?->nupy;
 
@@ -790,19 +791,20 @@
                     {{-- Tanggal (Masehi + Hijriah) diletakkan di ATAS nama
                          jabatan; baris kedua sejajar dengan awal baris
                          pertama. --}}
-                    {{-- Tanggal (Masehi + Hijriah) di ATAS nama jabatan. Baris
-                         kedua dijorokkan selebar "Kota, " (sel kosong) agar
-                         awal kedua baris sejajar. --}}
+                    {{-- Tanggal (Masehi + Hijriah) di ATAS nama jabatan.
+                         Baris kedua dijorokkan selebar "Kota, " memakai spasi
+                         tak terlihat agar awal kedua baris sejajar. --}}
                     <table class="approval-date" dir="ltr">
                         <tr>
-                            <td class="date-cell" colspan="2">
+                            <td class="date-cell">
                                 <span class="date-city">{{ $printCity }},</span>
                                 {{ $printDateLatin }} M
                             </td>
                         </tr>
                         <tr>
-                            <td class="date-pad-cell" style="width: {{ $cityPrefixWidth }}px;"></td>
-                            <td class="date-cell">{{ $hijriDateLatin }}</td>
+                            <td class="date-cell">
+                                <span class="date-indent">{{ str_repeat($NBSP, $cityIndentChars) }}</span>{{ $hijriDateLatin }}
+                            </td>
                         </tr>
                     </table>
                     <div class="role">{{ $li('mengetahui_kepala') }}</div>

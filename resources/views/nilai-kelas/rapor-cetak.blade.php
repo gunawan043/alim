@@ -393,14 +393,32 @@
             width: 20%;
         }
 
-        /* Baris ringkasan SAS menempel pada tabel nilai (sama seperti bilingual). */
+        /* Ringkasan SAS: menempel pada tabel nilai, meniru naskah —
+           "JUMLAH NILAI : … | PREDIKAT: …" lalu "RATA-RATA : …".
+           Lebar kolom mengikuti tabel nilai (5.1 + 31.6 + 8.2 x3 = 69.3%). */
         table.nilai tr.summary td {
             font-weight: bold;
             text-align: center;
+            padding: 2px 4px;
         }
         table.nilai tr.summary td.summary-label {
-            text-align: {{ $isArabic ? 'right' : 'left' }};
-            padding-{{ $isArabic ? 'right' : 'left' }}: 6px;
+            text-align: left;
+            padding-left: 6px;
+            white-space: nowrap;
+        }
+        table.nilai tr.summary td.summary-colon {
+            width: 2%;
+            text-align: center;
+        }
+        table.nilai tr.summary td.summary-label {
+            font-weight: bold;
+        }
+        table.nilai tr.summary td.summary-val {
+            text-align: center;
+        }
+        /* Predikat mengisi sisa lebar (kolom keterangan). */
+        table.nilai tr.summary td.summary-pred {
+            text-align: center;
         }
 
         /* Tinggi baris body dikunci agar seragam; header tetap menyesuaikan. */
@@ -503,6 +521,7 @@
            mengabaikan tinggi float di dalam sel sehingga tanggal menimpa
            baris tanda tangan di bawahnya. */
         .ttd-grid td.ttd-date {
+            width: 40%;
             text-align: right;
             vertical-align: top;
             padding: 0 8px;
@@ -510,40 +529,29 @@
             line-height: 1.25;
             position: relative;
         }
-        /* Pembungkus judul + tanggal di kolom kanan. */
-        .ttd-date-wrap {
+        /* Blok tanggal di atas label jabatan kolom kanan. Baris Hijriah
+           dijorokkan selebar "Kota, " agar awal kedua baris sejajar; HANYA
+           baris kedua yang menjorok, bukan rata tengah. */
+        .date-lines {
             width: 100%;
             border-collapse: collapse;
-        }
-        .ttd-date-wrap td {
-            border: none;
-            padding: 0;
-            vertical-align: top;
-        }
-        /* min-height dari .ttd-title tidak perlu di sini: tingginya sudah
-           ditentukan lewat atribut height sel agar selaras dengan judul di
-           kolom lain (min-height membuat sel ini lebih tinggi ~1mm). */
-        .ttd-date-wrap td.ttd-title-flat {
-            min-height: 0;
-            line-height: 1.3;
-        }
-        .date-lines-tbl {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 1.2mm;
             line-height: 1.2;
+            margin-bottom: 0.6mm;
         }
-        .date-lines-tbl td {
+        .date-lines td {
             border: none;
             padding: 0;
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
             line-height: 1.2;
             white-space: nowrap;
             vertical-align: top;
+            text-align: {{ $isArabic ? 'left' : 'right' }};
         }
-        /* Kolom TTD berlebar sama agar tiga tanda tangan tetap sejajar. */
+        /* Kolom tanda tangan: kanan (tanggal + Kepala Sekolah) diberi porsi
+           lebih lebar agar dua baris tanggal tidak terpecah, dua kolom lain
+           dibagi sisa lebar secara merata. */
         .ttd-grid td.ttd-col {
-            width: 33.33%;
+            width: 30%;
             text-align: center;
             vertical-align: top;
         }
@@ -721,36 +729,34 @@
             @endforeach
 
             @if($showBobot)
-                {{-- Ringkasan SAS: menempel pada tabel, urutan sel mengikuti arah kolom. --}}
+                {{-- Ringkasan SAS disusun seperti naskah: blok label+":"+nilai
+                     selebar kolom NO..NILAI (69.3%), kolom predikat mengisi
+                     sisa lebar (kolom keterangan). Urutan sel mengikuti arah
+                     kolom: LTR label di kiri, RTL label di kanan. --}}
                 @if($isArabic)
                     <tr class="summary">
-                        <td></td>
-                        <td colspan="2">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
-                        <td>{{ $num($data['JumlahBobot'] ?? '-') }}</td>
-                        <td colspan="3" class="summary-label">{!! $text($label('total_bobot')) !!}</td>
+                        {{-- RTL: hasil di sisi kanan (keterangan + jumlah) --}}
+                        <td class="summary-pred" rowspan="2">{!! $text($pred($data['Predikat'] ?? '-')) !!}</td>
+                        <td class="summary-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
+                        <td class="summary-colon">:</td>
+                        <td class="summary-label" colspan="4">{!! $text($label('jumlah_nilai')) !!}</td>
                     </tr>
                     <tr class="summary">
-                        <td colspan="4">{{ $num($data['Rata'] ?? '-') }}</td>
-                        <td colspan="3" class="summary-label">{!! $text($label('rata_rata')) !!}</td>
-                    </tr>
-                    <tr class="summary">
-                        <td colspan="4">{!! $text($pred($data['Predikat'] ?? '—')) !!}</td>
-                        <td colspan="3" class="summary-label">{!! $text($label('predikat')) !!}</td>
+                        <td class="summary-val" colspan="5">{{ $num($data['Rata'] ?? '-') }}</td>
+                        <td class="summary-colon">:</td>
+                        <td class="summary-label" colspan="3">{!! $text($label('rata_rata')) !!}</td>
                     </tr>
                 @else
                     <tr class="summary">
-                        <td colspan="3" class="summary-label">{!! $text($label('total_bobot')) !!}</td>
-                        <td>{{ $num($data['JumlahBobot'] ?? '-') }}</td>
-                        <td colspan="2">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
-                        <td></td>
+                        <td class="summary-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
+                        <td class="summary-colon">:</td>
+                        <td class="summary-val" colspan="3">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
+                        <td class="summary-pred" rowspan="2">{!! $text($label('predikat')) !!}:</td>
                     </tr>
                     <tr class="summary">
-                        <td colspan="3" class="summary-label">{!! $text($label('rata_rata')) !!}</td>
-                        <td colspan="4">{{ $num($data['Rata'] ?? '-') }}</td>
-                    </tr>
-                    <tr class="summary">
-                        <td colspan="3" class="summary-label">{!! $text($label('predikat')) !!}</td>
-                        <td colspan="4">{!! $text($pred($data['Predikat'] ?? '—')) !!}</td>
+                        <td class="summary-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
+                        <td class="summary-colon">:</td>
+                        <td class="summary-val" colspan="3">{{ $num($data['Rata'] ?? '-') }}</td>
                     </tr>
                 @endif
             @endif
@@ -839,10 +845,11 @@
 
     {{-- TTD: Orang Tua/Wali, Wali Kelas, Kepala Sekolah sejajar dalam satu baris --}}
     @php
+        // Spasi tak terlihat (NBSP) untuk menjorokkan baris tanggal Hijriah.
+        $NBSP = "\u{00A0}";
         // Ruang tanda tangan mengikuti gambar yang benar-benar ada; bila belum
         // ada TTD/stempel, cukup 10mm agar tidak menyisakan ruang kosong.
         $footerPt = (float) ($layout['footer_font_size'] ?? 9) + 1;
-        $titleRowMm = round($footerPt * 1.3 * 0.3528, 2);
         $sigAreaHeight = max(
             ! empty($ttdWaliBase64) ? (float) ($layout['ttd_wali_height'] ?? 0) : 0,
             ! empty($ttdKspBase64) ? (float) ($layout['ttd_ksp_height'] ?? 0) : 0,
@@ -857,14 +864,11 @@
             // rata dengan awal baris Masehi. Baris 2 disisipi spasi selebar
             // "Kota, " sehingga awal keduanya sejajar tanpa menjorok ke tengah.
             $cityPrefix = $cityText($printCity).($isArabic ? '، ' : ', ');
-            $cityPrefixWidth = max(0, (int) round(mb_strlen($cityPrefix) * 2.45));
+            // Jumlah karakter tak terlihat setara lebar "Kota, " pada font tanggal.
+            $cityIndentChars = max(0, mb_strlen($cityPrefix));
             $masehiDate = $printMasehiText.($isArabic ? ' مـ' : ' M');
             $hijriLine = $printHijriText;
-            // Dua sel judul (panel kiri/kanan) harus setinggi satu baris judul
-            // saja — 1.3em + leading Dompdf. Ditaruh eksplisit karena judul
-            // kanan berada di tabel bersarang sehingga tingginya tidak sama.
-            // Judul kanan memakai baris tabel sendiri setinggi baris judul
-            // kolom lain. Tanggal = 2 baris, jadi garis TTD kanan turun
+            // Tanggal = 2 baris di atas judul, jadi garis TTD kanan turun
             // sebesar tinggi baris tanggal; ruang TTD kanan dipotong sama
             // banyak agar total tinggi kolom tetap identik.
             $dateBlockMm = round(2 * $footerPt * 1.2 * 0.3528, 2);
@@ -894,29 +898,25 @@
                  dengan judul dua kolom lain) dan baris 2 tanggal. Tanggal jadi
                  berada di ATAS Nama/NUPY kepala sekolah. --}}
             <td class="ttd-date" style="text-align: {{ $isArabic ? 'center' : 'right' }};">
-                <table class="ttd-date-wrap" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
+                {{-- Tanggal diletakkan di ATAS label jabatan. Baris Hijriah
+                     dijorokkan selebar "Kota, " memakai sel kosong, agar awal
+                     kedua baris sejajar (Dompdf mengabaikan padding pada div). --}}
+                <table class="date-lines" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
                     <tr>
-                        <td class="ttd-title ttd-title-flat" style="height: {{ $titleRowMm }}mm;">{!! $text($label('mengetahui_kepala')) !!}</td>
+                        <td class="date-main">
+                            <span class="date-city">{!! $text($cityText($printCity)) !!}{{ $isArabic ? '،' : ',' }}</span>
+                            {!! $text($masehiDate) !!}
+                        </td>
                     </tr>
                     <tr>
-                        <td>
-                            <table class="date-lines-tbl" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
-                                <tr>
-                                    <td class="date-cell" style="text-align: {{ $isArabic ? 'left' : 'right' }};" colspan="2">
-                                        <span class="date-city">{!! $text($cityText($printCity)) !!}{{ $isArabic ? '،' : ',' }}</span>
-                                        {!! $text($masehiDate) !!}
-                                    </td>
-                                </tr>
-                                <tr>
-                                    {{-- Sel kosong selebar "Kota, " agar baris
-                                         Hijriah sejajar dengan awal baris Masehi. --}}
-                                    <td class="date-pad-cell" style="width: {{ $cityPrefixWidth }}px;"></td>
-                                    <td class="date-cell" style="text-align: {{ $isArabic ? 'left' : 'right' }};">{!! $text($hijriLine) !!}</td>
-                                </tr>
-                            </table>
+                        <td class="date-hijri">
+                            {{-- Spasi tak terlihat selebar "Kota, " supaya baris
+                                 kedua sejajar dengan awal baris pertama. --}}
+                            <span class="date-indent">{{ str_repeat($NBSP, $cityIndentChars) }}</span>{!! $text($hijriLine) !!}
                         </td>
                     </tr>
                 </table>
+                <div class="ttd-title">{!! $text($label('mengetahui_kepala')) !!}</div>
                 <div class="ttd-sig-area" style="height: {{ $sigAreaRightMm }}mm;">
                     <div class="signature-stack"
                          style="width: {{ max((float) $layout['ttd_ksp_width'], (float) $layout['stamp_width']) }}mm; height: {{ max((float) $layout['ttd_ksp_height'], (float) $layout['stamp_height']) }}mm;">
