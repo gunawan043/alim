@@ -976,8 +976,10 @@ class NilaiGuruController extends Controller
         $validated = $request->validate([
             'tahfidz_group_id' => 'nullable|exists:tahfidz_groups,id',
             'scores' => 'required|array',
+            'scores.*.npt' => 'nullable|numeric|min:0|max:100',
             'scores.*.ziyadah' => 'nullable|numeric|min:0|max:100',
             'scores.*.rabt' => 'nullable|numeric|min:0|max:100',
+            'scores.*.tikrar' => 'nullable|numeric|min:0|max:100',
             'scores.*.sts' => 'nullable|numeric|min:0|max:100',
             'scores.*.sas' => 'nullable|numeric|min:0|max:100',
         ]);
@@ -1053,7 +1055,7 @@ class NilaiGuruController extends Controller
                 }
 
                 $values = [];
-                foreach (['ziyadah', 'rabt', 'sts', 'sas'] as $key) {
+                foreach (['npt', 'ziyadah', 'rabt', 'tikrar', 'sts', 'sas'] as $key) {
                     $raw = $row[$key] ?? null;
                     $values[$key] = ($raw === null || $raw === '' || ! is_numeric($raw))
                         ? null
