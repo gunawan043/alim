@@ -57,6 +57,16 @@
     </li>
 
     @if($showHalaqahMenus)
+        {{-- Daftar halaqah adalah pintu masuk pekerjaan guru tahfidz, jadi
+             berdiri sendiri di level atas — bukan anak dari grup Santri &
+             Target. --}}
+        <li class="nav-item">
+            <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.halaqah.']) ? ' active' : '' }}"
+               href="{{ route('user.tahfidz.halaqah.index', ['userId' => $userId]) }}">
+                <i class="ri-team-line"></i><span>Daftar Halaqah</span>
+            </a>
+        </li>
+
         {{-- Buku nilai per halaqah: satu halaman untuk semua halaqah. --}}
         <li class="nav-item">
             <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.gradebook.']) ? ' active' : '' }}"
@@ -68,18 +78,12 @@
 
     @php
         $tahfidzSantriActive = isActiveAny($currentRoute, [
-            'user.tahfidz.halaqah.', 'user.tahfidz.progress.', 'user.tahfidz.targets.',
+            'user.tahfidz.progress.', 'user.tahfidz.targets.',
             'user.tahfidz.setoran.', 'user.tahfidz.monitoring.index',
         ]);
     @endphp
     <x-sidebar-section id="sp_sec_guru_tahfidz_santri" label="Santri &amp; Target" icon="ri-team-line"
         :open="$tahfidzSantriActive">
-        @if($showHalaqahMenus)
-            <li class="nav-item">
-                <a class="nav-link{{ isActiveAny($currentRoute, ['user.tahfidz.halaqah.']) ? ' active' : '' }}"
-                   href="{{ route('user.tahfidz.halaqah.index', ['userId' => $userId]) }}">Daftar Halaqah</a>
-            </li>
-        @endif
         <li class="nav-item">
             <a class="nav-link{{ isActiveAny($currentRoute, ['user.tahfidz.progress.']) ? ' active' : '' }}"
                href="{{ route('user.tahfidz.progress.index', ['userId' => $userId]) }}">Progres Hafalan</a>
