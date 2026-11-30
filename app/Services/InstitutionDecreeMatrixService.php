@@ -125,6 +125,7 @@ class InstitutionDecreeMatrixService
                 $schoolId,
                 $ayId,
                 $workUnitId,
+                $decree->id,
             );
         }
 

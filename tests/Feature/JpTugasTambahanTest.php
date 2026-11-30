@@ -163,6 +163,44 @@ class JpTugasTambahanTest extends TestCase
         $this->assertSame(7, $task->fresh()->weekly_hours, 'JP Guru Pendamping berasal dari Peta Kurikulum.');
     }
 
+    public function test_penyelarasan_tidak_menyentuh_sk_arsip(): void
+    {
+        $this->setPengaturan(3);
+
+        $current = \App\Models\InstitutionDecree::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'decree_type' => 'SK Pembagian Tugas',
+            'title' => 'SK Aktif',
+            'decree_number' => 'SK-1/JP/2026',
+            'issued_date' => '2026-07-01',
+            'effective_date' => '2026-07-01',
+        ]);
+
+        $arsip = \App\Models\InstitutionDecree::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'decree_type' => 'SK Pembagian Tugas',
+            'title' => 'SK Arsip',
+            'decree_number' => 'SK-2/JP/2026',
+            'issued_date' => '2026-06-01',
+            'effective_date' => '2026-06-01',
+        ]);
+
+        $task = $this->createTask(12);
+        $task->forceFill(['decree_id' => $arsip->id])->save();
+
+        $hasil = app(AdditionalTaskHours::class)->selaraskan(
+            $this->school->id,
+            $this->year->id,
+            $this->workUnit->id,
+            $current->id,
+        );
+
+        $this->assertSame(0, $hasil['diubah']);
+        $this->assertSame(12, $task->fresh()->weekly_hours, 'SK arsip yang sudah terbit tidak boleh diubah.');
+    }
+
     public function test_matriks_sk_menampilkan_jp_hasil_penyelarasan(): void
     {
         $this->setPengaturan(3);

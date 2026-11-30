@@ -76,6 +76,7 @@ class AdditionalTaskHours
      * kerja. Dipakai saat matriks SK dibuka/disimpan agar angka lama (mis.
      * wali kelas 12 JP) tidak terus terbawa.
      *
+     * @param  string|null  $decreeId  SK yang sedang dibuka; bila diisi, SK arsip tidak disentuh
      * @param  array<string, string>  $labels  type_id => nama (untuk laporan)
      * @return array{diubah:int, tanpa_pengaturan:int, rincian: array<int, array<string, mixed>>}
      */
@@ -83,6 +84,7 @@ class AdditionalTaskHours
         ?string $schoolId,
         ?string $academicYearId,
         ?string $workUnitId,
+        ?string $decreeId = null,
         array $labels = [],
     ): array {
         if (! $workUnitId) {
@@ -92,12 +94,19 @@ class AdditionalTaskHours
         $map = $this->forWorkUnit($workUnitId);
         $pendampingIds = $this->pendampingTypeIds();
 
+        // Hanya baris yang dipakai matriks SK: milik SK yang sedang dibuka
+        // atau tanpa SK. Baris SK arsip dibiarkan apa adanya agar dokumen SK
+        // yang sudah ditandatangani tidak ikut berubah.
         $query = OtherTeacherTask::query()
             ->where('work_unit_id', $workUnitId)
             ->where('is_active', true)
             ->whereNotNull('additional_task_type_id')
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
             ->when($academicYearId, fn ($q) => $q->where('academic_year_id', $academicYearId))
+            ->when(
+                $decreeId,
+                fn ($q) => $q->where(fn ($w) => $w->where('decree_id', $decreeId)->orWhereNull('decree_id'))
+            )
             ->when($pendampingIds !== [], fn ($q) => $q->whereNotIn('additional_task_type_id', $pendampingIds));
 
         $diubah = 0;
