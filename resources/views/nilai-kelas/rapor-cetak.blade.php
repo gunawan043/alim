@@ -588,8 +588,8 @@
         .date-lines {
             width: 100%;
             border-collapse: collapse;
+            margin-top: 0.8mm;
             line-height: 1.2;
-            margin-bottom: 0.6mm;
         }
         .date-lines td {
             border: none;
@@ -600,6 +600,10 @@
             vertical-align: top;
             text-align: {{ $isArabic ? 'left' : 'right' }};
         }
+        .date-lines td.date-indent {
+            padding: 0;
+        }
+
         /* Kolom tanda tangan: kanan (tanggal + Kepala Sekolah) diberi porsi
            lebih lebar agar dua baris tanggal tidak terpecah, dua kolom lain
            dibagi sisa lebar secara merata. */
@@ -951,29 +955,33 @@
     @endphp
     <table class="ttd-grid" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
         @php
-            // Tanggal: baris 1 "Kota, <Masehi>", baris 2 "<Hijriah>" yang
-            // rata dengan awal baris Masehi. Baris 2 disisipi spasi selebar
-            // "Kota, " sehingga awal keduanya sejajar tanpa menjorok ke tengah.
+            // Tanggal: "Kota, <Masehi>" lalu "<Hijriah>" yang dijorokkan
+            // selebar "Kota, " agar awal kedua baris sejajar. Tabel dua sel
+            // dipakai karena Dompdf mengabaikan padding/spasi pada div.
             $cityPrefix = $cityText($printCity).($isArabic ? '، ' : ', ');
-            // Jumlah karakter tak terlihat setara lebar "Kota, " pada font tanggal.
             $cityIndentChars = max(0, mb_strlen($cityPrefix));
             $masehiDate = $printMasehiText.($isArabic ? ' مـ' : ' M');
             $hijriLine = $printHijriText;
-            // Tanggal = 2 baris di atas judul, jadi garis TTD kanan turun
-            // sebesar tinggi baris tanggal; ruang TTD kanan dipotong sama
-            // banyak agar total tinggi kolom tetap identik.
-            $dateBlockMm = round(2 * $footerPt * 1.2 * 0.3528, 2);
-            $sigAreaRightMm = max(4.0, $sigAreaHeight - $dateBlockMm);
+            // Garis TTD kanan harus turun sebesar dua baris tanggal agar tetap
+            // sejajar; ruang TTD kanan dipotong sama banyak.
+            $dateLineMm = (float) $footerPt * 1.25 * 0.3528;
+            $dateIndentPx = max(1, (int) round($cityIndentChars * $footerPt * 0.32));
+            $sigAreaRightMm = max(4.0, $sigAreaHeight - 2 * $dateLineMm);
         @endphp
+        {{-- Baris 1: judul jabatan ketiga kolom, selalu sejajar. --}}
+        <tr class="ttd-head-row">
+            <td class="ttd-col"><div class="ttd-title">{!! $text($label('orang_tua')) !!}</div></td>
+            <td class="ttd-col"><div class="ttd-title">{!! $text($label('wali_kelas')) !!}</div></td>
+            <td class="ttd-date"><div class="ttd-title">{!! $text($label('mengetahui_kepala')) !!}</div></td>
+        </tr>
+        {{-- Baris 2: ruang tanda tangan, garis, nama, dan tanggal di kanan. --}}
         <tr>
             <td class="ttd-col">
-                <div class="ttd-title">{!! $text($label('orang_tua')) !!}</div>
                 <div class="ttd-sig-area" style="height: {{ $sigAreaHeight }}mm;"></div>
                 <div class="signature-line">____________________</div>
                 <div class="ttd-name">&nbsp;</div>
             </td>
             <td class="ttd-col">
-                <div class="ttd-title">{!! $text($label('wali_kelas')) !!}</div>
                 <div class="ttd-sig-area" style="height: {{ $sigAreaHeight }}mm;">
                     @if(! ($hideTtdStamp ?? false) && ($layout['show_ttd_wali'] ?? false) && ! empty($ttdWaliBase64))
                         <img src="{{ $ttdWaliBase64 }}" class="signature-image"
@@ -985,29 +993,21 @@
                 <div class="ttd-name"><strong>{!! $text(($isArabic && ! empty($waliNameAr)) ? $waliNameAr : ($waliName ?? '................................')) !!}</strong></div>
                 <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($waliNupy ?? '...................') }}</div>
             </td>
-            {{-- Kolom kanan: tabel bersarang dua baris — baris 1 judul (sejajar
-                 dengan judul dua kolom lain) dan baris 2 tanggal. Tanggal jadi
-                 berada di ATAS Nama/NUPY kepala sekolah. --}}
-            <td class="ttd-date" style="text-align: {{ $isArabic ? 'center' : 'right' }};">
-                {{-- Tanggal diletakkan di ATAS label jabatan. Baris Hijriah
-                     dijorokkan selebar "Kota, " memakai sel kosong, agar awal
-                     kedua baris sejajar (Dompdf mengabaikan padding pada div). --}}
+            <td class="ttd-date">
+                {{-- Tanggal di ATAS nama jabatan; garis TTD tetap sejajar karena
+                     ruang TTD kanan dipotong sebesar tinggi dua baris tanggal. --}}
                 <table class="date-lines" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
                     <tr>
-                        <td class="date-main">
+                        <td class="date-main" colspan="2">
                             <span class="date-city">{!! $text($cityText($printCity)) !!}{{ $isArabic ? '،' : ',' }}</span>
                             {!! $text($masehiDate) !!}
                         </td>
                     </tr>
                     <tr>
-                        <td class="date-hijri">
-                            {{-- Spasi tak terlihat selebar "Kota, " supaya baris
-                                 kedua sejajar dengan awal baris pertama. --}}
-                            <span class="date-indent">{{ str_repeat($NBSP, $cityIndentChars) }}</span>{!! $text($hijriLine) !!}
-                        </td>
+                        <td class="date-indent" style="width: {{ $dateIndentPx }}px;"></td>
+                        <td class="date-hijri">{!! $text($hijriLine) !!}</td>
                     </tr>
                 </table>
-                <div class="ttd-title">{!! $text($label('mengetahui_kepala')) !!}</div>
                 <div class="ttd-sig-area" style="height: {{ $sigAreaRightMm }}mm;">
                     <div class="signature-stack"
                          style="width: {{ max((float) $layout['ttd_ksp_width'], (float) $layout['stamp_width']) }}mm; height: {{ max((float) $layout['ttd_ksp_height'], (float) $layout['stamp_height']) }}mm;">
