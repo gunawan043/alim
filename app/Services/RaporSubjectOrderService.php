@@ -24,6 +24,51 @@ use Illuminate\Support\Str;
 class RaporSubjectOrderService
 {
     /**
+     * Saring mapel sesuai jurusan rombel (Kelas 11 & 12).
+     *
+     * Aturannya sama persis dengan yang dipakai saat mapel disebar ke rombel
+     * (RombelSubjectProvisioner::appliesTo), supaya rapor mencetak mapel yang
+     * benar-benar diterima rombel itu:
+     *  - mapel tanpa jurusan (umum) selalu ikut;
+     *  - mapel bertanda jurusan hanya ikut bila jurusannya sama dengan
+     *    jurusan rombel;
+     *  - rombel tanpa jurusan menerima semua mapel (belum dijuruskan).
+     *
+     * @param  Collection<int, Subject>  $subjects
+     * @return Collection<int, Subject>
+     */
+    public function filterByTrack(
+        Collection $subjects,
+        ?string $gradeLevelId,
+        ?string $academicYearId,
+        ?string $peminatan,
+    ): Collection {
+        if ($subjects->isEmpty() || ! $gradeLevelId) {
+            return $subjects;
+        }
+
+        $peminatan = strtolower(trim((string) $peminatan));
+
+        if ($peminatan === '') {
+            return $subjects;
+        }
+
+        $meta = $this->structureMeta($gradeLevelId, $academicYearId, $subjects->pluck('id')->all(), $peminatan);
+
+        return $subjects
+            ->filter(function (Subject $subject) use ($meta, $peminatan) {
+                $track = strtolower(trim((string) $meta->get($subject->id)?->track));
+
+                if ($track === '' || RombelSubjectProvisioner::isTrackUmum($track)) {
+                    return true;
+                }
+
+                return $track === $peminatan;
+            })
+            ->values();
+    }
+
+    /**
      * Urutkan mapel untuk rapor satu tingkat.
      *
      * @param  Collection<int, Subject>  $subjects

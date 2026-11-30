@@ -180,6 +180,11 @@ class RaporPdfService
             ->values();
 
         $orderService = app(RaporSubjectOrderService::class);
+
+        // Kelas 11 & 12: mapel bertanda jurusan hanya ikut bila jurusannya
+        // sama dengan jurusan rombel. Tanpa ini, mapel jurusan lain ikut
+        // tercetak (mis. mapel jurusan Bahasa muncul di rapor rombel IPA).
+        $subjectMap = $orderService->filterByTrack($subjectMap, $gradeLevelId, $selectedAyId, $peminatan);
         $subjectMap = $orderService->sortSubjects($subjectMap, $gradeLevelId, $selectedAyId, $peminatan);
 
         // Kelas 11 & 12 memakai daftar per rombel (penjurusan), tingkat lain per tingkat.
@@ -231,8 +236,11 @@ class RaporPdfService
             ->filter()
             ->values();
 
-        return app(RaporSubjectOrderService::class)
-            ->sortSubjects($subjects, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
+        $order = app(RaporSubjectOrderService::class);
+
+        $subjects = $order->filterByTrack($subjects, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
+
+        return $order->sortSubjects($subjects, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
     }
 
     /**
