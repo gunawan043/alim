@@ -70,7 +70,6 @@
                         <table class="table table-bordered table-hover align-middle mb-0 js-tools-table" style="min-width:900px;">
                             <thead class="table-light">
                                 <tr style="font-size:.80rem;">
-                                    <th style="vertical-align:middle;width:40px;min-width:40px;text-align:center;">#</th>
                                     <th style="vertical-align:middle;width:70px;min-width:70px;text-align:center;">NIS</th>
                                     <th style="vertical-align:middle;min-width:160px;">Nama Siswa</th>
                                     <th style="vertical-align:middle;width:90px;min-width:90px;text-align:center;">Jujur</th>
@@ -87,18 +86,8 @@
                                 @forelse($students as $i => $s)
                                 @php $p = $penghargaanMap->get($s->student_id); @endphp
                                 <tr>
-                                    <td class="text-center fw-bold text-muted" style="vertical-align:middle;">{{ $i + 1 }}</td>
                                     <td class="text-muted text-center"><code>{{ $s->student->nis ?? '-' }}</code></td>
-                                    <td>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <div class="avatar-xs">
-                                                <span class="avatar-title rounded-circle bg-primary text-white">
-                                                    {{ strtoupper(mb_substr(($__w = preg_split('/\s+/', trim((string) $s->student->name)))[0] ?? '', 0, 1) . (count($__w) > 1 ? mb_substr($__w[count($__w) - 1], 0, 1) : mb_substr($__w[0] ?? '', 1, 1))) }}
-                                                </span>
-                                            </div>
-                                            <span class="">{{ $s->student->name }}</span>
-                                        </div>
-                                    </td>
+                                    <td><span class="">{{ $s->student->name }}</span>                                    </td>
                                     <td><input type="number" name="penghargaan[{{ $s->student_id }}][jujur]" value="{{ $p->jujur ?? '' }}" min="0" max="100" placeholder="---" style="width:100%;min-width:70px;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     <td><input type="number" name="penghargaan[{{ $s->student_id }}][disiplin]" value="{{ $p->disiplin ?? '' }}" min="0" max="100" placeholder="---" style="width:100%;min-width:70px;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     <td><input type="number" name="penghargaan[{{ $s->student_id }}][peduli]" value="{{ $p->peduli ?? '' }}" min="0" max="100" placeholder="---" style="width:100%;min-width:70px;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>

@@ -198,18 +198,8 @@
                                             <tr class="presensi-row" data-sid="{{ $s->student_id }}"
                                                 data-name="{{ strtolower($s->student->name ?? '') }}"
                                                 data-status="{{ $cur }}">
-                                                <td class="text-center text-muted">{{ $i + 1 }}</td>
                                                 <td class="text-muted"><code>{{ $s->student->nis ?? '-' }}</code></td>
-                                                <td class="">
-                                                    <div class="d-flex align-items-center gap-2">
-                                                        <div class="avatar-xs">
-                                                            <span class="avatar-title rounded-circle bg-primary text-white">
-                                                                {{ strtoupper(mb_substr(($__w = preg_split('/\s+/', trim((string) $s->student->name)))[0] ?? '', 0, 1) . (count($__w) > 1 ? mb_substr($__w[count($__w) - 1], 0, 1) : mb_substr($__w[0] ?? '', 1, 1))) }}
-                                                            </span>
-                                                        </div>
-                                                        <span class="">{{ $s->student->name }}</span>
-                                                    </div>
-                                                </td>
+                                                <td class=""><span class="">{{ $s->student->name }}</span>                                                </td>
                                                 <td>
                                                     <div class="status-group d-inline-flex gap-2" data-sid="{{ $s->student_id }}">
                                                         @foreach(['hadir' => 'H', 'terlambat' => 'T', 'sakit' => 'S', 'izin' => 'I', 'alpa' => 'A'] as $st => $letter)
@@ -312,7 +302,6 @@
                                 <table class="table table-bordered table-hover align-middle mb-0 js-tools-table" id="presensiTable">
                                     <thead class="table-light">
                                         <tr>
-                                            <th style="width:50px">#</th>
                                             <th>Tanggal</th>
                                             <th>Hari</th>
                                             <th class="text-center">Hadir</th>
