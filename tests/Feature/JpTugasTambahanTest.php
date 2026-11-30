@@ -223,4 +223,15 @@ class JpTugasTambahanTest extends TestCase
         $this->assertSame(3, $baris['task_hours'], 'Matriks memakai JP dari pengaturan, bukan 12 tersimpan.');
         $this->assertSame(3, $task->fresh()->weekly_hours);
     }
+
+    public function test_editor_sk_menampilkan_jp_dari_pengaturan(): void
+    {
+        $this->setPengaturan(3);
+
+        // Baris lama: 12 JP tersimpan, pengaturan sudah 3.
+        $task = $this->createTask(12);
+
+        // Editor SK memakai hoursTampil(), bukan weekly_hours mentah.
+        $this->assertSame(3, app(AdditionalTaskHours::class)->hoursTampil($task));
+    }
 }

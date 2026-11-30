@@ -57,6 +57,27 @@ class AdditionalTaskHours
     }
 
     /**
+     * JP yang harus tampil untuk satu tugas tersimpan.
+     *
+     * Pengaturan satuan kerja adalah sumber tunggal. Guru Pendamping dan
+     * jenis tugas yang belum diatur tetap memakai angka tersimpan, karena
+     * keduanya tidak punya angka tetap di pengaturan.
+     *
+     * @param  array<string, float>  $map  hasil forWorkUnit()
+     */
+    public function hoursTampil(OtherTeacherTask $task, ?array $map = null): int
+    {
+        $map ??= $this->forWorkUnit($task->work_unit_id);
+        $typeId = (string) $task->additional_task_type_id;
+
+        if ($task->additionalTaskType?->isGuruPendamping() || ! array_key_exists($typeId, $map)) {
+            return (int) $task->weekly_hours;
+        }
+
+        return (int) round((float) $map[$typeId]);
+    }
+
+    /**
      * Id jenis tugas Guru Pendamping (JP dari Peta Kurikulum, bukan pengaturan).
      */
     public function pendampingTypeIds(): array

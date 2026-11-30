@@ -243,6 +243,9 @@ class InstitutionDecreeController extends Controller
                 ->when($workUnitId, fn ($q) => $q->where('work_unit_id', $workUnitId))
                 ->get();
 
+            $showHours = app(\App\Services\AdditionalTaskHours::class);
+            $showTaskHourMap = $showHours->forWorkUnit($workUnitId);
+
             $otherRows = OtherTeacherTask::with(['additionalTaskType:id,nama,kode', 'studyGroup:id,name'])
                 ->whereIn('teacher_id', $teacherIds)
                 ->whereNull('decree_id')
@@ -274,7 +277,7 @@ class InstitutionDecreeController extends Controller
                     ])->values()->all())
                     ->merge($otherRows->where('teacher_id', $teacher->id)->map(fn ($row) => [
                         'name' => $row->additionalTaskType?->nama ?? $row->task_name,
-                        'hours' => (int) $row->weekly_hours,
+                        'hours' => $row->hoursTampil($showTaskHourMap),
                         'code' => $row->additionalTaskType?->kode ?? $row->task_code,
                         'study_group_id' => $row->study_group_id,
                         'rombel' => $row->studyGroup?->name,
@@ -283,7 +286,7 @@ class InstitutionDecreeController extends Controller
             }
 
             // Sumber tunggal JP tugas tambahan: pengaturan satuan kerja.
-            $taskHourMap = app(\App\Services\AdditionalTaskHours::class)->forWorkUnit($workUnitId);
+            $taskHourMap = $showTaskHourMap;
 
             // SK Pembagian Tugas Mengajar hanya memakai jenis tugas milik
             // Tenaga Kependidikan Satuan Pendidikan. Tugas unit lain (UKS,
@@ -736,6 +739,12 @@ class InstitutionDecreeController extends Controller
             ])->values()->all())
             ->all();
 
+        // JP yang ditampilkan di editor memakai pengaturan satuan kerja, sama
+        // seperti matriks SK. Tanpa ini tugas lama (wali kelas 12 JP) tetap
+        // terbaca 12 di form padahal matriks sudah 3.
+        $hours = app(\App\Services\AdditionalTaskHours::class);
+        $taskHourMap = $hours->forWorkUnit($decree->school?->work_unit_id);
+
         $currentTasks = OtherTeacherTask::with([
             'additionalTaskType:id,nama,kode',
             'studyGroup:id,name',
@@ -748,7 +757,7 @@ class InstitutionDecreeController extends Controller
             ->groupBy('teacher_id')
             ->map(fn ($rows) => $rows->map(fn ($task) => [
                 'name' => $task->additionalTaskType?->nama ?? $task->task_name,
-                'hours' => (int) $task->weekly_hours,
+                'hours' => $hours->hoursTampil($task, $taskHourMap),
                 'code' => $task->additionalTaskType?->kode ?? $task->task_code,
                 'study_group_id' => $task->study_group_id,
                 'rombel' => $task->studyGroup?->name,
