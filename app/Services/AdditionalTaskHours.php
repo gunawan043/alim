@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\AdditionalTaskType;
 use App\Models\AdditionalTaskTypeWorkUnitHour;
+use App\Models\InstitutionDecree;
 use App\Models\OtherTeacherTask;
+use App\Models\School;
 
 /**
  * SUMBER TUNGGAL JP tugas tambahan (selain Guru Pendamping).
@@ -75,6 +77,34 @@ class AdditionalTaskHours
         }
 
         return (int) round((float) $map[$typeId]);
+    }
+
+    /**
+     * Selaraskan seluruh satuan pendidikan yang memakai satuan kerja ini.
+     * Dipakai saat pengaturan JP disimpan, agar data langsung sinkron tanpa
+     * menunggu matriks SK dibuka. SK arsip tidak disentuh.
+     *
+     * @return int jumlah tugas yang diubah
+     */
+    public function selaraskanSatuanKerja(string $workUnitId): int
+    {
+        $total = 0;
+
+        foreach (School::where('work_unit_id', $workUnitId)->where('is_active', true)->get() as $school) {
+            InstitutionDecree::where('school_id', $school->id)
+                ->where('status', '!=', 'archived')
+                ->get()
+                ->each(function (InstitutionDecree $decree) use ($school, $workUnitId, &$total) {
+                    $total += $this->selaraskan(
+                        $school->id,
+                        $decree->academic_year_id,
+                        $workUnitId,
+                        $decree->id,
+                    )['diubah'];
+                });
+        }
+
+        return $total;
     }
 
     /**

@@ -224,6 +224,36 @@ class JpTugasTambahanTest extends TestCase
         $this->assertSame(3, $task->fresh()->weekly_hours);
     }
 
+    public function test_simpan_pengaturan_langsung_menyelaraskan_data_sk(): void
+    {
+        $decree = \App\Models\InstitutionDecree::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'decree_type' => 'SK Pembagian Tugas',
+            'title' => 'SK Sinkron Otomatis',
+            'decree_number' => 'SK-4/JP/2026',
+            'issued_date' => '2026-07-01',
+            'effective_date' => '2026-07-01',
+            'status' => 'active',
+        ]);
+
+        $task = $this->createTask(12);
+        $task->forceFill(['decree_id' => $decree->id])->save();
+
+        // Alur simpan pengaturan: tulis JP, lalu turunkan ke semua SK
+        // non-arsip milik satuan kerja ini.
+        AdditionalTaskTypeWorkUnitHour::create([
+            'work_unit_id' => $this->workUnit->id,
+            'additional_task_type_id' => $this->wali->id,
+            'weekly_hours' => 3,
+        ]);
+
+        $total = app(AdditionalTaskHours::class)->selaraskanSatuanKerja($this->workUnit->id);
+
+        $this->assertSame(1, $total);
+        $this->assertSame(3, $task->fresh()->weekly_hours, 'Simpan pengaturan langsung menyelaraskan SK.');
+    }
+
     public function test_editor_sk_menampilkan_jp_dari_pengaturan(): void
     {
         $this->setPengaturan(3);

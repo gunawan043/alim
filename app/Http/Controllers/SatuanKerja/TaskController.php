@@ -95,7 +95,7 @@ class TaskController
             'hours.*' => 'nullable|numeric|min:0|max:40',
         ]);
 
-        DB::transaction(function () use ($data, $workUnitId) {
+        DB::transaction(function () use ($data, $workUnitId, &$total) {
             foreach ($data['hours'] as $taskTypeId => $value) {
                 AdditionalTaskTypeWorkUnitHour::updateOrCreate(
                     [
@@ -105,9 +105,20 @@ class TaskController
                     ['weekly_hours' => $value ?? 0]
                 );
             }
+
+            // Simpan pengaturan = langsung menurunkan angka ke semua SK yang
+            // belum diarsipkan, supaya data tidak menunggu matriks dibuka.
+            $total = app(\App\Services\AdditionalTaskHours::class)
+                ->selaraskanSatuanKerja($workUnitId);
         });
 
-        return back()->with('success', 'Pengaturan JP tugas tambahan berhasil disimpan.');
+        $pesan = 'Pengaturan JP tugas tambahan berhasil disimpan.';
+
+        if ($total > 0) {
+            $pesan .= ' '.$total.' tugas pada SK diselaraskan otomatis ke angka baru.';
+        }
+
+        return back()->with('success', $pesan);
     }
 
     /**
