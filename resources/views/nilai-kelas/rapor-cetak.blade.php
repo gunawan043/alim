@@ -334,6 +334,11 @@
             text-align: left;
             width: 40%;
             font-weight: {{ $boldSubject ? 'bold' : 'normal' }};
+            /* Nama mapel panjang turun ke baris baru, bukan memotong kolom
+               lain. word-wrap/overflow-wrap dibutuhkan Dompdf. */
+            white-space: normal;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
         table.nilai td.no {
             text-align: center;
@@ -394,14 +399,18 @@
         }
 
         /* Ringkasan SAS: menempel pada tabel nilai, meniru naskah —
-           "JUMLAH NILAI : … | PREDIKAT: …" lalu "RATA-RATA : …".
-           Lebar kolom mengikuti tabel nilai (5.1 + 31.6 + 8.2 x3 = 69.3%). */
+           "JUMLAH NILAI : …" lalu "RATA-RATA : …", dengan blok PREDIKAT
+           memakai kolom BOBOT..KETERANGAN yang di-merge. */
         table.nilai tr.summary td {
             font-weight: bold;
             text-align: center;
             padding: 2px 4px;
+            /* Label naskah rapor memakai huruf kapital (JUMLAH NILAI,
+               RATA-RATA, PREDIKAT); tidak berlaku untuk aksara Arab. */
+            text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
         }
         table.nilai tr.summary td.summary-label {
+            font-weight: bold;
             text-align: left;
             padding-left: 6px;
             white-space: nowrap;
@@ -410,18 +419,19 @@
             width: 2%;
             text-align: center;
         }
-        table.nilai tr.summary td.summary-label {
-            font-weight: bold;
-        }
         table.nilai tr.summary td.summary-val {
             text-align: center;
         }
-        /* Predikat mengisi sisa lebar (kolom keterangan). */
+        /* Blok predikat sejajar dengan kolom BOBOT..KETERANGAN. */
         table.nilai tr.summary td.summary-pred {
-            text-align: center;
+            text-align: left;
+            padding-left: 6px;
+            white-space: nowrap;
         }
 
-        /* Tinggi baris body dikunci agar seragam; header tetap menyesuaikan. */
+        /* Tinggi baris body dikunci agar seragam; header tetap menyesuaikan.
+           Nilai height adalah minimum, jadi baris dengan nama mapel panjang
+           tetap bisa memanjang. */
         table.nilai tbody td,
         table.nilai tbody tr {
             height: {{ $rowHeight }}mm;
@@ -429,6 +439,14 @@
         table.nilai tbody td {
             vertical-align: middle;
             white-space: nowrap;
+        }
+        /* Hanya kolom mapel dan keterangan yang boleh membungkus; kolom angka
+           tetap satu baris agar sejajar. */
+        table.nilai tbody td.mapel,
+        table.nilai tbody td.ket-col {
+            white-space: normal;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
 
         /* ── Ringkasan ── */
@@ -729,34 +747,33 @@
             @endforeach
 
             @if($showBobot)
-                {{-- Ringkasan SAS disusun seperti naskah: blok label+":"+nilai
-                     selebar kolom NO..NILAI (69.3%), kolom predikat mengisi
-                     sisa lebar (kolom keterangan). Urutan sel mengikuti arah
-                     kolom: LTR label di kiri, RTL label di kanan. --}}
+                {{-- Ringkasan SAS seperti naskah. Label, ":", dan nilai memakai
+                     kolom NO..NILAI; blok PREDIKAT memakai kolom BOBOT..KETERANGAN
+                     yang di-merge sejajar dengan header tabel di atasnya.
+                     Urutan sel mengikuti arah kolom (RTL dibalik). --}}
                 @if($isArabic)
                     <tr class="summary">
-                        {{-- RTL: hasil di sisi kanan (keterangan + jumlah) --}}
-                        <td class="summary-pred" rowspan="2">{!! $text($pred($data['Predikat'] ?? '-')) !!}</td>
+                        <td class="summary-pred" rowspan="2" colspan="4">{!! $text($label('predikat')) !!}</td>
                         <td class="summary-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
                         <td class="summary-colon">:</td>
-                        <td class="summary-label" colspan="4">{!! $text($label('jumlah_nilai')) !!}</td>
+                        <td class="summary-label">{!! $text($label('jumlah_nilai')) !!}</td>
                     </tr>
                     <tr class="summary">
-                        <td class="summary-val" colspan="5">{{ $num($data['Rata'] ?? '-') }}</td>
+                        <td class="summary-val" colspan="3">{{ $num($data['Rata'] ?? '-') }}</td>
                         <td class="summary-colon">:</td>
-                        <td class="summary-label" colspan="3">{!! $text($label('rata_rata')) !!}</td>
+                        <td class="summary-label">{!! $text($label('rata_rata')) !!}</td>
                     </tr>
                 @else
                     <tr class="summary">
                         <td class="summary-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
                         <td class="summary-colon">:</td>
-                        <td class="summary-val" colspan="3">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
-                        <td class="summary-pred" rowspan="2">{!! $text($label('predikat')) !!}:</td>
+                        <td class="summary-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
+                        <td class="summary-pred" rowspan="2" colspan="4">{!! $text($label('predikat')) !!}: {!! $text($pred($data['Predikat'] ?? '-')) !!}</td>
                     </tr>
                     <tr class="summary">
                         <td class="summary-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
                         <td class="summary-colon">:</td>
-                        <td class="summary-val" colspan="3">{{ $num($data['Rata'] ?? '-') }}</td>
+                        <td class="summary-val">{{ $num($data['Rata'] ?? '-') }}</td>
                     </tr>
                 @endif
             @endif
