@@ -40,7 +40,58 @@ class TahfidzGradebookCalculator
     }
 
     /**
+     * Nilai rapor STS — bobot TANPA SAS, dinormalisasi ke kolom yang terisi.
+     *
+     * Dipakai kolom "Nilai Rapor STS" di buku nilai tahfidz: angka yang masuk
+     * rapor semester ganjil, sehingga kolom SAS tidak boleh ikut.
+     *
      * @param  array<string, float|int|null>  $values
+     * @param  array<string, float>  $weights
+     */
+    public function raporSts(array $values, array $weights): ?float
+    {
+        $withoutSas = $weights;
+        unset($withoutSas['sas']);
+
+        return $this->calculate($values, $withoutSas);
+    }
+
+    /**
+     * Nilai rapor SAS — hanya dari kolom SAS.
+     *
+     * Nilai SAS sudah berupa angka 0–100 hasil ujian akhir semester, sehingga
+     * tidak perlu dikalikan bobot lagi.
+     *
+     * @param  array<string, float|int|null>  $values
+     */
+    public function raporSas(array $values): ?float
+    {
+        $value = $values['sas'] ?? null;
+
+        if ($value === null || $value === '' || ! is_numeric($value)) {
+            return null;
+        }
+
+        return round((float) $value, 2);
+    }
+
+    /**
+     * Status kelulusan mapel tahfidz.
+     *
+     * Dipakai kolom "KKM" di buku nilai: nilai rapor STS dibandingkan dengan
+     * KKM mapel. Kosong bila nilai rapor atau KKM belum ada — bukan "Tidak
+     * Lulus", supaya santri yang belum dinilai tidak tampak gagal.
+     */
+    public function statusFor(?float $raporSts, ?float $kkm): ?string
+    {
+        if ($raporSts === null || $kkm === null) {
+            return null;
+        }
+
+        return $raporSts >= $kkm ? 'lulus' : 'tidak_lulus';
+    }
+
+    /**
      * @param  array<string, float>  $weights
      */
     public function calculate(array $values, array $weights): ?float

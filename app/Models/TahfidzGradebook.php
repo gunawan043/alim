@@ -118,8 +118,7 @@ class TahfidzGradebook extends Model
 
     /** @return array{npt: float, ziyadah: float, rabt: float, tikrar: float, sts: float, sas: float} */
     public function weights(): array
-    {
-        $weights = [
+    {        $weights = [
             'npt' => (float) $this->weight_npt,
             'ziyadah' => (float) $this->weight_ziyadah,
             'rabt' => (float) $this->weight_rabt,
@@ -148,16 +147,68 @@ class TahfidzGradebook extends Model
     }
 
     /**
-     * Hitung ulang NR Final seluruh baris nilai pada buku ini.
+     * KKM mapel tahfidz untuk buku ini (dari `subject_kktp`).
+     *
+     * Dicari dari yang paling spesifik ke paling umum: semester + tingkat
+     * kelas, lalu tingkat kelas, lalu semester, lalu sekolah+mapel. Lebih
+     * baik memakai angka yang ada daripada membiarkan status kosong.
+     */
+    public function kkmScore(): ?float
+    {
+        $gradeLevelId = $this->relationLoaded('group')
+            ? $this->group?->grade_level_id
+            : $this->group()->value('grade_level_id');
+
+        $base = \App\Models\SubjectKktp::query()
+            ->where('subject_id', $this->subject_id)
+            ->where('school_id', $this->school_id)
+            ->where('academic_year_id', $this->academic_year_id);
+
+        $candidates = [
+            (clone $base)->where('semester', $this->semester)->when($gradeLevelId, fn ($q) => $q->where('grade_level_id', $gradeLevelId)),
+            (clone $base)->when($gradeLevelId, fn ($q) => $q->where('grade_level_id', $gradeLevelId)),
+            (clone $base)->where('semester', $this->semester),
+            (clone $base),
+        ];
+
+        foreach ($candidates as $query) {
+            $kkm = $query->orderByDesc('updated_at')->value('kkm_score');
+
+            if ($kkm !== null) {
+                return round((float) $kkm, 2);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Hitung ulang NR Final + nilai rapor STS/SAS seluruh baris nilai.
      * Dipakai setelah bobot diubah agar angka lama tidak tertinggal.
      */
     public function recalcAll(): int
     {
         $calculator = app(TahfidzGradebookCalculator::class);
+        $weights = $this->weights();
+        $kkm = $this->kkmScore();
         $updated = 0;
 
         foreach ($this->scores()->get() as $score) {
+            $values = [
+                'npt' => $score->npt,
+                'ziyadah' => $score->ziyadah,
+                'rabt' => $score->rabt,
+                'tikrar' => $score->tikrar,
+                'sts' => $score->sts,
+                'sas' => $score->sas,
+            ];
+
             $calculator->apply($score, $this);
+            $score->rapor_sts = $calculator->raporSts($values, $weights);
+            $score->rapor_sas = $calculator->raporSas($values);
+            $score->kkm = $kkm;
+            $score->status_lulus = $calculator->statusFor($score->rapor_sts, $kkm);
+
             if ($score->isDirty()) {
                 $score->save();
             }

@@ -26,6 +26,7 @@ class TahfidzGradebookScore extends Model
     protected $fillable = [
         'tahfidz_gradebook_id', 'student_id', 'study_group_id', 'academic_year_id',
         'npt', 'ziyadah', 'rabt', 'tikrar', 'sts', 'sas', 'nr_final', 'ket',
+        'rapor_sts', 'rapor_sas', 'total_hafalan', 'kkm', 'status_lulus',
     ];
 
     protected $casts = [
@@ -36,7 +37,23 @@ class TahfidzGradebookScore extends Model
         'sts' => 'float',
         'sas' => 'float',
         'nr_final' => 'float',
+        'rapor_sts' => 'float',
+        'rapor_sas' => 'float',
+        'total_hafalan' => 'float',
+        'kkm' => 'float',
     ];
+
+    /**
+     * Label status untuk tampilan: "Lulus" / "Tidak Lulus".
+     */
+    public function statusLabel(): string
+    {
+        return match ($this->status_lulus) {
+            'lulus' => 'Lulus',
+            'tidak_lulus' => 'Tidak Lulus',
+            default => '—',
+        };
+    }
 
     public function gradebook(): BelongsTo
     {

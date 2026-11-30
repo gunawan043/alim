@@ -927,6 +927,10 @@ class NilaiGuruController extends Controller
             $weightError = 'Bobot format tahfidz belum diatur — nilai akhir tidak dapat dihitung.';
         }
 
+        // KKM mapel untuk kolom status Lulus / Tidak Lulus. Guru melihat angka
+        // yang dipakai, bukan menghitung sendiri.
+        $kkm = $this->tahfidzKkmFor($adminBook);
+
         return view('nilai-guru.wizard3-tahfidz', [
             'userId' => $userId,
             'book' => $book,
@@ -937,6 +941,7 @@ class NilaiGuruController extends Controller
             'rows' => $rows,
             'weights' => $weights,
             'weightError' => $weightError,
+            'kkm' => $kkm,
             'isRosterMode' => $gradebook === null,
             'isTahfidz' => true,
         ]);
@@ -961,6 +966,43 @@ class NilaiGuruController extends Controller
     }
 
     /**
+     * KKM mapel tahfidz untuk kolom status Lulus / Tidak Lulus.
+     *
+     * Sumbernya sama dengan leger & rapor: `subject_kktp` per sekolah, tingkat
+     * kelas, tahun ajaran, dan semester. Bila tidak ada yang cocok persis,
+     * dicoba tanpa semester lalu tanpa tingkat kelas, dan terakhir KKM mana
+     * pun milik mapel itu di sekolah tersebut — lebih baik guru melihat angka
+     * nyata daripada kolom status kosong tanpa sebab.
+     */
+    private function tahfidzKkmFor(TeacherAdminBook $book, ?string $semester = null): ?float
+    {
+        $semester = $semester ?: $book->semester;
+        $gradeLevelId = $book->studyGroup?->grade_level_id;
+
+        $base = \App\Models\SubjectKktp::query()
+            ->where('subject_id', $book->subject_id)
+            ->where('school_id', $book->school_id)
+            ->where('academic_year_id', $book->academic_year_id);
+
+        $candidates = [
+            (clone $base)->where('semester', $semester)->when($gradeLevelId, fn ($q) => $q->where('grade_level_id', $gradeLevelId)),
+            (clone $base)->when($gradeLevelId, fn ($q) => $q->where('grade_level_id', $gradeLevelId)),
+            (clone $base)->where('semester', $semester),
+            (clone $base),
+        ];
+
+        foreach ($candidates as $query) {
+            $kkm = $query->orderByDesc('updated_at')->value('kkm_score');
+
+            if ($kkm !== null) {
+                return round((float) $kkm, 2);
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Simpan nilai format tahfidz dari w3.
      *
      * Dua jalur:
@@ -982,6 +1024,7 @@ class NilaiGuruController extends Controller
             'scores.*.tikrar' => 'nullable|numeric|min:0|max:100',
             'scores.*.sts' => 'nullable|numeric|min:0|max:100',
             'scores.*.sas' => 'nullable|numeric|min:0|max:100',
+            'scores.*.total_hafalan' => 'nullable|numeric|min:0|max:100000',
         ]);
 
         // Hanya santri rombel buku ini yang boleh menerima nilai di sini.
@@ -1129,6 +1172,11 @@ class NilaiGuruController extends Controller
             ->map(fn ($row) => [
                 'student_id' => (string) $row->student_id,
                 'nr_final' => $row->nr_final !== null ? (float) $row->nr_final : null,
+                'rapor_sts' => $row->rapor_sts !== null ? (float) $row->rapor_sts : null,
+                'rapor_sas' => $row->rapor_sas !== null ? (float) $row->rapor_sas : null,
+                'total_hafalan' => $row->total_hafalan !== null ? (float) $row->total_hafalan : null,
+                'kkm' => $row->kkm !== null ? (float) $row->kkm : null,
+                'status_lulus' => $row->status_lulus,
             ])
             ->values()
             ->all();
@@ -1148,9 +1196,11 @@ class NilaiGuruController extends Controller
     {
         $calculator = app(\App\Services\TahfidzGradebookCalculator::class);
         $template = (new TahfidzGradebook)->forceFill($this->tahfidzRosterWeights($book));
+        $weights = $template->weights();
+        $kkm = $this->tahfidzKkmFor($book);
         $saved = 0;
 
-        DB::transaction(function () use ($rows, $roster, $book, $template, $calculator, &$saved) {
+        DB::transaction(function () use ($rows, $roster, $book, $weights, $kkm, $calculator, &$saved) {
             foreach ($rows as $studentId => $row) {
                 // Siswa di luar rombel buku ini diabaikan, bukan ditolak massal.
                 if (! $roster->has($studentId)) {
@@ -1187,7 +1237,22 @@ class NilaiGuruController extends Controller
                 $score->fill($values);
                 $score->study_group_id = $book->study_group_id;
                 $score->academic_year_id = $book->academic_year_id;
-                $score->nr_final = $calculator->calculate($values, $template->weights());
+                $score->nr_final = $calculator->calculate($values, $weights);
+                // Angka rapor (STS tanpa SAS, SAS saja) dan status KKM ikut
+                // disimpan agar rapor & leger membaca angka yang sama tanpa
+                // menghitung ulang dengan bobot yang mungkin sudah berubah.
+                $score->rapor_sts = $calculator->raporSts($values, $weights);
+                $score->rapor_sas = $calculator->raporSas($values);
+                $score->kkm = $kkm;
+                $score->status_lulus = $calculator->statusFor($score->rapor_sts, $kkm);
+
+                // Total hafalan (halaman ziyadah) boleh diisi guru; bila
+                // dikosongkan, angka yang ada dipertahankan.
+                $hafalan = $row['total_hafalan'] ?? null;
+                if ($hafalan !== null && $hafalan !== '' && is_numeric($hafalan)) {
+                    $score->total_hafalan = round((float) $hafalan, 2);
+                }
+
                 $score->save();
 
                 $saved++;

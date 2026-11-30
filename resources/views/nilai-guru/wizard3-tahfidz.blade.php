@@ -179,7 +179,10 @@
                                         <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">Tikrar<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['tikrar'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
                                         <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">STS<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['sts'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
                                         <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">SAS<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['sas'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
-                                        <th rowspan="2" style="vertical-align:middle;min-width:80px;text-align:center;">NR Final</th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:75px;text-align:center;">Nilai Rapor<br>STS</th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:75px;text-align:center;">Nilai Rapor<br>SAS</th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:85px;text-align:center;">Total Hafalan<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">halaman</small></th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:95px;text-align:center;">KKM<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ $kkm !== null ? rtrim(rtrim(number_format((float) $kkm, 2, '.', ''), '0'), '.') : 'belum diatur' }}</small></th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -189,6 +192,20 @@
                                             $sid = $row['member']['student_id'];
                                             $auto = $row['auto'];
                                             $locked = $ab->isPublished() && ! $ab->auto_publish;
+
+                                            // Angka rapor ditampilkan dari nilai tersimpan;
+                                            // bila belum pernah disimpan, dihitung dari kolom
+                                            // saat ini agar guru langsung melihat hasilnya.
+                                            $calc = app(\App\Services\TahfidzGradebookCalculator::class);
+                                            $rowVals = [];
+                                            foreach (\App\Services\TahfidzGradebookCalculator::KEYS as $k) {
+                                                $rowVals[$k] = $score?->{$k} ?? ($auto[$k] ?? null);
+                                            }
+                                            $raporSts = $score?->rapor_sts ?? $calc->raporSts($rowVals, $weights);
+                                            $raporSas = $score?->rapor_sas ?? $calc->raporSas($rowVals);
+                                            $rowKkm = $score?->kkm ?? $kkm;
+                                            $status = $score?->status_lulus ?? $calc->statusFor($raporSts, $rowKkm);
+                                            $totalHafalan = $score?->total_hafalan;
                                         @endphp
                                         <tr>
                                             <td class="text-center fw-bold text-muted">{{ $i + 1 }}</td>
@@ -214,11 +231,37 @@
                                                 </td>
                                             @endforeach
                                             <td class="bg-light text-center fw-bold" style="font-style:italic;color:#0d6efd;">
-                                                <span id="nrf-{{ $sid }}">{{ $score?->nr_final !== null ? number_format((float) $score->nr_final, 2) : '-' }}</span>
+                                                <span id="rsts-{{ $sid }}">{{ $raporSts !== null ? number_format((float) $raporSts, 2) : '-' }}</span>
+                                            </td>
+                                            <td class="bg-light text-center fw-bold" style="font-style:italic;color:#0d6efd;">
+                                                <span id="rsas-{{ $sid }}">{{ $raporSas !== null ? number_format((float) $raporSas, 2) : '-' }}</span>
+                                            </td>
+                                            <td class="text-center">
+                                                <input type="number" name="scores[{{ $sid }}][total_hafalan]"
+                                                       value="{{ $totalHafalan !== null ? rtrim(rtrim(number_format((float) $totalHafalan, 2, '.', ''), '0'), '.') : '' }}"
+                                                       min="0" step="0.5" placeholder="---"
+                                                       data-student="{{ $sid }}" data-key="total_hafalan"
+                                                       class="input-hafalan" {{ $locked ? 'readonly' : '' }}
+                                                       style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;">
+                                            </td>
+                                            <td class="text-center">
+                                                @php
+                                                    $badge = match ($status) {
+                                                        'lulus' => 'bg-success-subtle text-success',
+                                                        'tidak_lulus' => 'bg-danger-subtle text-danger',
+                                                        default => 'bg-secondary-subtle text-secondary',
+                                                    };
+                                                    $label = match ($status) {
+                                                        'lulus' => 'Lulus',
+                                                        'tidak_lulus' => 'Tidak Lulus',
+                                                        default => '—',
+                                                    };
+                                                @endphp
+                                                <span class="badge {{ $badge }}" id="kkm-{{ $sid }}">{{ $label }}</span>
                                             </td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="10" class="text-center text-muted py-3">Belum ada santri aktif di rombel ini.</td></tr>
+                                        <tr><td colspan="12" class="text-center text-muted py-3">Belum ada santri aktif di rombel ini.</td></tr>
                                     @endforelse
                                 </tbody>
                             </table>
@@ -226,7 +269,7 @@
                         <div class="card-footer border-top-dashed bg-light">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                                 <span class="text-muted" style="font-size:.75rem;">
-                                    NPT &amp; Tikrar dapat diisi manual atau otomatis dari setoran &amp; target halaqah &bull; NR Final = jumlah (nilai &times; bobot) dibagi total bobot kolom yang terisi
+                                    NPT &amp; Tikrar dapat diisi manual atau otomatis &bull; Nilai Rapor STS = rata-rata berbobot tanpa SAS &bull; Nilai Rapor SAS = nilai SAS &bull; KKM = Lulus bila Nilai Rapor STS &ge; KKM
                                 </span>
                                 <div class="d-flex flex-wrap align-items-center gap-2">
                                     <span id="save-status" class="text-muted" style="font-size:.8rem;"></span>
@@ -250,7 +293,9 @@
                     <ol class="mb-0 ps-3">
                         <li class="mb-2">Isi <strong>NPT, Ziyadah, Rabt, Tikrar, STS,</strong> dan <strong>SAS</strong> untuk setiap santri (0–100).</li>
                         <li class="mb-2"><strong>NPT</strong> dan <strong>Tikrar</strong> otomatis terisi dari target hafalan dan setoran halaqah (tampil miring), tetapi tetap boleh diubah manual.</li>
-                        <li class="mb-2"><strong>NR Final</strong> dihitung otomatis = jumlah (nilai &times; bobot) dibagi total bobot kolom yang terisi, dengan bobot dari Departemen Tahfidz.</li>
+                        <li class="mb-2"><strong>Nilai Rapor STS</strong> = rata-rata berbobot kolom NPT, Ziyadah, Rabt, Tikrar, dan STS (tanpa SAS), dibagi total bobot kolom yang terisi.</li>
+                        <li class="mb-2"><strong>Nilai Rapor SAS</strong> = nilai kolom SAS. <strong>Total Hafalan</strong> = jumlah halaman ziyadah yang lulus.</li>
+                        <li class="mb-2"><strong>KKM</strong> menampilkan <strong>Lulus</strong> bila Nilai Rapor STS &ge; KKM mapel, dan <strong>Tidak Lulus</strong> bila di bawahnya. KKM diatur di KKTP mapel, bukan di halaman ini.</li>
                         <li class="mb-2">Tempel (<kbd>Ctrl</kbd>+<kbd>V</kbd>) satu kolom atau matriks dari Excel mulai dari sel yang dipilih — sel terisi ke bawah/ke samping sesuai posisinya.</li>
                         <li class="mb-2"><kbd>Ctrl</kbd>+<kbd>Z</kbd> membatalkan perubahan terakhir, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> mengulanginya. Klik judul kolom untuk mengurutkan, kotak cari untuk menyaring santri.</li>
                         <li>Klik <strong>Simpan Nilai</strong> atau biarkan tersimpan otomatis (autosave) saat berpindah sel.</li>
@@ -306,25 +351,56 @@
         window.setTimeout(function () { setIndicator('bg-secondary', 'Menunggu perubahan…'); }, 4000);
     }
 
-    // ── NR Final di browser (sama dengan TahfidzGradebookCalculator) ──
-    function hitungNr(row) {
-        var sum = 0, wsum = 0;
+    // ── Nilai Rapor STS / SAS + status KKM (sama dengan kalkulator server) ──
+    var KKM = @json($kkm);
+
+    function hitungRapor(row) {
+        var sum = 0, wsum = 0, sas = null;
+
         row.querySelectorAll('.input-tahfidz').forEach(function (input) {
-            var wt = parseFloat(weights[input.dataset.key] || 0);
+            var key = input.dataset.key;
             var raw = input.value.trim();
             var v = raw === '' ? NaN : parseFloat(raw);
+
+            if (key === 'sas') {
+                sas = isNaN(v) ? null : v;
+                return;
+            }
+
+            var wt = parseFloat(weights[key] || 0);
             if (isNaN(v) || wt <= 0) return;
             sum += v * wt;
             wsum += wt;
         });
-        return wsum > 0 ? Math.round((sum / wsum) * 100) / 100 : null;
+
+        return {
+            sts: wsum > 0 ? Math.round((sum / wsum) * 100) / 100 : null,
+            sas: sas === null ? null : Math.round(sas * 100) / 100,
+        };
     }
 
     function refreshRow(row) {
         var inp = row.querySelector('.input-tahfidz');
-        var out = inp ? document.getElementById('nrf-' + inp.dataset.student) : null;
-        var nr = hitungNr(row);
-        if (out) out.textContent = nr !== null ? nr.toFixed(2) : '-';
+        if (!inp) return;
+        var sid = inp.dataset.student;
+        var rapor = hitungRapor(row);
+
+        var stsEl = document.getElementById('rsts-' + sid);
+        if (stsEl) stsEl.textContent = rapor.sts !== null ? rapor.sts.toFixed(2) : '-';
+
+        var sasEl = document.getElementById('rsas-' + sid);
+        if (sasEl) sasEl.textContent = rapor.sas !== null ? rapor.sas.toFixed(2) : '-';
+
+        var kkmEl = document.getElementById('kkm-' + sid);
+        if (kkmEl) {
+            var lulus = rapor.sts !== null && KKM !== null && rapor.sts >= parseFloat(KKM);
+            var belum = rapor.sts === null || KKM === null;
+            kkmEl.textContent = belum ? '—' : (lulus ? 'Lulus' : 'Tidak Lulus');
+            kkmEl.className = 'badge ' + (belum ? 'bg-secondary-subtle text-secondary'
+                : (lulus ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'));
+        }
+
+        // total_hafalan dihitung server; kirim ikut agar tersimpan.
     }
 
     function refreshAll() {
@@ -335,6 +411,13 @@
 
     table.addEventListener('input', function (e) {
         var input = e.target;
+
+        // Total Hafalan: simpan tanpa mengubah angka rapor.
+        if (input.classList && input.classList.contains('input-hafalan')) {
+            triggerSave();
+            return;
+        }
+
         if (!input.classList.contains('input-tahfidz')) return;
         // Nilai otomatis menjadi isian manual begitu guru mengetik.
         input.classList.remove('auto-value');
@@ -381,9 +464,25 @@
             }
             if (data.saved_rows) {
                 data.saved_rows.forEach(function (row) {
-                    var out = document.getElementById('nrf-' + row.student_id);
-                    if (out) out.textContent = (row.nr_final !== null && row.nr_final !== undefined)
-                        ? Number(row.nr_final).toFixed(2) : '-';
+                    var sts = document.getElementById('rsts-' + row.student_id);
+                    if (sts) sts.textContent = (row.rapor_sts !== null && row.rapor_sts !== undefined)
+                        ? Number(row.rapor_sts).toFixed(2) : '-';
+
+                    var sas = document.getElementById('rsas-' + row.student_id);
+                    if (sas) sas.textContent = (row.rapor_sas !== null && row.rapor_sas !== undefined)
+                        ? Number(row.rapor_sas).toFixed(2) : '-';
+
+                    var kkm = document.getElementById('kkm-' + row.student_id);
+                    if (kkm) {
+                        if (!row.status_lulus) {
+                            kkm.textContent = '—';
+                            kkm.className = 'badge bg-secondary-subtle text-secondary';
+                        } else {
+                            var lulus = row.status_lulus === 'lulus';
+                            kkm.textContent = lulus ? 'Lulus' : 'Tidak Lulus';
+                            kkm.className = 'badge ' + (lulus ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger');
+                        }
+                    }
                 });
             }
             showSuccess();
