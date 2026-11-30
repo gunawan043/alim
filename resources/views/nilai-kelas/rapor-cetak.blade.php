@@ -399,8 +399,8 @@
         }
 
         /* Ringkasan SAS: menempel pada tabel nilai, meniru naskah —
-           "JUMLAH NILAI : …" lalu "RATA-RATA : …", dengan blok PREDIKAT
-           memakai kolom BOBOT..KETERANGAN yang di-merge. */
+           "JUMLAH NILAI : …" lalu "RATA-RATA : …", dengan blok PREDIKAT di
+           kolom NILAI..KETERANGAN (label kiri, nilai di tengah). */
         table.nilai tr.summary td {
             font-weight: bold;
             text-align: center;
@@ -410,23 +410,35 @@
             text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
         }
         table.nilai tr.summary td.summary-label {
-            font-weight: bold;
             text-align: left;
             padding-left: 6px;
             white-space: nowrap;
         }
+        /* ":" dan angkanya satu sel merge kolom KKTP+BOBOT, rata kiri. */
         table.nilai tr.summary td.summary-colon {
-            width: 2%;
-            text-align: center;
+            text-align: left;
+            padding-left: 6px;
+            white-space: nowrap;
         }
         table.nilai tr.summary td.summary-val {
-            text-align: center;
-        }
-        /* Blok predikat sejajar dengan kolom BOBOT..KETERANGAN. */
-        table.nilai tr.summary td.summary-pred {
             text-align: left;
-            padding-left: 6px;
+            padding-left: 2px;
             white-space: nowrap;
+        }
+        /* Blok predikat: label di kiri, nilai predikat di tengah sel. */
+        table.nilai tr.summary td.summary-pred {
+            text-align: center;
+            position: relative;
+        }
+        table.nilai tr.summary td.summary-pred .pred-label {
+            text-align: left;
+            display: block;
+        }
+        table.nilai tr.summary td.summary-pred .pred-value {
+            text-align: center;
+            display: block;
+            /* Ukuran predikat +2pt dari teks tabel lain. */
+            font-size: {{ (float) $layout['table_font_size'] + 2 }}pt;
         }
 
         /* Tinggi baris body dikunci agar seragam; header tetap menyesuaikan.
@@ -510,6 +522,29 @@
         }
         .catatan-box td.lbl-col {
             width: 40%;
+            /* Isi catatan kehadiran rata kiri, tidak ikut rata tengah sel. */
+            text-align: left;
+            vertical-align: top;
+        }
+        /* Tabel kehadiran: lebar 0 agar mengikuti isi; kolom ":" dan nilai
+           diberi lebar minimum sehingga ":" semua baris sejajar. */
+        .kehadiran {
+            width: 0;
+            border-collapse: collapse;
+            margin: 0;
+        }
+        .kehadiran td {
+            border: none;
+            padding: 0;
+            text-align: left;
+            font-size: {{ $layout['table_font_size'] }}pt;
+            line-height: 1.45;
+            white-space: nowrap;
+            vertical-align: top;
+        }
+        .kehadiran td.k-colon {
+            padding: 0 4px;
+            text-align: center;
         }
         .catatan-box .catatan-umum {
             margin-top: 3px;
@@ -747,28 +782,35 @@
             @endforeach
 
             @if($showBobot)
-                {{-- Ringkasan SAS seperti naskah. Label, ":", dan nilai memakai
-                     kolom NO..NILAI; blok PREDIKAT memakai kolom BOBOT..KETERANGAN
-                     yang di-merge sejajar dengan header tabel di atasnya.
-                     Urutan sel mengikuti arah kolom (RTL dibalik). --}}
+                {{-- Ringkasan SAS seperti naskah. Label memakai kolom NO..MATA
+                     PELAJARAN; ":" dan nilainya memakai kolom KKTP+BOBOT yang
+                     di-merge, rata kiri. Blok PREDIKAT memakai kolom
+                     NILAI..KETERANGAN yang di-merge: label di kiri, predikat
+                     di tengah. Urutan sel mengikuti arah kolom (RTL dibalik). --}}
                 @if($isArabic)
                     <tr class="summary">
-                        <td class="summary-pred" rowspan="2" colspan="4">{!! $text($label('predikat')) !!}</td>
+                        <td class="summary-pred" rowspan="2" colspan="4">
+                            <span class="pred-label">{!! $text($label('predikat')) !!}</span>
+                            <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                        </td>
                         <td class="summary-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
                         <td class="summary-colon">:</td>
-                        <td class="summary-label">{!! $text($label('jumlah_nilai')) !!}</td>
+                        <td class="summary-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
                     </tr>
                     <tr class="summary">
-                        <td class="summary-val" colspan="3">{{ $num($data['Rata'] ?? '-') }}</td>
+                        <td class="summary-val">{{ $num($data['Rata'] ?? '-') }}</td>
                         <td class="summary-colon">:</td>
-                        <td class="summary-label">{!! $text($label('rata_rata')) !!}</td>
+                        <td class="summary-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
                     </tr>
                 @else
                     <tr class="summary">
                         <td class="summary-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
                         <td class="summary-colon">:</td>
                         <td class="summary-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
-                        <td class="summary-pred" rowspan="2" colspan="4">{!! $text($label('predikat')) !!}: {!! $text($pred($data['Predikat'] ?? '-')) !!}</td>
+                        <td class="summary-pred" rowspan="2" colspan="3">
+                            <span class="pred-label">{!! $text($label('predikat')) !!}</span>
+                            <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                        </td>
                     </tr>
                     <tr class="summary">
                         <td class="summary-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
@@ -826,9 +868,25 @@
                     @endif
                 </td>
                 <td class="lbl-col">
-                    {!! $num(1) !!}.&nbsp; {!! $text($label('sakit')) !!} &nbsp;: {{ $num($data['Sakit'] ?? '-') }} {!! $text($label('hari')) !!}<br>
-                    {!! $num(2) !!}.&nbsp; {!! $text($label('izin')) !!} &nbsp;&nbsp;: {{ $num($data['Izin'] ?? '-') }} {!! $text($label('hari')) !!}<br>
-                    {!! $num(3) !!}.&nbsp; {!! $text($label('alpa')) !!} &nbsp;&nbsp;: {{ $num($data['Alpa'] ?? '-') }} {!! $text($label('hari')) !!}
+                    {{-- Tabel dalam sel: kolom nomor+label, kolom ":", dan
+                         kolom nilai — sehingga tanda ":" semua baris sejajar. --}}
+                    <table class="kehadiran" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
+                        <tr>
+                            <td class="k-lbl">{!! $num(1) !!}. {!! $text($label('sakit')) !!}</td>
+                            <td class="k-colon">:</td>
+                            <td class="k-val">{{ $num($data['Sakit'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                        </tr>
+                        <tr>
+                            <td class="k-lbl">{!! $num(2) !!}. {!! $text($label('izin')) !!}</td>
+                            <td class="k-colon">:</td>
+                            <td class="k-val">{{ $num($data['Izin'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                        </tr>
+                        <tr>
+                            <td class="k-lbl">{!! $num(3) !!}. {!! $text($label('alpa')) !!}</td>
+                            <td class="k-colon">:</td>
+                            <td class="k-val">{{ $num($data['Alpa'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                        </tr>
+                    </table>
                 </td>
             </tr>
         @else
@@ -838,9 +896,25 @@
             </tr>
             <tr>
                 <td class="lbl-col">
-                    1.&nbsp; {!! $text($label('sakit')) !!} &nbsp;: {{ $num($data['Sakit'] ?? '-') }} {!! $text($label('hari')) !!}<br>
-                    2.&nbsp; {!! $text($label('izin')) !!} &nbsp;&nbsp;: {{ $num($data['Izin'] ?? '-') }} {!! $text($label('hari')) !!}<br>
-                    3.&nbsp; {!! $text($label('alpa')) !!} &nbsp;&nbsp;: {{ $num($data['Alpa'] ?? '-') }} {!! $text($label('hari')) !!}
+                    {{-- Tabel dalam sel: kolom nomor+label, kolom ":", dan
+                         kolom nilai — sehingga tanda ":" semua baris sejajar. --}}
+                    <table class="kehadiran" dir="ltr">
+                        <tr>
+                            <td class="k-lbl">1. {!! $text($label('sakit')) !!}</td>
+                            <td class="k-colon">:</td>
+                            <td class="k-val">{{ $num($data['Sakit'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                        </tr>
+                        <tr>
+                            <td class="k-lbl">2. {!! $text($label('izin')) !!}</td>
+                            <td class="k-colon">:</td>
+                            <td class="k-val">{{ $num($data['Izin'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                        </tr>
+                        <tr>
+                            <td class="k-lbl">3. {!! $text($label('alpa')) !!}</td>
+                            <td class="k-colon">:</td>
+                            <td class="k-val">{{ $num($data['Alpa'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                        </tr>
+                    </table>
                 </td>
                 <td>
                     @if(! empty($data['CatatanWali']))
