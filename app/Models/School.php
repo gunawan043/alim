@@ -6,6 +6,7 @@ use App\Services\Documents\SchoolLeaderService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 class School extends Model
@@ -121,6 +122,14 @@ class School extends Model
     public function principalUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'principal_user_id');
+    }
+
+    /**
+     * Master jurusan Kelas 11 & 12 milik sekolah ini.
+     */
+    public function tracks(): HasMany
+    {
+        return $this->hasMany(Track::class);
     }
 
     public function province()

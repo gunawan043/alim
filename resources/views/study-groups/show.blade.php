@@ -77,6 +77,34 @@
                             <th class="text-muted">Nama Rombel</th>
                             <td>{{ $studyGroup->name }}</td>
                         </tr>
+                        @if($jurusanRombel ?? null)
+                            <tr>
+                                <th class="text-muted">Jurusan</th>
+                                <td>
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        @if($jurusanRombel['peminatan'])
+                                            <span class="badge bg-primary-subtle text-primary">{{ $jurusanRombel['label'] }}</span>
+                                        @else
+                                            <span class="badge bg-success-subtle text-success">Tanpa jurusan</span>
+                                        @endif
+                                        <span class="text-muted" style="font-size:0.8rem">{{ $jurusanRombel['ringkasan'] }}</span>
+                                    </div>
+                                    @if(! $jurusanRombel['terdaftar'])
+                                        <div class="text-warning mt-1" style="font-size:0.78rem">
+                                            <i class="ri-error-warning-line me-1"></i>
+                                            Jurusan ini belum terdaftar pada Daftar Jurusan sekolah.
+                                            <a href="{{ route('user.study-groups.index', ['userId' => $userId]) }}">Kelola daftar jurusan</a>.
+                                        </div>
+                                    @endif
+                                    @if(! empty($jurusanRombel['daftar_mapel_jurusan_lain']))
+                                        <div class="text-muted mt-1" style="font-size:0.76rem">
+                                            Tidak diterima rombel ini:
+                                            {{ implode(', ', $jurusanRombel['daftar_mapel_jurusan_lain']) }}
+                                        </div>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endif
                         <tr>
                             <th class="text-muted">Kapasitas</th>
                             <td>

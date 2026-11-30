@@ -168,12 +168,29 @@ class GradeLevelController extends Controller
             'allocation_hours' => 'nullable|integer|min:0|max:40',
             // Kosong = mapel umum (semua rombel). Nilai jurusan = hanya
             // rombel dengan jurusan itu yang menerimanya.
-            'track' => 'nullable|in:ipa,bahasa,ips',
+            'track' => 'nullable|string|max:40',
         ]);
 
         $weeklyHours = (int) ($validated['allocation_hours'] ?? 0);
         // Penjurusan hanya untuk Kelas 11 & 12; tingkat lain selalu mapel umum.
-        $track = $gradeLevel->raporSubjectsPerStudyGroup() ? ($validated['track'] ?: null) : null;
+        $track = $gradeLevel->raporSubjectsPerStudyGroup()
+            ? (\App\Models\Track::normalizeCode((string) ($validated['track'] ?? '')) ?: null)
+            : null;
+
+        // Jurusan harus terdaftar pada master jurusan sekolah.
+        if ($track !== null) {
+            $terdaftar = \App\Models\Track::query()
+                ->where('school_id', $gradeLevel->school_id)
+                ->where('code', $track)
+                ->exists();
+
+            if (! $terdaftar) {
+                return back()->withInput()->with(
+                    'error',
+                    'Jurusan ini belum terdaftar. Tambahkan dulu pada Daftar Jurusan di halaman Rombongan Belajar.'
+                );
+            }
+        }
         $activeAy = $this->periodFromRequest($request);
 
         $existing = GradeLevelSubject::query()
@@ -432,10 +449,19 @@ class GradeLevelController extends Controller
             ->findOrFail($groupId);
 
         $validated = $request->validate([
-            'peminatan' => 'nullable|in:ipa,ips,bahasa',
+            'peminatan' => 'nullable|string|max:40',
         ]);
 
-        $studyGroup->update(['peminatan' => $validated['peminatan'] ?: null]);
+        $kode = \App\Models\Track::normalizeCode((string) ($validated['peminatan'] ?? ''));
+
+        if ($kode !== '' && ! \App\Models\Track::query()
+            ->where('school_id', $studyGroup->school_id)
+            ->where('code', $kode)
+            ->exists()) {
+            return back()->with('error', 'Jurusan tidak terdaftar. Tambahkan dulu pada Daftar Jurusan di halaman Rombongan Belajar.');
+        }
+
+        $studyGroup->update(['peminatan' => $kode ?: null]);
 
         $hasil = app(\App\Services\Academic\RombelSubjectProvisioner::class)->provision($studyGroup);
 

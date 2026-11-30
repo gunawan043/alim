@@ -114,6 +114,12 @@ class GradeLevelPageRenderTest extends TestCase
             'school_id' => $school->id, 'level' => 11, 'name' => 'Kelas 11', 'code' => '11',
         ]);
 
+        // Jurusan harus terdaftar pada master jurusan sekolah.
+        \App\Models\Track::create([
+            'school_id' => $school->id, 'name' => 'Bahasa', 'code' => 'bahasa',
+            'sort_order' => 0, 'is_active' => true,
+        ]);
+
         $subject = Subject::create([
             'school_id' => $school->id, 'code' => 'BA', 'name' => 'Bahasa Arab Lanjut',
             'category' => 'pondok', 'credit_hours' => 4,

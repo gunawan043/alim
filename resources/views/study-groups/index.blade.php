@@ -120,6 +120,219 @@
         </div>
     </div>
 
+    {{-- JURUSAN & MAPEL ROMBEL — hanya tampil untuk Kelas 11 & 12 ── --}}
+    @if($jurusan['aktif'])
+        <div class="card" id="jurusanRombel">
+            <div class="card-header border-bottom-dashed">
+                <div class="d-flex flex-wrap align-items-start gap-3">
+                    <div class="flex-grow-1">
+                        <h5 class="card-title mb-1">Jurusan &amp; Mapel Rombel</h5>
+                        <p class="text-muted mb-0" style="font-size:0.82rem">
+                            Rombel <strong>tanpa jurusan</strong> menerima semua mapel tingkatnya.
+                            Rombel <strong>berjurusan</strong> hanya menerima mapel umum dan mapel yang ditandai jurusan tersebut
+                            di Peta Kurikulum.
+                        </p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button class="btn btn-soft-primary btn-sm" data-bs-toggle="modal" data-bs-target="#trackModal">
+                            <i class="ri-list-settings-line me-1"></i>Kelola Daftar Jurusan
+                        </button>
+                        <a href="{{ route('user.kurikulum.index', ['userId' => $userId]) }}" class="btn btn-ghost-primary btn-sm">
+                            <i class="ri-node-tree me-1"></i>Atur Jurusan Mapel
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            @if(! empty($jurusan['peringatan']))
+                <div class="card-body pb-0">
+                    @foreach($jurusan['peringatan'] as $pesan)
+                        <div class="alert alert-warning d-flex align-items-start gap-2 py-2 mb-2" role="alert" style="font-size:0.82rem">
+                            <i class="ri-error-warning-line mt-1"></i>
+                            <div>
+                                {{ $pesan }}
+                                <a href="{{ route('user.kurikulum.index', ['userId' => $userId]) }}" class="alert-link">Periksa Peta Kurikulum</a>.
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+
+            @if($jurusan['tracks']->isEmpty())
+                <div class="card-body">
+                    <div class="text-center py-4">
+                        <p class="text-muted mb-2" style="font-size:0.85rem">
+                            Belum ada jurusan terdaftar. Selama daftar kosong, semua rombel menerima seluruh mapel tingkat.
+                        </p>
+                        <button class="btn btn-soft-primary btn-sm" data-bs-toggle="modal" data-bs-target="#trackModal">
+                            <i class="ri-add-line me-1"></i>Tambah Jurusan
+                        </button>
+                    </div>
+                </div>
+            @else
+                <form method="POST" action="{{ route('user.study-groups.jurusan.bulk', ['userId' => $userId]) }}" id="bulkJurusanForm">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="peminatan" id="bulkJurusanValue">
+                </form>
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width:36px">
+                                    <input type="checkbox" class="form-check-input" id="jurusanCheckAll" title="Pilih semua">
+                                </th>
+                                <th>Rombel</th>
+                                <th>Tahun Ajaran</th>
+                                <th style="width:220px">Jurusan</th>
+                                <th>Mapel yang diterima</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($jurusan['jurusan_rows'] as $row)
+                                <tr>
+                                    <td>
+                                        <input type="checkbox" class="form-check-input jurusan-row-check"
+                                               value="{{ $row['id'] }}" name="group_ids[]"
+                                               form="bulkJurusanForm" {{ $row['read_only'] ? 'disabled' : '' }}>
+                                    </td>
+                                    <td>
+                                        <a href="{{ route('user.study-groups.show', ['userId' => $userId, 'id' => $row['id']]) }}"
+                                           class="fw-medium link-primary">{{ $row['nama'] }}</a>
+                                        <div class="text-muted" style="font-size:0.72rem">{{ $row['tingkat'] }}</div>
+                                    </td>
+                                    <td class="text-muted" style="font-size:0.8rem">{{ $row['tahun_ajaran'] }}</td>
+                                    <td>
+                                        @if($row['read_only'])
+                                            <span class="text-muted" style="font-size:0.8rem">
+                                                {{ $row['peminatan'] ? ($jurusan['track_labels'][$row['peminatan']] ?? $row['peminatan']) : 'Tanpa jurusan' }}
+                                            </span>
+                                        @else
+                                            <form method="POST"
+                                                  action="{{ route('user.study-groups.jurusan.rombel', ['userId' => $userId, 'id' => $row['id']]) }}">
+                                                @csrf
+                                                @method('PUT')
+                                                <select name="peminatan" class="form-select form-select-sm" onchange="this.form.submit()">
+                                                    <option value="" {{ blank($row['peminatan']) ? 'selected' : '' }}>Tanpa jurusan — semua mapel</option>
+                                                    @foreach($jurusan['tracks'] as $track)
+                                                        <option value="{{ $track->code }}" {{ $row['peminatan'] === $track->code ? 'selected' : '' }}>
+                                                            {{ $track->label() }}
+                                                        </option>
+                                                    @endforeach
+                                                </select>
+                                            </form>
+                                        @endif
+                                    </td>
+                                    <td class="text-muted" style="font-size:0.8rem">{{ $row['ringkasan'] }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="card-body border-top d-flex flex-wrap align-items-center gap-2">
+                    <span class="text-muted" style="font-size:0.8rem">Terapkan jurusan ke rombel tercentang:</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bulk-jurusan="">Tanpa jurusan</button>
+                    @foreach($jurusan['tracks'] as $track)
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-bulk-jurusan="{{ $track->code }}">
+                            {{ $track->label() }}
+                        </button>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+
+        {{-- MODAL: KELOLA DAFTAR JURUSAN ─────────────────────── --}}
+        <div class="modal fade" id="trackModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title"><i class="ri-list-settings-line me-1 text-primary"></i>Daftar Jurusan</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="text-muted" style="font-size:0.8rem">
+                            Jurusan yang terdaftar di sini muncul sebagai pilihan di rombel dan di Peta Kurikulum.
+                            Jurusan yang masih dipakai rombel/mapel tidak dapat dihapus — nonaktifkan saja.
+                        </p>
+
+                        <div class="table-responsive mb-3">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Nama jurusan</th>
+                                        <th>Kode</th>
+                                        <th class="text-center">Status</th>
+                                        <th class="text-end" style="width:120px">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse($jurusan['tracks'] as $track)
+                                        <tr>
+                                            <td colspan="3">
+                                                <form method="POST"
+                                                      action="{{ route('user.study-groups.jurusan.update', ['userId' => $userId, 'id' => $track->id]) }}"
+                                                      class="d-flex flex-wrap align-items-center gap-2">
+                                                    @csrf
+                                                    @method('PUT')
+                                                    <input type="text" name="name" class="form-control form-control-sm"
+                                                           value="{{ $track->label() }}" style="max-width:200px" required>
+                                                    <code class="text-muted" style="font-size:0.75rem">{{ $track->code }}</code>
+                                                    <div class="form-check form-switch mb-0">
+                                                        <input class="form-check-input" type="checkbox" name="is_active" value="1"
+                                                               id="track-aktif-{{ $track->id }}" {{ $track->is_active ? 'checked' : '' }}>
+                                                        <label class="form-check-label" for="track-aktif-{{ $track->id }}"
+                                                               style="font-size:0.78rem">Aktif</label>
+                                                    </div>
+                                                    <button class="btn btn-sm btn-soft-primary">Simpan</button>
+                                                </form>
+                                            </td>
+                                            <td class="text-end">
+                                                <form method="POST"
+                                                      action="{{ route('user.study-groups.jurusan.destroy', ['userId' => $userId, 'id' => $track->id]) }}"
+                                                      onsubmit="return confirm('Hapus jurusan {{ $track->label() }}?');">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button class="btn btn-sm btn-soft-danger" title="Hapus">
+                                                        <i class="ri-delete-bin-line"></i>
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="4" class="text-center text-muted py-3" style="font-size:0.82rem">
+                                                Belum ada jurusan. Tambahkan lewat formulir di bawah.
+                                            </td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <form method="POST" action="{{ route('user.study-groups.jurusan.store', ['userId' => $userId]) }}"
+                              class="row g-2 align-items-end border-top pt-3">
+                            @csrf
+                            <input type="hidden" name="school_id" value="{{ $jurusan['sekolah_id'] }}">
+                            <div class="col-sm-5">
+                                <label class="form-label fw-semibold" style="font-size:0.8rem">Nama jurusan</label>
+                                <input type="text" name="name" class="form-control" placeholder="mis. Tahfidz" required>
+                            </div>
+                            <div class="col-sm-4">
+                                <label class="form-label fw-semibold" style="font-size:0.8rem">Kode</label>
+                                <input type="text" name="code" class="form-control" placeholder="mis. TAHFIDZ" required>
+                            </div>
+                            <div class="col-sm-3">
+                                <button class="btn btn-primary w-100"><i class="ri-add-line me-1"></i>Tambah</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <div class="row">
         <div class="col-lg-12">
             <div class="card" id="studyGroupList">
@@ -331,6 +544,42 @@
     <script src="{{ URL::asset('build/libs/sweetalert2/sweetalert2.min.js') }}"></script>
     <script src="https://cdn.lordicon.com/lordicon.js"></script>
     <script>
+        (function () {
+            var checkAll = document.getElementById('jurusanCheckAll');
+            var rows = document.querySelectorAll('.jurusan-row-check');
+
+            if (checkAll) {
+                checkAll.addEventListener('change', function () {
+                    rows.forEach(function (cb) {
+                        if (!cb.disabled) cb.checked = checkAll.checked;
+                    });
+                });
+            }
+
+            // Terapkan jurusan pilihan ke semua rombel yang dicentang.
+            document.querySelectorAll('[data-bulk-jurusan]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var dipilih = Array.prototype.slice.call(rows).filter(function (cb) {
+                        return cb.checked && !cb.disabled;
+                    });
+                    var value = btn.getAttribute('data-bulk-jurusan');
+                    var label = btn.textContent.trim();
+
+                    if (!dipilih.length) {
+                        alert('Centang dulu rombel yang ingin diubah.');
+                        return;
+                    }
+
+                    if (!confirm('Terapkan jurusan ' + label + ' ke ' + dipilih.length + ' rombel? Mapel rombel akan disusun ulang.')) {
+                        return;
+                    }
+
+                    document.getElementById('bulkJurusanValue').value = value;
+                    document.getElementById('bulkJurusanForm').submit();
+                });
+            });
+        })();
+
         document.querySelectorAll('.delete-sg').forEach(function(btn) {
             btn.addEventListener('click', function() {
                 var id = this.dataset.id;

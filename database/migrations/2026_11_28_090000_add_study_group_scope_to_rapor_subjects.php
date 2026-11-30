@@ -32,17 +32,53 @@ return new class extends Migration
             });
         }
 
-        if (! Schema::hasIndex('rapor_subjects', 'rapor_subjects_unique')) {
+        // Indeks unik lama boleh saja sudah hilang (mis. up sebelumnya
+        // sempat menjalankan DDL non-transaksional di MySQL) — jangan berhenti
+        // sebelum indeks pengganti terpasang.
+        //
+        // Schema::hasIndex() TIDAK bisa dipakai untuk postgres/SQLite: deteksinya
+        // berbasis nama index (`..._unique`), sedangkan SQLite menamai indeks
+        // UNIQUE tabel tanpa nama sebagai `sqlite_autoindex_<tabel>_<n>`.
+        if (! $this->hasUniqueIndex()
+            && $this->hasIndexByName('rapor_subjects_scope_unique')) {
             return;
         }
 
-        // Unik lama tidak membedakan rombel. Di MySQL indeks unik harus dilepas
-        // lebih dulu; SQLite membuangnya bersama indeks tabel (tidak didukung).
-        if (in_array(Schema::getConnection()->getDriverName(), ['mysql', 'mariadb'], true)) {
-            Schema::table('rapor_subjects', function (Blueprint $table) {
-                $table->dropUnique('rapor_subjects_unique');
-            });
+        // Unik lama tidak membedakan rombel. MySQL/MariaDB bisa menolak
+        // dropUnique karena indeks itu masih dipakai foreign key, dan DDL-nya
+        // tidak transaksional — indeks pengganti dibuat lebih dulu, lalu yang
+        // lama dilepas lewat ALTER TABLE langsung (tanpa memeriksa FK).
+        $driver = Schema::getConnection()->getDriverName();
+
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            if (! $this->hasIndexByName('rapor_subjects_scope_unique')) {
+                Schema::table('rapor_subjects', function (Blueprint $table) {
+                    $table->unique(
+                        ['school_id', 'academic_year_id', 'semester', 'grade_level_id', 'study_group_id', 'subject_id'],
+                        'rapor_subjects_scope_unique'
+                    );
+                });
+            }
+
+            Schema::getConnection()->statement('ALTER TABLE rapor_subjects DROP INDEX rapor_subjects_unique');
         }
+    }
+
+    private function hasIndexByName(string $name): bool
+    {
+        return collect(Schema::getIndexes('rapor_subjects'))
+            ->contains(fn (array $index) => strcasecmp((string) $index['name'], $name) === 0);
+    }
+
+    /**
+     * Indeks unik lama: memuat school_id tetapi belum membedakan rombel.
+     */
+    private function hasUniqueIndex(): bool
+    {
+        return collect(Schema::getIndexes('rapor_subjects'))
+            ->contains(fn (array $index) => $index['unique']
+                && in_array('school_id', $index['columns'], true)
+                && ! in_array('study_group_id', $index['columns'], true));
     }
 
     public function down(): void

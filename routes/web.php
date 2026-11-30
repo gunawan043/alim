@@ -313,6 +313,7 @@ use App\Http\Controllers\StudentTimelineController;
 use App\Http\Controllers\StudentViolationController;
 use App\Http\Controllers\StudyGroupApiController;
 use App\Http\Controllers\StudyGroupController;
+use App\Http\Controllers\TrackController;
 use App\Http\Controllers\StudyGroupSubjectController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\SuperAdmin\AiChatMonitorController;
@@ -1968,6 +1969,15 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::get('/{id}/edit', [StudyGroupController::class, 'edit'])->name('edit');
                 Route::put('/{id}', [StudyGroupController::class, 'update'])->name('update');
                 Route::delete('/{id}', [StudyGroupController::class, 'destroy'])->name('destroy');
+
+                // ── JURUSAN KELAS 11 & 12 (master + per rombel) ────────
+                Route::prefix('jurusan')->name('jurusan.')->group(function () {
+                    Route::post('/', [TrackController::class, 'store'])->name('store');
+                    Route::put('/rombel/{id}', [TrackController::class, 'updateRombel'])->name('rombel');
+                    Route::put('/bulk', [TrackController::class, 'bulkRombel'])->name('bulk');
+                    Route::put('/{id}', [TrackController::class, 'update'])->name('update');
+                    Route::delete('/{id}', [TrackController::class, 'destroy'])->name('destroy');
+                });
 
                 // ── STUDY GROUP SUBJECTS ───────────────────────────────
                 Route::get('/{id}/subjects', [StudyGroupSubjectController::class, 'indexView'])->name('subjects.index');

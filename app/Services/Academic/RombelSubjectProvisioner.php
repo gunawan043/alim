@@ -2,7 +2,8 @@
 
 namespace App\Services\Academic;
 
-use App\Models\AcademicYear;use App\Models\GradeLevelSubject;
+use App\Models\AcademicYear;
+use App\Models\GradeLevelSubject;
 use App\Models\StudyGroup;
 use App\Models\StudyGroupSubject;
 use App\Models\SubjectKktp;
@@ -214,24 +215,25 @@ class RombelSubjectProvisioner
      * Apakah satu baris mapel tingkat berlaku untuk rombel tertentu.
      *
      * `track` kosong = mapel umum, diterima semua rombel. Selain itu hanya
-     * rombel dengan jurusan yang sama; rombel tanpa jurusan menerima semua.
+     * rombel dengan jurusan yang sama.
+     *
+     * Rombel tanpa jurusan (mis. tingkat yang tidak mengenal penjurusan, atau
+     * Kelas 11/12 yang belum diatur jurusannya) menerima seluruh mapel
+     * tingkat — sesuai aturan pengaturan rombel.
      */
     public function appliesTo(GradeLevelSubject $row, StudyGroup $group): bool
     {
-        $track = strtolower(trim((string) $row->track));
-
-        if ($track === '') {
+        if (self::isTrackUmum($row->track)) {
             return true;
         }
 
         $peminatan = strtolower(trim((string) $group->peminatan));
 
-        // Rombel tanpa jurusan (mis. kelas bawah) menerima semua mapel tingkat.
         if ($peminatan === '') {
             return true;
         }
 
-        return $track === $peminatan;
+        return $peminatan === strtolower(trim((string) $row->track));
     }
 
     /**

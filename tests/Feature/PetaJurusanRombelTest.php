@@ -59,6 +59,14 @@ class PetaJurusanRombelTest extends TestCase
             'school_id' => $this->school->id, 'level' => 11, 'name' => 'Kelas 11', 'code' => '11',
         ]);
 
+        // Master jurusan sekolah (dikelola di halaman Rombongan Belajar).
+        foreach ([['IPA', 'ipa'], ['Bahasa', 'bahasa']] as $i => [$name, $code]) {
+            \App\Models\Track::create([
+                'school_id' => $this->school->id, 'name' => $name, 'code' => $code,
+                'sort_order' => $i, 'is_active' => true,
+            ]);
+        }
+
         $this->umum = Subject::create([
             'school_id' => $this->school->id, 'code' => 'PAI', 'name' => 'Pendidikan Agama',
             'category' => 'pondok', 'credit_hours' => 3,
@@ -238,5 +246,236 @@ class PetaJurusanRombelTest extends TestCase
         ])->assertRedirect();
 
         $this->assertSame('ipa', StudyGroup::where('name', '11E')->value('peminatan'));
+    }
+
+    /**
+     * Halaman Pengaturan Rombel memuat kotak Jurusan & Mapel Rombel untuk
+     * Kelas 11/12, lengkap dengan ringkasan mapel tiap rombel.
+     */
+    public function test_halaman_rombel_menampilkan_pengaturan_jurusan(): void
+    {
+        $tanpaJurusan = $this->group('11A', null);
+        $this->group('11B', 'bahasa');
+
+        $user = $this->admin();
+
+        $this->actingAs($user)
+            ->get(route('user.study-groups.index', ['userId' => $user->id, 'academic_year_id' => $this->year->id]))
+            ->assertOk()
+            ->assertSee('Jurusan &amp; Mapel Rombel', false)
+            ->assertSee('Daftar Jurusan')
+            ->assertSee('Tanpa jurusan — semua mapel')
+            ->assertSee('Semua mapel tingkat (2)')
+            // Rombel Bahasa: 1 mapel umum + 1 mapel jurusan Bahasa.
+            ->assertSee('2 mapel: 1 umum + 1 Bahasa');
+
+        $this->assertTrue($tanpaJurusan->exists);
+    }
+
+    /**
+     * Mapel bertanda jurusan tanpa rombel pemakai tidak merusak halaman,
+     * tetapi diberi peringatan yang menunjuk ke perbaikan.
+     */
+    public function test_peringatan_mapel_jurusan_tanpa_rombel_pemakai(): void
+    {
+        $this->group('11A', 'ipa');
+
+        $user = $this->admin();
+
+        $this->actingAs($user)
+            ->get(route('user.study-groups.index', ['userId' => $user->id, 'academic_year_id' => $this->year->id]))
+            ->assertOk()
+            ->assertSee('belum ada rombel berjurusan Bahasa');
+    }
+
+    /**
+     * Menambah jurusan baru dari halaman rombel membuatnya dapat dipakai
+     * rombel pada periode berikutnya.
+     */
+    public function test_tambah_jurusan_baru_dan_terapkan_ke_rombel(): void
+    {
+        $group = $this->group('11A', null);
+        $user = $this->admin();
+
+        $this->actingAs($user)->post(
+            route('user.study-groups.jurusan.store', ['userId' => $user->id]),
+            ['school_id' => $this->school->id, 'name' => 'Tahfidz', 'code' => 'TAHFIDZ'],
+        )->assertRedirect()->assertSessionHas('success');
+
+        $this->assertDatabaseHas('tracks', [
+            'school_id' => $this->school->id, 'code' => 'tahfidz', 'name' => 'Tahfidz',
+        ]);
+
+        $this->actingAs($user)->put(
+            route('user.study-groups.jurusan.rombel', ['userId' => $user->id, 'id' => $group->id]),
+            ['peminatan' => 'tahfidz'],
+        )->assertRedirect()->assertSessionHas('success');
+
+        $group->refresh();
+        $this->assertSame('tahfidz', $group->peminatan);
+        $this->assertSame('Tahfidz', $group->peminatanLabel());
+
+        // Mapel umum tetap, mapel jurusan lain (Bahasa) dilepas.
+        $aktif = $this->activeSubjects($group);
+        $this->assertContains($this->umum->id, $aktif);
+        $this->assertNotContains($this->bahasa->id, $aktif);
+
+        // Kembali tanpa jurusan → menerima semua mapel tingkat lagi.
+        $this->actingAs($user)->put(
+            route('user.study-groups.jurusan.rombel', ['userId' => $user->id, 'id' => $group->id]),
+            ['peminatan' => ''],
+        )->assertRedirect();
+
+        $this->assertNull($group->fresh()->peminatan);
+        $this->assertContains($this->bahasa->id, $this->activeSubjects($group));
+    }
+
+    public function test_jurusan_tidak_terdaftar_ditolak_dengan_jalan_keluar(): void
+    {
+        $group = $this->group('11A', null);
+        $user = $this->admin();
+
+        $this->actingAs($user)->put(
+            route('user.study-groups.jurusan.rombel', ['userId' => $user->id, 'id' => $group->id]),
+            ['peminatan' => 'kedokteran'],
+        )->assertRedirect()->assertSessionHas('error');
+
+        $this->assertNull($group->fresh()->peminatan);
+        $this->assertSame(
+            'Jurusan tidak terdaftar. Tambahkan dulu pada Daftar Jurusan.',
+            session('error')
+        );
+    }
+
+    public function test_jurusan_masih_dipakai_tidak_bisa_dihapus(): void
+    {
+        $this->group('11B', 'bahasa');
+        $user = $this->admin();
+        $track = \App\Models\Track::where('school_id', $this->school->id)->where('code', 'bahasa')->firstOrFail();
+
+        $this->actingAs($user)->delete(
+            route('user.study-groups.jurusan.destroy', ['userId' => $user->id, 'id' => $track->id])
+        )->assertRedirect()->assertSessionHas('error');
+
+        $this->assertDatabaseHas('tracks', ['id' => $track->id]);
+    }
+
+    public function test_terapkan_jurusan_massal_ke_beberapa_rombel(): void
+    {
+        $a = $this->group('11A', null);
+        $b = $this->group('11B', null);
+        $user = $this->admin();
+
+        $this->actingAs($user)->put(
+            route('user.study-groups.jurusan.bulk', ['userId' => $user->id]),
+            ['group_ids' => [$a->id, $b->id], 'peminatan' => 'ipa'],
+        )->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame('ipa', $a->fresh()->peminatan);
+        $this->assertSame('ipa', $b->fresh()->peminatan);
+        $this->assertNotContains($this->bahasa->id, $this->activeSubjects($a->fresh()));
+    }
+
+    /**
+     * Kotak pengaturan jurusan tidak muncul pada tingkat yang bukan 11/12.
+     */
+    public function test_kotak_jurusan_tidak_muncul_untuk_kelas_bawah(): void
+    {
+        $grade10 = GradeLevel::create([
+            'school_id' => $this->school->id, 'level' => 10, 'name' => 'Kelas 10', 'code' => '10',
+        ]);
+
+        StudyGroup::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'grade_level_id' => $grade10->id,
+            'name' => '10A', 'code' => '10A', 'capacity' => 30, 'is_active' => true,
+        ]);
+
+        $user = $this->admin();
+
+        $this->actingAs($user)
+            ->get(route('user.study-groups.index', ['userId' => $user->id, 'academic_year_id' => $this->year->id]))
+            ->assertOk()
+            ->assertDontSee('Jurusan &amp; Mapel Rombel', false);
+    }
+
+    /**
+     * Halaman detail rombel menampilkan jurusan beserta mapel yang diterima.
+     */
+    public function test_detail_rombel_menampilkan_jurusan_dan_ringkasan_mapel(): void
+    {
+        // Mapel bertanda jurusan IPA, untuk memastikan rombel Bahasa tidak menerimanya.
+        $fisika = Subject::create([
+            'school_id' => $this->school->id, 'code' => 'FIS', 'name' => 'Fisika',
+            'category' => 'dinas', 'credit_hours' => 3,
+        ]);
+        GradeLevelSubject::create([
+            'grade_level_id' => $this->grade->id,
+            'academic_year_id' => $this->year->id,
+            'subject_id' => $fisika->id,
+            'allocation_hours' => 3,
+            'track' => 'ipa',
+            'is_active' => true,
+        ]);
+
+        $rombelBahasa = $this->group('11B', 'bahasa');
+        $rombelIpa = $this->group('11A', 'ipa');
+        $rombelTanpa = $this->group('11C', null);
+
+        $user = $this->admin();
+
+        $html = $this->actingAs($user)
+            ->get(route('user.study-groups.show', ['userId' => $user->id, 'id' => $rombelBahasa->id]))
+            ->assertOk()
+            ->getContent();
+
+        $blokJurusan = Str::between($html, '<th class="text-muted">Jurusan</th>', '</tr>');
+
+        $this->assertStringContainsString('Bahasa', $blokJurusan);
+        $this->assertStringContainsString('2 mapel: 1 umum + 1 Bahasa', $blokJurusan);
+        // Mapel jurusan IPA belum diterima rombel ini.
+        $this->assertStringContainsString('Tidak diterima rombel ini', $blokJurusan);
+        $this->assertStringContainsString('IPA (1 mapel)', $blokJurusan);
+
+        $this->actingAs($user)
+            ->get(route('user.study-groups.show', ['userId' => $user->id, 'id' => $rombelIpa->id]))
+            ->assertOk()
+            ->assertSee('2 mapel: 1 umum + 1 IPA');
+
+        $this->actingAs($user)
+            ->get(route('user.study-groups.show', ['userId' => $user->id, 'id' => $rombelTanpa->id]))
+            ->assertOk()
+            ->assertSee('Tanpa jurusan')
+            ->assertSee('Semua mapel tingkat (3)');
+    }
+
+    public function test_detail_rombel_kelas_10_tanpa_baris_jurusan(): void
+    {
+        $grade10 = GradeLevel::create([
+            'school_id' => $this->school->id, 'level' => 10, 'name' => 'Kelas 10', 'code' => '10',
+        ]);
+
+        $group = StudyGroup::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'grade_level_id' => $grade10->id,
+            'name' => '10A', 'code' => '10A', 'capacity' => 30, 'is_active' => true,
+        ]);
+
+        $user = $this->admin();
+
+        $this->actingAs($user)
+            ->get(route('user.study-groups.show', ['userId' => $user->id, 'id' => $group->id]))
+            ->assertOk()
+            ->assertDontSee('Tanpa jurusan');
+    }
+
+    private function admin(): User
+    {
+        return User::create([
+            'name' => 'Admin Jurusan', 'email' => 'admin.jurusan2@test.local',
+            'password' => bcrypt('password'), 'is_active' => true, 'is_system_admin' => true,
+        ]);
     }
 }

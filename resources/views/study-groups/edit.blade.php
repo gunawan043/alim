@@ -87,6 +87,29 @@
                                 <input type="text" name="room" class="form-control" value="{{ old('room', $studyGroup->room) }}" maxlength="50">
                             </div>
                             <div class="col-md-6">
+                                <label class="form-label">Jurusan <span class="text-muted">(Kelas 11 &amp; 12)</span></label>
+                                @php $daftarJurusan = \App\Models\Track::forSchool($studyGroup->school_id); @endphp
+                                <select name="peminatan" class="form-select" @if($daftarJurusan->isEmpty()) disabled @endif>
+                                    <option value="">Tanpa jurusan — semua mapel tingkat</option>
+                                    @foreach($daftarJurusan as $track)
+                                        <option value="{{ $track->code }}" {{ old('peminatan', $studyGroup->peminatan) === $track->code ? 'selected' : '' }}>
+                                            {{ $track->label() }}
+                                        </option>
+                                    @endforeach
+                                    @if(filled($studyGroup->peminatan) && ! $daftarJurusan->contains(fn ($t) => $t->code === $studyGroup->peminatan))
+                                        <option value="{{ $studyGroup->peminatan }}" selected>{{ $studyGroup->peminatanLabel() }} (belum terdaftar)</option>
+                                    @endif
+                                </select>
+                                <small class="text-muted">
+                                    @if($daftarJurusan->isEmpty())
+                                        Belum ada jurusan terdaftar —
+                                        <a href="{{ route('user.study-groups.index', ['userId' => $userId]) }}">kelola daftar jurusan</a>.
+                                    @else
+                                        Mengubah jurusan menyusun ulang mapel rombel.
+                                    @endif
+                                </small>
+                            </div>
+                            <div class="col-md-6">
                                 <label class="form-label">Wali Kelas</label>
                                 <select name="homeroom_teacher_id" id="homeroom_teacher_id_edit" class="form-select js-select2-wali">
                                     <option value="">— Pilih Wali Kelas —</option>

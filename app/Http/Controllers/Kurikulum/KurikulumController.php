@@ -12,6 +12,7 @@ use App\Models\StudyGroup;
 use App\Models\Subject;
 use App\Models\SubjectKktp;
 use App\Models\TeachingAssignment;
+use App\Models\Track;
 use App\Models\TujuanPembelajaran;
 use App\Services\AcademicPeriodService;
 use App\Services\CurriculumProfileService;
@@ -233,6 +234,8 @@ class KurikulumController extends Controller
                         'sort_order' => $gradeSubject->sort_order,
                         'track' => $gradeSubject->track,
                         'structure_id' => $gradeSubject->id,
+                        // Pilihan jurusan mengikuti master jurusan sekolah.
+                        'school_id' => $grade->school_id,
                         // Kolom jurusan hanya dirender untuk tingkat 11 & 12.
                         'pakai_jurusan' => $grade->raporSubjectsPerStudyGroup(),
                         'is_rapor' => null,
@@ -692,7 +695,7 @@ class KurikulumController extends Controller
 
         $data = $request->validate([
             'structure_id' => 'required|exists:grade_level_subjects,id',
-            'track' => 'nullable|in:ipa,bahasa,ips',
+            'track' => 'nullable|string|max:40',
         ]);
 
         $row = GradeLevelSubject::with('gradeLevel')->findOrFail($data['structure_id']);
@@ -711,7 +714,23 @@ class KurikulumController extends Controller
             'Jurusan hanya berlaku untuk Kelas 11 dan 12.'
         );
 
-        $track = $data['track'] ?: null;
+        $track = filled($data['track'] ?? null) ? Track::normalizeCode($data['track']) : null;
+
+        // Jurusan mapel harus terdaftar pada master jurusan sekolah —
+        // mapel bertanda jurusan tak terdaftar tidak akan sampai ke rombel.
+        if ($track !== null) {
+            $terdaftar = Track::query()
+                ->where('school_id', $row->gradeLevel->school_id)
+                ->where('code', $track)
+                ->exists();
+
+            abort_unless(
+                $terdaftar,
+                422,
+                'Jurusan ini belum terdaftar. Tambahkan dulu pada Daftar Jurusan di halaman Rombongan Belajar.'
+            );
+        }
+
         $row->forceFill(['track' => $track])->save();
 
         $provisioner = app(\App\Services\Academic\RombelSubjectProvisioner::class);
@@ -753,15 +772,33 @@ class KurikulumController extends Controller
             }
         }
 
-        $label = $track ? strtoupper($track) : 'semua rombel';
+        $label = $track
+            ? (Track::labelMap($row->gradeLevel?->school_id)[$track] ?? strtoupper($track))
+            : 'semua rombel';
 
         $pesan = "Jurusan mapel tersimpan: berlaku untuk {$label} ({$diterima} rombel), dilepas dari {$dilepas} rombel.";
+
+        // Mapel berjurusan yang belum punya rombel pemakai tidak akan sampai
+        // ke rombel mana pun — beri jalan keluar, bukan sekadar info.
+        $rombelJurusan = $track
+            ? StudyGroup::query()
+                ->where('grade_level_id', $row->grade_level_id)
+                ->where('is_active', true)
+                ->when($row->academic_year_id, fn ($q) => $q->where('academic_year_id', $row->academic_year_id))
+                ->whereRaw("LOWER(TRIM(COALESCE(peminatan, ''))) = ?", [$track])
+                ->count()
+            : null;
+
+        if ($track && $rombelJurusan === 0) {
+            $pesan .= " Belum ada rombel berjurusan {$label} pada periode ini, jadi mapel ini belum diterima rombel mana pun. "
+                .'Tetapkan jurusan rombel di halaman Rombongan Belajar.';
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['message' => $pesan]);
         }
 
-        return back()->with('success', $pesan);
+        return back()->with($track && $rombelJurusan === 0 ? 'warning' : 'success', $pesan);
     }
 
     /**

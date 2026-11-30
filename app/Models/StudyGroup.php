@@ -36,23 +36,20 @@ class StudyGroup extends Model
     ];
 
     /**
-     * Jurusan rombel untuk Kelas 11 & 12. Kosong berarti rombel menerima
-     * seluruh mapel tingkat (tidak ada penjurusan). Nilai disimpan huruf
-     * kecil: ipa | bahasa | ips (ips dipertahankan agar data lama tetap valid).
+     * Jurusan rombel untuk Kelas 11 & 12 dibaca dari master `tracks`
+     * (dikelola di halaman Rombongan Belajar). Kosong berarti rombel
+     * menerima seluruh mapel tingkat (tidak ada penjurusan).
      */
-    public const PEMINATAN_OPTIONS = [
-        'ipa' => 'IPA',
-        'bahasa' => 'Bahasa',
-    ];
-
     public function peminatanLabel(): ?string
     {
         if ($this->peminatan === null || $this->peminatan === '') {
             return null;
         }
 
-        return self::PEMINATAN_OPTIONS[$this->peminatan] ?? strtoupper((string) $this->peminatan);
+        return Track::labelMap($this->school_id)[$this->peminatan]
+            ?? \Illuminate\Support\Str::headline(str_replace('_', ' ', (string) $this->peminatan));
     }
+
 
     // ── Relationships ────────────────────────────────────────────
 

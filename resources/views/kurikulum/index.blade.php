@@ -444,11 +444,23 @@
                                             <select class="form-select form-select-sm"
                                                     data-peta-track
                                                     data-structure="{{ $row['structure_id'] }}"
+                                                    data-original="{{ $row['track'] ?? '' }}"
                                                     title="Rombel hanya menerima mapel yang sesuai jurusannya">
+                                                @php
+                                                    // Daftar jurusan mengikuti master sekolah (halaman Rombongan Belajar);
+                                                    // kode lama yang belum terdaftar tetap ditampilkan agar tidak hilang.
+                                                    $trackList = \App\Models\Track::forSchool($row['school_id'] ?? null);
+                                                    $trackTerpilih = $row['track'] ?? '';
+                                                    $trackBelumTerdaftar = filled($trackTerpilih)
+                                                        && ! $trackList->contains(fn ($t) => $t->code === $trackTerpilih);
+                                                @endphp
                                                 <option value="" {{ $trackUmum ? 'selected' : '' }}>Semua</option>
-                                                @foreach(\App\Models\StudyGroup::PEMINATAN_OPTIONS as $value => $label)
-                                                    <option value="{{ $value }}" {{ ($row['track'] ?? '') === $value ? 'selected' : '' }}>{{ $label }}</option>
+                                                @foreach($trackList as $track)
+                                                    <option value="{{ $track->code }}" {{ $trackTerpilih === $track->code ? 'selected' : '' }}>{{ $track->label() }}</option>
                                                 @endforeach
+                                                @if($trackBelumTerdaftar)
+                                                    <option value="{{ $trackTerpilih }}" selected>{{ strtoupper(str_replace('_', ' ', $trackTerpilih)) }} (belum terdaftar)</option>
+                                                @endif
                                             </select>
                                         @else
                                             <span class="badge {{ $trackUmum ? 'bg-secondary-subtle text-secondary' : 'bg-info-subtle text-info' }}">
@@ -614,12 +626,17 @@
             const data = await response.json().catch(() => ({}));
 
             if (!response.ok) {
-                throw new Error(data.message || ('HTTP ' + response.status));
+                // Pesan validasi Laravel: ambil alasan aslinya agar pengguna
+                // tahu apa yang harus diperbaiki (mis. jurusan belum terdaftar).
+                const alasan = data.message || '';
+                throw new Error(alasan || ('HTTP ' + response.status));
             }
 
             showTrackNotice(data.message || 'Jurusan tersimpan.', true);
         } catch (error) {
             showTrackNotice(error.message || 'Jurusan gagal disimpan. Muat ulang halaman lalu coba lagi.', false);
+            // Kembalikan pilihan ke nilai server agar tidak tampak tersimpan.
+            select.value = select.dataset.original || '';
         } finally {
             select.disabled = false;
         }

@@ -27,6 +27,8 @@
         // Penjurusan hanya berlaku untuk Kelas 11 & 12; tingkat lain tidak
         // menampilkan kolom/pilihan jurusan sama sekali.
         $pakaiJurusan = $gradeLevel->raporSubjectsPerStudyGroup();
+        // Daftar jurusan mengikuti master sekolah (halaman Rombongan Belajar).
+        $daftarJurusan = $pakaiJurusan ? \App\Models\Track::forSchool($gradeLevel->school_id) : collect();
     @endphp
 
     @component('components.breadcrumb')
@@ -256,11 +258,14 @@
                                   class="d-flex align-items-center gap-1">
                                 @csrf
                                 @method('PUT')
-                                <select name="peminatan" class="form-select form-select-sm" style="width:118px" onchange="this.form.submit()">
+                                <select name="peminatan" class="form-select form-select-sm" style="width:140px" onchange="this.form.submit()">
                                     <option value="" {{ blank($sg->peminatan) ? 'selected' : '' }}>Tanpa jurusan</option>
-                                    @foreach(\App\Models\StudyGroup::PEMINATAN_OPTIONS as $value => $label)
-                                        <option value="{{ $value }}" {{ $sg->peminatan === $value ? 'selected' : '' }}>{{ $label }}</option>
+                                    @foreach($daftarJurusan as $track)
+                                        <option value="{{ $track->code }}" {{ $sg->peminatan === $track->code ? 'selected' : '' }}>{{ $track->label() }}</option>
                                     @endforeach
+                                    @if(filled($sg->peminatan) && ! $daftarJurusan->contains(fn ($t) => $t->code === $sg->peminatan))
+                                        <option value="{{ $sg->peminatan }}" selected>{{ $sg->peminatanLabel() }} (belum terdaftar)</option>
+                                    @endif
                                 </select>
                                 <noscript><button class="btn btn-sm btn-primary">Simpan</button></noscript>
                             </form>
@@ -477,10 +482,16 @@
                                     <label class="form-label fw-semibold">Jurusan</label>
                                     <select name="track" class="form-select">
                                         <option value="">Semua rombel</option>
-                                        @foreach(\App\Models\StudyGroup::PEMINATAN_OPTIONS as $value => $label)
-                                            <option value="{{ $value }}">{{ $label }}</option>
+                                        @foreach($daftarJurusan as $track)
+                                            <option value="{{ $track->code }}">{{ $track->label() }}</option>
                                         @endforeach
                                     </select>
+                                    @if($daftarJurusan->isEmpty())
+                                        <small class="text-muted">
+                                            Belum ada jurusan terdaftar.
+                                            <a href="{{ route('user.study-groups.index', ['userId' => $userId, 'academic_year_id' => $selectedAy?->id]) }}">Kelola di Rombongan Belajar</a>.
+                                        </small>
+                                    @endif
                                 </div>
                             @endif
                             <div class="col-md-3">

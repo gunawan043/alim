@@ -95,6 +95,29 @@
                                 <input type="text" name="room" class="form-control" value="{{ old('room') }}" placeholder="Ruang 1" maxlength="50">
                             </div>
                             <div class="col-md-6">
+                                <label class="form-label">Jurusan <span class="text-muted">(Kelas 11 &amp; 12)</span></label>
+                                @php
+                                    $schoolForm = $schoolContext ?? $schools->first();
+                                    $daftarJurusan = \App\Models\Track::forSchool($schoolForm?->id);
+                                @endphp
+                                <select name="peminatan" class="form-select" @if($daftarJurusan->isEmpty()) disabled @endif>
+                                    <option value="">Tanpa jurusan — semua mapel tingkat</option>
+                                    @foreach($daftarJurusan as $track)
+                                        <option value="{{ $track->code }}" {{ old('peminatan') === $track->code ? 'selected' : '' }}>
+                                            {{ $track->label() }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <small class="text-muted">
+                                    @if($daftarJurusan->isEmpty())
+                                        Belum ada jurusan terdaftar —
+                                        <a href="{{ route('user.study-groups.index', ['userId' => $userId]) }}">kelola daftar jurusan</a>.
+                                    @else
+                                        Hanya berlaku bila tingkat yang dipilih Kelas 11/12.
+                                    @endif
+                                </small>
+                            </div>
+                            <div class="col-md-6">
                                 <label class="form-label">Wali Kelas</label>
                                 <select name="homeroom_teacher_id" id="homeroom_teacher_id" class="form-select js-select2-wali">
                                     <option value="">— Pilih Wali Kelas —</option>

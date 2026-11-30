@@ -9,7 +9,9 @@ use App\Models\School;
 use App\Models\StudentClassHistory;
 use App\Models\StudyGroup;
 use App\Models\StudyGroupSubject;
+use App\Models\Track;
 use App\Models\User;
+use App\Services\Academic\RombelSubjectProvisioner;
 use App\Services\SchoolGroupService;
 use App\Services\SchoolUnitService;
 use App\Services\StudyGroupService;
@@ -107,9 +109,224 @@ class StudyGroupController extends Controller
 
         $readOnlySchoolIds = $schoolId ? $unitService->operationalSchoolIds($schoolId) : [];
 
-        return view('study-groups.index', compact(
-            'studyGroups', 'schools', 'academicYears', 'stats', 'userId', 'isGlobalView', 'readOnlySchoolIds'
+        // ── Pengaturan jurusan (hanya bila tampilan ini murni Kelas 11/12) ──
+        $jurusan = $this->jurusanContext($request, $studyGroups, $readOnlySchoolIds);
+
+        return view('study-groups.index', array_merge(
+            compact('studyGroups', 'schools', 'academicYears', 'stats', 'userId', 'isGlobalView', 'readOnlySchoolIds'),
+            ['jurusan' => $jurusan],
+            $jurusan,
         ));
+    }
+
+    /**
+     * Ringkasan pengaturan jurusan untuk kotak "Jurusan & Mapel Rombel".
+     *
+     * Kotak hanya ditampilkan bila seluruh rombel pada tampilan ini berada
+     * di Kelas 11/12 — tingkat lain tidak mengenal penjurusan.
+     *
+     * @return array{
+     *     aktif: bool, tracks: \Illuminate\Support\Collection, track_labels: array<string, string>,
+     *     jurusan_rows: array<int, array<string, mixed>>, peringatan: array<int, string>,
+     *     sekolah_id: ?string, tahun_ajaran_id: ?string
+     * }
+     */
+    private function jurusanContext(Request $request, $studyGroups, array $readOnlySchoolIds): array
+    {
+        $rows = $studyGroups->getCollection();
+
+        if ($rows->isEmpty()) {
+            return $this->emptyJurusanContext($request->input('academic_year_id'));
+        }
+
+        $semuaKelasAtas = $rows->every(fn (StudyGroup $sg) => (bool) $sg->gradeLevel?->raporSubjectsPerStudyGroup());
+
+        if (! $semuaKelasAtas) {
+            return $this->emptyJurusanContext($request->input('academic_year_id'));
+        }
+
+        $schoolsInView = $rows->pluck('school_id')->unique()->values();
+
+        if ($schoolsInView->count() !== 1) {
+            return $this->emptyJurusanContext($request->input('academic_year_id'));
+        }
+
+        $viewSchoolId = (string) $schoolsInView->first();
+        $tahunAjaranId = $request->input('academic_year_id')
+            ?: ($rows->first()->academic_year_id ?? null);
+
+        $tracks = Track::forSchool($viewSchoolId);
+        $labels = $tracks->mapWithKeys(fn (Track $t) => [$t->code => $t->label()])->all();
+
+        $struktur = $this->strukturMapelTingkat(
+            $rows->pluck('grade_level_id')->unique()->filter()->values()->all(),
+            $tahunAjaranId,
+        );
+
+        $jurusanRows = [];
+
+        foreach ($rows->sortBy(fn (StudyGroup $sg) => [(int) $sg->gradeLevel?->level, $sg->name]) as $sg) {
+            $jurusanRows[] = [
+                'id' => $sg->id,
+                'nama' => $sg->name,
+                'tingkat' => $sg->gradeLevel?->name ?? '-',
+                'tahun_ajaran' => $sg->academicYear?->name ?? '-',
+                'peminatan' => $sg->peminatan ?: null,
+                'ringkasan' => $this->ringkasanMapelRombel((string) $sg->grade_level_id, $sg->peminatan ?: null, $struktur, $labels),
+                'read_only' => in_array($sg->school_id, $readOnlySchoolIds, true),
+            ];
+        }
+
+        // Mapel bertanda jurusan yang tidak punya rombel pemakai pada TA ini
+        // tidak akan sampai ke rombel mana pun — perlu ditindaklanjuti.
+        $dipakai = $rows->pluck('peminatan')->filter()->unique()->all();
+        $peringatan = [];
+
+        foreach ($struktur as $key => $grup) {
+            foreach (array_keys($grup['jurusan'] ?? []) as $kode) {
+                if (isset($dipakai[$kode])) {
+                    continue;
+                }
+
+                $nama = $labels[$kode] ?? $kode;
+                $jumlah = count($grup['jurusan'][$kode]);
+                $peringatan[$kode] = "Mapel jurusan {$nama} ({$jumlah} mapel) tidak masuk ke rombel mana pun karena belum ada rombel berjurusan {$nama} pada periode ini.";
+            }
+        }
+
+        return [
+            'aktif' => true,
+            'tracks' => $tracks,
+            'track_labels' => $labels,
+            'jurusan_rows' => $jurusanRows,
+            'peringatan' => array_values($peringatan),
+            'sekolah_id' => $viewSchoolId,
+            'tahun_ajaran_id' => $tahunAjaranId,
+        ];
+    }
+
+    /**
+     * Ringkasan jurusan satu rombel untuk halaman detail rombel.
+     *
+     * @return array<string, mixed>|null  null bila tingkat tidak mengenal penjurusan
+     */
+    private function jurusanRombel(StudyGroup $studyGroup): ?array
+    {
+        if (! $studyGroup->gradeLevel?->raporSubjectsPerStudyGroup()) {
+            return null;
+        }
+
+        $tracks = Track::forSchool($studyGroup->school_id);
+        $labels = $tracks->mapWithKeys(fn (Track $t) => [$t->code => $t->label()])->all();
+
+        $struktur = $this->strukturMapelTingkat([$studyGroup->grade_level_id], $studyGroup->academic_year_id);
+
+        // Jumlah mapel per penanda jurusan pada tingkat ini (struktur Peta);
+        // dari situ diturunkan mapel yang belum diterima rombel ini.
+        $perJurusan = [];
+        foreach ($struktur[(string) $studyGroup->grade_level_id]['jurusan'] ?? [] as $kode => $mapel) {
+            $perJurusan[$kode] = count($mapel);
+        }
+
+        $aktif = StudyGroupSubject::query()
+            ->where('study_group_id', $studyGroup->id)
+            ->where('is_active', true)
+            ->count();
+
+        $kode = $studyGroup->peminatan ?: null;
+
+        return [
+            'peminatan' => $kode,
+            'label' => $kode ? ($labels[$kode] ?? \Illuminate\Support\Str::headline(str_replace('_', ' ', $kode))) : null,
+            'terdaftar' => $kode === null || isset($labels[$kode]),
+            'jumlah_aktif' => $aktif,
+            'ringkasan' => $this->ringkasanMapelRombel(
+                (string) $studyGroup->grade_level_id,
+                $kode,
+                $struktur,
+                $labels,
+            ),
+            // Jurusan yang punya mapel di tingkat ini, untuk pilihan cepat.
+            'tracks' => $tracks,
+            'daftar_mapel_jurusan_lain' => collect($perJurusan)
+                ->filter(fn ($jumlah, $k) => $k !== $kode && $jumlah > 0)
+                ->map(fn ($jumlah, $k) => ($labels[$k] ?? strtoupper($k))." ({$jumlah} mapel)")
+                ->values()
+                ->all(),
+        ];
+    }
+
+    /**
+     * Sebaran mapel tingkat per (tingkat × kode jurusan).
+     *
+     * Satu baris per (tingkat, kode jurusan, mapel): versi TA terpilih
+     * didahulukan, baris lama (tanpa TA) menjadi cadangan.
+     *
+     * @param  array<int, string>  $gradeLevelIds
+     * @return array<string, array{seen: array<string, bool>, umum: array<string, bool>, jurusan: array<string, array<string, bool>>}>
+     */
+    private function strukturMapelTingkat(array $gradeLevelIds, ?string $tahunAjaranId): array
+    {
+        if ($gradeLevelIds === []) {
+            return [];
+        }
+
+        $rows = GradeLevelSubject::query()
+            ->where('is_active', true)
+            ->whereIn('grade_level_id', $gradeLevelIds)
+            ->when($tahunAjaranId, fn ($q) => $q->forAcademicYear($tahunAjaranId))
+            ->orderByAcademicYearFirst()
+            ->get(['grade_level_id', 'subject_id', 'track', 'academic_year_id'])
+            ->unique(fn (GradeLevelSubject $r) => $r->grade_level_id.'|'.($r->track ?? '').'|'.$r->subject_id);
+
+        $perTingkat = [];
+
+        foreach ($rows as $row) {
+            $key = (string) $row->grade_level_id;
+            $perTingkat[$key]['seen'][$row->subject_id] ??= true;
+
+            if (RombelSubjectProvisioner::isTrackUmum($row->track)) {
+                $perTingkat[$key]['umum'][$row->subject_id] ??= true;
+            } else {
+                $perTingkat[$key]['jurusan'][$row->track][$row->subject_id] = true;
+            }
+        }
+
+        return $perTingkat;
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $struktur
+     * @param  array<string, string>  $labels
+     */
+    private function ringkasanMapelRombel(string $gradeLevelId, ?string $kode, array $struktur, array $labels): string
+    {
+        $umum = count($struktur[$gradeLevelId]['umum'] ?? []);
+        $semua = count($struktur[$gradeLevelId]['seen'] ?? []);
+
+        if (blank($kode)) {
+            return "Semua mapel tingkat ({$semua})";
+        }
+
+        $jurusanMapel = count($struktur[$gradeLevelId]['jurusan'][$kode] ?? []);
+
+        return ($umum + $jurusanMapel)." mapel: {$umum} umum + {$jurusanMapel} ".($labels[$kode] ?? $kode);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function emptyJurusanContext(?string $tahunAjaranId): array
+    {
+        return [
+            'aktif' => false,
+            'tracks' => collect(),
+            'track_labels' => [],
+            'jurusan_rows' => [],
+            'peringatan' => [],
+            'sekolah_id' => null,
+            'tahun_ajaran_id' => $tahunAjaranId,
+        ];
     }
 
     public function create(Request $request, string $userId)
@@ -147,7 +364,7 @@ class StudyGroupController extends Controller
             'academic_year_id' => 'required|exists:academic_years,id',
             'grade_level_id' => 'required|exists:grade_levels,id',
             // Penjurusan hanya untuk Kelas 11 & 12.
-            'peminatan' => ['nullable', 'in:ipa,ips,bahasa', $this->jurusanHanyaKelasAtas()],
+            'peminatan' => ['nullable', 'string', 'max:40', $this->jurusanHanyaKelasAtas()],
             'homeroom_teacher_id' => 'nullable|exists:users,id',
             'name' => 'required|string|max:50',
             'code' => 'nullable|string|max:20',
@@ -167,6 +384,8 @@ class StudyGroupController extends Controller
         if ($schoolId) {
             $data['school_id'] = $schoolId;
         }
+
+        $data['peminatan'] = filled($data['peminatan'] ?? null) ? Track::normalizeCode($data['peminatan']) : null;
 
         $unitService = app(SchoolUnitService::class);
         $data['unit_type'] = $unitService->isOperational($data['school_id']) ? 'operational' : 'primary';
@@ -221,7 +440,7 @@ class StudyGroupController extends Controller
 
         return view('study-groups.show', compact(
             'studyGroup', 'userId', 'activeHistories', 'activeAcademicYear', 'isArchiveGroup', 'readOnly'
-        ));
+        ) + ['jurusanRombel' => $this->jurusanRombel($studyGroup)]);
     }
 
     public function edit(string $userId, string $id)
@@ -262,7 +481,7 @@ class StudyGroupController extends Controller
             'academic_year_id' => 'required|exists:academic_years,id',
             'grade_level_id' => 'required|exists:grade_levels,id',
             // Penjurusan hanya untuk Kelas 11 & 12.
-            'peminatan' => ['nullable', 'in:ipa,ips,bahasa', $this->jurusanHanyaKelasAtas()],
+            'peminatan' => ['nullable', 'string', 'max:40', $this->jurusanHanyaKelasAtas()],
             'homeroom_teacher_id' => 'nullable|exists:users,id',
             'name' => 'required|string|max:50',
             'code' => 'nullable|string|max:20',
@@ -282,6 +501,8 @@ class StudyGroupController extends Controller
         if ($schoolId) {
             $data['school_id'] = $schoolId;
         }
+
+        $data['peminatan'] = filled($data['peminatan'] ?? null) ? Track::normalizeCode($data['peminatan']) : null;
 
         $exists = StudyGroup::where('school_id', $data['school_id'])
             ->where('academic_year_id', $data['academic_year_id'])
@@ -352,8 +573,10 @@ class StudyGroupController extends Controller
     }
 
     /**
-     * Penjurusan hanya berlaku untuk Kelas 11 & 12. Tingkat lain yang
-     * mengirim jurusan ditolak agar kolomnya tidak pernah terisi.
+     * Penjurusan hanya berlaku untuk Kelas 11 & 12 dan kodenya harus
+     * terdaftar pada master jurusan sekolah (halaman Rombongan Belajar).
+     * Tingkat lain yang mengirim jurusan ditolak agar kolomnya tidak
+     * pernah terisi.
      */
     protected function jurusanHanyaKelasAtas(): \Closure
     {
@@ -362,16 +585,23 @@ class StudyGroupController extends Controller
                 return;
             }
 
-            $level = GradeLevel::query()
-                ->whereKey(request()->input('grade_level_id'))
-                ->value('level');
+            $gradeLevel = GradeLevel::query()->find(request()->input('grade_level_id'));
 
-            if ($level === null) {
+            if ($gradeLevel === null) {
                 return;
             }
 
-            if (! (new GradeLevel(['level' => (int) $level]))->raporSubjectsPerStudyGroup()) {
+            if (! $gradeLevel->raporSubjectsPerStudyGroup()) {
                 $fail('Jurusan hanya berlaku untuk Kelas 11 dan 12.');
+
+                return;
+            }
+
+            $code = Track::normalizeCode((string) $value);
+            $schoolId = request()->attributes->get('schoolContextId') ?: request()->input('school_id');
+
+            if (! Track::query()->where('school_id', $schoolId ?: $gradeLevel->school_id)->where('code', $code)->exists()) {
+                $fail('Jurusan tidak terdaftar. Tambahkan dulu pada Daftar Jurusan di halaman Rombongan Belajar.');
             }
         };
     }
