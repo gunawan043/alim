@@ -542,10 +542,10 @@
             text-align: left;
             vertical-align: top;
         }
-        /* Tabel kehadiran: lebar 0 agar mengikuti isi; kolom ":" dan nilai
-           diberi lebar minimum sehingga ":" semua baris sejajar. */
+        /* Tabel kehadiran mengikuti lebar sel (width: 0 membuat Dompdf
+           menghitungnya 0 sehingga baris 2-3 hilang); kolom ":" dan nilai
+           memakai lebar kecil agar ":" semua baris sejajar. */
         .kehadiran {
-            width: 0;
             border-collapse: collapse;
             margin: 0;
         }
@@ -584,49 +584,30 @@
             vertical-align: top;
             padding: 0 8px;
         }
-        /* Kolom kanan memuat judul Kepala Sekolah dan tanggal di atas nama
-           jabatan. Baris kedua tanggal (Hijriah) dijorokkan selebar "Kota, "
-           agar awal kedua baris sejajar. Jangan memakai float: Dompdf
-           mengabaikan tinggi float di dalam sel sehingga tanggal menimpa
-           baris tanda tangan di bawahnya. */
-        .ttd-grid td.ttd-date {
-            width: 40%;
-            text-align: right;
-            vertical-align: top;
-            padding: 0 8px;
-            font-size: {{ $layout['footer_font_size'] + 1 }}pt;
-            line-height: 1.25;
-            position: relative;
-        }
-        /* Blok tanggal di atas label jabatan kolom kanan. Baris Hijriah
-           dijorokkan selebar "Kota, " agar awal kedua baris sejajar; HANYA
-           baris kedua yang menjorok, bukan rata tengah. */
         /* Tanggal berada di baris tersendiri DI ATAS judul jabatan, pada
-           kolom kanan. Ubah tata letak urutan, bukan arah perataan. */
+           kolom kanan. Kolom ini rata TENGAH seperti kolom lain. */
         .ttd-grid td.ttd-date-empty {
             border: none;
             padding: 0;
         }
         .ttd-grid td.ttd-date {
             width: 33.33%;
-            text-align: right;
+            text-align: {{ $isArabic ? 'center' : 'left' }};
             vertical-align: top;
             padding: 0 8px;
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
             line-height: 1.2;
         }
+        /* Blok tanggal memenuhi lebar isi kolom Kepala Sekolah (Dompdf
+           memberi sel ber-width:0 selebar sel induk). Kedua baris rata
+           KANAN, lalu angka tanggal diturunkan ke garis yang sama dengan
+           padding kanan sepanjang sisa teks setelah angka (" Desember
+           2026 M" / " Rajab 1448 H") dihitung per baris. */
         .date-lines {
-            width: auto;
+            width: 99%;
             border-collapse: collapse;
-            margin: 0.4mm 0 0 {{ $isArabic ? 'auto' : '0' }};
+            margin: 0.4mm auto 0 auto;
             line-height: 1.2;
-        }
-        .ttd-date > .date-lines {
-            margin-{{ $isArabic ? 'left' : 'right' }}: 0;
-            margin-{{ $isArabic ? 'right' : 'left' }}: auto;
-        }
-        .ttd-date > .date-lines td {
-            text-align: {{ $isArabic ? 'left' : 'right' }};
         }
         .date-lines td {
             border: none;
@@ -635,10 +616,29 @@
             line-height: 1.2;
             white-space: nowrap;
             vertical-align: top;
+            text-align: {{ $isArabic ? 'left' : 'right' }};
         }
-        /* Penjorok baris Hijriah: padding pada span dihormati Dompdf. */
-        .date-lines .date-indent {
+        /* Pengganjal: lebar digeser lewat padding span karena padding pada
+           td bersarang diabaikan Dompdf. */
+        .date-lines .date-gap {
             display: inline;
+            white-space: nowrap;
+        }
+        /* Format Indonesia: tabel dua kolom (kota | tanggal). Kolom kota
+           selebar teks kota, sehingga angka 24 dan 14 mulai di titik yang
+           sama tanpa hitungan padding piksel. */
+        .date-lines.date-lines-auto {
+            width: auto;
+            margin: 0;
+        }
+        .date-lines-auto td {
+            text-align: left;
+            padding: 0;
+            white-space: nowrap;
+            vertical-align: top;
+        }
+        .date-lines-auto td.date-city {
+            padding-right: 1mm;
         }
         /* Jarak dari tanggal ke garis tanda tangan dirapatkan setinggi blok
            tanggal, supaya garis ketiga kolom tetap sejajar. */
@@ -648,7 +648,8 @@
            dibagi sisa lebar secara merata. */
         /* Ketiga kolom tanda tangan berlebar sama 1/3 supaya judul, garis,
            dan nama berada di tengah kolomnya masing-masing. */
-        .ttd-grid td.ttd-col {
+        .ttd-grid td.ttd-col,
+        .ttd-grid td.ttd-col-head {
             width: 33.33%;
             text-align: center;
             vertical-align: top;
@@ -662,6 +663,18 @@
             display: flex;
             align-items: flex-end;
             justify-content: center;
+        }
+        /* Perataan tengah di dalam sel: Dompdf mengabaikan margin/justify pada
+           flex, jadi gambar dan garis ditengahkan dengan text-align induk. */
+        .ttd-grid td .signature-stack {
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .ttd-grid td .signature-image,
+        .ttd-grid td .signature-line,
+        .ttd-grid td .ttd-name,
+        .ttd-grid td .ttd-nip {
+            text-align: center;
         }
         .ttd-name {
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
@@ -983,8 +996,6 @@
 
     {{-- TTD: Orang Tua/Wali, Wali Kelas, Kepala Sekolah sejajar dalam satu baris --}}
     @php
-        // Spasi tak terlihat (NBSP) untuk menjorokkan baris tanggal Hijriah.
-        $NBSP = "\u{00A0}";
         // Ruang tanda tangan mengikuti gambar yang benar-benar ada; bila belum
         // ada TTD/stempel, cukup 10mm agar tidak menyisakan ruang kosong.
         $footerPt = (float) ($layout['footer_font_size'] ?? 9) + 1;
@@ -998,49 +1009,80 @@
     @endphp
     <table class="ttd-grid" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
         @php
-            // Tanggal: "Kota, <Masehi>" lalu "<Hijriah>" yang dijorokkan
-            // selebar "Kota, " agar awal kedua baris sejajar. Tabel dua sel
-            // dipakai karena Dompdf mengabaikan padding/spasi pada div.
-            $cityPrefix = $cityText($printCity).($isArabic ? '، ' : ', ');
-            $cityIndentChars = max(0, mb_strlen($cityPrefix));
+            // Tanggal: "Kota, <Masehi>" lalu "<Hijriah>" di baris berikutnya,
+            // keduanya rata KANAN. Angka tanggal (24 dan 14) dibuat sejajar
+            // dengan padding kanan = lebar teks setelah angka pada baris itu.
             $masehiDate = $printMasehiText.($isArabic ? ' مـ' : ' M');
             $hijriLine = $printHijriText;
-            // Lebar penjorok baris Hijriah diukur dari render Dompdf:
-            // 9 karakter "Mataram, " tercetak ~28px, jadi ~3.11px/karakter.
-            $dateIndentPx = max(1, (int) round(mb_strlen($cityPrefix) * 3.5));
-            // Dua baris tanggal; ruang TTD kanan dipotong sama banyak agar
-            // garis tanda tangan tetap sejajar dengan dua kolom lain.
-            // Blok tanggal = margin atas + 2 baris tanggal (diukur pada render
-            // Dompdf: total ~5.5mm pada 9pt), jadi sebesar itu ruang TTD kanan
-            // dikurangi agar garis tanda tangan tetap sejajar.
-            $dateBlockMm = round(2 * ($footerPt * 1.2 * 0.3528) + 1.2, 2);
-            // Tinggi tanggal dihitung dari jumlah baris yang benar-benar
-            // tercetak (Dompdf memberi leading lebih besar dari hitungan),
-            // lalu dipakai untuk memotong ruang TTD kanan agar garis sejajar.
-            // Tanggal sudah berada di baris tabel tersendiri, jadi ruang TTD
-            // tidak perlu dikurangi lagi agar garis tetap sejajar.
+            // Lebar nyata teks sesudah angka diukur dari metrik Times New
+            // Roman (font body rapor): 1pt = 1.333px pada render Dompdf.
+            $fontPt = (float) $layout['footer_font_size'] + 1;
+            $fontFile = '/System/Library/Fonts/Supplemental/Times New Roman.ttf';
+            // Skala 1.045 menyamakan lebar metrik dengan lebar tercetak Dompdf
+            // (9pt: metrik 157pt, tercetak ±164pt pada kolom 168pt).
+            $measure = static function (string $line) use ($fontPt, $fontFile): int {
+                $metric = mb_strlen($line) * $fontPt * 0.48;
+                if (function_exists('imagettfbbox') && is_file($fontFile)) {
+                    $box = imagettfbbox($fontPt, 0, $fontFile, $line);
+                    $metric = abs($box[2] - $box[0]);
+                }
+                return (int) round($metric * 1.045 * 1.333);
+            };
+            // Baris 1: angka "24" diimbangi sisa teks setelahnya.
+            $padMasehi = $measure(preg_replace('/^\s*\d+/u', '', $masehiDate) ?? '');
+            // Baris 2: angka "14" didorong selebar kota + spasi + angka
+            // baris 1 ("Mataram, 24").
+            // Ruang TTD kanan mengikuti tinggi gambar; tanggal sudah di baris
+            // tersendiri sehingga garis ketiga kolom tetap sejajar.
             $sigAreaRightMm = $sigAreaHeight;
         @endphp
         {{-- Baris 1: lokasi & tanggal di ATAS judul jabatan (urutan dokumen
-             resmi). Rata kanan pada kolom Kepala Sekolah. --}}
+             resmi), di kolom Kepala Sekolah. Padding penjorok dipasang pada
+             span: padding pada td tabel bersarang diabaikan Dompdf. --}}
         <tr class="ttd-date-row">
             <td colspan="2" class="ttd-date-empty"></td>
             <td class="ttd-date">
-                <table class="date-lines" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
-                    <tr>
-                        <td class="date-main">{!! $text($cityText($printCity)) !!}{{ $isArabic ? '،' : ',' }} {!! $text($masehiDate) !!}</td>
-                    </tr>
-                    <tr>
-                        <td class="date-hijri"><span class="date-indent" style="padding-{{ $isArabic ? 'right' : 'left' }}: {{ $dateIndentPx }}px;"></span>{!! $text($hijriLine) !!}</td>
-                    </tr>
-                </table>
+                @if($isArabic)
+                    @php
+                        // Dua baris tanggal diletakkan di sel tabel satu baris,
+                        // dibatasi lebar eksplisit agar dihitung Dompdf seperti
+                        // tabel biasa.
+                        $dashW = $measure('24 Rajab 1448 H');
+                        $dashGap = max(2, (int) round(($measure($masehiDate) - $dashW) / 2));
+                    @endphp
+                    <table class="date-lines" dir="rtl">
+                        <tr>
+                            <td class="date-line">{!! $text($cityText($printCity)) !!}،<span class="date-gap" style="padding-left: {{ $padMasehi }}px;">&nbsp;</span>{!! $text($masehiDate) !!}</td>
+                        </tr>
+                    </table>
+                    <table class="date-lines" dir="rtl">
+                        <tr>
+                            <td class="date-line"><span class="date-gap" style="padding-left: {{ $dashGap }}px;">&nbsp;</span>{!! $text($hijriLine) !!}</td>
+                        </tr>
+                    </table>
+                @else
+                    {{-- Indonesia: kolom kota dan tanggal dipisah tabel agar
+                         angka 24 dan 14 otomatis sejajar. --}}
+                    <div style="display: inline-block; text-align: left;">
+                        <table class="date-lines date-lines-auto" dir="ltr">
+                            <tr>
+                                <td class="date-city">{!! $text($cityText($printCity)) !!},</td>
+                                <td>{!! $text($masehiDate) !!}</td>
+                            </tr>
+                            <tr>
+                                <td class="date-city">&nbsp;</td>
+                                <td>{!! $text($hijriLine) !!}</td>
+                            </tr>
+                        </table>
+                    </div>
+                @endif
             </td>
         </tr>
         {{-- Baris 2: judul jabatan ketiga kolom, selalu sejajar. --}}
         <tr class="ttd-head-row">
             <td class="ttd-col"><div class="ttd-title">{!! $text($label('orang_tua')) !!}</div></td>
             <td class="ttd-col"><div class="ttd-title">{!! $text($label('wali_kelas')) !!}</div></td>
-            <td class="ttd-date"><div class="ttd-title">{!! $text($label('mengetahui_kepala')) !!}</div></td>
+            <td class="ttd-col ttd-col-head"><div class="ttd-title">{!! $text($label('mengetahui_kepala')) !!}</div></td>
         </tr>
         {{-- Baris 3: ruang tanda tangan, garis, dan nama. --}}
         <tr>
@@ -1048,6 +1090,7 @@
                 <div class="ttd-sig-area" style="height: {{ $sigAreaHeight }}mm;"></div>
                 <div class="signature-line">____________________</div>
                 <div class="ttd-name">&nbsp;</div>
+                <div class="ttd-nip">&nbsp;</div>
             </td>
             <td class="ttd-col">
                 <div class="ttd-sig-area" style="height: {{ $sigAreaHeight }}mm;">
@@ -1061,7 +1104,7 @@
                 <div class="ttd-name"><strong>{!! $text(($isArabic && ! empty($waliNameAr)) ? $waliNameAr : ($waliName ?? '................................')) !!}</strong></div>
                 <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($waliNupy ?? '...................') }}</div>
             </td>
-            <td class="ttd-date">
+            <td class="ttd-col">
                 <div class="ttd-sig-area" style="height: {{ $sigAreaRightMm }}mm;">
                     <div class="signature-stack"
                          style="width: {{ max((float) $layout['ttd_ksp_width'], (float) $layout['stamp_width']) }}mm; height: {{ max((float) $layout['ttd_ksp_height'], (float) $layout['stamp_height']) }}mm;">
@@ -1077,7 +1120,7 @@
                         @endif
                     </div>
                 </div>
-                <div class="signature-line">____________________</div>
+                <div class="signature-line" style="{{ $isArabic ? '' : 'text-align:left;' }}">____________________</div>
                 <div class="ttd-name"><strong>{!! $text(($isArabic && ! empty($kspNameAr)) ? $kspNameAr : ($principal['display_name'] ?? $studyGroup->school?->principal_full_name ?? '................................')) !!}</strong></div>
                 <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($principal['nupy'] ?? $studyGroup->school?->principal_nupy_display ?? '...................') }}</div>
             </td>
