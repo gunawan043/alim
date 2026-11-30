@@ -124,6 +124,16 @@ class TeacherAdminBook extends Model
      * mengajar yang sama (co-teacher), karena satu konteks mapel+rombel+TA
      * hanya punya satu buku.
      *
+     * Aturan kepemilikan, berurutan:
+     *  1. Konteks harus punya penugasan (SK), tidak peduli statusnya — SK
+     *     semester/tahun lalu sering berstatus non-aktif, dan penugasan bisa
+     *     saja sudah dihapus saat SK-nya dihapus.
+     *  2. Konteks yang MASIH punya penugasan hanya boleh dibuka lewat SK
+     *     aktif. Ini yang menyaring buku sisa sinkronisasi lama (mis. mapel
+     *     tanpa guru yang dulu dijatuhkan ke wali kelas).
+     *  3. Konteks tanpa penugasan sama sekali dianggap arsip: buku tetap
+     *     terbuka bagi guru yang tercatat di bukunya.
+     *
      * Dipakai bersama oleh Buku Nilai dan Jurnal agar aturannya tidak
      * bercabang antar halaman.
      */
@@ -131,21 +141,31 @@ class TeacherAdminBook extends Model
     {
         $teacherId ??= auth()->id();
 
-        $contexts = TeachingAssignment::query()
+        $assigned = TeachingAssignment::query()
             ->where('teacher_id', $teacherId)
-            ->where('status', 'active')
-            ->get(['subject_id', 'study_group_id', 'academic_year_id']);
+            ->get(['subject_id', 'study_group_id', 'academic_year_id', 'status']);
 
-        // Buku harus berasal dari penugasan aktif (SK). Kolom teacher_id saja
-        // tidak cukup: buku sisa sinkronisasi lama bisa tercatat atas nama
-        // guru ini untuk mapel yang tidak pernah ia ajar.
-        return $query->where(function ($qq) use ($contexts) {
-            foreach ($contexts as $c) {
-                $qq->orWhere(fn ($x) => $x
-                    ->where('subject_id', $c->subject_id)
-                    ->where('study_group_id', $c->study_group_id)
-                    ->where('academic_year_id', $c->academic_year_id));
+        $sameContext = fn ($x, $c) => $x
+            ->where('subject_id', $c->subject_id)
+            ->where('study_group_id', $c->study_group_id)
+            ->where('academic_year_id', $c->academic_year_id);
+
+        return $query->where(function ($qq) use ($assigned, $sameContext, $teacherId) {
+            foreach ($assigned as $c) {
+                $qq->orWhere(fn ($x) => $sameContext($x, $c));
             }
+
+            // Konteks tanpa penugasan sama sekali = arsip. Buku tetap terbuka
+            // bagi guru yang tercatat di bukunya, supaya riwayat tidak hilang
+            // saat SK-nya dihapus.
+            $qq->orWhere(function ($x) use ($teacherId, $assigned, $sameContext) {
+                $x->where('teacher_id', $teacherId)
+                    ->whereNot(function ($n) use ($assigned, $sameContext) {
+                        foreach ($assigned as $c) {
+                            $n->orWhere(fn ($y) => $sameContext($y, $c));
+                        }
+                    });
+            });
         });
     }
 

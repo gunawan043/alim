@@ -437,7 +437,14 @@ class InstitutionDecreeMatrixService
             }
         }
 
-        $existing = TeachingAssignment::where('decree_id', $decree->id)->lockForUpdate()->get()
+        // Ikut baca baris yang sudah dihapus lunak: unique index
+        // (decree+teacher+rombel+mapel) tidak memperhitungkan deleted_at,
+        // jadi penugasan yang pernah dihapus harus dipulihkan, bukan dibuat
+        // ulang — kalau tidak, penyimpanan matriks gagal karena duplikat.
+        $existing = TeachingAssignment::withTrashed()
+            ->where('decree_id', $decree->id)
+            ->lockForUpdate()
+            ->get()
             ->keyBy(fn ($row) => "{$row->teacher_id}|{$row->subject_id}|{$row->study_group_id}");
 
         $deleted = 0;
@@ -494,6 +501,9 @@ class InstitutionDecreeMatrixService
             ];
 
             if ($model) {
+                if ($model->trashed()) {
+                    $model->restore();
+                }
                 $model->update($payload);
                 $updated++;
             } else {

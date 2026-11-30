@@ -2251,14 +2251,21 @@ class NilaiGuruController extends Controller
      * Tidak ada bypass jabatan: Waka/Kepala yang membuka Menu Guru tetap
      * melihat buku yang ia ampu saja.
      */
-    private function applyTeacherBookScope($query)
+    /**
+     * Batas buku untuk Menu Guru.
+     *
+     * `$includeArchive` dipakai saat guru membuka buku TA/semester lampau
+     * lewat tautan arsip: filter TA aktif dilewati, tetapi lingkup
+     * kepemilikan (SK atau jejak guru di buku) tetap berlaku.
+     */
+    private function applyTeacherBookScope($query, bool $includeArchive = false)
     {
         $query = $query->forTeacherWorkspace(auth()->id());
 
         // Menu Guru hanya menampilkan buku periode aktif. Tanpa filter ini,
         // buku TA/semester lampau (mis. Genap 2025/2026) ikut tampil dan
         // terbuka kosong karena riwayat kelasnya sudah tidak aktif.
-        if ($activeYearId = AcademicYear::where('is_active', true)->value('id')) {
+        if (! $includeArchive && ($activeYearId = AcademicYear::where('is_active', true)->value('id'))) {
             $query->where('academic_year_id', $activeYearId);
         }
 
@@ -2322,9 +2329,15 @@ class NilaiGuruController extends Controller
 
         // Buku harus berada dalam lingkup penugasan guru ini — jabatan tidak
         // membuka akses ke buku guru lain di Menu Guru.
+        //
+        // Saat membaca, arsip (TA lampau) ikut dibuka supaya guru bisa
+        // melihat nilai yang pernah ia isi. Saat menulis, arsip sengaja
+        // dibiarkan lolos scope lalu ditolak penjaga "buku tahun ajaran lalu
+        // bersifat arsip" di bawah, agar pesannya jelas bukan "tidak ada".
         $adminBook = $this->applyTeacherBookScope(
             TeacherAdminBook::with(['subject', 'studyGroup', 'studyGroup.gradeLevel', 'academicYear', 'teacher'])
-                ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId)),
+            ! $forWrite
         )
             ->where('id', $bookId)
             ->firstOrFail();

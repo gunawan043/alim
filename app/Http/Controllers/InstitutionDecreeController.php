@@ -1060,6 +1060,8 @@ class InstitutionDecreeController extends Controller
 
         try {
             DB::transaction(function () use ($decree) {
+                // Penugasan & tugas tambahan ikut terhapus lunak: riwayat guru
+                // tetap tersimpan agar buku nilai TA lampau masih bisa dibuka.
                 OtherTeacherTask::where('decree_id', $decree->id)->delete();
                 TeachingAssignment::where('decree_id', $decree->id)->delete();
                 $decree->delete();
