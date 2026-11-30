@@ -146,10 +146,10 @@ class NilaiUrutSantriTest extends TestCase
 
     /**
      * Kasus nyata kelas 9B: santri yang masuk belakangan lewat promosi massal
-     * mendapat nomor absen 27–38, sehingga daftar tampil terkelompok menurut
-     * inisial (AA, AB, AF, AI …) padahal seharusnya urut NIS sekolah.
+     * mendapat nomor absen 27–38. Daftar nilai harus tetap urut NAMA (A–Z),
+     * bukan mengikuti nomor absen.
      */
-    public function test_bawaan_sekolah_nis_membuat_daftar_nilai_urut_nis(): void
+    public function test_daftar_nilai_tetap_urut_nama_walau_nomor_absen_berantakan(): void
     {
         $school = School::factory()->create();
         $ay = AcademicYear::create([
@@ -176,6 +176,7 @@ class NilaiUrutSantriTest extends TestCase
             'is_active' => true,
         ]);
 
+        // Setelan sekolah dibuat NIS; daftar nilai harus mengabaikannya.
         StudentOrder::saveDefault($school->id, StudentOrder::NIS);
         request()->attributes->set('schoolContextId', $school->id);
 

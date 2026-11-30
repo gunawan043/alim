@@ -85,6 +85,15 @@
         headerColumns(table).forEach(function (entry) {
             var th = entry.th;
             var idx = entry.colIndex;
+            // Kolom "#", "No", dan "NIS" sengaja tidak bisa diurutkan: nomor
+            // baris hanyalah urutan tampil, dan urutan NIS/absen membuat daftar
+            // terkelompok menurut nama depan, bukan abjad penuh.
+            var label = th.textContent.trim().toLowerCase();
+            if (['#', 'no', 'nomor', 'nis'].indexOf(label) !== -1) {
+                th.style.cursor = 'default';
+
+                return;
+            }
             th.style.cursor = 'pointer';
             th.addEventListener('click', function () {
                 var dir = th.getAttribute('data-tt-dir') === 'asc' ? 'desc' : 'asc';
