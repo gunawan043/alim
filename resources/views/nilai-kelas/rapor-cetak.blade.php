@@ -601,12 +601,15 @@
         /* Blok tanggal di atas label jabatan kolom kanan. Baris Hijriah
            dijorokkan selebar "Kota, " agar awal kedua baris sejajar; HANYA
            baris kedua yang menjorok, bukan rata tengah. */
-        /* Tanggal berada di bawah judul "Kepala Sekolah" pada kolom kanan,
-           rata kanan; baris Hijriah dijorokkan agar sejajar dengan awal
-           baris Masehi. */
+        /* Tanggal berada di baris tersendiri DI ATAS judul jabatan, pada
+           kolom kanan. Ubah tata letak urutan, bukan arah perataan. */
+        .ttd-grid td.ttd-date-empty {
+            border: none;
+            padding: 0;
+        }
         .ttd-grid td.ttd-date {
             width: 33.33%;
-            text-align: center;
+            text-align: right;
             vertical-align: top;
             padding: 0 8px;
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
@@ -654,14 +657,6 @@
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
             line-height: 1.3;
             min-height: 1.3em;
-        }
-        /* Judul kolom kanan tidak boleh menambah tinggi baris judul: tinggi
-           sel judul disamakan dengan dua kolom lain, kedua baris tanggal
-           mengalir ke bawah wilayah rugang tanda tangan yang sudah
-           dikurangi. */
-        .ttd-title.ttd-title-kasek {
-            line-height: 1.3;
-            height: 1.3em;
         }
         .ttd-sig-area {
             display: flex;
@@ -1022,27 +1017,30 @@
             // Tinggi tanggal dihitung dari jumlah baris yang benar-benar
             // tercetak (Dompdf memberi leading lebih besar dari hitungan),
             // lalu dipakai untuk memotong ruang TTD kanan agar garis sejajar.
-            $sigAreaRightMm = max(0.5, $sigAreaHeight - 5.3);
+            // Tanggal sudah berada di baris tabel tersendiri, jadi ruang TTD
+            // tidak perlu dikurangi lagi agar garis tetap sejajar.
+            $sigAreaRightMm = $sigAreaHeight;
         @endphp
-        {{-- Baris 2: judul jabatan ketiga kolom, selalu sejajar. --}}
-        <tr class="ttd-head-row">
-            <td class="ttd-col"><div class="ttd-title">{!! $text($label('orang_tua')) !!}</div></td>
-            <td class="ttd-col"><div class="ttd-title">{!! $text($label('wali_kelas')) !!}</div></td>
+        {{-- Baris 1: lokasi & tanggal di ATAS judul jabatan (urutan dokumen
+             resmi). Rata kanan pada kolom Kepala Sekolah. --}}
+        <tr class="ttd-date-row">
+            <td colspan="2" class="ttd-date-empty"></td>
             <td class="ttd-date">
-                <div class="ttd-title ttd-title-kasek">{!! $text($label('mengetahui_kepala')) !!}</div>
-                {{-- Lokasi dan tanggal berada di atas "Kepala Sekolah",
-                     baris kedua dijorokkan agar awal kedua baris sejajar. --}}
                 <table class="date-lines" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
                     <tr>
                         <td class="date-main">{!! $text($cityText($printCity)) !!}{{ $isArabic ? '،' : ',' }} {!! $text($masehiDate) !!}</td>
                     </tr>
                     <tr>
-                        <td class="date-hijri">
-                            <span class="date-indent" style="padding-{{ $isArabic ? 'right' : 'left' }}: {{ $dateIndentPx }}px;"></span>{!! $text($hijriLine) !!}
-                        </td>
+                        <td class="date-hijri"><span class="date-indent" style="padding-{{ $isArabic ? 'right' : 'left' }}: {{ $dateIndentPx }}px;"></span>{!! $text($hijriLine) !!}</td>
                     </tr>
                 </table>
             </td>
+        </tr>
+        {{-- Baris 2: judul jabatan ketiga kolom, selalu sejajar. --}}
+        <tr class="ttd-head-row">
+            <td class="ttd-col"><div class="ttd-title">{!! $text($label('orang_tua')) !!}</div></td>
+            <td class="ttd-col"><div class="ttd-title">{!! $text($label('wali_kelas')) !!}</div></td>
+            <td class="ttd-date"><div class="ttd-title">{!! $text($label('mengetahui_kepala')) !!}</div></td>
         </tr>
         {{-- Baris 3: ruang tanda tangan, garis, dan nama. --}}
         <tr>
