@@ -99,11 +99,11 @@ class StudentClassHistory extends Model
             return $q->orderByRaw(self::nisSortKeySql($q));
         }
 
-        return $q->orderBy(
-            Student::query()
-                ->selectRaw('LOWER(TRIM(name))')
-                ->whereColumn('students.id', 'student_class_histories.student_id')
-                ->limit(1)
+        // ORDER BY subquery hanya menerima satu kolom, jadi nama dipadatkan
+        // menjadi kunci berpanjang tetap (StudentOrder::nameSortKeySql()).
+        return $q->orderByRaw(
+            '(select '.StudentOrder::nameSortKeySql('name')
+            .' from students where students.id = student_class_histories.student_id and students.deleted_at is null limit 1)'
         );
     }
 

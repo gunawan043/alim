@@ -81,37 +81,73 @@
         });
     }
 
+    // Kunci teks yang sebanding langsung, tanpa localeCompare: perbedaan
+    // locale membuat "Aisyah"/"AQEELA" dan sejenisnya bertukar tempat antar
+    // browser. Spasi = 00, a=01 … z=26, karakter lain = 99 — sama untuk huruf
+    // besar dan kecil, panjang selalu 120 karakter.
+    function nameKey(text) {
+        var s = String(text || '').toLowerCase().trim();
+        var out = '';
+
+        // Selalu 60 karakter: kekosongan diisi kode 00 (spasi) supaya nama
+        // pendek tidak dianggap "lebih panjang" dari nama panjang.
+        for (var i = 0; i < 60; i++) {
+            var c = i < s.length ? s.charAt(i) : ' ';
+            var n = c === ' ' ? 0 : (c >= 'a' && c <= 'z' ? c.charCodeAt(0) - 96 : 99);
+            out += (n < 10 ? '0' : '') + n;
+        }
+
+        return out;
+    }
+
+    function cellText(cell) {
+        if (!cell) return '';
+        var inp = cell.querySelector('input, select');
+        return (inp ? inp.value : cell.textContent).trim();
+    }
+
+    // Kolom nomor (#, No) dan NIS tidak bisa diurutkan: nomor baris hanya
+    // mengikuti urutan tampil, dan urutan NIS membuat daftar terkelompok
+    // menurut nama depan, bukan abjad.
+    var LOCKED = ['#', 'no', 'nomor', 'nis'];
+
     function initSort(table) {
         headerColumns(table).forEach(function (entry) {
             var th = entry.th;
             var idx = entry.colIndex;
-            // Kolom "#", "No", dan "NIS" sengaja tidak bisa diurutkan: nomor
-            // baris hanyalah urutan tampil, dan urutan NIS/absen membuat daftar
-            // terkelompok menurut nama depan, bukan abjad penuh.
             var label = th.textContent.trim().toLowerCase();
-            if (['#', 'no', 'nomor', 'nis'].indexOf(label) !== -1) {
-                th.style.cursor = 'default';
+            if (LOCKED.indexOf(label) !== -1) return;
 
-                return;
-            }
             th.style.cursor = 'pointer';
             th.addEventListener('click', function () {
                 var dir = th.getAttribute('data-tt-dir') === 'asc' ? 'desc' : 'asc';
                 table.querySelectorAll('th[data-tt-dir]').forEach(function (h) { h.removeAttribute('data-tt-dir'); });
                 th.setAttribute('data-tt-dir', dir);
+                var flip = dir === 'desc' ? -1 : 1;
 
-                var tbody = table.querySelector('tbody');
-                var rows = rowsOf(table);
-                rows.sort(function (a, b) {
+                rowsOf(table).sort(function (a, b) {
                     var va = cellVal(a.children[idx]);
                     var vb = cellVal(b.children[idx]);
                     if (va === null && vb === null) return 0;
                     if (va === null) return 1;
                     if (vb === null) return -1;
-                    if (typeof va === 'number' && typeof vb === 'number') return dir === 'asc' ? va - vb : vb - va;
-                    return dir === 'asc' ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+                    if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * flip;
+
+                    // Teks (nama): bandingkan kuncinya, bukan localeCompare.
+                    // Perbedaan locale membalik urutan "Aisyah"/"AQEELA".
+                    var ka = nameKey(cellText(a.children[idx]));
+                    var kb = nameKey(cellText(b.children[idx]));
+
+                    return ka === kb ? 0 : (ka < kb ? -flip : flip);
+                }).forEach(function (r) { table.querySelector('tbody').appendChild(r); });
+
+                // Nomor urut (#) ditulis ulang agar tidak bertentangan dengan
+                // urutan baris — inilah tanda daftar terkelompok menurut absen.
+                var no = 0;
+                rowsOf(table).forEach(function (row) {
+                    var first = row.children[0];
+                    if (first && /^\s*\d+\s*$/.test(first.textContent)) first.textContent = ++no;
                 });
-                rows.forEach(function (r) { tbody.appendChild(r); });
             });
         });
     }

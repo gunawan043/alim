@@ -25,6 +25,15 @@ class StudentOrder
     /** Parameter query untuk membatalkan bawaan sekolah di satu halaman. */
     public const QUERY_KEY = 'sort';
 
+    /** Huruf beraksen → huruf dasar, dipakai PHP (strtr) dan SQL (REPLACE). */
+    private const ACCENT_MAP = [
+        'à' => 'a', 'á' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'å' => 'a',
+        'ç' => 'c', 'è' => 'e', 'é' => 'e', 'ê' => 'e', 'ë' => 'e',
+        'ì' => 'i', 'í' => 'i', 'î' => 'i', 'ï' => 'i',
+        'ñ' => 'n', 'ò' => 'o', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o', 'ø' => 'o',
+        'ù' => 'u', 'ú' => 'u', 'û' => 'u', 'ü' => 'u', 'ý' => 'y', 'ÿ' => 'y',
+    ];
+
     // ── Pengaturan bawaan per sekolah ───────────────────────────────
 
     public static function settingKey(?string $schoolId): string
@@ -99,7 +108,9 @@ class StudentOrder
             return self::applyNisOrder($query);
         }
 
-        return $query->orderBy('name');
+        $name = $query->getModel()->qualifyColumn('name');
+
+        return $query->orderByRaw(self::nameSortKeySql($name));
     }
 
     /**
@@ -114,7 +125,9 @@ class StudentOrder
         $order = self::isAllowed($order) ? $order : self::NAME;
 
         if ($order !== self::NIS) {
-            return $items->sortBy(fn ($item) => mb_strtolower((string) ($studentOf($item)?->name ?? '')))->values();
+            return $items->sortBy(
+                fn ($item) => self::nameSortKey($studentOf($item)?->name)
+            )->values();
         }
 
         return $items->sortBy(function ($item) use ($studentOf) {
@@ -144,6 +157,97 @@ class StudentOrder
             (float) (preg_replace('/\D/', '', $nis) ?: 0),
             strlen($nis),
         ];
+    }
+
+    /**
+     * Kunci urut nama: string berpanjang tetap yang dipakai seluruh aplikasi.
+     *
+     * Aturan ini SENGAJA tidak memakai collation database maupun locale
+     * browser. COLLATE di SQLite/MySQL berbeda hasilnya (di MySQL huruf besar
+     * didahulukan) dan localeCompare bergantung bahasa browser, sehingga
+     * "Aisyah" bisa muncul setelah "AQEELA" — daftar tampak terkelompok
+     * menurut nama depan, bukan abjad.
+     *
+     * Spasi = 00, a = 01 … z = 26, huruf beraksen diturunkan ke huruf dasar,
+     * karakter lain = 99, tanpa karakter = 00. Setiap nama menghasilkan
+     * tepat 60 kode (2 digit masing-masing) sehingga "AKILA" tidak dianggap
+     * lebih panjang dari "AKIFAH".
+     */
+    public static function nameSortKey(?string $name): string
+    {
+        return self::packName((string) $name, 60);
+    }
+
+    /**
+     * Ekspresi SQL untuk kunci urut nama, hasilnya harus sama dengan
+     * nameSortKey() (portabel SQLite & MySQL).
+     */
+    public static function nameSortKeySql(string $column = 'name'): string
+    {
+        $arms = ["WHEN ' ' THEN '00'"];
+
+        foreach (range('a', 'z') as $index => $char) {
+            $arms[] = "WHEN '{$char}' THEN '".str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT)."'";
+        }
+
+        $when = implode(' ', $arms);
+        $normalized = self::normalizedNameSql($column);
+        $packs = [];
+
+        for ($pos = 1; $pos <= 60; $pos++) {
+            $packs[] = "(CASE SUBSTR({$normalized}, {$pos}, 1) {$when} ELSE '99' END)";
+        }
+
+        return '('.implode(' || ', $packs).')';
+    }
+
+    /**
+     * Nama untuk pengurutan: LF/CR/tab dan spasi tak putus jadi spasi,
+     * di-trim, huruf kecil, lalu aksen diturunkan ("Á" → "a").
+     */
+    private static function normalizedNameSql(string $column): string
+    {
+        $expr = $column;
+
+        foreach (["CHAR(9)", "CHAR(10)", "CHAR(13)", 'CHAR(160)', 'CHAR(8239)'] as $char) {
+            $expr = "REPLACE({$expr}, {$char}, ' ')";
+        }
+
+        // Aksen diturunkan SEBELUM LOWER: di MySQL, LOWER('Á') tetap 'Á'
+        // untuk sebagian collation, sehingga huruf besar beraksen lolos.
+        foreach (self::ACCENT_MAP as $from => $to) {
+            $expr = "REPLACE({$expr}, '{$from}', '{$to}')";
+            $expr = "REPLACE({$expr}, '".mb_strtoupper($from)."', '{$to}')";
+        }
+
+        $expr = 'LOWER(TRIM('.$expr.'))';
+
+        return $expr;
+    }
+
+    private static function packName(string $name, int $length): string
+    {
+        $name = strtr(trim($name), self::ACCENT_MAP);
+
+        foreach (self::ACCENT_MAP as $from => $to) {
+            $name = str_replace(mb_strtoupper($from), $to, $name);
+        }
+
+        $name = mb_strtolower($name);
+        $chars = mb_str_split($name);
+        $out = '';
+
+        for ($i = 0; $i < $length; $i++) {
+            $char = $chars[$i] ?? ' ';
+            $code = match (true) {
+                $char === ' ' => 0,
+                strlen($char) === 1 && ctype_lower($char) && ctype_alpha($char) => ord($char) - 96,
+                default => 99,
+            };
+            $out .= str_pad((string) $code, 2, '0', STR_PAD_LEFT);
+        }
+
+        return $out;
     }
 
     /**
