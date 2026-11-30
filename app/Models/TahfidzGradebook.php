@@ -166,4 +166,22 @@ class TahfidzGradebook extends Model
 
         return $updated;
     }
+
+    /**
+     * Nilai tahfidz per rombel (tanpa buku halaqah), diindeks per student_id.
+     *
+     * Dipakai buku mapel bertanda tahfidz pada rombel yang belum memiliki
+     * halaqah: nilainya tetap satu tabel, hanya tanpa buku halaqah.
+     *
+     * @return \Illuminate\Support\Collection<string, TahfidzGradebookScore>
+     */
+    public static function rosterScores(TeacherAdminBook $book): \Illuminate\Support\Collection
+    {
+        return TahfidzGradebookScore::query()
+            ->whereNull('tahfidz_gradebook_id')
+            ->where('study_group_id', $book->study_group_id)
+            ->where('academic_year_id', $book->academic_year_id)
+            ->get()
+            ->keyBy('student_id');
+    }
 }

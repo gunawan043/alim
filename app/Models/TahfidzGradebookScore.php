@@ -24,7 +24,7 @@ class TahfidzGradebookScore extends Model
     }
 
     protected $fillable = [
-        'tahfidz_gradebook_id', 'student_id', 'study_group_id',
+        'tahfidz_gradebook_id', 'student_id', 'study_group_id', 'academic_year_id',
         'npt', 'ziyadah', 'rabt', 'tikrar', 'sts', 'sas', 'nr_final', 'ket',
     ];
 
