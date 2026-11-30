@@ -116,6 +116,18 @@ class InstitutionDecreeMatrixService
             return $empty;
         }
 
+        // JP tugas tambahan diselaraskan ke pengaturan satuan kerja sebelum
+        // matriks dihitung, agar angka lama (mis. wali kelas 12 JP) tidak
+        // terus terbawa. Guru Pendamping dikecualikan (JP dari Peta).
+        $workUnitId = $school?->work_unit_id;
+        if ($workUnitId) {
+            app(\App\Services\AdditionalTaskHours::class)->selaraskan(
+                $schoolId,
+                $ayId,
+                $workUnitId,
+            );
+        }
+
         $crossUnits = GtkCrossUnitAssignment::with('homeWorkUnit:id,name')
             ->where('school_id', $schoolId)
             ->where('academic_year_id', $ayId)

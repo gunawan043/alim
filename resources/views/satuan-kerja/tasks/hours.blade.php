@@ -27,7 +27,9 @@
         </div>
         <div class="card-body">
             <div class="alert alert-info py-2">
-                Nilai JP di sini menjadi nilai awal saat tugas tambahan dipilih pada halaman SK. Nilai pada tugas yang sudah ada tetap dapat diubah dari halaman SK.
+                Nilai JP di sini adalah <strong>satu-satunya sumber</strong> JP tugas tambahan pada halaman SK.
+                Tugas yang tersimpan dengan JP berbeda akan diselaraskan ke angka ini saat matriks SK dibuka.
+                Jenis tugas yang dikosongkan dianggap belum ditetapkan.
             </div>
 
             <form method="POST" action="{{ route('user.schools.satuan-kerja.task-hours.update', ['userId' => $userId, 'workUnitId' => $workUnitId]) }}">
@@ -47,18 +49,30 @@
                         <tbody>
                             @forelse($taskTypes as $type)
                                 @php
-                                    $defaultHours = $hours[$type->id] ?? ($type->kode === 'wali-kelas' ? 12 : 3);
+                                    // Tidak ada angka bawaan: kosong = belum ditetapkan.
+                                    $defaultHours = $hours[$type->id] ?? null;
+                                    $isPendamping = $type->isGuruPendamping();
                                 @endphp
                                 <tr>
                                     <td>{{ $loop->iteration }}</td>
                                     <td class="fw-medium">{{ $type->nama }}</td>
                                     <td><code>{{ $type->kode }}</code></td>
                                     <td>
-                                        <div class="input-group input-group-sm">
-                                            <input type="number" name="hours[{{ $type->id }}]" class="form-control"
-                                                   value="{{ old('hours.'.$type->id, $defaultHours) }}" min="0" max="40" step="1">
-                                            <span class="input-group-text">JP</span>
-                                        </div>
+                                        @if($isPendamping)
+                                            <div class="text-muted small">
+                                                Dihitung dari Peta Kurikulum
+                                                <div class="text-muted" style="font-size:0.72rem">
+                                                    JP Guru Pendamping = JP mapel yang didampingi, bukan angka tetap.
+                                                </div>
+                                            </div>
+                                        @else
+                                            <div class="input-group input-group-sm">
+                                                <input type="number" name="hours[{{ $type->id }}]" class="form-control"
+                                                       value="{{ old('hours.'.$type->id, $defaultHours) }}" min="0" max="40" step="1"
+                                                       placeholder="belum diatur">
+                                                <span class="input-group-text">JP</span>
+                                            </div>
+                                        @endif
                                     </td>
                                 </tr>
                             @empty

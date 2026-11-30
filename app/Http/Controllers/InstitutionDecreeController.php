@@ -6,7 +6,6 @@ use App\Exports\InstitutionDecreeTemplateExport;
 use App\Imports\InstitutionDecreeImport;
 use App\Models\AcademicYear;
 use App\Models\AdditionalTaskType;
-use App\Models\AdditionalTaskTypeWorkUnitHour;
 use App\Models\GtkAdditionalTask;
 use App\Models\GtkCrossUnitAssignment;
 use App\Models\GradeLevelSubject;
@@ -283,8 +282,8 @@ class InstitutionDecreeController extends Controller
                     ->values()->all();
             }
 
-            $taskHourMap = AdditionalTaskTypeWorkUnitHour::where('work_unit_id', $workUnitId)
-                ->pluck('weekly_hours', 'additional_task_type_id');
+            // Sumber tunggal JP tugas tambahan: pengaturan satuan kerja.
+            $taskHourMap = app(\App\Services\AdditionalTaskHours::class)->forWorkUnit($workUnitId);
 
             // SK Pembagian Tugas Mengajar hanya memakai jenis tugas milik
             // Tenaga Kependidikan Satuan Pendidikan. Tugas unit lain (UKS,
@@ -310,7 +309,15 @@ class InstitutionDecreeController extends Controller
                 'id' => $type->id,
                 'nama' => $type->nama,
                 'kode' => $type->kode,
-                'hours' => (float) ($taskHourMap[$type->id] ?? ($type->kode === 'wali-kelas' ? 12 : 3)),
+                // null = satuan kerja belum mengatur; halaman SK menampilkan
+                // jalan keluar ke pengaturan, bukan menebak angka.
+                'hours' => array_key_exists($type->id, $taskHourMap) && ! $type->isGuruPendamping()
+                    ? (float) $taskHourMap[$type->id]
+                    : null,
+                'settings_url' => route('user.schools.satuan-kerja.task-hours', [
+                    'userId' => $userId,
+                    'workUnitId' => $workUnitId,
+                ]),
                 'pendamping' => $type->isGuruPendamping(),
             ])->values();
 

@@ -412,7 +412,8 @@
                                         data-name="{{ $type['nama'] }}"
                                         data-type-id="{{ $type['id'] }}"
                                         data-pendamping="{{ ! empty($type['pendamping']) ? '1' : '0' }}"
-                                        data-hours="{{ $type['hours'] }}">{{ $type['nama'] }}</option>
+                                        data-hours="{{ $type['hours'] ?? '' }}"
+                                        data-settings-url="{{ $type['settings_url'] ?? '' }}">{{ $type['nama'] }}</option>
                             @endforeach
                             <option value="kesiswaan">Kesiswaan / PD / PO</option>
                             <option value="custom">Tugas Lain (Custom)</option>
@@ -429,10 +430,13 @@
                         </select>
                     </div>
 
+                    {{-- JP tugas tambahan berasal dari pengaturan satuan kerja;
+                         tidak diketik di sini agar tidak menyimpang. --}}
                     <div id="taskHoursOnlyWrap" style="display:none;">
                         <div class="mb-3">
                             <label class="form-label small mb-1">Jam per Minggu</label>
-                            <input type="number" id="taskHoursOnly" class="form-control" value="3" min="0" max="40">
+                            <input type="number" id="taskHoursOnly" class="form-control" value="" min="0" max="40" readonly>
+                            <div id="taskHoursSource" class="form-text"></div>
                         </div>
                     </div>
 
@@ -461,7 +465,7 @@
                         </div>
                         <div class="mb-3">
                             <label class="form-label small mb-1">Jam per Minggu</label>
-                            <input type="number" id="taskHours" class="form-control" value="3" min="0" max="40">
+                            <input type="number" id="taskHours" class="form-control" value="" min="0" max="40">
                         </div>
                     </div>
 
@@ -1591,9 +1595,17 @@ function confirmTaskRombel() {
     const rombel = studyGroups.find(sg => String(sg.id) === String(select.value));
     const pending = window._pendingTask;
     if (!pending || !rombel) { showWarning('Pilih rombel terlebih dahulu.'); return; }
+
+    const hours = taskHoursForType('wali-kelas');
+    if (hours === null) {
+        showWarning('JP Wali Kelas belum diatur pada pengaturan JP Tugas Tambahan satuan kerja. '
+            + 'Atur di halaman Satuan Kerja → JP Tugas Tambahan, lalu muat ulang halaman ini.');
+        return;
+    }
+
     addActiveTask(pending.tid, pending.type, {
         name: `Wali Kelas ${rombel.name}`, code: 'wali-kelas',
-        hours: pending.type.hours ?? 12, studyGroupId: rombel.id, rombel: rombel.name,
+        hours, studyGroupId: rombel.id, rombel: rombel.name,
     });
     window._pendingTask = null;
     bootstrap.Modal.getInstance(document.getElementById('taskRombelPickerModal')).hide();
@@ -1654,12 +1666,44 @@ function toggleTaskFields() {
     document.getElementById('customTaskWrap').style.display = isCustom ? '' : 'none';
     document.getElementById('taskHoursOnlyWrap').style.display = isMaster ? '' : 'none';
     document.getElementById('pendampingTaskWrap').style.display = isPendamping ? '' : 'none';
-    if (isMaster) { document.getElementById('taskHoursOnly').value = option?.dataset.hours || 3; }
+    if (isMaster) { setTaskHoursFromSetting(option); }
 
     if (isPendamping) {
         resetPendampingPicker();
         if (!window.pendampingPicks.length) addPendampingSlot();
     }
+}
+
+/**
+ * JP tugas tambahan dibaca dari pengaturan satuan kerja (JP Tugas Tambahan).
+ * Bila belum diatur, isian dibiarkan kosong dan pengguna diberi jalan keluar
+ * ke halaman pengaturan — bukan ditebak dengan angka bawaan.
+ */
+// JP per kode jenis tugas dari pengaturan satuan kerja (lihat blade data-*).
+function taskHoursForType(code) {
+    const found = taskTypeOptions.find(t => String(t.kode).toLowerCase() === String(code).toLowerCase());
+    const raw = found?.hours;
+    return (raw === undefined || raw === null || raw === '') ? null : parseFloat(raw);
+}
+
+function setTaskHoursFromSetting(option) {
+    const input = document.getElementById('taskHoursOnly');
+    const note = document.getElementById('taskHoursSource');
+    const raw = option?.dataset.hours;
+    const nama = option?.dataset.name || 'jenis tugas ini';
+
+    if (raw === undefined || raw === null || raw === '') {
+        input.value = '';
+        if (note) {
+            note.innerHTML = 'JP ' + nama + ' belum diatur pada pengaturan satuan kerja. '
+                + '<a href="' + (option?.dataset.settingsUrl || '#') + '" target="_blank">Atur JP Tugas Tambahan</a> '
+                + 'lalu muat ulang halaman ini.';
+        }
+        return;
+    }
+
+    input.value = raw;
+    if (note) note.textContent = 'Dari pengaturan JP Tugas Tambahan satuan kerja: ' + raw + ' JP.';
 }
 
 /* ---------------------------------------------------------------------
@@ -1867,7 +1911,12 @@ function addTaskFromModal() {
         const sgName = document.querySelector(`#taskRombelSelect option[value="${sgId}"]`)?.text || '';
         taskCode = selectedCode || 'wali-kelas';
         taskName = `Wali Kelas ${sgName}`;
-        hours = 12;
+        // JP dari pengaturan satuan kerja; tanpa angka bawaan di sini.
+        hours = taskHoursForType('wali-kelas');
+        if (hours === null) {
+            showWarning('JP Wali Kelas belum diatur pada pengaturan JP Tugas Tambahan satuan kerja. Atur di halaman Satuan Kerja → JP Tugas Tambahan, lalu muat ulang halaman ini.');
+            return;
+        }
         rombelId = sgId;
     } else if (type === 'koordinator') {
         const mapelId = document.getElementById('koordinatorMapelSelect').value;
@@ -1875,20 +1924,36 @@ function addTaskFromModal() {
         const mapelName = document.querySelector(`#koordinatorMapelSelect option[value="${mapelId}"]`)?.text || '';
         taskCode = 'koordinator';
         taskName = `Koordinator ${mapelName}`;
-        hours = 3;
+        hours = parseInt(document.getElementById('taskHours')?.value);
+        if (isNaN(hours)) {
+            showWarning('JP Koordinator belum diatur pada pengaturan JP Tugas Tambahan satuan kerja. Atur di halaman Satuan Kerja → JP Tugas Tambahan.');
+            return;
+        }
     } else if (type === 'kesiswaan') {
         taskCode = 'kesiswaan';
         taskName = document.getElementById('taskName')?.value?.trim() || 'Kesiswaan / PD / PO';
-        hours = parseInt(document.getElementById('taskHours')?.value) || 3;
+        hours = parseInt(document.getElementById('taskHours')?.value);
+        if (isNaN(hours)) {
+            showWarning(`JP ${taskName} belum diatur pada pengaturan JP Tugas Tambahan satuan kerja. Atur di halaman Satuan Kerja → JP Tugas Tambahan.`);
+            return;
+        }
     } else if (selectedCode) {
         taskCode = selectedCode;
         taskName = selectedName || selectedCode;
-        hours = parseInt(document.getElementById('taskHoursOnly')?.value) || parseInt(selectedOption?.dataset.hours) || 3;
+        hours = parseInt(document.getElementById('taskHoursOnly')?.value);
+        if (isNaN(hours)) {
+            showWarning(`JP ${selectedName || 'tugas ini'} belum diatur pada pengaturan JP Tugas Tambahan satuan kerja. `
+                + 'Atur di halaman Satuan Kerja → JP Tugas Tambahan, lalu muat ulang halaman ini.');
+            return;
+        }
     } else {
         taskCode = 'custom';
         taskName = document.getElementById('taskName')?.value?.trim();
-        hours = parseInt(document.getElementById('taskHours')?.value) || 3;
+        // Tugas yang tidak ada di master tidak punya pengaturan JP satuan
+        // kerja, jadi angkanya diketik langsung saat menambah tugas.
+        hours = parseInt(document.getElementById('taskHours')?.value);
         if (!taskName) { showWarning('Isi nama tugas.'); return; }
+        if (isNaN(hours)) { showWarning('Isi jumlah Jam per Minggu untuk tugas ini.'); return; }
     }
 
     if (!document.getElementById(`teacher-row-${tid}`)) { addTeacherToMatrix(tid); }
