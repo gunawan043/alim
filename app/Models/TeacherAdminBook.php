@@ -136,9 +136,10 @@ class TeacherAdminBook extends Model
             ->where('status', 'active')
             ->get(['subject_id', 'study_group_id', 'academic_year_id']);
 
-        return $query->where(function ($qq) use ($contexts, $teacherId) {
-            $qq->where('teacher_id', $teacherId);
-
+        // Buku harus berasal dari penugasan aktif (SK). Kolom teacher_id saja
+        // tidak cukup: buku sisa sinkronisasi lama bisa tercatat atas nama
+        // guru ini untuk mapel yang tidak pernah ia ajar.
+        return $query->where(function ($qq) use ($contexts) {
             foreach ($contexts as $c) {
                 $qq->orWhere(fn ($x) => $x
                     ->where('subject_id', $c->subject_id)

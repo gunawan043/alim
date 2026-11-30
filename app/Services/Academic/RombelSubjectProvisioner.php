@@ -59,9 +59,6 @@ class RombelSubjectProvisioner
             return ['assignments' => 0, 'books' => 0, 'released' => 0];
         }
 
-        $fallbackTeacherId = $group->homeroom_teacher_id
-            ?: $group->school?->principal_user_id;
-
         $assignments = 0;
         $books = 0;
 
@@ -97,6 +94,11 @@ class RombelSubjectProvisioner
                     continue;
                 }
 
+                // Buku nilai hanya untuk guru yang benar-benar ditugaskan
+                // mengajar mapel ini di rombel ini (lewat SK). Mapel tanpa
+                // guru dibiarkan tanpa buku — dulu dijatuhkan ke wali kelas
+                // atau kepala sekolah sebagai "pengganti", akibatnya guru
+                // melihat mapel yang tidak ada di SK-nya.
                 $teacherId = $subject->teacher_id
                     ?: TeachingAssignment::query()
                         ->where('school_id', $group->school_id)
@@ -104,8 +106,7 @@ class RombelSubjectProvisioner
                         ->where('subject_id', $row->subject_id)
                         ->where('academic_year_id', $academicYear->id)
                         ->where('status', 'active')
-                        ->value('teacher_id')
-                    ?: $fallbackTeacherId;
+                        ->value('teacher_id');
 
                 if (! $teacherId) {
                     continue;
