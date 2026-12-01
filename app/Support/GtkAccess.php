@@ -121,12 +121,12 @@ class GtkAccess
             return false;
         }
 
-        if (UserJabatan::hasAny($target, [
-            'kepala satuan pendidikan',
-            'wakil kepala satuan pendidikan',
-            'kepala sekolah',
-            'wakil kepala sekolah',
-        ])) {
+        /*
+         * Jabatan pimpinan (Kepala/Waka) tidak boleh diambil alih siapa pun
+         * lewat jalur ini, sehingga Waka hanya bisa masuk ke jabatan yang
+         * berada DI BAWAH-nya: guru, staf, dan tenaga pendukung.
+         */
+        if (self::isSchoolLeader($target)) {
             return false;
         }
 
