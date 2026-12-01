@@ -470,21 +470,39 @@ class DormitoryService
             return;
         }
 
-        $attendance = DormitoryAttendance::updateOrCreate(
-            [
-                'resident_id' => $resident->id,
+        // attendance_date tersimpan sebagai DATETIME ('Y-m-d 00:00:00') walau
+        // kolomnya date, sehingga updateOrCreate berkunci 'Y-m-d' tidak
+        // menemukan baris lama dan memicu bentrok
+        // unique_dormitory_attendance_per_session.
+        $session = $payload['session'] ?? 'pagi';
+        $roomId = $resident->room_id;
+
+        $values = [
+            'status' => $status,
+            'dormitory_id' => $resident->dormitory_id,
+            'room_id' => $roomId,
+            'academic_year_id' => $resident->academic_year_id,
+            'timeline_event_id' => $payload['timeline_event_id'] ?? null,
+            'source_permitted_record_id' => $payload['source_permitted_record_id'] ?? null,
+            'notes' => "Synced from Boarding Timeline ({$eventType}).",
+        ];
+
+        $attendance = DormitoryAttendance::query()
+            ->where('student_id', $resident->id)
+            ->where('room_id', $roomId)
+            ->where('session', $session)
+            ->whereDate('attendance_date', $today)
+            ->first();
+
+        if ($attendance) {
+            $attendance->update($values);
+        } else {
+            $attendance = DormitoryAttendance::create($values + [
+                'student_id' => $resident->id,
                 'attendance_date' => $today,
-            ],
-            [
-                'status' => $status,
-                'dormitory_id' => $resident->dormitory_id,
-                'room_id' => $resident->room_id,
-                'academic_year_id' => $resident->academic_year_id,
-                'timeline_event_id' => $payload['timeline_event_id'] ?? null,
-                'source_permitted_record_id' => $payload['source_permitted_record_id'] ?? null,
-                'notes' => "Synced from Boarding Timeline ({$eventType}).",
-            ]
-        );
+                'session' => $session,
+            ]);
+        }
 
         // For leave_started, propagate to academic attendance when leaving extends past class hours
         if ($status === 'pulang' && ($payload['propagate_to_academic'] ?? true)) {

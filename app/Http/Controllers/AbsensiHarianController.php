@@ -394,19 +394,36 @@ class AbsensiHarianController extends Controller
 
         DB::transaction(function () use ($records, $validated, $date, $activeYear) {
             foreach ($records as $record) {
-                AdminPresensiHarian::updateOrCreate(
-                    [
+                // Tanggal tersimpan sebagai DATETIME ('Y-m-d 00:00:00') walau
+                // kolomnya date. updateOrCreate dengan kunci 'Y-m-d' karena itu
+                // tidak menemukan baris lama → INSERT → bentrok
+                // presensi_harian_unique (study_group_id, academic_year_id,
+                // semester, attendance_date, student_id) → 500 saat simpan ulang
+                // tanggal yang sama. Pencarian memakai whereDate.
+                $row = AdminPresensiHarian::query()
+                    ->where('study_group_id', $validated['study_group_id'])
+                    ->where('academic_year_id', $activeYear->id)
+                    ->where('semester', $validated['semester'])
+                    ->where('student_id', $record['student_id'])
+                    ->whereDate('attendance_date', $date->toDateString())
+                    ->first();
+
+                if ($row) {
+                    $row->update([
+                        'status' => $record['status'],
+                        'notes' => $record['notes'] ?? null,
+                    ]);
+                } else {
+                    AdminPresensiHarian::create([
                         'study_group_id' => $validated['study_group_id'],
                         'academic_year_id' => $activeYear->id,
                         'semester' => $validated['semester'],
                         'attendance_date' => $date->toDateString(),
                         'student_id' => $record['student_id'],
-                    ],
-                    [
                         'status' => $record['status'],
                         'notes' => $record['notes'] ?? null,
-                    ]
-                );
+                    ]);
+                }
             }
         });
 

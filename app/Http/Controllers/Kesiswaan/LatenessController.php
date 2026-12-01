@@ -123,21 +123,39 @@ class LatenessController extends Controller
 
         $date = Carbon::parse($validated['attendance_date']);
 
-        AdminPresensiHarian::updateOrCreate(
-            [
-                'study_group_id' => $group->id,
-                'academic_year_id' => $activeYear->id,
-                'semester' => $date->month >= 7 ? 'ganjil' : 'genap',
-                'attendance_date' => $date->toDateString(),
-                'student_id' => $student->id,
-            ],
-            [
+        // attendance_date tersimpan sebagai DATETIME ('Y-m-d 00:00:00') walau
+        // kolomnya date, sehingga updateOrCreate berkunci 'Y-m-d' tidak
+        // menemukan baris lama dan memicu bentrok presensi_harian_unique.
+        $semester = $date->month >= 7 ? 'ganjil' : 'genap';
+
+        $row = AdminPresensiHarian::query()
+            ->where('study_group_id', $group->id)
+            ->where('academic_year_id', $activeYear->id)
+            ->where('semester', $semester)
+            ->where('student_id', $student->id)
+            ->whereDate('attendance_date', $date->toDateString())
+            ->first();
+
+        if ($row) {
+            $row->update([
                 'status' => 'terlambat',
                 'notes' => $validated['notes'] ?? ('Datang pukul '.$validated['arrival_time']),
                 'source' => self::SOURCE,
                 'source_ref' => 'lateness',
-            ]
-        );
+            ]);
+        } else {
+            AdminPresensiHarian::create([
+                'study_group_id' => $group->id,
+                'academic_year_id' => $activeYear->id,
+                'semester' => $semester,
+                'attendance_date' => $date->toDateString(),
+                'student_id' => $student->id,
+                'status' => 'terlambat',
+                'notes' => $validated['notes'] ?? ('Datang pukul '.$validated['arrival_time']),
+                'source' => self::SOURCE,
+                'source_ref' => 'lateness',
+            ]);
+        }
 
         return redirect()
             ->route('user.kesiswaan.lateness.index', ['userId' => $userId, 'date' => $date->toDateString()])
