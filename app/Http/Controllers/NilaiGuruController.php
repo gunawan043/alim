@@ -381,18 +381,31 @@ class NilaiGuruController extends Controller
         $semester = $book['adminBook']->semester;
 
         DB::transaction(function () use ($request, $book, $semester) {
-            // Create/update presensi_mapel (meeting header)
-            $presensiMapel = AdminPresensiMapel::updateOrCreate(
-                [
+            // Tanggal presensi lama tersimpan sebagai DATETIME
+            // ('2026-12-01 00:00:00') walau kolomnya date dan model punya cast
+            // date. updateOrCreate dengan kunci 'attendance_date' = 'Y-m-d'
+            // karena itu tidak pernah menemukan baris lama → INSERT baru →
+            // UNIQUE (admin_book_id, attendance_date) → 500 tiap simpan ulang
+            // tanggal yang sama. Cari lewat whereDate seperti wizard1StoreRoster.
+            $presensiMapel = AdminPresensiMapel::where('admin_book_id', $book['adminBook']->id)
+                ->whereDate('attendance_date', $request->attendance_date)
+                ->first();
+
+            if ($presensiMapel) {
+                $presensiMapel->update([
+                    'semester' => $semester,
+                    'academic_year_id' => $book['adminBook']->academic_year_id,
+                    'status' => 'hadir',
+                ]);
+            } else {
+                $presensiMapel = AdminPresensiMapel::create([
                     'admin_book_id' => $book['adminBook']->id,
                     'attendance_date' => $request->attendance_date,
                     'semester' => $semester,
-                ],
-                [
                     'academic_year_id' => $book['adminBook']->academic_year_id,
                     'status' => 'hadir',
-                ]
-            );
+                ]);
+            }
 
             // Save presensi per siswa
             foreach ($request->status as $studentId => $status) {
