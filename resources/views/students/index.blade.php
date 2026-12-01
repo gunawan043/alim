@@ -944,6 +944,12 @@
                                 <x-empty-state colspan="{{ 10 + (($showSchoolColumn ?? false) ? 1 : 0) }}"
                                     title="{{ request('arsip') ? 'Tidak ada data di arsip' : 'Belum ada data santri' }}"
                                     message="{{ request('arsip') ? 'Data santri yang diarsipkan akan tampil di sini dan dapat dipulihkan.' : 'Data santri yang ditambahkan akan tampil di sini.' }}">
+                                    @if (($isDormitoryUser ?? false) && ! request('arsip'))
+                                        <p class="text-muted small mb-0">
+                                            Hanya santri yang tercatat mondok di asrama Anda yang tampil di sini.
+                                            Data mondok diisi di menu <strong>Asrama &rsaquo; Penghuni</strong>.
+                                        </p>
+                                    @endif
                                     @unless(($isDormitoryUser ?? false) || request('arsip'))
                                         <a href="{{ route('user.students.create', ['userId' => $userId]) }}" class="btn btn-success mt-3">
                                             <i class="ri-add-line me-1"></i>Tambah Santri

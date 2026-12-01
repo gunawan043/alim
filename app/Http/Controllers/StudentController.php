@@ -47,8 +47,15 @@ class StudentController extends Controller
         // Scoped filter: only students belonging to the user's school context
         $schoolId = $request->attributes->get('schoolContextId');
         $unitService = app(SchoolUnitService::class);
+        $isDormitoryScope = $user && $user->isDormitoryUser() && ! $user->isHomeroomTeacher();
         if ($schoolId) {
-            $unitService->scopeStudents($query, $schoolId);
+            // GTK asrama hanya melihat santri yang mondok, bukan seluruh santri sekolahnya.
+            if ($isDormitoryScope) {
+                $query->whereHas('activeDormitoryResident', fn ($q) => $q
+                    ->whereHas('dormitory', fn ($dq) => $dq->where('school_id', $schoolId)));
+            } else {
+                $unitService->scopeStudents($query, $schoolId);
+            }
         } elseif ($request->filled('school_id')) {
             $unitService->scopeStudents($query, $request->school_id);
         }
@@ -167,6 +174,11 @@ class StudentController extends Controller
             $unitService->scopeStudents($statsQuery, $schoolId);
         } elseif ($request->filled('school_id')) {
             $unitService->scopeStudents($statsQuery, $request->school_id);
+        }
+        // GTK asrama: statistik ikut aturan daftar (hanya santri yang mondok).
+        if ($isDormitoryScope) {
+            $statsQuery->whereHas('activeDormitoryResident', fn ($q) => $q
+                ->when($schoolId, fn ($dq) => $dq->whereHas('dormitory', fn ($d) => $d->where('school_id', $schoolId))));
         }
         if ($request->filled('study_group_id')) {
             $statsQuery->whereHas('classHistories', fn ($q) => $q
