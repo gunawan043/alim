@@ -356,6 +356,75 @@ class GtkRecalculationPipelineTest extends TestCase
         }
     }
 
+    /** @test */
+    public function run_berulang_tidak_menumpuk_baris_ringkasan(): void
+    {
+        // Regresi production: purgeSummaries() dulu menghapus berdasarkan
+        // analysis_run_id milik run BARU (selalu kosong), sehingga tiap run
+        // menambah 89 baris. 17.186 run -> 1,2 juta baris (767 MB).
+        $school = $this->createSchool();
+        $ay = $this->createAcademicYear();
+
+        $teacher = $this->createUser();
+        $math = $this->createSubject('Matematika', $school->id);
+        $sg = $this->createStudyGroup($school->id, $ay->id, 'X Purge 1');
+
+        $decreeId = (string) Str::uuid();
+        DB::table('institution_decrees')->insert([
+            'id' => $decreeId,
+            'decree_number' => 'SK/'.strtoupper(Str::random(6)),
+            'decree_type' => 'pengangkatan',
+            'title' => 'Penetapan GTK',
+            'academic_year_id' => $ay->id,
+            'issued_date' => now(),
+            'effective_date' => now(),
+            'status' => 'active',
+        ]);
+
+        TeachingAssignment::create([
+            'id' => (string) Str::uuid(),
+            'decree_id' => $decreeId,
+            'teacher_id' => $teacher->id,
+            'school_id' => $school->id,
+            'academic_year_id' => $ay->id,
+            'study_group_id' => $sg->id,
+            'subject_id' => $math->id,
+            'status' => 'active',
+            'weekly_hours' => 4,
+        ]);
+
+        StudyGroupSubject::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $school->id,
+            'academic_year_id' => $ay->id,
+            'study_group_id' => $sg->id,
+            'subject_id' => $math->id,
+            'hours_per_week' => 4,
+            'is_active' => true,
+        ]);
+
+        $engine = app(GtkAnalysisEngine::class);
+
+        $args = [
+            'school_id' => $school->id,
+            'academic_year_id' => $ay->id,
+            'scope' => 'school',
+        ];
+
+        $engine->run($args + ['trigger_source' => 'test_purge_1']);
+        $setelahSatu = \App\Models\GtkGapSummary::where('school_id', $school->id)->count();
+
+        $engine->run($args + ['trigger_source' => 'test_purge_2']);
+        $setelahDua = \App\Models\GtkGapSummary::where('school_id', $school->id)->count();
+
+        $engine->run($args + ['trigger_source' => 'test_purge_3']);
+        $setelahTiga = \App\Models\GtkGapSummary::where('school_id', $school->id)->count();
+
+        $this->assertSame($setelahSatu, $setelahDua, 'Run kedua harus menggantikan, bukan menambah.');
+        $this->assertSame($setelahSatu, $setelahTiga, 'Run ketiga harus menggantikan, bukan menambah.');
+        $this->assertGreaterThan(0, $setelahSatu);
+    }
+
     /* ------------------------------------------------------------------
      *  Listener → Job dispatch — guard prevents dispatch when school_id null
      * ------------------------------------------------------------------ */

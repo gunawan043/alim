@@ -61,7 +61,7 @@ class GtkAnalysisEngine
 
         try {
             $summary = DB::transaction(function () use ($run) {
-                $this->purgeSummaries($run->id);
+                $this->purgeSummaries($run);
 
                 $schoolId = $run->school_id;
                 $academicYearId = $run->academic_year_id;
@@ -417,8 +417,24 @@ class GtkAnalysisEngine
         return $ay?->id;
     }
 
-    protected function purgeSummaries(string $runId): void
+    /**
+     * Hapus hasil analisis sebelumnya untuk cakupan yang sama.
+     *
+     * Run baru selalu punya id baru, sehingga menghapus berdasarkan
+     * analysis_run_id tidak pernah mengenai baris lama: tiap run justru
+     * menambah 89 baris baru. Production sempat menumpuk 17.186 run /
+     * 1,2 juta baris (767 MB) karena hal ini. Yang benar adalah menghapus
+     * per cakupan (sekolah + tahun ajaran), sama seperti
+     * RecalculateTeacherWorkloadJob.
+     */
+    protected function purgeSummaries(GtkAnalysisRun $run): void
     {
-        GtkGapSummary::where('analysis_run_id', $runId)->delete();
+        GtkGapSummary::query()
+            ->where('analysis_run_id', '!=', $run->id)
+            ->when($run->school_id, fn ($q) => $q->where('school_id', $run->school_id))
+            ->when(! $run->school_id, fn ($q) => $q->whereNull('school_id'))
+            ->when($run->academic_year_id, fn ($q) => $q->where('academic_year_id', $run->academic_year_id))
+            ->when(! $run->academic_year_id, fn ($q) => $q->whereNull('academic_year_id'))
+            ->delete();
     }
 }
