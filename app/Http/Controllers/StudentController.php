@@ -40,7 +40,11 @@ class StudentController extends Controller
             : Student::with(['school', 'classHistories.studyGroup']);
 
         // User asrama hanya boleh melihat Santri yang mondok — kecuali ia wali kelas.
-        if ($user && $user->isDormitoryUser() && ! $user->isHomeroomTeacher()) {
+        // Filter mondok tidak digabung dengan scope sekolah: asrama terkait bisa
+        // memuat santri yang baru ditarik, sehingga baris tersebut tidak boleh
+        // ikut terbuang oleh syarat satuan pendidikan.
+        $isDormitoryUser = $user && $user->isDormitoryUser() && ! $user->isHomeroomTeacher();
+        if ($isDormitoryUser) {
             $query->whereHas('activeDormitoryResident');
         }
 
@@ -49,7 +53,7 @@ class StudentController extends Controller
         // di menu Asrama), bukan seluruh santri lintas sekolah.
         $schoolId = $request->attributes->get('schoolContextId');
         $unitService = app(SchoolUnitService::class);
-        if ($schoolId) {
+        if ($schoolId && ! $isDormitoryUser) {
             $unitService->scopeStudents($query, $schoolId);
         } elseif ($request->filled('school_id')) {
             $unitService->scopeStudents($query, $request->school_id);
