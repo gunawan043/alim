@@ -44,18 +44,13 @@ class StudentController extends Controller
             $query->whereHas('activeDormitoryResident');
         }
 
-        // Scoped filter: only students belonging to the user's school context
+        // Scoped filter: only students belonging to the user's school context.
+        // GTK asrama melihat santri dari satuan pendidikan asramanya (lihat asrama
+        // di menu Asrama), bukan seluruh santri lintas sekolah.
         $schoolId = $request->attributes->get('schoolContextId');
         $unitService = app(SchoolUnitService::class);
-        $isDormitoryScope = $user && $user->isDormitoryUser() && ! $user->isHomeroomTeacher();
         if ($schoolId) {
-            // GTK asrama hanya melihat santri yang mondok, bukan seluruh santri sekolahnya.
-            if ($isDormitoryScope) {
-                $query->whereHas('activeDormitoryResident', fn ($q) => $q
-                    ->whereHas('dormitory', fn ($dq) => $dq->where('school_id', $schoolId)));
-            } else {
-                $unitService->scopeStudents($query, $schoolId);
-            }
+            $unitService->scopeStudents($query, $schoolId);
         } elseif ($request->filled('school_id')) {
             $unitService->scopeStudents($query, $request->school_id);
         }
@@ -175,11 +170,7 @@ class StudentController extends Controller
         } elseif ($request->filled('school_id')) {
             $unitService->scopeStudents($statsQuery, $request->school_id);
         }
-        // GTK asrama: statistik ikut aturan daftar (hanya santri yang mondok).
-        if ($isDormitoryScope) {
-            $statsQuery->whereHas('activeDormitoryResident', fn ($q) => $q
-                ->when($schoolId, fn ($dq) => $dq->whereHas('dormitory', fn ($d) => $d->where('school_id', $schoolId))));
-        }
+        // Statistik mengikuti filter sekolah yang sama dengan daftar.
         if ($request->filled('study_group_id')) {
             $statsQuery->whereHas('classHistories', fn ($q) => $q
                 ->where('study_group_id', $request->study_group_id)
