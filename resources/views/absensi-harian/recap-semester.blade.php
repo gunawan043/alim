@@ -52,8 +52,25 @@
             text-align: center;
             margin: 0 auto;
             font-variant-numeric: tabular-nums;
+            background: transparent;
+            border: 0;
+            box-shadow: none;
+            padding: 4px 6px;
+            border-radius: 6px;
+            transition: background .15s ease;
         }
-        .rekap-input.is-manual { border-color: #0a5f9e; font-weight: 600; }
+        /* Tanpa garis kotak: hanya latar halus saat fokus yang menandai sel aktif. */
+        .rekap-input:hover { background: rgba(0, 65, 108, .06); }
+        .rekap-input:focus {
+            background: rgba(0, 65, 108, .10);
+            box-shadow: none;
+            outline: 0;
+        }
+        .rekap-input.is-manual { font-weight: 600; color: #00416c; }
+        /* Sembunyikan panah naik/turun agar angka tetap rapi seperti cetakan. */
+        .rekap-input::-webkit-outer-spin-button,
+        .rekap-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .rekap-input { -moz-appearance: textfield; appearance: textfield; }
         .status-col { min-width: 86px; }
         [data-bs-theme="dark"] .table-freeze th:nth-child(3),
         [data-bs-theme="dark"] .table-freeze td:nth-child(3) { background: var(--bs-secondary-bg); }
@@ -306,7 +323,7 @@
                                                     <td class="text-center">
                                                         @if($canEditRekap)
                                                             <input type="number" min="0" max="999"
-                                                                   class="form-control form-control-sm rekap-input {{ $row['manual'] ? 'is-manual' : '' }}"
+                                                                   class="form-control form-control-sm border-0 shadow-none rekap-input {{ $row['manual'] ? 'is-manual' : '' }}"
                                                                    name="rekap[{{ $row['student_id'] }}][{{ $statusKey }}]"
                                                                    value="{{ $row[$statusKey] }}"
                                                                    data-status="{{ $statusKey }}"
