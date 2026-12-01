@@ -205,6 +205,11 @@ class DormitoryRoomApiController extends Controller
         ]);
     }
 
+    /**
+     * Santri yang bisa ditarik ke kamar ini: seluruh santri aktif dari satuan
+     * pendidikan asrama ini — belum harus warga asrama. Penempatan kamar
+     * dilakukan oleh bulkAddResidents().
+     */
     public function availableResidents(Request $request, string $userId, string $asramaUuid, string $roomUuid)
     {
         $room = DormitoryRoom::where('dormitory_id', $asramaUuid)->find($roomUuid);
@@ -212,49 +217,57 @@ class DormitoryRoomApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Kamar tidak ditemukan.'], 404);
         }
 
-        // Students already assigned to THIS room (active)
+        $dormitory = \App\Models\Dormitory::find($asramaUuid);
+        if (! $dormitory?->school_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Asrama ini belum dikaitkan dengan satuan pendidikan.',
+            ], 422);
+        }
+
+        // Santri yang sudah menempati kamar ini (jangan ditawarkan lagi).
         $assignedInRoomIds = DormitoryResident::where('room_id', $roomUuid)
             ->where('is_active', true)
             ->pluck('student_id');
 
-        $query = DormitoryResident::where('dormitory_id', $asramaUuid)
-            ->where('is_active', true)
-            ->whereNotIn('student_id', $assignedInRoomIds)
-            ->with([
-                'student:id,name,nisn,nis,gender,birth_place,birth_date',
-                'student.currentClassHistory.studyGroup.gradeLevel',
-            ]);
+        $query = \App\Models\Student::query()
+            ->where('school_id', $dormitory->school_id)
+            ->where('status', 'active')
+            ->whereNotIn('id', $assignedInRoomIds)
+            ->with(['currentClassHistory.studyGroup.gradeLevel']);
 
         // Pertahanan berlapis: kamar/asrama putra hanya menampilkan santri L, dst.
-        $dormitory = \App\Models\Dormitory::find($asramaUuid);
         if ($genderCode = $this->dormitoryGenderCode($dormitory)) {
-            $query->whereHas('student', fn ($sq) => $sq->where('gender', $genderCode));
+            $query->where('gender', $genderCode);
         }
 
         if ($request->filled('q')) {
-            $query->whereHas('student', fn ($sq) => $sq
-                ->where('name', 'like', '%'.$request->q.'%')
-                ->orWhere('nisn', 'like', '%'.$request->q.'%')
-                ->orWhere('nis', 'like', '%'.$request->q.'%')
+            $needle = $request->q;
+            $query->where(fn ($sq) => $sq
+                ->where('name', 'like', '%'.$needle.'%')
+                ->orWhere('nisn', 'like', '%'.$needle.'%')
+                ->orWhere('nis', 'like', '%'.$needle.'%')
             );
         }
 
-        $residents = $query
-            ->orderBy(\App\Models\Student::select('name')->whereColumn('students.id', 'dormitory_residents.student_id'))
-            ->get();
+        $students = $query->orderBy('name')->get(['id', 'name', 'nisn', 'nis', 'gender']);
 
-        $data = $residents->map(fn ($r) => [
-            'id' => $r->id,
-            'student_id' => $r->student_id,
-            'student_name' => $r->student?->name ?? '-',
-            'nisn' => $r->student?->nisn ?? '-',
-            'nis' => $r->student?->nis ?? '-',
-            'class_name' => $r->student?->class_name ?? '-',
-            'gender' => $r->student?->gender ?? '-',
-            'bed_number' => $r->bed_number,
+        $data = $students->map(fn ($s) => [
+            // id = id santri; dipakai apa adanya oleh bulkAddResidents().
+            'id' => $s->id,
+            'student_id' => $s->id,
+            'student_name' => $s->name,
+            'nisn' => $s->nisn ?? '-',
+            'nis' => $s->nis ?? '-',
+            'class_name' => $s->class_name ?? '-',
+            'gender' => $s->gender ?? '-',
+        ])->values();
+
+        return response()->json([
+            'success' => true,
+            'school' => $dormitory->school?->name,
+            'data' => $data,
         ]);
-
-        return response()->json(['success' => true, 'data' => $data]);
     }
 
     /**
@@ -322,11 +335,11 @@ class DormitoryRoomApiController extends Controller
     public function bulkAddResidents(Request $request, string $userId, string $asramaUuid, string $roomUuid)
     {
         $request->validate([
-            'resident_ids' => 'required|array|min:1',
-            'resident_ids.*' => 'exists:dormitory_residents,id',
+            'student_ids' => 'required|array|min:1',
+            'student_ids.*' => 'exists:students,id',
         ], [
-            'resident_ids.required' => 'Pilih minimal satu penghuni.',
-            'resident_ids.*.exists' => 'ID penghuni tidak valid.',
+            'student_ids.required' => 'Pilih minimal satu santri.',
+            'student_ids.*.exists' => 'ID santri tidak valid.',
         ]);
 
         $room = DormitoryRoom::where('dormitory_id', $asramaUuid)->find($roomUuid);
@@ -334,40 +347,86 @@ class DormitoryRoomApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Kamar tidak ditemukan.'], 404);
         }
 
+        $dormitory = \App\Models\Dormitory::find($asramaUuid);
+        if (! $dormitory?->school_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Asrama ini belum dikaitkan dengan satuan pendidikan.',
+            ], 422);
+        }
+
+        $academicYearId = \App\Models\AcademicYear::where('is_active', true)->value('id');
+
+        // Kunci satuan pendidikan + gender: hanya santri sah yang boleh ditarik.
+        $eligible = \App\Models\Student::whereIn('id', $request->student_ids)
+            ->where('school_id', $dormitory->school_id)
+            ->where('status', 'active')
+            ->when($this->dormitoryGenderCode($dormitory),
+                fn ($q, $code) => $q->where('gender', $code));
+
+        $eligibleStudents = $eligible->get(['id', 'gender']);
+
+        if ($eligibleStudents->count() !== count($request->student_ids)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Terdapat santri di luar satuan pendidikan/gender asrama ini.',
+            ], 422);
+        }
+
         $added = 0;
         $skipped = 0;
+        $fullMessage = '';
 
-        foreach ($request->resident_ids as $residentId) {
-            $resident = DormitoryResident::where('id', $residentId)
-                ->where('dormitory_id', $asramaUuid)
-                ->where('is_active', true)
-                ->first();
-
-            if (! $resident) {
-                $skipped++;
-
-                continue;
-            }
-
+        foreach ($eligibleStudents as $student) {
             $tryAdd = false;
-            $tryMsg = '';
 
-            DB::transaction(function () use ($resident, $roomUuid, $room, &$tryAdd, &$tryMsg) {
-                $currentCount = DormitoryResident::where('room_id', $roomUuid)->where('is_active', true)->count();
-                if ($currentCount >= $room->capacity) {
-                    $tryMsg = "Kamar {$room->code} sudah penuh ({$room->capacity} penghuni).";
-                    throw new \Exception($tryMsg);
-                }
+            try {
+                DB::transaction(function () use ($student, $roomUuid, $room, $asramaUuid, $academicYearId, &$tryAdd) {
+                    $currentCount = DormitoryResident::where('room_id', $roomUuid)->where('is_active', true)->count();
+                    if ($currentCount >= $room->capacity) {
+                        throw new \RuntimeException("Kamar {$room->code} sudah penuh ({$room->capacity} penghuni).");
+                    }
 
-                DormitoryResident::where('student_id', $resident->student_id)
-                    ->where('dormitory_id', $resident->dormitory_id)
-                    ->where('is_active', true)
-                    ->where('id', '!=', $resident->id)
-                    ->update(['is_active' => false]);
+                    // Sudah penghuni aktif asrama ini → cukup pindahkan kamarnya.
+                    $resident = DormitoryResident::where('student_id', $student->id)
+                        ->where('dormitory_id', $asramaUuid)
+                        ->where('is_active', true)
+                        ->first();
 
-                $resident->update(['room_id' => $roomUuid, 'is_active' => true]);
-                $tryAdd = true;
-            });
+                    if ($resident) {
+                        $resident->update(['room_id' => $roomUuid]);
+                        $tryAdd = true;
+
+                        return;
+                    }
+
+                    // Penghuni aktif asrama lain pada TA yang sama → tolak,
+                    // sama seperti form pendaftaran penghuni.
+                    $otherDormitory = DormitoryResident::where('student_id', $student->id)
+                        ->where('academic_year_id', $academicYearId)
+                        ->where('is_active', true)
+                        ->exists();
+
+                    if ($otherDormitory) {
+                        throw new \RuntimeException(
+                            'Santri sudah tercatat sebagai penghuni aktif di asrama lain pada tahun ajaran ini.'
+                        );
+                    }
+
+                    DormitoryResident::create([
+                        'student_id' => $student->id,
+                        'dormitory_id' => $asramaUuid,
+                        'room_id' => $roomUuid,
+                        'academic_year_id' => $academicYearId,
+                        'is_active' => true,
+                        'check_in_date' => now()->toDateString(),
+                    ]);
+
+                    $tryAdd = true;
+                });
+            } catch (\RuntimeException $e) {
+                $fullMessage = $e->getMessage();
+            }
 
             if ($tryAdd) {
                 $added++;
@@ -377,14 +436,17 @@ class DormitoryRoomApiController extends Controller
         }
 
         $msg = $added > 0
-            ? "{$added} penghuni berhasil dimasukkan ke kamar {$room->code}."
-            : 'Tidak ada penghuni yang bisa ditambahkan — kamar sudah penuh.';
+            ? "{$added} santri berhasil ditarik ke kamar {$room->code}."
+            : ($fullMessage !== '' ? $fullMessage : 'Tidak ada santri yang bisa ditambahkan.');
 
-        if ($skipped > 0) {
-            $msg .= " {$skipped} sisa dilewati karena kamar sudah penuh.";
+        if ($skipped > 0 && $added > 0) {
+            $msg .= " {$skipped} sisa tidak tertampung karena kamar sudah penuh.";
         }
 
-        return response()->json(['success' => true, 'message' => $msg]);
+        return response()->json([
+            'success' => $added > 0,
+            'message' => $msg,
+        ], $added > 0 ? 200 : 422);
     }
 
     /**

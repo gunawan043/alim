@@ -279,7 +279,7 @@
             <div class="modal-header">
                 <h5 class="modal-title" id="bulkAddModalLabel">
                     <i class="ri-user-add-line me-1"></i>
-                    Tarik Penghuni ke {{ $room->name ?? $room->code }}
+                    Tarik Santri ke {{ $room->name ?? $room->code }}
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -430,7 +430,7 @@ function renderBulkList(residents) {
     if (!residents.length) {
         document.getElementById('bulkEmptyMessage').textContent =
             allResidents.length === 0
-                ? 'Semua penghuni sudah ada di kamar ini'
+                ? 'Tidak ada santri satuan pendidikan asrama ini yang bisa ditarik (semua sudah di kamar ini)'
                 : 'Tidak ada hasil pencarian';
         showBulkState('empty');
         return;
@@ -522,7 +522,7 @@ async function submitBulkAdd() {
                 'X-CSRF-TOKEN': CSRF_TOKEN,
                 'X-Requested-With': 'XMLHttpRequest',
             },
-            body: JSON.stringify({ resident_ids: ids }),
+            body: JSON.stringify({ student_ids: ids }),
         });
 
         var json = await res.json();
