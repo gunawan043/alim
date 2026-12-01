@@ -39,21 +39,12 @@ class StudentController extends Controller
             ? Student::onlyTrashed()->with(['school', 'classHistories.studyGroup'])
             : Student::with(['school', 'classHistories.studyGroup']);
 
-        // User asrama hanya boleh melihat Santri yang mondok — kecuali ia wali kelas.
-        // Filter mondok tidak digabung dengan scope sekolah: asrama terkait bisa
-        // memuat santri yang baru ditarik, sehingga baris tersebut tidak boleh
-        // ikut terbuang oleh syarat satuan pendidikan.
-        $isDormitoryUser = $user && $user->isDormitoryUser() && ! $user->isHomeroomTeacher();
-        if ($isDormitoryUser) {
-            $query->whereHas('activeDormitoryResident');
-        }
-
         // Scoped filter: only students belonging to the user's school context.
-        // GTK asrama melihat santri dari satuan pendidikan asramanya (lihat asrama
-        // di menu Asrama), bukan seluruh santri lintas sekolah.
+        // GTK asrama melihat seluruh santri satuan pendidikan asramanya (lihat
+        // asrama di menu Asrama), bukan dibatasi penghuni asrama saja.
         $schoolId = $request->attributes->get('schoolContextId');
         $unitService = app(SchoolUnitService::class);
-        if ($schoolId && ! $isDormitoryUser) {
+        if ($schoolId) {
             $unitService->scopeStudents($query, $schoolId);
         } elseif ($request->filled('school_id')) {
             $unitService->scopeStudents($query, $request->school_id);
@@ -533,10 +524,8 @@ class StudentController extends Controller
 
         $this->authorizeStudentAccess($request, $student);
 
-        // User asrama hanya boleh mengakses Santri yang mondok — kecuali wali kelas.
-        if ($user && $user->isDormitoryUser() && ! $user->isHomeroomTeacher() && ! $student->activeDormitoryResident()->exists()) {
-            abort(403, 'Anda hanya dapat melihat data Santri yang tinggal di asrama.');
-        }
+        // User asrama: kepemilikan satuan pendidikan sudah diperiksa
+        // authorizeStudentAccess(); seluruh santri sekolahnya boleh dibuka.
 
         $isDormitoryUser = optional($user)->isDormitoryUser() && ! optional($user)->isHomeroomTeacher();
 
