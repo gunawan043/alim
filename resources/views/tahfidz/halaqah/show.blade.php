@@ -335,15 +335,18 @@
                                 </div>
                             </div>
                             @if($group->gradeLevel?->name)
-                                <div class="form-text mt-1">Halaqah ini untuk <strong>{{ $group->gradeLevel->name }}</strong>; santri dari kelas lain ditolak agar tingkat halaqah tetap satu.</div>
+                                <div class="form-text mt-1">Menampilkan santri <strong>{{ $group->gradeLevel->name }}</strong> saja; santri kelas lain tidak bisa ditarik agar tingkat halaqah tetap satu.</div>
                             @endif
                         </div>
-                        <div id="pullList" class="list-group list-group-flush" style="max-height:380px;overflow-y:auto;">
-                            <div class="text-center text-muted py-5" id="pullLoading">
-                                <div class="spinner-border spinner-border-sm text-primary"></div>
-                                <div class="mt-2">Memuat data santri...</div>
-                            </div>
+                        {{-- Spinner berada DI LUAR #pullList: pullRender menimpa
+                             innerHTML daftar, sehingga penanda loading yang
+                             diletakkan di dalamnya ikut terhapus dan daftar
+                             bisa tampak kosong. --}}
+                        <div class="text-center text-muted py-5" id="pullLoading">
+                            <div class="spinner-border spinner-border-sm text-primary"></div>
+                            <div class="mt-2">Memuat data santri...</div>
                         </div>
+                        <div id="pullList" class="list-group list-group-flush" style="max-height:380px;overflow-y:auto;"></div>
                         <div id="pullEmpty" class="text-center text-muted py-5" style="display:none">
                             <i class="ri-user-follow-line fs-1 d-block mb-2"></i>
                             <p class="mb-0" id="pullEmptyText">Semua santri sudah masuk halaqah ini.</p>
@@ -440,7 +443,9 @@
         });
 
         if (! pullStudents.length) {
-            document.getElementById('pullEmptyText').textContent = 'Semua santri sekolah ini sudah masuk halaqah.';
+            document.getElementById('pullEmptyText').textContent = @json($group->gradeLevel?->name
+                ? 'Tidak ada santri '.$group->gradeLevel->name.' yang bisa ditarik (semuanya sudah masuk halaqah ini).'
+                : 'Semua santri sekolah ini sudah masuk halaqah.');
             pullState('empty');
         } else if (! visible.length) {
             document.getElementById('pullEmptyText').textContent = 'Tidak ada santri yang cocok dengan pencarian.';

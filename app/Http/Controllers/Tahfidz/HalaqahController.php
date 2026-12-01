@@ -262,6 +262,19 @@ class HalaqahController extends Controller
                 ->orWhere('nisn', 'like', $term));
         }
 
+        /*
+         * Saring ke tingkat halaqah sejak di query, bukan setelah mengambil
+         * 600 baris. Tanpa ini sekolah dengan banyak tingkat bisa kehabisan
+         * kuota 600 oleh santri tingkat lain, sehingga daftar tarik tampak
+         * kosong padahal santri yang sesuai ada.
+         */
+        if ($group->grade_level_id) {
+            $query->whereHas('classHistories', function ($q) use ($group) {
+                $q->where('is_active', true)
+                    ->whereHas('studyGroup', fn ($sg) => $sg->where('grade_level_id', $group->grade_level_id));
+            });
+        }
+
         $alreadyIn = TahfidzGroupMember::query()
             ->where('tahfidz_group_id', $group->id)
             ->where('academic_year_id', $group->academic_year_id)
