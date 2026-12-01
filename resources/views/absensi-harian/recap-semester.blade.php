@@ -262,7 +262,7 @@
                             <input type="hidden" name="semester" value="{{ $selectedSemester }}">
 
                             <div class="table-container">
-                                <table class="table table-hover align-middle table-freeze" id="rekapTable">
+                                <table class="table table-hover align-middle table-freeze" id="rekapTable" data-paste-grid>
                                     <thead class="table-light">
                                         <tr>
                                             <th class="text-center">No</th>
@@ -341,6 +341,10 @@
                                         <i class="ri-information-line me-1"></i>
                                         Hadir &amp; Terlambat membentuk <strong>S</strong>, Izin &amp; Sakit membentuk <strong>I</strong>, dan Alpa menjadi <strong>A</strong> di leger.
                                         Kosongkan seluruh kolom satu santri lalu simpan untuk kembali mengikuti absensi harian.
+                                        <br>
+                                        <i class="ri-file-copy-2-line me-1"></i>
+                                        Tempel dari Excel per kolom: klik sel santri pertama di kolom itu, lalu Ctrl+V — nilai mengalir ke bawah dan urutannya mengikuti tabel ini.
+                                        Bisa juga Undo dengan Ctrl+Z sebelum disimpan.
                                     </small>
                                     <button type="submit" class="btn btn-primary">
                                         <i class="ri-save-3-line me-1"></i> Simpan Rekap
@@ -364,6 +368,10 @@
     <script>
         // Total & % kehadiran dihitung ulang saat angka diketik, tanpa
         // menunggu simpan, agar TU melihat dampaknya langsung.
+        //
+        // Tempel dari Excel: satu kolom Excel disebar ke satu kolom tabel di
+        // sini (lihat partials/paste-grid). Menyimpan tetap lewat tombol
+        // "Simpan Rekap" supaya TU bisa meninjau hasilnya lebih dulu.
         (function () {
             const table = document.getElementById('rekapTable');
             const form = document.getElementById('rekapForm');
@@ -396,10 +404,50 @@
                 persenCell.innerHTML = '<span class="badge bg-' + cls + '-subtle text-' + cls + '">' + persen + '%</span>';
             };
 
+            const markManual = (row) => {
+                row.dataset.manual = '1';
+                row.querySelectorAll('.rekap-input').forEach((i) => i.classList.add('is-manual'));
+            };
+
+            // Satu baris dihitung ulang per event input; saat menempel matriks,
+            // paste-grid mengirim input per sel sehingga semua baris ikut terbarui.
             table.addEventListener('input', (event) => {
                 const input = event.target.closest('.rekap-input');
                 if (!input) return;
-                recomputeRow(input.closest('tr'));
+
+                const row = input.closest('tr');
+                recomputeRow(row);
+                markManual(row);
+            });
+
+            // Proteksi: tempel matriks yang tidak muat (mis. 3 nilai untuk 1 baris
+            // terakhir) hanya akan mengisi baris yang ada — beri tahu pengguna.
+            const bodyRows = () => Array.from(table.querySelectorAll('tbody tr[data-student-id]'));
+
+            table.addEventListener('paste', function (event) {
+                const text = (event.clipboardData || window.clipboardData || {}).getData
+                    ? (event.clipboardData || window.clipboardData).getData('text')
+                    : '';
+
+                if (!text || (text.indexOf('\t') === -1 && text.indexOf('\n') === -1)) return;
+
+                const input = event.target.closest('.rekap-input');
+                if (!input) return;
+
+                const row = input.closest('tr');
+                const startIndex = bodyRows().indexOf(row);
+                const lines = text.replace(/\r/g, '').replace(/\n+$/, '').split('\n').length;
+                const remaining = bodyRows().length - Math.max(startIndex, 0);
+
+                if (lines > remaining) {
+                    window.setTimeout(() => {
+                        const el = document.createElement('div');
+                        el.textContent = lines + ' baris ditempel, tetapi hanya ' + remaining + ' santri tersisa di bawah sel ini. Tempel mulai dari santri pertama kolom tersebut.';
+                        el.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2000;background:#dc3545;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.2);max-width:90vw;text-align:center;';
+                        document.body.appendChild(el);
+                        window.setTimeout(() => el.remove(), 6000);
+                    }, 0);
+                }
             });
 
             // Menandai baris yang angkanya diubah dari keadaan awal, supaya
@@ -411,4 +459,6 @@
             });
         })();
     </script>
+
+    @include('partials.paste-grid')
 @endsection
