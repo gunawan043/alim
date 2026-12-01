@@ -153,6 +153,16 @@ class SchoolContextMiddleware
             }
         }
 
+        // GTK asrama tanpa SK mengajar: sekolah diambil dari satuan pendidikan
+        // asal asrama tempat ia bertugas. Tanpa ini schoolContextId kosong dan
+        // halaman data santri menampilkan santri dari semua sekolah.
+        if (! $school) {
+            $dormitorySchoolId = \App\Support\DormitorySchool::schoolIdFor($user->id);
+            if ($dormitorySchoolId) {
+                $school = School::find($dormitorySchoolId);
+            }
+        }
+
         $request->attributes->set('schoolContext', $school);
         $request->attributes->set('schoolContextId', $school?->id);
         $request->attributes->set('schoolGender', $school?->school_gender);
