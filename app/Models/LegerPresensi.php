@@ -29,11 +29,21 @@ class LegerPresensi extends Model
         's',
         'i',
         'a',
+        'hadir',
+        'terlambat',
+        'izin',
+        'sakit',
+        'alpa',
     ];
 
     protected $casts = [
         's' => 'integer',
         'i' => 'integer',
         'a' => 'integer',
+        'hadir' => 'integer',
+        'terlambat' => 'integer',
+        'izin' => 'integer',
+        'sakit' => 'integer',
+        'alpa' => 'integer',
     ];
 }

@@ -2459,6 +2459,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::post('/', [AbsensiHarianController::class, 'store'])->name('store');
                 Route::get('/recap/detail', [AbsensiHarianController::class, 'recapDetail'])->name('recap.detail');
                 Route::get('/recap/semester', [AbsensiHarianController::class, 'recapSemester'])->name('recap.semester');
+                Route::post('/recap/semester', [AbsensiHarianController::class, 'recapSemesterStore'])->name('recap.semester.store');
                 Route::get('/recap', [AbsensiHarianController::class, 'recap'])->name('recap');
                 Route::get('/{studentUuid}', [AbsensiHarianController::class, 'show'])->name('show');
                 Route::get('/{studentUuid}/export', [AbsensiHarianController::class, 'exportStudent'])->name('export.student');

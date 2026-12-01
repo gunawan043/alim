@@ -7,9 +7,11 @@ use App\Exports\AbsensiSemesterFullExport;
 use App\Http\Controllers\Concerns\AuthorizesAcademicScope;
 use App\Models\AcademicYear;
 use App\Models\AdminPresensiHarian;
+use App\Models\LegerPresensi;
 use App\Models\Student;
 use App\Models\StudentClassHistory;
 use App\Models\StudyGroup;
+use App\Services\AcademicPeriodService;
 use App\Services\Evaluasi\ReviewWorkflowService;
 use App\Services\SchoolUnitService;
 use App\Support\UserJabatan;
@@ -911,6 +913,17 @@ class AbsensiHarianController extends Controller
                 ->where('semester', $selectedSemester)
                 ->get();
 
+            // Rekap yang pernah diisi manual dari halaman ini (atau dari tab
+            // Presensi leger). Angka manual menang atas hitungan absensi harian
+            // dan menjadi angka yang dibaca leger.
+            $manualMap = LegerPresensi::query()
+                ->where('study_group_id', $selectedStudyGroupId)
+                ->where('academic_year_id', $selectedAyId)
+                ->where('semester', $selectedSemester)
+                ->whereIn('student_id', $studentIds)
+                ->get()
+                ->keyBy('student_id');
+
             foreach ($histories as $history) {
                 $student = $history->student;
                 $studentRows->push($student);
@@ -924,15 +937,40 @@ class AbsensiHarianController extends Controller
                         ->keyBy(fn ($r) => $r->attendance_date->toDateString());
                 }
 
-                $rekapData->push([
-                    'nis' => $student->nis,
-                    'name' => $student->name,
-                    'gender' => $student->gender,
+                $harian = [
                     'hadir' => $allRecords->where('student_id', $sid)->where('status', 'hadir')->count(),
                     'terlambat' => $allRecords->where('student_id', $sid)->where('status', 'terlambat')->count(),
                     'izin' => $allRecords->where('student_id', $sid)->where('status', 'izin')->count(),
                     'sakit' => $allRecords->where('student_id', $sid)->where('status', 'sakit')->count(),
                     'alpa' => $allRecords->where('student_id', $sid)->where('status', 'alpa')->count(),
+                ];
+
+                $manual = $manualMap->get($sid);
+
+                // Baris manual belum tentu memuat rincian lima status (data
+                // lama hanya S/I/A). Bila rinciannya tidak ada, angka harian
+                // tetap dipakai supaya kolom tidak berubah jadi nol.
+                $rekap = $harian;
+                if ($manual) {
+                    foreach (['hadir', 'terlambat', 'izin', 'sakit', 'alpa'] as $key) {
+                        if ($manual->{$key} !== null) {
+                            $rekap[$key] = (int) $manual->{$key};
+                        }
+                    }
+                }
+
+                $rekapData->push([
+                    'student_id' => $sid,
+                    'nis' => $student->nis,
+                    'name' => $student->name,
+                    'gender' => $student->gender,
+                    'hadir' => $rekap['hadir'],
+                    'terlambat' => $rekap['terlambat'],
+                    'izin' => $rekap['izin'],
+                    'sakit' => $rekap['sakit'],
+                    'alpa' => $rekap['alpa'],
+                    'manual' => $manual !== null,
+                    'harian' => $harian,
                 ]);
             }
         }
@@ -965,7 +1003,162 @@ class AbsensiHarianController extends Controller
             'userId', 'studyGroups', 'rekapData',
             'selectedStudyGroupId', 'selectedAyId', 'selectedSemester',
             'academicYears',
-        ));
+        ) + [
+            'canEditRekap' => $this->canEditRekapManual($request, $selectedStudyGroupId),
+        ]);
+    }
+
+    /**
+     * Boleh mengisi rekap presensi langsung dari tabel rekap semester?
+     *
+     * Sama dengan pihak yang boleh membuka filter rombel (TU, Waka, Kurikulum,
+     * Kesiswaan) ditambah wali kelas rombel tersebut. Guru mapel yang bukan
+     * wali hanya melihat angka.
+     */
+    protected function canEditRekapManual(Request $request, ?string $studyGroupId): bool
+    {
+        if ($this->canFilterRombel()) {
+            return true;
+        }
+
+        if (! $studyGroupId) {
+            return false;
+        }
+
+        return StudyGroup::withoutGlobalScope('school_context')
+            ->whereKey($studyGroupId)
+            ->where('homeroom_teacher_id', Auth::id())
+            ->exists();
+    }
+
+    /**
+     * Simpan rekap presensi per santri dari halaman Rekap Absensi Semester.
+     *
+     * Rincian lima status disimpan di admin_leger_presensi, sekaligus S/I/A
+     * yang dibaca leger dan rapor (S = hadir + terlambat, I = izin + sakit,
+     * A = alpa). Halaman leger tidak perlu diubah: rekap presensi di sana
+     * membaca tabel yang sama.
+     */
+    public function recapSemesterStore(Request $request, string $userId)
+    {
+        $this->assertAbsensiAccess($request);
+
+        $validated = $request->validate([
+            'study_group_id' => 'required|string|exists:study_groups,id',
+            'academic_year_id' => 'required|string|exists:academic_years,id',
+            'semester' => 'required|in:ganjil,genap',
+            'rekap' => 'required|array|min:1',
+            'rekap.*.hadir' => 'nullable|integer|min:0|max:999',
+            'rekap.*.terlambat' => 'nullable|integer|min:0|max:999',
+            'rekap.*.izin' => 'nullable|integer|min:0|max:999',
+            'rekap.*.sakit' => 'nullable|integer|min:0|max:999',
+            'rekap.*.alpa' => 'nullable|integer|min:0|max:999',
+        ]);
+
+        $studyGroup = StudyGroup::withoutGlobalScope('school_context')
+            ->findOrFail($validated['study_group_id']);
+
+        $this->authorizeStudyGroupScope($request, $studyGroup);
+
+        $this->assertNotArchivedRecap($validated['academic_year_id']);
+
+        abort_unless(
+            $this->canEditRekapManual($request, $studyGroup->id),
+            403,
+            'Rekap presensi hanya dapat diisi oleh TU, Waka, Kurikulum, Kesiswaan, atau wali kelas.'
+        );
+
+        $studentIds = collect($validated['rekap'])->keys();
+
+        $validStudentIds = StudentClassHistory::withoutGlobalScope('school_context')
+            ->where('study_group_id', $studyGroup->id)
+            ->where('academic_year_id', $validated['academic_year_id'])
+            ->whereIn('student_id', $studentIds)
+            ->pluck('student_id')
+            ->all();
+
+        abort_if(
+            $studentIds->diff($validStudentIds)->isNotEmpty(),
+            422,
+            'Terdapat santri yang bukan anggota rombel ini pada tahun ajaran tersebut.'
+        );
+
+        $statusKeys = ['hadir', 'terlambat', 'izin', 'sakit', 'alpa'];
+        $saved = 0;
+
+        DB::transaction(function () use ($validated, $studyGroup, $statusKeys, &$saved) {
+            foreach ($validated['rekap'] as $studentId => $values) {
+                $payload = [];
+                foreach ($statusKeys as $key) {
+                    $payload[$key] = isset($values[$key]) ? (int) $values[$key] : null;
+                }
+
+                // Semua kolom dikosongkan → hapus override supaya leger dan
+                // rekap kembali mengikuti absensi harian.
+                if (collect($payload)->filter(fn ($v) => $v !== null)->isEmpty()) {
+                    LegerPresensi::where('study_group_id', $studyGroup->id)
+                        ->where('academic_year_id', $validated['academic_year_id'])
+                        ->where('semester', $validated['semester'])
+                        ->where('student_id', $studentId)
+                        ->delete();
+
+                    continue;
+                }
+
+                // Kolom yang tidak dikirim tetap null agar tidak menimpa angka
+                // yang mungkin sudah diisi dari tab Presensi leger.
+                $sum = fn (array $keys) => collect($keys)
+                    ->map(fn ($k) => $payload[$k])
+                    ->filter(fn ($v) => $v !== null)
+                    ->sum();
+
+                $s = ($payload['hadir'] === null && $payload['terlambat'] === null)
+                    ? null
+                    : $sum(['hadir', 'terlambat']);
+                $i = ($payload['izin'] === null && $payload['sakit'] === null)
+                    ? null
+                    : $sum(['izin', 'sakit']);
+                $a = $payload['alpa'];
+
+                LegerPresensi::updateOrCreate(
+                    [
+                        'study_group_id' => $studyGroup->id,
+                        'academic_year_id' => $validated['academic_year_id'],
+                        'semester' => $validated['semester'],
+                        'student_id' => $studentId,
+                    ],
+                    $payload + ['s' => $s, 'i' => $i, 'a' => $a]
+                );
+
+                $saved++;
+            }
+        });
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'saved' => true,
+                'count' => $saved,
+                'message' => 'Rekap presensi tersimpan dan langsung dipakai leger.',
+            ]);
+        }
+
+        return redirect()
+            ->route('user.absensi.harian.recap.semester', [
+                'userId' => $userId,
+                'study_group_id' => $studyGroup->id,
+                'academic_year_id' => $validated['academic_year_id'],
+                'semester' => $validated['semester'],
+            ])
+            ->with('success', 'Rekap presensi tersimpan dan langsung dipakai leger.');
+    }
+
+    /**
+     * ARSIP PERIODE: rekap pada TA arsip atau periode terkunci tidak dapat
+     * diubah; datanya tetap dapat dibaca dan diekspor.
+     */
+    protected function assertNotArchivedRecap(?string $academicYearId): void
+    {
+        app(AcademicPeriodService::class)->assertWritable($academicYearId, 'Rekap presensi');
     }
 
     // ── SHOW — Detail Per Siswa ──────────────────────────────────

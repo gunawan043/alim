@@ -1,12 +1,186 @@
 @extends('layouts.master')
 @section('title') Rekap Absensi Semester @endsection
 
+@section('css')
+    <style>
+        .table-container { position: relative; width: 100%; overflow-x: auto; }
+        .table-freeze {
+            table-layout: auto;
+            min-width: max-content;
+            margin-bottom: 0;
+            width: 100%;
+        }
+        .table-freeze th,
+        .table-freeze td {
+            white-space: normal;
+            overflow: visible;
+            text-overflow: clip;
+            vertical-align: middle;
+            padding: 10px 14px;
+            word-break: break-word;
+        }
+        /* Kolom beku: No, NIS, dan Nama tetap terlihat saat tabel digeser. */
+        .table-freeze th:nth-child(1),
+        .table-freeze td:nth-child(1),
+        .table-freeze th:nth-child(2),
+        .table-freeze td:nth-child(2),
+        .table-freeze th:nth-child(3),
+        .table-freeze td:nth-child(3) {
+            position: sticky;
+            z-index: 10;
+        }
+        .table-freeze th:nth-child(1), .table-freeze td:nth-child(1) { left: 0; width: 56px; }
+        .table-freeze th:nth-child(2), .table-freeze td:nth-child(2) { left: 56px; width: 110px; }
+        .table-freeze th:nth-child(3), .table-freeze td:nth-child(3) {
+            left: 166px;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.08);
+        }
+        .table-freeze thead th {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            font-weight: 600;
+            border-bottom: 2px solid #dee2e6;
+        }
+        .table-freeze thead th:nth-child(1),
+        .table-freeze thead th:nth-child(2),
+        .table-freeze thead th:nth-child(3) { z-index: 30; }
+        .card-animate { transition: all .3s ease; }
+        .card-animate:hover { transform: translateY(-5px); box-shadow: 0 10px 30px rgba(0,0,0,.1); }
+        .rekap-input {
+            width: 68px;
+            text-align: center;
+            margin: 0 auto;
+            font-variant-numeric: tabular-nums;
+        }
+        .rekap-input.is-manual { border-color: #0a5f9e; font-weight: 600; }
+        .status-col { min-width: 86px; }
+        [data-bs-theme="dark"] .table-freeze th:nth-child(3),
+        [data-bs-theme="dark"] .table-freeze td:nth-child(3) { background: var(--bs-secondary-bg); }
+        [data-bs-theme="dark"] .table-freeze thead th { border-bottom-color: var(--bs-border-color); }
+    </style>
+@endsection
+
 @section('content')
+    @php
+        $canEditRekap = $canEditRekap ?? false;
+
+        // Ringkasan untuk kartu statistik: dihitung dari baris yang tampil.
+        $jmlSantri = $rekapData->count();
+        $sumHadir = $rekapData->sum('hadir');
+        $sumTerlambat = $rekapData->sum('terlambat');
+        $sumIzin = $rekapData->sum('izin');
+        $sumSakit = $rekapData->sum('sakit');
+        $sumAlpa = $rekapData->sum('alpa');
+        $sumTotal = $sumHadir + $sumTerlambat + $sumIzin + $sumSakit + $sumAlpa;
+        $persenRombel = $sumTotal > 0 ? round((($sumHadir + $sumTerlambat) / $sumTotal) * 100, 1) : 0;
+        $terisiManual = $rekapData->where('manual', true)->count();
+        $lakiLaki = $rekapData->where('gender', 'L')->count();
+        $perempuan = $rekapData->where('gender', 'P')->count();
+        $jumlahManual = $terisiManual;
+    @endphp
+
     @component('components.breadcrumb')
         @slot('li_1') Akademik @endslot
         @slot('li_2') <a href="{{ route('user.absensi.harian.index', ['userId' => $userId]) }}">Absensi Harian</a> @endslot
         @slot('title') Rekap Semester @endslot
     @endcomponent
+
+    <div class="row">
+        {{-- 1. Jumlah Santri --}}
+        <div class="col-xl-3 col-md-6">
+            <div class="card card-animate">
+                <div class="card-body py-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="avatar-sm flex-shrink-0">
+                            <span class="avatar-title bg-primary-subtle rounded fs-2">
+                                <i class="ri-team-line text-primary"></i>
+                            </span>
+                        </div>
+                        <div class="flex-grow-1">
+                            <p class="text-uppercase fw-medium text-muted mb-0" style="font-size:11px;">Santri Rombel</p>
+                            <h3 class="fw-bold ff-secondary mb-0">{{ number_format($jmlSantri) }}</h3>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <span class="badge bg-primary-subtle text-primary" style="font-size:10px;">L {{ number_format($lakiLaki) }}</span>
+                        <span class="badge bg-danger-subtle text-danger" style="font-size:10px;">P {{ number_format($perempuan) }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- 2. Total Kehadiran --}}
+        <div class="col-xl-3 col-md-6">
+            <div class="card card-animate">
+                <div class="card-body py-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="avatar-sm flex-shrink-0">
+                            <span class="avatar-title bg-success-subtle rounded fs-2">
+                                <i class="ri-calendar-check-line text-success"></i>
+                            </span>
+                        </div>
+                        <div class="flex-grow-1">
+                            <p class="text-uppercase fw-medium text-muted mb-0" style="font-size:11px;">Hadir + Terlambat</p>
+                            <h3 class="fw-bold ff-secondary mb-0">{{ number_format($sumHadir + $sumTerlambat) }}</h3>
+                        </div>
+                    </div>
+                    <p class="text-muted mb-0" style="font-size:11px;">
+                        <i class="ri-information-line me-1"></i>Hadir {{ number_format($sumHadir) }} · Terlambat {{ number_format($sumTerlambat) }}
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        {{-- 3. Ketidakhadiran --}}
+        <div class="col-xl-3 col-md-6">
+            <div class="card card-animate">
+                <div class="card-body py-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="avatar-sm flex-shrink-0">
+                            <span class="avatar-title bg-warning-subtle rounded fs-2">
+                                <i class="ri-calendar-close-line text-warning"></i>
+                            </span>
+                        </div>
+                        <div class="flex-grow-1">
+                            <p class="text-uppercase fw-medium text-muted mb-0" style="font-size:11px;">Izin · Sakit · Alpa</p>
+                            <h3 class="fw-bold ff-secondary mb-0">{{ number_format($sumIzin + $sumSakit + $sumAlpa) }}</h3>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-1 flex-wrap">
+                        <span class="badge bg-info-subtle text-info" style="font-size:10px;">Izin {{ number_format($sumIzin) }}</span>
+                        <span class="badge bg-secondary-subtle text-secondary" style="font-size:10px;">Sakit {{ number_format($sumSakit) }}</span>
+                        <span class="badge bg-danger-subtle text-danger" style="font-size:10px;">Alpa {{ number_format($sumAlpa) }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- 4. Persentase & status pengisian --}}
+        <div class="col-xl-3 col-md-6">
+            <div class="card card-animate">
+                <div class="card-body py-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="avatar-sm flex-shrink-0">
+                            <span class="avatar-title bg-info-subtle rounded fs-2">
+                                <i class="ri-pie-chart-line text-info"></i>
+                            </span>
+                        </div>
+                        <div class="flex-grow-1">
+                            <p class="text-uppercase fw-medium text-muted mb-0" style="font-size:11px;">% Kehadiran Rombel</p>
+                            <h3 class="fw-bold ff-secondary mb-0">{{ $persenRombel }}%</h3>
+                        </div>
+                    </div>
+                    <div class="progress mb-2" style="height:6px;">
+                        <div class="progress-bar bg-success" style="width:{{ $persenRombel }}%"></div>
+                    </div>
+                    <p class="text-muted mb-0" style="font-size:11px;">
+                        <i class="ri-edit-line me-1"></i>{{ number_format($terisiManual) }} rekap diisi manual
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <div class="row">
         <div class="col-lg-12">
@@ -15,21 +189,26 @@
                     <div class="row g-4 align-items-center">
                         <div class="col-sm">
                             <h5 class="card-title mb-0">Rekap Absensi Semester</h5>
-                            <p class="text-muted mb-0">Rekapitulasi absensi per semester per rombel (format Excel).</p>
+                            <p class="text-muted mb-0">
+                                Rekapitulasi kehadiran per santri per semester.
+                                @if($canEditRekap)
+                                    Angka dapat diisi langsung; Hadir &amp; Terlambat tersimpan bersama S/I/A yang dipakai leger.
+                                @else
+                                    Angka dihitung dari absensi harian dan menjadi dasar leger.
+                                @endif
+                            </p>
                         </div>
                     </div>
                 </div>
 
-                <div class="card-body">
-                    {{-- Filter --}}
-                    <form method="GET" class="row g-3 mb-4">
-                        <div class="col-md-3">
+                <div class="card-header py-3 bg-light border-bottom">
+                    <form method="GET" class="row g-3 align-items-end">
+                        <div class="col-md-4">
                             <label class="form-label">Rombel</label>
                             <select name="study_group_id" class="form-control">
                                 <option value="">— Pilih Rombel —</option>
                                 @foreach($studyGroups as $sg)
-                                    <option value="{{ $sg->id }}"
-                                        {{ $selectedStudyGroupId == $sg->id ? 'selected' : '' }}>
+                                    <option value="{{ $sg->id }}" {{ $selectedStudyGroupId == $sg->id ? 'selected' : '' }}>
                                         {{ $sg->full_name }}
                                     </option>
                                 @endforeach
@@ -39,8 +218,7 @@
                             <label class="form-label">Tahun Ajaran</label>
                             <select name="academic_year_id" class="form-control">
                                 @foreach($academicYears as $ay)
-                                    <option value="{{ $ay->id }}"
-                                        {{ $selectedAyId == $ay->id ? 'selected' : '' }}>
+                                    <option value="{{ $ay->id }}" {{ $selectedAyId == $ay->id ? 'selected' : '' }}>
                                         {{ $ay->name }}
                                     </option>
                                 @endforeach
@@ -53,77 +231,123 @@
                                 <option value="genap" {{ $selectedSemester == 'genap' ? 'selected' : '' }}>Genap</option>
                             </select>
                         </div>
-                        <div class="col-md-4 d-flex align-items-end gap-2">
+                        <div class="col-md-3 d-flex align-items-end gap-2">
                             <button type="submit" class="btn btn-primary">
                                 <i class="ri-search-line me-1"></i> Tampilkan
                             </button>
                             @if($selectedStudyGroupId)
                                 <button type="submit" name="export" value="1" class="btn btn-success">
-                                    <i class="ri-file-excel-2-line me-1"></i> Export Excel
+                                    <i class="ri-file-excel-2-line me-1"></i> Excel
                                 </button>
                             @endif
                         </div>
                     </form>
+                </div>
 
-                    {{-- Table --}}
+                @if(session('success'))
+                    <div class="alert alert-success m-3 mb-0">{{ session('success') }}</div>
+                @endif
+                @if(session('error'))
+                    <div class="alert alert-danger m-3 mb-0">{{ session('error') }}</div>
+                @endif
+
+                <div class="card-body">
                     @if($selectedStudyGroupId)
-                        <div class="table-responsive">
-                            <table class="table table-bordered table-hover align-middle mb-0">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th class="text-center" style="width:50px">No</th>
-                                        <th style="width:100px">NIS</th>
-                                        <th>Nama Lengkap</th>
-                                        <th class="text-center" style="width:70px">JK</th>
-                                        <th class="text-center bg-success-subtle">Hadir</th>
-                                        <th class="text-center bg-warning-subtle">Terlambat</th>
-                                        <th class="text-center bg-info-subtle">Izin</th>
-                                        <th class="text-center bg-secondary-subtle">Sakit</th>
-                                        <th class="text-center bg-danger-subtle">Alpa</th>
-                                        <th class="text-center">Total<br>Hari</th>
-                                        <th class="text-center">% Kehadiran</th>
-                                        <th>Keterangan</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @forelse($rekapData as $idx => $row)
-                                        @php
-                                            $total = $row['hadir'] + $row['terlambat'] + $row['izin'] + $row['sakit'] + $row['alpa'];
-                                            $persen = $total > 0
-                                                ? round((($row['hadir'] + $row['terlambat']) / $total) * 100, 1)
-                                                : 0;
-                                            $persenClass = $persen >= 90 ? 'success' : ($persen >= 75 ? 'warning' : 'danger');
-                                        @endphp
+                        <form method="POST"
+                              action="{{ route('user.absensi.harian.recap.semester.store', ['userId' => $userId]) }}"
+                              id="rekapForm">
+                            @csrf
+                            <input type="hidden" name="study_group_id" value="{{ $selectedStudyGroupId }}">
+                            <input type="hidden" name="academic_year_id" value="{{ $selectedAyId }}">
+                            <input type="hidden" name="semester" value="{{ $selectedSemester }}">
+
+                            <div class="table-container">
+                                <table class="table table-hover align-middle table-freeze" id="rekapTable">
+                                    <thead class="table-light">
                                         <tr>
-                                            <td class="text-center">{{ $idx + 1 }}</td>
-                                            <td><code>{{ $row['nis'] ?? '-' }}</code></td>
-                                            <td>{{ $row['name'] }}</td>
-                                            <td class="text-center">
-                                                <span class="badge bg-{{ $row['gender'] === 'L' ? 'info' : 'pink' }}">
-                                                    {{ $row['gender'] }}
-                                                </span>
-                                            </td>
-                                            <td class="text-center fw-bold bg-success-subtle">{{ $row['hadir'] }}</td>
-                                            <td class="text-center bg-warning-subtle">{{ $row['terlambat'] }}</td>
-                                            <td class="text-center bg-info-subtle">{{ $row['izin'] }}</td>
-                                            <td class="text-center bg-secondary-subtle">{{ $row['sakit'] }}</td>
-                                            <td class="text-center bg-danger-subtle">{{ $row['alpa'] }}</td>
-                                            <td class="text-center">{{ $total }}</td>
-                                            <td class="text-center">
-                                                <span class="badge bg-{{ $persenClass }}">{{ $persen }}%</span>
-                                            </td>
-                                            <td></td>
+                                            <th class="text-center">No</th>
+                                            <th>NIS</th>
+                                            <th style="min-width:220px;">Nama Lengkap</th>
+                                            <th class="text-center" style="width:60px;">JK</th>
+                                            <th class="text-center status-col">Hadir</th>
+                                            <th class="text-center status-col">Terlambat</th>
+                                            <th class="text-center status-col">Izin</th>
+                                            <th class="text-center status-col">Sakit</th>
+                                            <th class="text-center status-col">Alpa</th>
+                                            <th class="text-center" style="width:80px;">Total</th>
+                                            <th class="text-center" style="width:100px;">% Kehadiran</th>
                                         </tr>
-                                    @empty
-                                        <tr>
-                                            <td colspan="12" class="text-center text-muted py-4">
-                                                <em>Tidak ada data absensi untuk periode ini. Pastikan absensi harian sudah diinput.</em>
-                                            </td>
-                                        </tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody>
+                                        @forelse($rekapData as $idx => $row)
+                                            @php
+                                                $total = $row['hadir'] + $row['terlambat'] + $row['izin'] + $row['sakit'] + $row['alpa'];
+                                                $persen = $total > 0
+                                                    ? round((($row['hadir'] + $row['terlambat']) / $total) * 100, 1)
+                                                    : 0;
+                                                $persenClass = $persen >= 90 ? 'success' : ($persen >= 75 ? 'warning' : 'danger');
+                                            @endphp
+                                            <tr data-student-id="{{ $row['student_id'] }}"
+                                                data-hadir="{{ $row['hadir'] }}"
+                                                data-terlambat="{{ $row['terlambat'] }}"
+                                                data-izin="{{ $row['izin'] }}"
+                                                data-sakit="{{ $row['sakit'] }}"
+                                                data-alpa="{{ $row['alpa'] }}"
+                                                data-manual="{{ $row['manual'] ? 1 : 0 }}">
+                                                <td class="text-center">{{ $idx + 1 }}</td>
+                                                <td><code>{{ $row['nis'] ?? '-' }}</code></td>
+                                                <td class="fw-semibold">{{ $row['name'] }}</td>
+                                                <td class="text-center">
+                                                    <span class="badge bg-{{ $row['gender'] === 'L' ? 'primary' : 'danger' }}-subtle text-{{ $row['gender'] === 'L' ? 'primary' : 'danger' }}">
+                                                        {{ $row['gender'] ?: '-' }}
+                                                    </span>
+                                                </td>
+                                                @foreach(['hadir', 'terlambat', 'izin', 'sakit', 'alpa'] as $statusKey)
+                                                    <td class="text-center">
+                                                        @if($canEditRekap)
+                                                            <input type="number" min="0" max="999"
+                                                                   class="form-control form-control-sm rekap-input {{ $row['manual'] ? 'is-manual' : '' }}"
+                                                                   name="rekap[{{ $row['student_id'] }}][{{ $statusKey }}]"
+                                                                   value="{{ $row[$statusKey] }}"
+                                                                   data-status="{{ $statusKey }}"
+                                                                   aria-label="{{ ucfirst($statusKey) }} {{ $row['name'] }}">
+                                                        @else
+                                                            <span class="fw-semibold">{{ number_format($row[$statusKey]) }}</span>
+                                                        @endif
+                                                    </td>
+                                                @endforeach
+                                                <td class="text-center fw-bold">{{ $total }}</td>
+                                                <td class="text-center">
+                                                    <span class="badge bg-{{ $persenClass }}-subtle text-{{ $persenClass }}">{{ $persen }}%</span>
+                                                </td>
+                                            </tr>
+                                        @empty
+                                            <tr>
+                                                <td colspan="11" class="text-center py-5">
+                                                    <lord-icon src="https://cdn.lordicon.com/msoeawqm.json" trigger="loop"
+                                                        colors="primary:#121331,secondary:#08a88a" style="width:75px;height:75px"></lord-icon>
+                                                    <h5 class="mt-2">Belum ada data kehadiran</h5>
+                                                    <p class="text-muted mb-0">Pastikan absensi harian untuk rombel dan periode ini sudah diinput.</p>
+                                                </td>
+                                            </tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            @if($canEditRekap && $rekapData->isNotEmpty())
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
+                                    <small class="text-muted">
+                                        <i class="ri-information-line me-1"></i>
+                                        Hadir &amp; Terlambat membentuk <strong>S</strong>, Izin &amp; Sakit membentuk <strong>I</strong>, dan Alpa menjadi <strong>A</strong> di leger.
+                                        Kosongkan seluruh kolom satu santri lalu simpan untuk kembali mengikuti absensi harian.
+                                    </small>
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="ri-save-3-line me-1"></i> Simpan Rekap
+                                    </button>
+                                </div>
+                            @endif
+                        </form>
                     @else
                         <div class="text-center py-5 text-muted">
                             <i class="ri-file-chart-2-line fs-1 text-secondary mb-2 d-block"></i>
@@ -134,4 +358,57 @@
             </div>
         </div>
     </div>
+@endsection
+
+@section('script')
+    <script>
+        // Total & % kehadiran dihitung ulang saat angka diketik, tanpa
+        // menunggu simpan, agar TU melihat dampaknya langsung.
+        (function () {
+            const table = document.getElementById('rekapTable');
+            const form = document.getElementById('rekapForm');
+            if (!table || !form) return;
+
+            const readNum = (input) => {
+                const v = parseInt(input.value, 10);
+                return Number.isFinite(v) && v > 0 ? v : 0;
+            };
+
+            const recomputeRow = (row) => {
+                const inputs = row.querySelectorAll('.rekap-input');
+                if (!inputs.length) return;
+
+                let hadir = 0, terlambat = 0, total = 0;
+                inputs.forEach((input) => {
+                    const n = readNum(input);
+                    if (input.dataset.status === 'hadir') hadir = n;
+                    if (input.dataset.status === 'terlambat') terlambat = n;
+                    total += n;
+                });
+
+                const cells = row.querySelectorAll('td');
+                const totalCell = cells[cells.length - 2];
+                const persenCell = cells[cells.length - 1];
+                const persen = total > 0 ? Math.round(((hadir + terlambat) / total) * 1000) / 10 : 0;
+                const cls = persen >= 90 ? 'success' : (persen >= 75 ? 'warning' : 'danger');
+
+                totalCell.textContent = total;
+                persenCell.innerHTML = '<span class="badge bg-' + cls + '-subtle text-' + cls + '">' + persen + '%</span>';
+            };
+
+            table.addEventListener('input', (event) => {
+                const input = event.target.closest('.rekap-input');
+                if (!input) return;
+                recomputeRow(input.closest('tr'));
+            });
+
+            // Menandai baris yang angkanya diubah dari keadaan awal, supaya
+            // pengguna tahu mana yang sudah tidak mengikuti absensi harian.
+            form.addEventListener('submit', () => {
+                table.querySelectorAll('.rekap-input').forEach((input) => {
+                    input.classList.toggle('is-manual', input.value !== input.defaultValue);
+                });
+            });
+        })();
+    </script>
 @endsection
