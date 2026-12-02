@@ -74,8 +74,10 @@ class SendTodoReminderCommand extends Command
                     $type = 'warning';
                 }
 
+                // `due_time` disimpan sebagai teks "H:i", bukan kolom waktu,
+                // sehingga tidak boleh dipanggil format().
                 $dueText = $todo->due_date
-                    ? $todo->due_date->format('d/m/Y').($todo->due_time ? ' '.$todo->due_time->format('H:i') : '')
+                    ? $todo->due_date->format('d/m/Y').($todo->due_time ? ' '.substr((string) $todo->due_time, 0, 5) : '')
                     : 'tanpa tenggat';
 
                 // Kirim ke owner
@@ -99,7 +101,7 @@ class SendTodoReminderCommand extends Command
                         'todo_id' => $todo->id,
                         'title' => $todo->title,
                         'due_date' => $todo->due_date?->format('Y-m-d'),
-                        'due_time' => $todo->due_time?->format('H:i'),
+                        'due_time' => $todo->due_time ? substr((string) $todo->due_time, 0, 5) : null,
                         'priority' => $todo->priority,
                         'is_overdue' => $todo->is_overdue,
                         'status' => $todo->status,
