@@ -141,6 +141,19 @@ class DecreeSubjectTransferTest extends TestCase
         );
     }
 
+    public function test_editor_menandai_mapel_yang_boleh_diampu_lebih_dari_satu_guru(): void
+    {
+        $html = file_get_contents(resource_path('views/institution-decrees/create.blade.php'));
+
+        // Daftar mapel di form membawa tanda dari Aturan yang sama dengan simpan
+        // (Subject::allowsMultipleTeachers), bukan menebak dari nama.
+        $this->assertStringContainsString('$s->allowsMultipleTeachers()', $html);
+        $this->assertStringContainsString("'multi' => \$s->allowsMultipleTeachers()", $html);
+
+        // Tanda itu dipakai saat mencari GTK lain yang memegang mapel+rombel.
+        $this->assertStringContainsString('if (typeof subject?.multi === \'boolean\') return subject.multi;', $html);
+    }
+
     public function test_pemindahan_menjaga_baris_guru_lama_pada_mapel_lain(): void
     {
         $guruA = $this->makeTeacher('Guru A Dua', 'guru.a2@test.local');

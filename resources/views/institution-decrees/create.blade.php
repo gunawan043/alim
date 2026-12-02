@@ -539,7 +539,13 @@ const teachers        = {!! json_encode($teachers->map(function ($t) use ($cross
         'cross_unit_assignment_id' => $cross?->id,
     ];
 })->values()->toArray()) !!};
-const subjects        = {!! json_encode($subjects->map(fn($s) => ['id' => $s->id, 'name' => $s->name])->values()->toArray()) !!};
+// `multi` = boleh diampu lebih dari satu guru pada rombel yang sama
+// (Tahfidz/Hadits). Dihitung di server agar sama dengan aturan simpan.
+const subjects        = {!! json_encode($subjects->map(fn($s) => [
+    'id' => $s->id,
+    'name' => $s->name,
+    'multi' => $s->allowsMultipleTeachers(),
+])->values()->toArray()) !!};
 const studyGroups     = {!! json_encode($studyGroups->map(fn($sg) => ['id' => $sg->id, 'name' => $sg->name, 'level' => $sg->gradeLevel->level ?? 0, 'gradeLevelId' => $sg->grade_level_id])->toArray()) !!};
 const currentAssignments = {!! json_encode($currentAssignments) !!};
 const currentTasks       = {!! json_encode($currentTasks) !!};
@@ -1222,7 +1228,10 @@ function removeSubjectRow(tid, sid) {
 }
 
 function subjectIsTahfidz(sid) {
+    // Server sudah menandai mapel yang boleh diampu lebih dari satu guru.
+    // Cadangan nama hanya untuk data lama yang belum punya tanda tersebut.
     const subject = subjects.find(s => String(s.id) === String(sid));
+    if (typeof subject?.multi === 'boolean') return subject.multi;
     return (subject?.name || '').toLowerCase().includes('tahfidz');
 }
 
