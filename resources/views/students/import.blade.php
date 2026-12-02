@@ -83,30 +83,39 @@
             $totalDup  = $result['duplicate_count'] ?? count($result['duplicates'] ?? []);
             $totalErr  = $result['error_count'] ?? count($result['errors'] ?? []);
             $created   = $result['created'] ?? 0;
+            $updated   = $result['updated'] ?? 0;
             $mahrom    = $result['mahrom_created'] ?? 0;
-            $totalRows = $result['total'] ?? ($created + $totalErr + $totalDup);
+            $totalRows = $result['total'] ?? ($created + $updated + $totalErr + $totalDup);
             $allErrors = $result['errors']    ?? [];
         @endphp
 
         {{-- Ringkasan dalam cards --}}
         <div class="row g-3 mb-4" id="importResultDetails">
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <div class="card border-success shadow-sm">
                     <div class="card-body py-2 text-center">
                         <div class="text-success fw-bold fs-1">{{ $created }}</div>
-                        <div class="text-muted small">Berhasil Diimport</div>
+                        <div class="text-muted small">Santri Baru</div>
                     </div>
                 </div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
+                <div class="card border-primary shadow-sm">
+                    <div class="card-body py-2 text-center">
+                        <div class="text-primary fw-bold fs-1">{{ $updated }}</div>
+                        <div class="text-muted small">Data Diperbarui</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
                 <div class="card border-warning shadow-sm">
                     <div class="card-body py-2 text-center">
                         <div class="text-warning fw-bold fs-1">{{ $totalDup }}</div>
-                        <div class="text-muted small">Duplikat (Dilewati)</div>
+                        <div class="text-muted small">Tidak Ada Perubahan</div>
                     </div>
                 </div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <div class="card border-danger shadow-sm">
                     <div class="card-body py-2 text-center">
                         <div class="text-danger fw-bold fs-1">{{ $totalErr }}</div>
@@ -115,6 +124,47 @@
                 </div>
             </div>
         </div>
+
+        @if($updated > 0)
+            <div class="card border-primary mb-4">
+                <div class="card-header bg-primary text-white py-2">
+                    <h6 class="mb-0"><i class="ri-refresh-line me-1"></i> {{ $updated }} Santri Diperbarui dari File</h6>
+                </div>
+                <div class="card-body p-0" style="max-height:300px;overflow-y:auto;">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width:40px">#</th>
+                                <th>Nama</th>
+                                <th>NISN</th>
+                                <th>NIS Lama</th>
+                                <th>NIS Baru</th>
+                                <th class="text-center">Kolom Berubah</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($result['updated_rows'] ?? [] as $row)
+                                <tr>
+                                    <td class="text-center text-muted">{{ $loop->iteration }}</td>
+                                    <td class="fw-semibold">{{ $row['nama'] }}</td>
+                                    <td><code>{{ $row['nisn'] ?: '-' }}</code></td>
+                                    <td><code>{{ $row['nis_lama'] ?: '-' }}</code></td>
+                                    <td>
+                                        @if($row['nis_lama'] !== $row['nis_baru'])
+                                            <code class="text-success fw-bold">{{ $row['nis_baru'] ?: '-' }}</code>
+                                            <i class="ri-arrow-right-line text-muted small"></i>
+                                        @else
+                                            <code>{{ $row['nis_baru'] ?: '-' }}</code>
+                                        @endif
+                                    </td>
+                                    <td class="text-center"><span class="badge bg-light text-dark">{{ $row['kolom'] }}</span></td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
 
         @if(($result['mahrom_created'] ?? 0) > 0)
             <div class="alert alert-info d-flex align-items-start gap-2 mb-4">
@@ -160,7 +210,7 @@
         @if($totalDup)
             <div class="card border-warning mb-4">
                 <div class="card-header bg-warning text-dark py-2">
-                    <h6 class="mb-0"><i class="ri-alert-line me-1"></i> {{ $totalDup }} Data Duplikat — dilewati, tidak ditimpa</h6>
+                    <h6 class="mb-0"><i class="ri-alert-line me-1"></i> {{ $totalDup }} Data Tidak Berubah — sudah ada dan isinya sama</h6>
                 </div>
                 <div class="card-body p-0" style="max-height:300px;overflow-y:auto;">
                     <table class="table table-sm table-hover mb-0">
@@ -206,7 +256,19 @@
                             <div class="col-6 col-md-3">
                                 <div class="border rounded-3 p-3 h-100">
                                     <div class="fs-2 fw-bold text-success">{{ $created }}</div>
-                                    <div class="small text-muted">Berhasil disimpan</div>
+                                    <div class="small text-muted">Santri baru</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="border rounded-3 p-3 h-100">
+                                    <div class="fs-2 fw-bold text-primary">{{ $updated }}</div>
+                                    <div class="small text-muted">Diperbarui</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="border rounded-3 p-3 h-100">
+                                    <div class="fs-2 fw-bold text-warning">{{ $totalDup }}</div>
+                                    <div class="small text-muted">Tidak berubah</div>
                                 </div>
                             </div>
                             <div class="col-6 col-md-3">
@@ -215,19 +277,10 @@
                                     <div class="small text-muted">Gagal</div>
                                 </div>
                             </div>
-                            <div class="col-6 col-md-3">
-                                <div class="border rounded-3 p-3 h-100">
-                                    <div class="fs-2 fw-bold text-warning">{{ $totalDup }}</div>
-                                    <div class="small text-muted">Duplikat / dilewati</div>
-                                </div>
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <div class="border rounded-3 p-3 h-100">
-                                    <div class="fs-2 fw-bold text-info">{{ $mahrom }}</div>
-                                    <div class="small text-muted">Data mahrom</div>
-                                </div>
-                            </div>
                         </div>
+                        @if($mahrom > 0)
+                            <div class="small text-muted text-center mb-3">{{ $mahrom }} data mahrom/orang tua ikut tersimpan.</div>
+                        @endif
 
                         @if($totalErr > 0)
                             <div class="alert alert-danger mb-2">
@@ -348,7 +401,8 @@
                                     <div class="fw-semibold mb-1">Upload</div>
                                     <p class="text-muted small mb-0">
                                         Drag file atau klik area upload.<br>
-                                        NISN yang sudah ada akan dilaporkan & dilewati.
+                                        NISN/NIK yang sudah terdaftar akan diperbarui otomatis — termasuk NIS/NIPD.<br>
+                                        Kolom kosong di file tidak mengosongkan data lama.
                                     </p>
                                 </div>
                             </div>
@@ -467,7 +521,7 @@
             {{-- Info Penting --}}
             <div class="alert alert-warning py-2 px-3 small mb-2">
                 <i class="ri-error-warning-line me-1"></i>
-                <strong>Catatan:</strong> NISN/NIK yang sudah terdaftar akan dilewati dan dilaporkan. Semua kolom selain Nama & JK boleh kosong.
+                <strong>Catatan:</strong> Baris yang NISN/NIK-nya sudah terdaftar akan <strong>diperbarui otomatis</strong> (termasuk NIS/NIPD). NIS baru harus belum dipakai santri lain di sekolah ini. Semua kolom selain Nama & JK boleh kosong.
             </div>
         </div>
     </div>

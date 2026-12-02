@@ -842,20 +842,23 @@ class StudentController extends Controller
             \Log::info('[IMPORT-PROCESS] Excel::import done');
 
             $created = $import->getSuccessCount();
+            $updated = $import->getUpdatedCount();
             $errors = $import->getErrors();
             $duplicates = $import->getDuplicates();
             $mahromCreated = $import->getMahromCount();
 
-            \Log::info("[IMPORT-PROCESS] Results: created={$created}, errors=".count($errors).', duplicates='.count($duplicates));
+            \Log::info("[IMPORT-PROCESS] Results: created={$created}, updated={$updated}, errors=".count($errors).', duplicates='.count($duplicates));
 
             $result = [
                 'created' => $created,
+                'updated' => $updated,
+                'updated_rows' => array_slice($import->getUpdated(), 0, 50),
                 'errors' => array_slice($errors, 0, 50),
                 'duplicates' => array_slice($duplicates, 0, 50),
                 'error_count' => count($errors),
                 'duplicate_count' => count($duplicates),
                 'mahrom_created' => $mahromCreated,
-                'total' => $created + count($errors) + count($duplicates),
+                'total' => $created + $updated + count($errors) + count($duplicates),
             ];
 
             $token = (string) Str::uuid();

@@ -26,6 +26,15 @@ class StudentImport implements ToCollection
 
     private array $duplicates = [];
 
+    /** Jumlah santri lama yang datanya diperbarui dari file. */
+    private int $updatedCount = 0;
+
+    /** Rincian santri yang diperbarui: [nama, nis_lama, nis_baru, nisn]. */
+    private array $updated = [];
+
+    /** Penanda NISN/NIK yang sudah diproses di file ini: key => nomor baris. */
+    private array $seenInFile = [];
+
     private ?string $schoolId;
 
     private ?string $academicYearId;
@@ -228,7 +237,22 @@ class StudentImport implements ToCollection
                 continue;
             }
 
-            // ── Duplikat: NISN/NIK global, NIS per sekolah ──
+            // ── Duplikat di dalam file yang sama ──
+            $fileKeys = array_values(array_filter(array_unique([
+                'nisn:'.$nisn,
+                $nik !== '' ? 'nik:'.$nik : null,
+            ])));
+
+            $seenKey = collect($fileKeys)->first(fn ($key) => isset($this->seenInFile[$key]));
+            if ($seenKey !== null) {
+                $this->errors[] = "Baris {$rowNumber} ({$nama}): data ganda di file yang sama (baris {$this->seenInFile[$seenKey]}) — hanya baris pertama yang diproses.";
+
+                continue;
+            }
+            foreach ($fileKeys as $key) {
+                $this->seenInFile[$key] = $rowNumber;
+            }
+
             $existing = Student::query()
                 ->where(function ($q) use ($nisn, $nik, $nis) {
                     $q->where('nisn', $nisn);
@@ -239,24 +263,39 @@ class StudentImport implements ToCollection
                         $q->orWhere(fn ($q2) => $q2->where('school_id', $this->schoolId)->where('nis', $nis));
                     }
                 })
+                ->orderByRaw('case when nisn = ? then 0 else 1 end', [$nisn])
+                ->orderByRaw('case when school_id = ? then 0 else 1 end', [(string) $this->schoolId])
                 ->first();
 
             if ($existing) {
-                // Sinkronkan orang tua/wali yang belum tercatat sebagai mahrom.
-                // Tidak menimpa mahrom yang sudah ada (per peran).
+                // Santri sudah tercatat → perbarui datanya dari file (termasuk
+                // NIS/NIPD). Ini jalur normal saat sekolah memperbaiki NIS atau
+                // menyegarkan data santri lewat impor ulang.
+                $updated = $this->updateExisting($existing, $row, $shiftFrom, $rowNumber);
+
                 $synced = $this->createMahroms($existing, $row, $shiftFrom);
                 $this->mahromCount += $synced;
                 $healthSynced = $this->syncHealth($existing, $row, $shiftFrom);
 
-                $this->duplicates[] = [
-                    'nisn' => $nisn ?: '-',
-                    'nik' => $nik ?: '-',
-                    'nama' => $existing->name,
-                    'sekolah' => $existing->school?->name ?? '-',
-                    'catatan' => $synced > 0
-                        ? 'Sudah ada — '.$synced.' data mahrom disinkronkan'.($healthSynced ? ' + data UKS' : '')
-                        : ($healthSynced ? 'Sudah ada — data UKS disinkronkan' : 'Sudah ada — dilewati'),
-                ];
+                // Rombel dari kolom/file hanya dipakai bila santri belum punya
+                // penempatan aktif di tahun ajaran ini — jangan memindahkan
+                // santri yang sudah ditempatkan lewat menu rombel.
+                $placed = $this->resolveStudyGroupId($row, $rombelColIdx);
+                if ($placed) {
+                    $this->ensurePlacement($existing, $placed, $rowNumber);
+                }
+
+                if (! $updated) {
+                    $this->duplicates[] = [
+                        'nisn' => $nisn ?: '-',
+                        'nik' => $nik ?: '-',
+                        'nama' => $existing->name,
+                        'sekolah' => $existing->school?->name ?? '-',
+                        'catatan' => $synced > 0
+                            ? 'Sudah ada — '.$synced.' data mahrom disinkronkan'.($healthSynced ? ' + data UKS' : '')
+                            : ($healthSynced ? 'Sudah ada — data UKS disinkronkan' : 'Sudah ada — tidak ada perubahan'),
+                    ];
+                }
 
                 continue;
             }
@@ -344,6 +383,143 @@ class StudentImport implements ToCollection
         Log::info('[StudentImport] DONE: success='.$this->successCount
             .' errors='.count($this->errors)
             .' duplicates='.count($this->duplicates));
+    }
+
+    /**
+     * Perbarui santri yang sudah ada dengan data dari file.
+     *
+     * Hanya kolom yang terisi di file yang menimpa data lama; kolom kosong
+     * tidak mengosongkan data yang sudah tersimpan. NIS divalidasi lebih dulu
+     * karena harus unik per sekolah.
+     *
+     * @return bool true bila ada perubahan tersimpan.
+     */
+    private function updateExisting(Student $student, Collection $row, ?int $shiftFrom, int $rowNumber): bool
+    {
+        $nama = $this->logicalCell($row, 1, $shiftFrom);
+        $nis = $this->logicalCell($row, 2, $shiftFrom);
+        $fields = $this->parseRow($row, $shiftFrom);
+
+        // Nama kosong atau JK tidak valid tidak boleh menghapus/merusak data.
+        unset($fields['status'], $fields['school_id']);
+        if ($nama === '') {
+            unset($fields['name']);
+        }
+        if (! array_key_exists('gender', $fields)) {
+            unset($fields['gender']);
+        }
+
+        $oldNis = (string) ($student->nis ?? '');
+
+        if ($nis !== '' && $nis !== $oldNis) {
+            $conflict = Student::query()
+                ->where('id', '!=', $student->id)
+                ->where('school_id', $student->school_id)
+                ->where('nis', $nis)
+                ->exists();
+
+            if ($conflict) {
+                unset($fields['nis']);
+                $this->errors[] = "Baris {$rowNumber} ({$nama}): NIS {$nis} sudah dipakai santri lain di sekolah ini — NIS tidak diubah, kolom lain tetap diperbarui.";
+            }
+        }
+
+        $changes = [];
+        foreach ($fields as $key => $value) {
+            $current = $student->getAttribute($key);
+            if ($current instanceof \DateTimeInterface) {
+                $current = $current->format('Y-m-d');
+            }
+
+            if ((string) ($current ?? '') === (string) $value) {
+                continue;
+            }
+
+            $changes[$key] = $value;
+        }
+
+        if ($changes === []) {
+            return false;
+        }
+
+        $student->fill($changes);
+        $student->save();
+
+        $this->updatedCount++;
+        $this->updated[] = [
+            'nama' => $student->name,
+            'nis_lama' => $oldNis,
+            'nis_baru' => (string) ($student->nis ?? ''),
+            'nisn' => (string) ($student->nisn ?? ''),
+            'kolom' => count($changes),
+        ];
+
+        Log::info('[StudentImport] Santri diperbarui', [
+            'student_id' => $student->id,
+            'nis_lama' => $oldNis,
+            'nis_baru' => $student->nis,
+            'fields' => array_keys($changes),
+        ]);
+
+        return true;
+    }
+
+    /**
+     * Tempatkan santri lama ke rombel hanya jika belum punya riwayat kelas
+     * aktif di tahun ajaran berjalan.
+     */
+    private function ensurePlacement(Student $student, string $studyGroupId, int $rowNumber): void
+    {
+        if (! $this->academicYearId) {
+            return;
+        }
+
+        $active = StudentClassHistory::where('student_id', $student->id)
+            ->where('academic_year_id', $this->academicYearId)
+            ->where('is_active', true)
+            ->exists();
+
+        if ($active) {
+            return;
+        }
+
+        $studyGroup = StudyGroup::find($studyGroupId);
+        if (! $studyGroup) {
+            return;
+        }
+
+        $currentCount = StudentClassHistory::where('study_group_id', $studyGroupId)
+            ->where('academic_year_id', $this->academicYearId)
+            ->where('is_active', true)
+            ->count();
+
+        if ($studyGroup->capacity > 0 && $currentCount >= $studyGroup->capacity) {
+            $this->errors[] = "Baris {$rowNumber} ({$student->name}): kapasitas {$studyGroup->name} penuh ({$currentCount}/{$studyGroup->capacity}) — penempatan rombel dilewati.";
+
+            return;
+        }
+
+        try {
+            $history = DB::transaction(fn () => StudentClassHistory::updateOrCreate(
+                [
+                    'student_id' => $student->id,
+                    'academic_year_id' => $this->academicYearId,
+                ],
+                [
+                    'study_group_id' => $studyGroupId,
+                    'is_active' => true,
+                    'join_date' => now()->toDateString(),
+                    'attendance_number' => $currentCount + 1,
+                ]
+            ));
+
+            StudentAssignedToRombel::dispatch($history);
+        } catch (\Throwable $e) {
+            Log::warning('[StudentImport] Gagal menempatkan santri lama ke rombel', [
+                'student_id' => $student->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**
@@ -745,6 +921,16 @@ class StudentImport implements ToCollection
     public function getDuplicates(): array
     {
         return $this->duplicates;
+    }
+
+    public function getUpdatedCount(): int
+    {
+        return $this->updatedCount;
+    }
+
+    public function getUpdated(): array
+    {
+        return $this->updated;
     }
 
     public function getSuccessCount(): int
