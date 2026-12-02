@@ -106,7 +106,6 @@ class DormitoryPlacementImportService
             'failed' => [],
             'rooms' => [],
         ];
-        $applied = 0;
 
         $academicYearId = $this->reader->activeAcademicYearId();
         if (! $academicYearId) {
@@ -117,29 +116,45 @@ class DormitoryPlacementImportService
 
         $roomsByCode = $this->roomsByCode();
 
+        // Penghitung dan daftar kegagalan dikumpulkan di array indeks; array
+        // PHP memakai nilai saat dipakai sebagai parameter closure, sehingga
+        // hasil applyItem harus diambil dari return-nya.
+        $tally = ['placed' => 0, 'moved' => 0, 'unchecked' => 0, 'rooms' => [], 'failed' => []];
+        $applied = 0;
+
         foreach ($items as $item) {
             if (in_array($item['status'], ['unchanged', 'invalid', 'empty'], true)) {
                 continue;
             }
 
             try {
-                $local = $result;
-                $success = TransaksiKunci::jalankan(
-                    fn () => $this->applyItem($item, $roomsByCode, $academicYearId, $local)
+                $step = TransaksiKunci::jalankan(
+                    fn () => $this->applyItem($item, $roomsByCode, $academicYearId)
                 );
-                $result = $local;
 
-                if ($success) {
-                    $applied++;
+                if ($step === null) {
+                    continue;
                 }
+
+                $tally[$step['type']]++;
+                foreach ($step['rooms'] as $code => $total) {
+                    $tally['rooms'][$code] = ($tally['rooms'][$code] ?? 0) + $total;
+                }
+                $applied++;
             } catch (\Throwable $e) {
-                $result['failed'][] = "Baris {$item['row']} ({$item['nama']}): ".$e->getMessage();
+                $tally['failed'][] = "Baris {$item['row']} ({$item['nama']}): ".$e->getMessage();
             }
         }
 
+        $result['placed'] = $tally['placed'];
+        $result['moved'] = $tally['moved'];
+        $result['unchecked'] = $tally['unchecked'];
+        $result['rooms'] = $tally['rooms'];
+        $result['failed'] = $tally['failed'];
+
         // Rencana bisa basi: pengguna menekan "terapkan" dua kali atau berkas
-        // yang sama diunggah ulang. Baris yang ternyata sudah sesuai cukup
-        // dilewati, bukan dihitung sebagai perubahan.
+        // yang sama diunggah ulang. Bila tak ada satu pun yang berubah, cukup
+        // laporkan bahwa penempatan sudah sesuai.
         if ($applied === 0 && $result['failed'] === []) {
             $result['nothing'] = true;
         }
@@ -201,7 +216,13 @@ class DormitoryPlacementImportService
             : ['placed', 'Ditempatkan ke '.$room->code.'.', $room->id];
     }
 
-    private function applyItem(array $item, Collection $roomsByCode, string $academicYearId, array &$result): bool
+    /**
+     * Satu baris rencana. Mengembalikan ringkasan langkah yang terjadi, atau
+     * null bila ternyata sudah sesuai dengan data sekarang.
+     *
+     * @return array{type: string, rooms: array<string, int>}|null
+     */
+    private function applyItem(array $item, Collection $roomsByCode, string $academicYearId): ?array
     {
         $student = Student::find($item['student_id']);
         if (! $student) {
@@ -212,7 +233,7 @@ class DormitoryPlacementImportService
 
         if ($item['status'] === 'unchecked') {
             if (! $active) {
-                return false;
+                return null;
             }
 
             $active->update([
@@ -220,9 +241,8 @@ class DormitoryPlacementImportService
                 'check_out_date' => today()->toDateString(),
                 'check_out_reason' => 'keluar',
             ]);
-            $result['unchecked']++;
 
-            return true;
+            return ['type' => 'unchecked', 'rooms' => []];
         }
 
         $room = $roomsByCode->get(mb_strtoupper(trim((string) $item['km'])));
@@ -231,7 +251,7 @@ class DormitoryPlacementImportService
         }
 
         if ($active && (string) $active->room_id === (string) $room->id) {
-            return false;
+            return null;
         }
 
         if ((int) $room->capacity > 0
@@ -239,9 +259,10 @@ class DormitoryPlacementImportService
             throw new \RuntimeException("Kamar {$room->code} penuh.");
         }
 
-        $result['rooms'][$room->code] = ($result['rooms'][$room->code] ?? 0) + 1;
+        $type = 'placed';
 
         if ($active) {
+            $type = 'moved';
             $oldRoomId = $active->room_id;
 
             $active->update([
@@ -264,10 +285,6 @@ class DormitoryPlacementImportService
                     'approved_by' => auth()->id(),
                 ]);
             }
-
-            $result['moved']++;
-        } else {
-            $result['placed']++;
         }
 
         DormitoryResident::create([
@@ -276,12 +293,12 @@ class DormitoryPlacementImportService
             'room_id' => $room->id,
             'dormitory_id' => $this->dormitory->id,
             'academic_year_id' => $academicYearId,
-            'bed_number' => ((int) DormitoryResident::where('room_id', $room->id)->max('bed_number')) + 1,
+            'bed_number' => ((int) DormitoryResident::where('room_id', $room->id)->where('is_active', true)->max('bed_number')) + 1,
             'is_active' => true,
             'check_in_date' => today()->toDateString(),
         ]);
 
-        return true;
+        return ['type' => $type, 'rooms' => [$room->code => 1]];
     }
 
     /**

@@ -169,6 +169,7 @@ class DormitoryPlacementImportTest extends TestCase
 
         $this->assertArrayHasKey('1110000001', $byNisn, 'Santri belum berkamar tetap ikut di template.');
         $this->assertSame('', (string) $sheet->getCell('H'.$byNisn['1110000001'])->getValue(), 'Kolom KM santri belum berkamar harus kosong.');
+        $this->assertSame($firstDataRow, $byNisn['1110000001'], 'Santri belum berkamar diletakkan paling atas agar mudah diisi.');
 
         $this->assertArrayHasKey('1110000002', $byNisn);
         $this->assertSame('GD-PA-0101', (string) $sheet->getCell('H'.$byNisn['1110000002'])->getValue());
@@ -210,9 +211,7 @@ class DormitoryPlacementImportTest extends TestCase
             ['row' => 7, 'nisn' => '1110000003', 'nama' => 'Cahya Hidayat', 'km' => 'GD-PA-0102'],
         ]);
 
-        fwrite(STDERR, "\nPREVIEW=".json_encode($preview['items'])."\n");
         $result = $this->service()->apply($preview['items']);
-        fwrite(STDERR, "RESULT=".json_encode($result)."\n");
 
         $this->assertSame(1, $result['placed'], implode(' | ', $result['failed']));
         $this->assertSame(1, $result['moved'], implode(' | ', $result['failed']));

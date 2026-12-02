@@ -54,6 +54,12 @@ class DormitoryPlacementReader
 
         return StudentOrder::apply($query)
             ->get()
+            // Santri yang belum mendapat kamar diletakkan di ATAS template:
+            // itulah sel yang perlu diisi pengguna, sedangkan baris terisi
+            // tidak perlu disentuh. Urutan di dalam kelompok tetap urutan
+            // daftar santri sekolah (sortBy stabil).
+            ->sortBy(fn (Student $student) => $student->dormitoryResidents->isNotEmpty() ? 1 : 0)
+            ->values()
             ->map(fn (Student $student, int $index) => $this->row($student, $index + 1))
             ->values();
     }
