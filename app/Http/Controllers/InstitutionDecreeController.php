@@ -835,6 +835,7 @@ class InstitutionDecreeController extends Controller
             ->get()
             ->groupBy('teacher_id')
             ->map(fn ($rows) => $rows->map(fn ($task) => [
+                'id' => $task->id,
                 'name' => $task->additionalTaskType?->nama ?? $task->task_name,
                 'hours' => $hours->hoursTampil($task, $taskHourMap),
                 'code' => $task->additionalTaskType?->kode ?? $task->task_code,

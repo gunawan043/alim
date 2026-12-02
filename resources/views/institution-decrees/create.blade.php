@@ -1170,8 +1170,7 @@ function refreshTotal(tid) {
 }
 
 /** Pasangan mapel-kelas milik GTK untuk satu mapel pendamping. */
-function pendampingPairOf(tid, subjectId) {
-    for (const task of (activeTasks[tid] || [])) {
+function pendampingPairOf(tid, subjectId) {    for (const task of (activeTasks[tid] || [])) {
         if (!Array.isArray(task.pendamping)) continue;
         const pair = task.pendamping.find(p => String(p.subject_id) === String(subjectId));
         if (pair) return pair;
@@ -1955,7 +1954,7 @@ function addTaskFromModal() {
     const teacher = teachers.find(t => String(t.id) === String(tid));
     if (!teacher) { showWarning('Guru tidak ditemukan.'); return; }
 
-    let taskCode = '', taskName = '', hours = 0, rombelId = null, pendamping = null;
+    let taskCode = '', taskName = '', hours = 0, rombelId = null, pendamping = null, id = null, pendampingReplace = false;
     const selectedOption = document.getElementById('taskTypeSelect').selectedOptions[0];
     const selectedCode = selectedOption?.dataset.code || '';
     const selectedName = selectedOption?.dataset.name || selectedOption?.text || '';
@@ -1983,7 +1982,47 @@ function addTaskFromModal() {
             group_ids: [],
             rombel: [],
         }));
+
+        // Guru ini sudah punya Guru Pendamping: mapel yang dipilih DIGABUNG ke
+        // tugas itu (satu guru hanya boleh punya satu Guru Pendamping per SK).
+        // Pasangan mapel–kelas yang sudah ada dikirim apa adanya agar tidak
+        // hilang, dan hanya mapel ini yang boleh diganti server.
+        const existingTask = (activeTasks[tid] || []).find(isPendampingTask);
+        if (existingTask) {
+            id = existingTask.id || null;
+            taskCode = existingTask.code || taskCode;
+            taskName = existingTask.name || taskName;
+            hours = existingTask.hours || 0;
+            const kept = (existingTask.pendamping || []).map(row => ({
+                subject_id: row.subject_id,
+                subject: row.subject,
+                group_ids: (row.group_ids || []).slice(),
+                rombel: (row.rombel || []).slice(),
+            }));
+            const merged = [];
+            subjectIds.forEach(sid => {
+                const found = kept.find(row => String(row.subject_id) === String(sid));
+                merged.push(found || pendamping.find(row => String(row.subject_id) === String(sid)));
+            });
+            kept.forEach(row => {
+                if (!merged.some(m => String(m.subject_id) === String(row.subject_id))) merged.push(row);
+            });
+            activeTasks[tid] = activeTasks[tid].filter(t => t !== existingTask);
+            activeTasks[tid].push({
+                ...existingTask, id, name: taskName, code: taskCode, hours, pendamping: merged,
+            });
+            document.getElementById('taskTypeSelect').value = '';
+            toggleTaskFields();
+            renderMatrix();
+            scheduleAutosave();
+            document.getElementById('taskName').value = '';
+            bootstrap.Modal.getInstance(document.getElementById('addTaskModal'))?.hide();
+            return;
+        }
+
         hours = 0; // Menunggu kelas dicentang di matriks.
+        // Mapel yang baru dipilih menggantikan pilihan sebelumnya.
+        pendampingReplace = true;
     } else if (type === 'wali_kelas' || selectedCode === 'wali-kelas') {
         const sgId = document.getElementById('taskRombelSelect').value;
         if (!sgId) { showWarning('Pilih rombel untuk Wali Kelas.'); return; }
@@ -2041,7 +2080,7 @@ function addTaskFromModal() {
     const duplicate = activeTasks[tid].some(t => t.code === taskCode && (!rombelId || String(t.studyGroupId) === String(rombelId)));
     if (duplicate) { showWarning('Tugas tersebut sudah ada untuk GTK ini.'); return; }
 
-    activeTasks[tid].push({ name: taskName, code: taskCode, hours, studyGroupId: rombelId, pendamping });
+    activeTasks[tid].push({ id, name: taskName, code: taskCode, hours, studyGroupId: rombelId, pendamping, pendampingReplace });
 
     // SD IT kelas 1–3: wali kelas langsung mengajar & mendampingi mapel wajib.
     if (selectedCode === 'wali-kelas' && rombelId) {
@@ -2359,13 +2398,21 @@ document.getElementById('decreeForm').addEventListener('submit', function () {
     const tasksArr = [];
     Object.entries(activeTasks).forEach(([tid, tasks]) => {
         tasks.forEach(t => {
+            const pendamping = Array.isArray(t.pendamping) ? t.pendamping : [];
             tasksArr.push({
+                id: t.id || null,
                 teacher_id: tid, task_name: t.name, task_code: t.code,
                 weekly_hours: t.hours, study_group_id: t.studyGroupId || null,
-                pendamping: (t.pendamping || []).map(row => ({
+                pendamping: pendamping.map(row => ({
                     subject_id: row.subject_id,
                     group_ids: row.group_ids,
                 })),
+                pendamping_replace: !!t.pendampingReplace,
+                // Kunci mapel–kelas yang BENAR-BENAR tampil di editor ini.
+                // Server hanya mengganti pasangan di kunci ini; pasangan milik
+                // tugas lain pada SK yang sama tidak ikut terhapus.
+                pendamping_shown: pendamping.flatMap(row => (row.group_ids || [])
+                    .map(gid => `${row.subject_id}|${gid}`)),
             });
         });
     });
@@ -2446,6 +2493,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         activeSubjects[teacher.id] = subjectEntries;
         activeTasks[teacher.id] = (currentTasks[teacher.id] || []).map(task => ({
+            id: task.id || null,
             name: task.name,
             code: task.code,
             hours: task.hours,

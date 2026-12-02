@@ -589,15 +589,34 @@ class InstitutionDecreeMatrixService
      * Simpan ulang pasangan mapel–kelas milik satu tugas.
      *
      * @param  array<string, array<int, string>>|null  $pairs
+     * @param  array{replace?: bool, shown?: array<string, bool>|null}  $refs
      */
-    private function syncPendampingPairs(OtherTeacherTask $task, ?array $pairs): void
+    private function syncPendampingPairs(OtherTeacherTask $task, ?array $pairs, array $refs = []): void
     {
         if ($pairs === null) {
             return;
         }
 
-        $task->pendampingSubjects()->delete();
+        // Editor mengirim 'ref' untuk setiap pasangan yang tampil (kunci
+        // mapel–kelas). Dengan begitu pasangan yang disembunyikan editor —
+        // mis. milik tugas lain pada SK yang sama — tidak ikut terhapus.
+        $replace = (bool) ($refs['replace'] ?? false);
+        $shown = $refs['shown'] ?? null;
 
+        $existing = $task->pendampingSubjects()->get();
+        $keep = [];
+        if (! $replace && $shown !== null) {
+            foreach ($existing as $row) {
+                $key = (string) $row->subject_id.'|'.(string) $row->study_group_id;
+                if (! isset($shown[$key])) {
+                    $keep[$key] = (string) $row->subject_id.'|'.(string) $row->study_group_id;
+                }
+            }
+        }
+
+        $existing->each(fn ($row) => $row->delete());
+
+        $rows = [];
         foreach ($pairs as $subjectId => $groupIds) {
             // Tanpa kelas: tetap satu baris dengan study_group_id NULL, agar
             // mapel tidak hilang dan JP menunggu kelasnya dipilih.
@@ -606,12 +625,25 @@ class InstitutionDecreeMatrixService
             }
 
             foreach ($groupIds as $groupId) {
-                OtherTeacherTaskSubject::create([
-                    'other_teacher_task_id' => $task->id,
-                    'subject_id' => $subjectId,
-                    'study_group_id' => $groupId,
-                ]);
+                $rows[(string) $subjectId.'|'.(string) $groupId] = [$subjectId, $groupId];
             }
+        }
+        // Gabungkan, bukan timpa: pasangan tersembunyi yang kebetulan sama
+        // dengan kiriman editor tidak boleh hilang.
+        foreach ($keep as $key => $raw) {
+            if (isset($rows[$key])) {
+                continue;
+            }
+            [$subjectId, $groupId] = explode('|', $raw, 2);
+            $rows[$key] = [$subjectId, $groupId === '' ? null : $groupId];
+        }
+
+        foreach ($rows as [$subjectId, $groupId]) {
+            OtherTeacherTaskSubject::create([
+                'other_teacher_task_id' => $task->id,
+                'subject_id' => $subjectId,
+                'study_group_id' => $groupId,
+            ]);
         }
     }
 
@@ -734,15 +766,26 @@ class InstitutionDecreeMatrixService
                 $created++;
             }
 
-            $this->syncPendampingPairs($model, $type?->isGuruPendamping() ? $pairs : null);
+            $this->syncPendampingPairs($model, $type?->isGuruPendamping() ? $pairs : null, [
+                'replace' => (bool) ($task['pendamping_replace'] ?? false),
+                'shown' => is_array($task['pendamping_shown'] ?? null)
+                    ? array_fill_keys(array_map('strval', $task['pendamping_shown']), true)
+                    : null,
+            ]);
         }
 
         $deleted = 0;
         if ($replace) {
+            // Tugas yang tidak lagi dikirim editor: baris yang dipegang SK
+            // disimpan ulang di daftar database (ditandai lampiran saja),
+            // bukan dihapus. Menu lain bisa menautkannya ke SK yang sama,
+            // sehingga menghapus baris di sini berarti kehilangan data yang
+            // tidak pernah dilihat di editor.
             foreach ($managed as $row) {
                 if (! isset($used[$row->id])) {
                     $row->pendampingSubjects()->delete();
-                    $row->delete();
+                    // Diarsipkan sebagai tugas tahun ajaran ini tanpa SK.
+                    $row->update(['decree_id' => null, 'is_active' => false]);
                     $deleted++;
                 }
             }
