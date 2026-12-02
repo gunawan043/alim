@@ -113,6 +113,7 @@ class SubjectDeduplicator
         return Subject::query()
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
             ->whereNotNull('name')
+            ->where('is_active', true)
             ->orderBy('created_at')
             ->get()
             ->groupBy(fn (Subject $s) => mb_strtolower(trim((string) $s->name)))
