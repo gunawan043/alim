@@ -33,6 +33,24 @@
                 </div>
 
                 <div class="card-body">
+                    <ul class="nav nav-tabs nav-tabs-custom mb-3" role="tablist">
+                        <li class="nav-item">
+                            <a class="nav-link {{ $showTrashed ? '' : 'active' }}"
+                               href="{{ route('user.schools.satuan-kerja.other-tasks', ['workUnitId' => $workUnitId, 'userId' => $userId, 'teacher_id' => request('teacher_id')]) }}">
+                                <i class="ri-list-check-2 me-1"></i>Tugas aktif
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {{ $showTrashed ? 'active' : '' }}"
+                               href="{{ route('user.schools.satuan-kerja.other-tasks', ['workUnitId' => $workUnitId, 'userId' => $userId, 'status' => 'terhapus']) }}">
+                                <i class="ri-delete-bin-6-line me-1"></i>Tugas terhapus
+                                @if($trashedCount > 0)
+                                    <span class="badge bg-danger-subtle text-danger ms-1">{{ $trashedCount }}</span>
+                                @endif
+                            </a>
+                        </li>
+                    </ul>
+
                     <form method="GET" class="row g-3 mb-4">
                         <div class="col-md-4">
                             <select name="teacher_id" class="form-control">
@@ -77,16 +95,27 @@
                                     <td class="text-center">{{ $task->weekly_hours }} JP</td>
                                     <td class="text-muted small">{{ $task->notes ?? '-' }}</td>
                                     <td>
+                                        @if($task->trashed())
+                                            <span class="badge bg-secondary-subtle text-secondary me-1">Terhapus {{ $task->deleted_at?->format('d/m/Y H:i') }}</span>
+                                            <form method="POST" action="{{ route('user.schools.satuan-kerja.other-tasks.restore', ['workUnitId' => $workUnitId, 'userId' => $userId, 'id' => $task->id]) }}"
+                                                  class="d-inline" onsubmit="return confirm('Pulihkan tugas {{ $task->task_name }}{{ $task->teacher?->name ? ' milik '.$task->teacher->name : '' }}? Tugas akan aktif kembali dan muncul di SK-nya.')">
+                                                @csrf
+                                                <button type="submit" class="btn btn-soft-success btn-sm">
+                                                    <i class="ri-arrow-go-back-line me-1"></i>Pulihkan
+                                                </button>
+                                            </form>
+                                        @else
                                         <button type="button" class="btn btn-soft-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalEdit{{ $task->id }}">
                                             <i class="ri-pencil-line"></i>
                                         </button>
                                         <form method="POST" action="{{ route('user.schools.satuan-kerja.other-tasks.destroy', ['workUnitId' => $workUnitId, 'userId' => $userId, 'id' => $task->id]) }}"
-                                              class="d-inline" onsubmit="return confirm('Hapus tugas {{ $task->task_name }}{{ $task->teacher?->name ? ' milik '.$task->teacher->name : '' }}? Tugas ini juga hilang dari SK yang memuatnya.')">
+                                              class="d-inline" onsubmit="return confirm('Hapus tugas {{ $task->task_name }}{{ $task->teacher?->name ? ' milik '.$task->teacher->name : '' }}? Tugas ini juga hilang dari SK yang memuatnya, tetapi masih bisa dipulihkan dari daftar Tugas terhapus.')">
                                             @csrf @method('DELETE')
                                             <button type="button" class="btn btn-soft-danger btn-sm delete-btn">
                                                 <i class="ri-delete-bin-line"></i>
                                             </button>
                                         </form>
+                                        @endif
                                     </td>
                                 </tr>
 
@@ -140,7 +169,7 @@
                                 <tr>
                                     <td colspan="6" class="text-center py-4 text-muted">
                                         <i class="ri-folder-open-line fs-1 d-block mb-2"></i>
-                                        Belum ada data tugas tambahan guru.
+                                        {{ $showTrashed ? 'Tidak ada tugas yang terhapus.' : 'Belum ada data tugas tambahan guru.' }}
                                     </td>
                                 </tr>
                                 @endforelse

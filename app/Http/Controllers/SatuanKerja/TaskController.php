@@ -264,7 +264,17 @@ class TaskController
             $query->where('teacher_id', $request->teacher_id);
         }
 
+        $showTrashed = $request->input('status') === 'terhapus';
+        if ($showTrashed) {
+            $query->onlyTrashed();
+        }
+
         $tasks = $query->orderBy('teacher_id')->paginate(20)->withQueryString();
+
+        $trashedCount = OtherTeacherTask::onlyTrashed()
+            ->where('work_unit_id', $workUnitId)
+            ->when($request->filled('teacher_id'), fn ($q) => $q->where('teacher_id', $request->teacher_id))
+            ->count();
 
         $teachers = User::whereHas('gtkWorkUnits', fn($q) => $q->where('work_unit_id', $workUnitId))
             ->orderBy('name')
@@ -278,7 +288,7 @@ class TaskController
             ->orderBy('name')
             ->get(['id', 'name']);
 
-        return view('satuan-kerja.tasks.other', compact('tasks', 'teachers', 'taskTypes', 'workUnit', 'workUnitId', 'userId', 'studyGroups'));
+        return view('satuan-kerja.tasks.other', compact('tasks', 'teachers', 'taskTypes', 'workUnit', 'workUnitId', 'userId', 'studyGroups', 'showTrashed', 'trashedCount'));
     }
 
     public function storeOtherTask(Request $request, string $userId, string $workUnitId)
@@ -373,6 +383,25 @@ class TaskController
 
         $task->delete();
 
-        return back()->with('success', 'Tugas tambahan guru berhasil dihapus.');
+        return back()->with('success', 'Tugas tambahan guru berhasil dihapus. Tugas ini masih bisa dipulihkan dari daftar "Tugas terhapus".');
+    }
+
+    /**
+     * Pulihkan tugas tambahan yang terhapus. Tautan ke SK ikut kembali, jadi
+     * tugas muncul lagi di matriks SK-nya.
+     */
+    public function restoreOtherTask(string $userId, string $workUnitId, string $id)
+    {
+        $task = OtherTeacherTask::onlyTrashed()
+            ->where('id', $id)
+            ->where('work_unit_id', $workUnitId)
+            ->firstOrFail();
+
+        $task->restore();
+        $task->forceFill(['is_active' => true])->save();
+
+        return redirect()
+            ->route('user.schools.satuan-kerja.other-tasks', ['userId' => $userId, 'workUnitId' => $workUnitId])
+            ->with('success', 'Tugas "'.$task->task_name.'" berhasil dipulihkan.');
     }
 }

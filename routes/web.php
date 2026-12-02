@@ -973,6 +973,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                     Route::post('/tugas-guru', [SatuanTaskController::class, 'storeOtherTask'])->name('other-tasks.store');
                     Route::put('/tugas-guru/{id}', [SatuanTaskController::class, 'updateOtherTask'])->name('other-tasks.update');
                     Route::delete('/tugas-guru/{id}', [SatuanTaskController::class, 'destroyOtherTask'])->name('other-tasks.destroy');
+                    Route::post('/tugas-guru/{id}/pulihkan', [SatuanTaskController::class, 'restoreOtherTask'])->name('other-tasks.restore');
                 });
 
                 // ── DATA NILAI
