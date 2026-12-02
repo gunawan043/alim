@@ -60,6 +60,11 @@ class KembalikanTugasSk extends Command
         $this->info('Tugas di snapshot: '.count($asli).' · sekarang aktif: '
             .OtherTeacherTask::where('decree_id', $decree->id)->where('is_active', true)->count());
 
+        $calon = OtherTeacherTask::where('academic_year_id', $decree->academic_year_id)->where('is_active', true)->count();
+        $guruTugas = OtherTeacherTask::where('academic_year_id', $decree->academic_year_id)->where('is_active', true)
+            ->whereIn('teacher_id', array_column($asli, 'teacher_id'))->count();
+        $this->line("baris tugas produksi pada TA ini: {$calon} · di antaranya milik guru SK ini: {$guruTugas}");
+
         $terikat = 0;
         $dibuat = 0;
         $tanpaCalon = [];
