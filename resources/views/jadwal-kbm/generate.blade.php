@@ -153,7 +153,7 @@
                             @php $summary = $subjectSummary[$sg->id] ?? null; @endphp
                             <tr>
                                 <td>
-                                    <input type="checkbox" name="study_group_ids[]" value="{{ $sg->id }}" class="sg-cb" checked>
+                                    <input type="checkbox" name="study_group_ids[]" value="{{ $sg->id }}" class="sg-cb" data-name="{{ $sg->full_name ?? $sg->name }}" checked>
                                 </td>
                                 <td class="fw-medium">{{ $sg->full_name ?? $sg->name }}</td>
                                 <td>{{ $sg->gradeLevel->name ?? '-' }}</td>
@@ -258,6 +258,27 @@ function selectAllSG(checked) {
 document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('.sg-cb').forEach(function (cb) { cb.addEventListener('change', updateSgCount); });
     updateSgCount();
+
+    // Generate ulang menimpa seluruh jadwal rombel terpilih, termasuk yang
+    // sudah diubah manual. Konfirmasi menyebut rombel & jumlahnya lebih dulu.
+    const form = document.getElementById('generateForm');
+    if (form) {
+        form.addEventListener('submit', function (e) {
+            const overwrite = document.getElementById('overwrite');
+            if (!overwrite || !overwrite.checked) return;
+
+            const picked = Array.from(document.querySelectorAll('.sg-cb:checked'))
+                .map(function (cb) { return cb.dataset.name || cb.value; });
+            if (!picked.length) return;
+
+            const daftar = picked.length > 8
+                ? picked.slice(0, 8).join(', ') + ', dan ' + (picked.length - 8) + ' lainnya'
+                : picked.join(', ');
+            const pesan = 'Timpa jadwal ' + picked.length + ' rombel berikut?\n\n' + daftar
+                + '\n\nJadwal lama — termasuk perubahan manual — akan dihapus dan dibuat ulang.';
+            if (!window.confirm(pesan)) e.preventDefault();
+        });
+    }
 });
 </script>
 @endpush
