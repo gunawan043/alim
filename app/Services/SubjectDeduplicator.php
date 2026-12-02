@@ -205,10 +205,26 @@ class SubjectDeduplicator
             $ta->forceFill(['subject_id' => $induk->id])->save();
         }
 
-        // 4. Buku nilai guru.
-        DB::table('teacher_admin_books')
-            ->where('subject_id', $dari->id)
-            ->update(['subject_id' => $induk->id]);
+        // 4. Buku nilai guru. Satu guru bisa punya buku di mapel induk dan
+        //    duplikat untuk rombel/TA/semester yang sama; buku duplikat yang
+        //    bentrok cukup dinonaktifkan agar tidak ada buku ganda.
+        foreach (DB::table('teacher_admin_books')->where('subject_id', $dari->id)->get(['id', 'teacher_id', 'study_group_id', 'academic_year_id', 'semester']) as $book) {
+            $bentrok = DB::table('teacher_admin_books')
+                ->where('subject_id', $induk->id)
+                ->where('teacher_id', $book->teacher_id)
+                ->where('study_group_id', $book->study_group_id)
+                ->where('academic_year_id', $book->academic_year_id)
+                ->where('semester', $book->semester)
+                ->exists();
+
+            if ($bentrok) {
+                DB::table('teacher_admin_books')->where('id', $book->id)->update(['is_active' => false]);
+
+                continue;
+            }
+
+            DB::table('teacher_admin_books')->where('id', $book->id)->update(['subject_id' => $induk->id]);
+        }
 
         // 5. Mapel kembar dinonaktifkan; kode diberi penanda agar tidak
         //    muncul lagi di pilihan dan jejaknya tetap terlihat.
