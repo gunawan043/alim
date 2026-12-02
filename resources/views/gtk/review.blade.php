@@ -64,6 +64,23 @@ Review Data GTK - {{ $gtk->name }}
     .review-item:last-child {
         border-bottom: none;
     }
+    /* Tabel di dalam .table-responsive punya lebar minimum supaya kolomnya
+       tidak dipadatkan; pemisah panah horizontal selalu tampil di layar
+       sempit agar pengguna tahu tabelnya bisa digeser. */
+    .review-section .table-responsive {
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-x pan-y;
+    }
+    .review-section .table-responsive > .table {
+        min-width: 620px;
+    }
+    .review-section .table-responsive::-webkit-scrollbar {
+        height: 8px;
+    }
+    .review-section .table-responsive::-webkit-scrollbar-thumb {
+        background: #c3c7cf;
+        border-radius: 4px;
+    }
 </style>
 @endsection
 @section('content')
@@ -264,8 +281,8 @@ Review Data GTK - {{ $gtk->name }}
                 <div class="review-section">
                     <h6 class="mb-3"><i class="ri-group-line me-2"></i>Data Keluarga</h6>
                     @if($gtk->familyMembers->count() > 0)
-                    <div class="table-responsive">
-                        <table class="table table-sm">
+                    <div class="table-responsive border rounded">
+                        <table class="table table-sm table-bordered align-middle mb-0">
                             <thead>
                                 <tr>
                                     <th>Hubungan</th>
