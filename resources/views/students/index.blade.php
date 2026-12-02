@@ -8,7 +8,82 @@
 @section('css')
     <link href="{{ URL::asset('build/libs/sweetalert2/sweetalert2.min.css') }}" rel="stylesheet" type="text/css" />
     @include('shared._styles')
+    <style>
+        .filter-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border: 1px solid #e2e8f0;
+            border-radius: 30px;
+            font-size: 13px;
+            transition: all 0.2s;
+            margin: 4px 4px 4px 0;
+            cursor: pointer;
+            background: transparent;
+            color: inherit;
+        }
+        .filter-badge:hover { background: #405189; border-color: #94a3b8; color: #fff; }
+        .filter-badge.active { background: #0a5f9e; border-color: #0a5f9e; color: #fff; }
+        [data-bs-theme="dark"] .filter-badge {
+            background: var(--bs-secondary-bg);
+            border-color: var(--bs-border-color);
+        }
+        [data-bs-theme="dark"] .filter-badge:hover,
+        [data-bs-theme="dark"] .filter-badge.active {
+            background: var(--bs-primary);
+            border-color: var(--bs-primary);
+            color: #fff;
+        }
+    </style>
 @endsection
+
+@php
+    // Filter yang diterapkan halaman (dipakai untuk badge aktif & quick filter).
+    $activeFilterLabels = [];
+    $__labelMap = [
+        'academic_year_id' => 'Tahun Ajaran',
+        'status' => 'Status',
+        'boarding_status' => 'Status Boarding',
+        'gender' => 'JK',
+        'study_group_id' => 'Rombel',
+        'religion' => 'Agama',
+        'province_code' => 'Provinsi',
+        'city_code' => 'Kota',
+        'entry_grade_level' => 'Tingkat Masuk',
+        'entry_source' => 'Sumber Masuk',
+        'profile_incomplete' => 'Profil Belum Lengkap',
+        'is_pip_eligible' => 'Penerima PIP',
+        'alumni_filter' => 'Status Alumni',
+        'arsip' => 'Arsip',
+    ];
+    foreach ($__labelMap as $__key => $__label) {
+        if (request()->filled($__key)) {
+            $activeFilterLabels[$__key] = ['label' => $__label, 'value' => request($__key)];
+        }
+    }
+    if (request()->filled('search')) {
+        $activeFilterLabels['search'] = ['label' => 'Pencarian', 'value' => request('search')];
+    }
+    $statusLabels = [
+        'active' => 'Aktif', 'inactive' => 'Nonaktif', 'graduate' => 'Lulus',
+        'dropped' => 'Dropout', 'transfer_out' => 'Pindah Keluar', 'transfer_in' => 'Pindah Masuk',
+    ];
+    $boardingLabels = ['boarding' => 'Boarding', 'non_boarding' => 'Non-Boarding', '__none' => 'Belum Ditentukan'];
+    if (isset($activeFilterLabels['status'])) {
+        $activeFilterLabels['status']['value'] = $statusLabels[$activeFilterLabels['status']['value']] ?? $activeFilterLabels['status']['value'];
+    }
+    if (isset($activeFilterLabels['boarding_status'])) {
+        $activeFilterLabels['boarding_status']['value'] = $boardingLabels[$activeFilterLabels['boarding_status']['value']] ?? $activeFilterLabels['boarding_status']['value'];
+    }
+    if (isset($activeFilterLabels['academic_year_id'])) {
+        $activeFilterLabels['academic_year_id']['value'] = $academicYears->firstWhere('id', $activeFilterLabels['academic_year_id']['value'])?->name ?? '-';
+    }
+    if (isset($activeFilterLabels['alumni_filter'])) {
+        $activeFilterLabels['alumni_filter']['value'] = $activeFilterLabels['alumni_filter']['value'] === 'alumni' ? 'Alumni' : 'Bukan Alumni';
+    }
+    $filterBaseUrl = url()->current();
+@endphp
 
 @section('content')
     @php
@@ -296,7 +371,7 @@
                         </div>
                         <div class="d-flex flex-wrap gap-1 mt-2">
                             @forelse($distribusiPerTingkat as $row)
-                                <span class="badge bg-info-subtle text-info"
+                                <span class="badge bg-light text-body"
                                  style="font-size:10px;">{{ $row->grade_name }}
                                     <strong>{{ $row->total }}</strong></span>
                             @empty<span class="text-muted small">—</span>
@@ -339,7 +414,9 @@
                                     Daftar Santri
                                 @endif
                             </h5>
-                            <p class="text-muted mb-0">Total {{ number_format($totalAll) }} data.</p>
+                            <p class="text-muted mb-0">
+                                Menampilkan {{ number_format($students->count()) }} dari {{ number_format($students->total()) }} data.
+                            </p>
                         </div>
                         <div class="col-sm-auto">
                             <div class="d-flex flex-wrap gap-2">
@@ -454,7 +531,7 @@
                                 @else
                                     <span class="badge bg-info-subtle text-info">
                                         <i class="ri-information-line me-1"></i>
-                                        Anda hanya dapat melihat data Santri yang tinggal di asrama. Data Mahrom tetap dapat dikelola.
+                                        Akun asrama: daftar santri satuan pendidikan ini hanya untuk dilihat. Data Mahrom tetap dapat dikelola.
                                     </span>
                                 @endunless
                             </div>
@@ -462,21 +539,50 @@
                     </div>
                 </div>
 
+                {{-- FILTER AKTIF --}}
+                @if (!empty($activeFilterLabels))
+                    <div class="card-header py-2 bg-light border-bottom">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="fw-semibold me-2"><i class="ri-filter-3-line"></i> Filter Aktif:</span>
+                            @foreach ($activeFilterLabels as $key => $meta)
+                                <span class="filter-badge active">
+                                    {{ $meta['label'] }}: {{ $meta['value'] }}
+                                    <a href="{{ $filterBaseUrl . '?' . http_build_query(request()->except(['page', $key])) }}"
+                                       class="remove-filter text-reset text-decoration-none" title="Hapus filter">
+                                        <i class="ri-close-line"></i>
+                                    </a>
+                                </span>
+                            @endforeach
+                            <a href="{{ $filterBaseUrl }}" class="btn btn-sm btn-link text-danger ms-auto">
+                                <i class="ri-close-circle-line me-1"></i> Hapus Semua
+                            </a>
+                        </div>
+                    </div>
+                @endif
+
+
                 <div class="card-body">
                     {{-- Simple filter row --}}
-                    <form method="GET" class="row g-2 align-items-end">
+                    <form method="GET" class="d-flex flex-wrap flex-lg-nowrap align-items-center gap-2">
                         @if ($isFilteredByClass && $studyGroup)
                             <input type="hidden" name="study_group_id" value="{{ $studyGroup->id }}">
                         @endif
+                        @foreach (request()->except(['page', 'search', 'academic_year_id', 'status', 'boarding_status']) as $__k => $__v)
+                            @if (! $isFilteredByClass || $__k !== 'study_group_id')
+                                <input type="hidden" name="{{ $__k }}" value="{{ $__v }}">
+                            @endif
+                        @endforeach
 
-                        <div class="col-md-6">
-                            <input type="text" name="search" class="form-control"
-                                placeholder="Cari nama, NISN, NIS, NIK..." value="{{ request('search') }}">
+                        <div class="flex-grow-1" style="min-width:260px;">
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="ri-search-line"></i></span>
+                                <input type="text" name="search" class="form-control"
+                                    placeholder="Cari nama, NISN, NIS, NIK..." value="{{ request('search') }}">
+                            </div>
                         </div>
 
                         {{-- ARSIP PERIODE: filter tahun ajaran (kolom Rombel mengikuti TA ini) --}}
-                        <div class="col-md-3">
-                            <label class="form-label small text-muted mb-1">Tahun Ajaran</label>
+                        <div style="width:230px;flex-shrink:0;">
                             <select name="academic_year_id" class="form-select" onchange="this.form.submit()">
                                 <option value="">Semua Tahun Ajaran</option>
                                 @foreach (($academicYears ?? collect()) as $ay)
@@ -491,8 +597,7 @@
                             </select>
                         </div>
 
-                        <div class="col-md-3">
-                            <label class="form-label small text-muted mb-1">Status</label>
+                        <div style="width:170px;flex-shrink:0;">
                             <select name="status" class="form-select">
                                 <option value="">Semua Status</option>
                                 <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Aktif
@@ -510,30 +615,21 @@
                             </select>
                         </div>
 
-                            <div class="col-md-3">
-                                <label class="form-label">Status Boarding</label>
-                                <select name="boarding_status" class="form-select">
-                                    <option value="">Semua</option>
-                                    <option value="boarding" {{ request('boarding_status') === 'boarding' ? 'selected' : '' }}>Boarding</option>
-                                    <option value="non_boarding" {{ request('boarding_status') === 'non_boarding' ? 'selected' : '' }}>Non-Boarding</option>
-                                    <option value="__none" {{ request('boarding_status') === '__none' ? 'selected' : '' }}>Belum Ditentukan</option>
-                                </select>
-                            </div>
-
-                        <div class="col-md-auto">
-                            <button type="submit" class="btn btn-primary">
+                        <div class="d-flex gap-2 flex-shrink-0">
+                            <button type="submit" class="btn btn-primary text-nowrap">
                                 <i class="ri-search-line me-1"></i> Filter
                             </button>
-                        </div>
 
-                        @if (!$isFilteredByClass)
-                            <div class="col-md-auto">
-                                <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal"
+                            @if (!$isFilteredByClass)
+                                <button type="button" class="btn btn-soft-info text-nowrap" data-bs-toggle="modal"
                                     data-bs-target="#filterModal">
-                                    <i class="ri-settings-3-line me-1"></i> Lainnya
+                                    <i class="bx bx-filter-alt align-bottom me-1"></i> Filter Lanjutan
+                                    @if (count($activeFilterLabels) > 0)
+                                        <span class="badge bg-light text-dark ms-1">{{ count($activeFilterLabels) }}</span>
+                                    @endif
                                 </button>
-                            </div>
-                        @endif
+                            @endif
+                        </div>
                     </form>
                 </div>
 
@@ -708,8 +804,8 @@
                 </div>
 
                 <div class="card-header py-2 bg-light border-bottom">
-                    <div class="d-flex flex-wrap align-items-center">
-                        <span class="text-muted small fw-semibold me-2"><i class="ri-filter-3-line me-1"></i>Filter Cepat:</span>
+                    <div class="d-flex flex-wrap align-items-center gap-1">
+                        <span class="text-muted small fw-semibold me-2"><i class="ri-flashlight-line me-1"></i>Filter Cepat:</span>
                         <a href="{{ request()->fullUrlWithQuery(['status' => null, 'gender' => null, 'is_pip_eligible' => null, 'alumni_filter' => null, 'profile_incomplete' => null, 'arsip' => null, 'page' => null]) }}"
                            class="filter-badge {{ !request('status') && !request('is_pip_eligible') && !request('alumni_filter') && !request('profile_incomplete') && !request('arsip') ? 'active' : '' }}">Semua</a>
                         <a href="{{ request()->fullUrlWithQuery(['status' => 'active', 'page' => null]) }}"
@@ -954,7 +1050,9 @@
                         </tbody>
                     </table>
                 </div>
-                @include('shared._pagination', ['paginator' => $students])
+                <div class="card-footer border-top py-2">
+                    @include('shared._pagination', ['paginator' => $students])
+                </div>
             </div>
         </div>
     </div>

@@ -35,11 +35,30 @@
                     </li>
                 @endif
 
-                {{-- Page numbers --}}
-                @foreach($paginator->getUrlRange(max(1, $currentPage - 2), min($lastPage, $currentPage + 2)) as $page => $url)
-                    <li class="page-item {{ $page == $currentPage ? 'active' : '' }}">
-                        <a class="page-link" href="{{ $url . ($appendParams ? '&' . http_build_query($appendParams) : '') }}">{{ $page }}</a>
-                    </li>
+                {{-- Page numbers: pertama, elipsis, di sekitar halaman aktif, terakhir --}}
+        @php
+            $window = 1;
+            $pages = [];
+            if ($lastPage <= 7) {
+                $pages = range(1, $lastPage);
+            } else {
+                $pages[] = 1;
+                if ($currentPage - $window > 2) { $pages[] = '…'; }
+                for ($p = max(2, $currentPage - $window); $p <= min($lastPage - 1, $currentPage + $window); $p++) {
+                    $pages[] = $p;
+                }
+                if ($currentPage + $window < $lastPage - 1) { $pages[] = '…'; }
+                $pages[] = $lastPage;
+            }
+        @endphp
+                @foreach($pages as $page)
+                    @if ($page === '…')
+                        <li class="page-item disabled"><span class="page-link">…</span></li>
+                    @else
+                        <li class="page-item {{ $page == $currentPage ? 'active' : '' }}">
+                            <a class="page-link" href="{{ $paginator->url($page) . ($appendParams ? '&' . http_build_query($appendParams) : '') }}">{{ $page }}</a>
+                        </li>
+                    @endif
                 @endforeach
 
                 {{-- Next --}}
