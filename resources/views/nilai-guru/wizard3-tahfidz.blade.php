@@ -167,18 +167,28 @@
                         @php $autosaveUrl = route('user.schools.guru-mapel.autosave', ['userId' => $userId, 'adminBookId' => $ab->id]); @endphp
 
                         <div class="table-responsive nilai-scroll mx-3 my-3">
+                            <div class="small text-muted mb-2">
+                                <i class="ri-information-line me-1"></i>
+                                <strong>Bobot Nilai Rapor:</strong>
+                                @foreach(\App\Services\TahfidzGradebookCalculator::KEYS as $key)
+                                    @if((float) ($weights[$key] ?? 0) > 0)
+                                        {{ strtoupper($key) }} {{ rtrim(rtrim(number_format((float) $weights[$key], 2, '.', ''), '0'), '.') }}%@if(! $loop->last) · @endif
+                                    @endif
+                                @endforeach
+                                <span class="ms-1">— total 100%</span>
+                            </div>
                             <table id="tahfidz-table" class="table table-bordered table-hover align-middle mb-0 js-tools-table">
                                 <thead class="table-light">
                                     <tr>
                                         <th rowspan="2" style="vertical-align:middle;text-align:center;width:50px;">#</th>
                                         <th rowspan="2" style="vertical-align:middle;text-align:center;width:90px;">NIS</th>
                                         <th rowspan="2" style="vertical-align:middle;min-width:200px;">Nama Siswa</th>
-                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">NPT<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['npt'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
-                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">Ziyadah<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['ziyadah'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
-                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">Rabt<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['rabt'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
-                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">Tikrar<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['tikrar'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
-                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">STS<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['sts'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
-                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">SAS<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">{{ rtrim(rtrim(number_format((float) ($weights['sas'] ?? 0), 2, '.', ''), '0'), '.') }}%</small></th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">NPT</th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">Ziyadah</th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">Rabt</th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">Tikrar</th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">STS</th>
+                                        <th rowspan="2" style="vertical-align:middle;min-width:70px;text-align:center;">SAS</th>
                                         <th rowspan="2" style="vertical-align:middle;min-width:75px;text-align:center;">Nilai Rapor<br>STS</th>
                                         <th rowspan="2" style="vertical-align:middle;min-width:75px;text-align:center;">Nilai Rapor<br>SAS</th>
                                         <th rowspan="2" style="vertical-align:middle;min-width:85px;text-align:center;">Total Hafalan<br><small style="vertical-align:middle;font-size:.65rem;font-style:italic;color:#6c757d;">halaman</small></th>
