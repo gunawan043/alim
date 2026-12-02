@@ -166,6 +166,9 @@
                                 <button class="btn btn-primary"><i class="ri-search-line"></i></button>
                                 <a href="{{ route('user.subjects.index', ['userId' => $userId]) }}" class="btn btn-light" title="Reset"><i class="ri-refresh-line"></i></a>
                             </form>
+                            <a href="{{ route('user.subjects.kembar', ['userId' => $userId]) }}" class="btn btn-soft-warning">
+                                <i class="ri-merge-cells-horizontal align-bottom me-1"></i> Mapel Kembar
+                            </a>
                             <a href="{{ route('user.subjects.create', ['userId' => $userId]) }}" class="btn btn-success">
                                 <i class="ri-add-line align-bottom me-1"></i> Tambah Mapel
                             </a>

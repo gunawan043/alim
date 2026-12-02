@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\AcademicPeriodService;
 use App\Services\KurikulumAccess;
 use App\Services\PekanEfektifService;
+use App\Services\SubjectDeduplicator;
 use App\Services\SubjectHoursSynchronizer;
 use App\Support\SubjectArabicName;
 use Illuminate\Http\Request;
@@ -626,4 +627,38 @@ class SubjectController extends Controller
         return redirect()->route('user.subjects.index', ['userId' => $userId])
             ->with('success', 'Mata pelajaran berhasil dihapus.');
     }
+
+    /**
+     * Laporan mapel kembar (nama sama di satu sekolah) beserta rencana
+     * penggabungan. Tanpa aksi apa pun — hanya melihat.
+     */
+    public function mapelKembar(Request $request, string $userId)
+    {
+        $schoolId = $request->attributes->get('schoolContextId');
+        $laporan = app(SubjectDeduplicator::class)->laporan($schoolId);
+
+        return view('subjects.kembar', compact('userId', 'laporan', 'schoolId'));
+    }
+
+    /**
+     * Gabungkan mapel kembar ke satu mapel induk, termasuk baris Peta,
+     * jadwal rombel, penugasan guru, dan buku nilai.
+     */
+    public function gabungMapelKembar(Request $request, string $userId)
+    {
+        $schoolId = $request->attributes->get('schoolContextId');
+
+        $ringkasan = app(SubjectDeduplicator::class)->gabungkan($schoolId);
+
+        if ($ringkasan === []) {
+            return back()->with('error', 'Tidak ada mapel kembar yang bisa digabung di satuan pendidikan ini.');
+        }
+
+        $pesan = collect($ringkasan)
+            ->map(fn ($r) => "{$r['nama']}: {$r['induk']} ← ".implode(', ', $r['digabung']))
+            ->implode('; ');
+
+        return back()->with('success', 'Mapel kembar digabung — '.$pesan.'. Peta, jadwal, dan SK sudah mengikuti mapel induk.');
+    }
+
 }

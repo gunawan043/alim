@@ -1837,6 +1837,9 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::get('/create', [SubjectController::class, 'create'])->name('create');
                 Route::get('/pemadatan/create', [SubjectController::class, 'createPemadatan'])->name('pemadatan.create');
                 Route::post('/pemadatan', [SubjectController::class, 'storePemadatan'])->name('pemadatan.store');
+                // Mapel kembar (nama sama): laporan lalu gabungkan ke satu mapel.
+                Route::get('/kembar', [SubjectController::class, 'mapelKembar'])->name('kembar');
+                Route::post('/kembar/gabung', [SubjectController::class, 'gabungMapelKembar'])->name('kembar.gabung');
                 Route::post('/', [SubjectController::class, 'store'])->name('store');
                 Route::get('/{id}', [SubjectController::class, 'show'])->name('show');
                 Route::get('/{id}/edit', [SubjectController::class, 'edit'])->name('edit');
