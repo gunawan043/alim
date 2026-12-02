@@ -105,11 +105,34 @@
                     </p>
                 </div>
                 <div class="card-body">
-                    <ol class="small text-muted ps-4 mb-4">
+                    <ol class="small text-muted ps-4 mb-3">
                         <li>Unduh template. Kolom KM santri yang sudah berkamar berisi kode kamar; yang belum berkamar berwarna kuning.</li>
                         <li>Isi/ubah kolom KM lewat dropdown &mdash; gedung, lantai, blok, wali kamar, dan koordinator terisi otomatis.</li>
                         <li>Unggah berkas untuk pratinjau. Tidak ada data yang berubah sebelum Anda menekan <strong>Terapkan</strong>.</li>
                     </ol>
+
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm table-borderless mb-0 small">
+                            <tbody>
+                                <tr>
+                                    <td class="text-muted" style="width: 190px;"><i class="ri-home-4-line me-1"></i><strong>PENEMPATAN</strong></td>
+                                    <td>Lembar utama: satu baris per santri dengan kolom NO, NISN, NAMA, ROMBEL, GEDUNG, LANTAI, BLOK, KM, WALI KAMAR, KOORDINATOR.</td>
+                                </tr>
+                                <tr>
+                                    <td class="text-muted"><i class="ri-door-open-line me-1"></i><strong>PILIHAN_KAMAR</strong></td>
+                                    <td>Daftar seluruh kamar asrama beserta kode KM, gedung, lantai, blok, wali kamar, koordinator, kapasitas, dan jumlah terisi.</td>
+                                </tr>
+                                <tr>
+                                    <td class="text-muted"><i class="ri-building-2-line me-1"></i><strong>GEDUNG &amp; STAF</strong></td>
+                                    <td>Ringkasan per gedung/lantai/blok: jumlah kamar, terisi vs kapasitas, sisa ranjang, serta daftar staf asrama dan wali kamar.</td>
+                                </tr>
+                                <tr>
+                                    <td class="text-muted"><i class="ri-team-line me-1"></i><strong>STAF ASRAMA</strong></td>
+                                    <td>Daftar nama wali kamar dan staf jabatan asrama yang bisa dipakai sebagai rujukan.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
 
                     <div class="d-flex flex-wrap gap-2 mb-4">
                         <a href="{{ route('user.asrama.imports.placement.template', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
@@ -119,6 +142,10 @@
                         <a href="{{ route('user.asrama.rooms.index', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
                            class="btn btn-light btn-sm">
                             <i class="ri-door-open-line me-1"></i> Lihat Kamar
+                        </a>
+                        <a href="{{ route('user.asrama.room-supervisors.index', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
+                           class="btn btn-light btn-sm">
+                            <i class="ri-team-line me-1"></i> Wali Kamar
                         </a>
                     </div>
 

@@ -59,6 +59,8 @@ class DormitorySantriPlacementTemplateExport
         $referenceLastRow = max(2, $rooms->count() + 1);
 
         $this->writeReferenceSheet($spreadsheet, $rooms);
+        $this->writeBuildingsSheet($spreadsheet);
+        $this->writeStaffSheet($spreadsheet);
 
         foreach ($students->values() as $index => $row) {
             $excelRow = $firstDataRow + $index;
@@ -197,6 +199,137 @@ class DormitorySantriPlacementTemplateExport
         $sheet->freezePane('A2');
 
         $spreadsheet->setActiveSheetIndex(0);
+    }
+
+    /**
+     * Ringkasan gedung → lantai → blok beserta jumlah kamar dan sisa ruang.
+     *
+     * Pengguna melihat dulu kemampuan setiap gedung sebelum memilih kamar di
+     * sheet PILIHAN_KAMAR.
+     */
+    private function writeBuildingsSheet(Spreadsheet $spreadsheet): void
+    {
+        $sheet = $spreadsheet->createSheet();
+        $sheet->setTitle('GEDUNG & STAF');
+
+        $rows = $this->reader->buildings();
+
+        $sheet->mergeCells('A1:J1');
+        $sheet->setCellValue('A1', 'GEDUNG, LANTAI, BLOK, DAN WALI KAMAR — '.$this->dormitory->name);
+        $sheet->getStyle('A1')->applyFromArray([
+            'font' => ['bold' => true, 'size' => 12, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '00416C']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(1)->setRowHeight(24);
+
+        $sheet->mergeCells('A2:J2');
+        $sheet->setCellValue('A2', 'Pilih kamar berdasarkan gedung/lantai ini. Rincian per kamar ada di sheet PILIHAN_KAMAR; daftar wali kamar & staf asrama ada di bawah tabel ini.');
+        $sheet->getStyle('A2')->applyFromArray([
+            'font' => ['italic' => true, 'size' => 9, 'color' => ['rgb' => '334155']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
+        ]);
+
+        $headers = ['GEDUNG', 'LANTAI', 'BLOK', 'JUMLAH KAMAR', 'KAPASITAS', 'TERISI', 'SISA RANJANG', 'KAMAR MASIH ADA RUANG', 'WALI KAMAR', 'KOORDINATOR'];
+        foreach ($headers as $index => $header) {
+            $cell = Coordinate::stringFromColumnIndex($index + 1).'4';
+            $sheet->setCellValue($cell, $header);
+            $this->styleHeaderCell($sheet, $cell);
+        }
+
+        $rowNumber = 5;
+        foreach ($rows as $row) {
+            $sheet->fromArray([
+                $row['gedung'],
+                $row['lantai'],
+                $row['blok'],
+                $row['kamar'],
+                $row['kapasitas'],
+                $row['terisi'],
+                max(0, $row['kapasitas'] - $row['terisi']),
+                $row['kamar_kosong'],
+                $row['wali_kamar'],
+                $row['koordinator'],
+            ], null, 'A'.$rowNumber);
+            $sheet->getStyle('A'.$rowNumber.':J'.$rowNumber)->applyFromArray([
+                'font' => ['size' => 9],
+                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
+            ]);
+            $rowNumber++;
+        }
+
+        $staffStart = $rowNumber + 2;
+        $sheet->mergeCells('A'.$staffStart.':J'.$staffStart);
+        $sheet->setCellValue('A'.$staffStart, 'STAF ASRAMA & WALI KAMAR');
+        $sheet->getStyle('A'.$staffStart)->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '005981']],
+        ]);
+
+        $staffHeader = $staffStart + 1;
+        foreach (['NAMA', 'PERAN', 'KAMAR / LINGKUP', 'MULAI TUGAS'] as $index => $header) {
+            $cell = Coordinate::stringFromColumnIndex($index + 1).$staffHeader;
+            $sheet->setCellValue($cell, $header);
+            $this->styleHeaderCell($sheet, $cell);
+        }
+
+        $staffRow = $staffHeader + 1;
+        foreach ($this->reader->staff() as $staff) {
+            $sheet->fromArray([
+                $staff['nama'],
+                $staff['peran'],
+                $staff['kamar'],
+                $staff['mulai'],
+            ], null, 'A'.$staffRow);
+            $sheet->getStyle('A'.$staffRow.':D'.$staffRow)->applyFromArray([
+                'font' => ['size' => 9],
+                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
+            ]);
+            $staffRow++;
+        }
+
+        foreach (['A' => 26, 'B' => 12, 'C' => 18, 'D' => 14, 'E' => 12, 'F' => 10, 'G' => 14, 'H' => 22, 'I' => 46, 'J' => 24] as $column => $width) {
+            $sheet->getColumnDimension($column)->setWidth($width);
+        }
+
+        $spreadsheet->setActiveSheetIndex(0);
+    }
+
+    /**
+     * Sheet penempatan tetap jadi lembar pertama; sheet ini hanya referensi.
+     */
+    private function writeStaffSheet(Spreadsheet $spreadsheet): void
+    {
+        $sheet = $spreadsheet->createSheet();
+        $sheet->setTitle('STAF ASRAMA');
+        $sheet->fromArray(['NAMA', 'PERAN', 'KAMAR / LINGKUP', 'MULAI TUGAS'], null, 'A1');
+        $sheet->getStyle('A1:D1')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '005981']],
+        ]);
+
+        $rowNumber = 2;
+        foreach ($this->reader->staff() as $staff) {
+            $sheet->fromArray([$staff['nama'], $staff['peran'], $staff['kamar'], $staff['mulai']], null, 'A'.$rowNumber);
+            $rowNumber++;
+        }
+
+        foreach (['A' => 30, 'B' => 20, 'C' => 46, 'D' => 14] as $column => $width) {
+            $sheet->getColumnDimension($column)->setWidth($width);
+        }
+        $sheet->freezePane('A2');
+
+        $spreadsheet->setActiveSheetIndex(0);
+    }
+
+    private function styleHeaderCell(Worksheet $sheet, string $cell): void
+    {
+        $sheet->getStyle($cell)->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 9],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '005981']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
+        ]);
     }
 
     private function addRoomDropdown(Worksheet $sheet, int $firstRow, int $lastRow, int $referenceLastRow): void

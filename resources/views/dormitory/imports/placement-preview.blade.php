@@ -57,6 +57,89 @@
         </div>
     </div>
 
+    {{-- ============================================================
+         REFERENSI: GEDUNG → LANTAI → BLOK & STAF ASRAMA
+    ============================================================ --}}
+    <div class="row mb-3">
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header border-bottom-dashed">
+                    <h5 class="card-title mb-0"><i class="ri-building-2-line me-1 text-primary"></i>Gedung, Lantai &amp; Blok</h5>
+                    <p class="text-muted mb-0 small">Rujukan kapasitas saat memilih kamar untuk santri yang ditolak.</p>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Gedung</th>
+                                    <th class="text-center">Lantai</th>
+                                    <th>Blok</th>
+                                    <th class="text-center">Kamar</th>
+                                    <th class="text-center">Terisi / Kapasitas</th>
+                                    <th class="text-center">Kamar ada ruang</th>
+                                    <th>Sisa ranjang</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($buildings as $building)
+                                    @php $sisa = max(0, $building['kapasitas'] - $building['terisi']); @endphp
+                                    <tr>
+                                        <td class="small">{{ $building['gedung'] ?: '—' }}</td>
+                                        <td class="text-center small">{{ $building['lantai'] ?? '—' }}</td>
+                                        <td class="small">{{ $building['blok'] ?: '—' }}</td>
+                                        <td class="text-center small">{{ $building['kamar'] }}</td>
+                                        <td class="text-center small">{{ $building['terisi'] }} / {{ $building['kapasitas'] }}</td>
+                                        <td class="text-center small">{{ $building['kamar_kosong'] }}</td>
+                                        <td class="small">
+                                            <span class="badge bg-{{ $sisa > 0 ? 'success' : 'secondary' }}-subtle text-{{ $sisa > 0 ? 'success' : 'secondary' }}">
+                                                {{ $sisa }} ranjang
+                                            </span>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                                @if ($buildings->isEmpty())
+                                    <tr><td colspan="7" class="text-center text-muted small py-3">Belum ada kamar terdaftar di asrama ini.</td></tr>
+                                @endif
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header border-bottom-dashed">
+                    <h5 class="card-title mb-0"><i class="ri-team-line me-1 text-primary"></i>Staf Asrama &amp; Wali Kamar</h5>
+                    <p class="text-muted mb-0 small">Sumber isian kolom <strong>WALI KAMAR</strong> di template.</p>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Nama</th>
+                                    <th>Peran</th>
+                                    <th>Kamar</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($staff as $person)
+                                    <tr>
+                                        <td class="small">{{ $person['nama'] }}</td>
+                                        <td class="small text-muted">{{ $person['peran'] }}</td>
+                                        <td class="small text-muted">{{ $person['kamar'] }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="card">
         <div class="card-header border-bottom-dashed">
             <h5 class="card-title mb-0">Rencana per Santri ({{ number_format(count($items)) }} baris)</h5>

@@ -9,6 +9,7 @@ use App\Models\Dormitory;
 use App\Models\DormitoryRoom;
 use App\Models\DormitoryWing;
 use App\Services\Dormitory\DormitoryPlacementImportService;
+use App\Services\Dormitory\DormitoryPlacementReader;
 use App\Services\Dormitory\DormitoryPlacementSpreadsheetReader;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
@@ -101,6 +102,7 @@ class DormitoryImportController extends Controller
 
         $service = new DormitoryPlacementImportService($dormitory);
         $preview = $service->preview($rows);
+        $reader = new DormitoryPlacementReader($dormitory);
 
         // Rencana disimpan di sesi: langkah "terapkan" memakai rencana yang
         // sudah dilihat pengguna, bukan membaca ulang berkas.
@@ -114,6 +116,8 @@ class DormitoryImportController extends Controller
             'userId' => $userId,
             'items' => $preview['items'],
             'summary' => $preview['summary'],
+            'buildings' => $reader->buildings(),
+            'staff' => $reader->staff(),
         ]);
     }
 

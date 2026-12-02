@@ -183,6 +183,38 @@ class DormitoryPlacementImportTest extends TestCase
         @unlink($path);
     }
 
+    public function test_template_memuat_lembar_gedung_dan_staf_untuk_rujukan_pengguna(): void
+    {
+        $path = $this->downloadTemplatePath();
+        $book = IOFactory::load($path);
+
+        $this->assertSame(
+            ['PENEMPATAN', 'PILIHAN_KAMAR', 'GEDUNG & STAF', 'STAF ASRAMA'],
+            $book->getSheetNames(),
+            'Lembar penempatan tetap pertama; lembar referensi menyusul.'
+        );
+
+        // Ringkasan gedung/lantai/blok: 3 kamar kapasitas 6, terisi 2.
+        $buildings = $book->getSheetByName('GEDUNG & STAF');
+        $this->assertSame('GEDUNG', (string) $buildings->getCell('A4')->getValue());
+        $this->assertSame('Thalhah Bin Ubaidillah', (string) $buildings->getCell('A5')->getValue());
+        $this->assertSame(1, (int) $buildings->getCell('B5')->getValue(), 'Lantai gedung ikut tampil.');
+        $this->assertSame(3, (int) $buildings->getCell('D5')->getValue(), 'Jumlah kamar di gedung ini.');
+        $this->assertSame(13, (int) $buildings->getCell('E5')->getValue(), 'Kapasitas = 6 + 6 + 1 ranjang isolasi.');
+        $this->assertSame(2, (int) $buildings->getCell('F5')->getValue(), 'Dua santri sudah berkamar.');
+        $this->assertStringContainsString('Ust. Hamzah', (string) $buildings->getCell('I5')->getValue());
+
+        // Daftar staf: wali kamar + nama yang sama tidak muncul dua kali.
+        $staff = $book->getSheetByName('STAF ASRAMA');
+        $this->assertSame('NAMA', (string) $staff->getCell('A1')->getValue());
+        $this->assertSame('Ust. Hamzah', (string) $staff->getCell('A2')->getValue());
+        $this->assertSame('Wali Kamar', (string) $staff->getCell('B2')->getValue());
+        $this->assertSame('GD-PA-0101', (string) $staff->getCell('C2')->getValue());
+        $this->assertSame(2, $staff->getHighestRow(), 'Satu wali kamar, tidak didaftarkan ganda.');
+
+        @unlink($path);
+    }
+
     public function test_pratinjau_tidak_menulis_dan_menjelaskan_setiap_tindakan(): void
     {
         $preview = $this->service()->preview([
@@ -306,7 +338,12 @@ class DormitoryPlacementImportTest extends TestCase
         ])
             ->assertOk()
             ->assertSee('Ahmad Fauzi')
-            ->assertSee('Ditempatkan');
+            ->assertSee('Ditempatkan')
+            // Panel rujukan: gedung/lantai/blok dan staf asrama.
+            ->assertSee('Gedung, Lantai &amp; Blok', false)
+            ->assertSee('Staf Asrama &amp; Wali Kamar', false)
+            ->assertSee('Thalhah Bin Ubaidillah')
+            ->assertSee('Ust. Hamzah');
 
         // Pratinjau belum menyimpan apa pun.
         $this->assertSame(0, DormitoryResident::where('student_id', $this->santriBaru->id)->count());
