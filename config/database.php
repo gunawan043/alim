@@ -42,6 +42,14 @@ return [
             'database' => env('DB_DATABASE', database_path('database.sqlite')),
             'prefix' => '',
             'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
+            // SQLite mengunci seluruh berkas saat menulis. Tanpa antrean,
+            // dua request yang menulis bersamaan langsung gagal dengan
+            // "database is locked" dan transaksi besar (simpan SK) batal
+            // seluruhnya. busy_timeout membuat penulis menunggu kunci dilepas.
+            'busy_timeout' => (int) env('DB_BUSY_TIMEOUT', 30000),
+            'options' => [
+                PDO::ATTR_TIMEOUT => (int) env('DB_BUSY_TIMEOUT', 30000),
+            ],
         ],
 
         'mysql' => [

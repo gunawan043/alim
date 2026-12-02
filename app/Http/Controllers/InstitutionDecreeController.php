@@ -481,16 +481,24 @@ class InstitutionDecreeController extends Controller
 
         $data['school_id'] = $selectedSchoolId;
 
-        $decree = DB::transaction(function () use ($data, $request, $selectedSchoolId) {
-            $decree = InstitutionDecree::create($data);
+        try {
+            $decree = null;
+            $this->transaksiTahanKunci(function () use (&$decree, $data, $request, $selectedSchoolId) {
+                $decree = InstitutionDecree::create($data);
 
-            if ($data['decree_type'] === 'SK Pembagian Tugas') {
-                $this->_saveMatrixFromJson($decree, $request, $selectedSchoolId);
-                $this->_savePositionsFromJson($request, $selectedSchoolId);
-            }
+                if ($data['decree_type'] === 'SK Pembagian Tugas') {
+                    $this->_saveMatrixFromJson($decree, $request, $selectedSchoolId);
+                    $this->_savePositionsFromJson($request, $selectedSchoolId);
+                }
+            });
+        } catch (\Throwable $e) {
+            Log::error('InstitutionDecree store failed', [
+                'user_id' => $userId,
+                'error' => $e->getMessage(),
+            ]);
 
-            return $decree;
-        });
+            return back()->withInput()->with('error', $this->pesanGagalSimpan($e, 'menyimpan'));
+        }
 
         // Bekukan isi matriks saat SK diterbitkan agar cetak ulang konsisten.
         app(InstitutionDecreeMatrixService::class)->refreshSnapshot($decree->fresh());
@@ -932,7 +940,7 @@ class InstitutionDecreeController extends Controller
         $statusIgnored = $decree->status !== $data['status'];
 
         try {
-            DB::transaction(function () use ($decree, $data, $request) {
+            $this->transaksiTahanKunci(function () use ($decree, $data, $request) {
                 $decree->update($data);
 
                 $hasAssignments = $request->has('assignments_json');
@@ -985,12 +993,76 @@ class InstitutionDecreeController extends Controller
                 'error' => $e->getMessage(),
             ]);
 
+            $pesan = $this->pesanGagalSimpan($e, 'memperbarui');
+
             if ($request->wantsJson()) {
-                return response()->json(['message' => 'Gagal memperbarui Surat Keputusan.'], 500);
+                return response()->json(['message' => $pesan], 500);
             }
 
-            return back()->withInput()->with('error', 'Gagal memperbarui Surat Keputusan: '.$e->getMessage());
+            // Isian tetap di form (tidak dikosongkan) agar bisa disimpan ulang.
+            return back()->withInput()->with('error', $pesan);
         }
+    }
+
+    /**
+     * Jalankan transaksi penulisan besar (simpan SK) dengan sabar menunggu
+     * kunci SQLite dilepas.
+     *
+     * SQLite mengunci seluruh berkas saat menulis; tanpa antrean, satu request
+     * lain (sesi, autosave nilai) membuat transaksi SK gagal di tengah dan
+     * seluruh isian yang dikirim user ikut batal. Kunci ditunggu (busy_timeout)
+     * dan transaksi diulang beberapa kali; transaksi yang batal sudah
+     * di-rollback sehingga aman diulang dari awal.
+     */
+    private function transaksiTahanKunci(callable $kerja): void
+    {
+        $percobaan = 0;
+
+        while (true) {
+            try {
+                DB::transaction($kerja);
+
+                return;
+            } catch (\Throwable $e) {
+                $percobaan++;
+
+                if ($percobaan >= 4 || ! $this->kunciDatabase($e)) {
+                    throw $e;
+                }
+
+                usleep(500000 * $percobaan);
+            }
+        }
+    }
+
+    /**
+     * Apakah kegagalan berasal dari kunci tulis SQLite (bukan data salah)?
+     */
+    private function kunciDatabase(\Throwable $e): bool
+    {
+        // Laravel membungkus PDOException; pesan asli SQLite ada di rantai
+        // "previous", jadi telusuri semuanya.
+        for ($error = $e; $error !== null; $error = $error->getPrevious()) {
+            $pesan = $error->getMessage();
+
+            if (str_contains($pesan, 'database is locked')
+                || str_contains($pesan, 'database table is locked')
+                || str_contains($pesan, 'disk I/O error')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function pesanGagalSimpan(\Throwable $e, string $tindakan): string
+    {
+        if ($this->kunciDatabase($e)) {
+            return 'Data sedang dipakai pengguna lain sehingga penyimpanan tertunda. '
+                .'Isian Anda masih ada di halaman ini — tunggu beberapa detik lalu simpan lagi.';
+        }
+
+        return 'Gagal '.$tindakan.' Surat Keputusan. Isian Anda tidak dikosongkan; periksa kembali lalu simpan lagi.';
     }
 
     /**
