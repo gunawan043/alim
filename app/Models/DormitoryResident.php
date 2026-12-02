@@ -72,6 +72,7 @@ class DormitoryResident extends Model
         'academic_year_id',
         'bed_number',
         'is_active',
+        'is_room_leader',
         'check_in_date',
         'check_out_date',
         'check_out_reason',
@@ -81,6 +82,7 @@ class DormitoryResident extends Model
     protected $casts = [
         'bed_number' => 'integer',
         'is_active' => 'boolean',
+        'is_room_leader' => 'boolean',
         'check_in_date' => 'date',
         'check_out_date' => 'date',
     ];

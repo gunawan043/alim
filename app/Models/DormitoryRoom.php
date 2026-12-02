@@ -66,6 +66,16 @@ class DormitoryRoom extends Model
     }
 
     /**
+     * Ketua kamar yang sedang aktif. Satu kamar boleh punya lebih dari satu.
+     */
+    public function leaders(): HasMany
+    {
+        return $this->hasMany(DormitoryResident::class, 'room_id')
+            ->where('is_active', true)
+            ->where('is_room_leader', true);
+    }
+
+    /**
      * Wali kamar yang sedang aktif.
      *
      * Tidak memakai latestOfMany(): subquery agregatnya mengabaikan filter

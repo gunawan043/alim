@@ -71,6 +71,7 @@ class DormitoryRoomController extends Controller
                 'residents' => function ($q) {
                     $q->where('is_active', true)->with(['student:id,name,nisn,nis,gender', 'student.currentClassHistory.studyGroup.gradeLevel']);
                 },
+                'leaders.student:id,name',
             ])
             ->where('dormitory_id', $asramaUuid)
             ->orderBy('code')

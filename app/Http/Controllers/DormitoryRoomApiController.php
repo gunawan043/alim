@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ResidentMove;
 use App\Support\TransaksiKunci;
 
 use App\Models\Dormitory;
@@ -449,6 +450,245 @@ class DormitoryRoomApiController extends Controller
             'success' => $added > 0,
             'message' => $msg,
         ], $added > 0 ? 200 : 422);
+    }
+
+    /**
+     * Wizard "Cari Ketua Kamar".
+     *
+     * Berbeda dengan Tarik Data Santri (yang terkunci pada satuan pendidikan
+     * asrama), ketua kamar boleh berasal dari satuan pendidikan lain. Yang
+     * tetap dijaga: satuan pendidikan asrama ini sendiri TIDAK ditawarkan —
+     * santri sekolah ini masuk kamar lewat Tarik Data, bukan lewat ketua.
+     * Gender asrama tetap menjadi batas keras.
+     */
+    public function searchRoomLeaderCandidates(Request $request, string $userId, string $asramaUuid)
+    {
+        $room = DormitoryRoom::where('dormitory_id', $asramaUuid)->find($request->route('roomUuid'));
+        if (! $room) {
+            return response()->json(['success' => false, 'message' => 'Kamar tidak ditemukan.'], 404);
+        }
+
+        $needle = trim((string) $request->input('q'));
+        if (mb_strlen($needle) < 3) {
+            return response()->json([
+                'success' => true,
+                'students' => [],
+                'message' => 'Tulis minimal 3 huruf nama atau NISN untuk mencari.',
+            ]);
+        }
+
+        $dormitory = \App\Models\Dormitory::with('school:id,name')->find($asramaUuid);
+
+        $alreadyInRoom = DormitoryResident::query()
+            ->where('room_id', $room->id)
+            ->where('is_active', true)
+            ->pluck('student_id');
+
+        $query = \App\Models\Student::query()
+            ->where('status', 'active')
+            ->whereNotIn('id', $alreadyInRoom)
+            ->where(function ($q) use ($dormitory) {
+                // Satuan pendidikan lain saja.
+                if ($dormitory?->school_id) {
+                    $q->where(function ($qq) use ($dormitory) {
+                        $qq->whereNull('school_id')
+                            ->orWhere('school_id', '<>', $dormitory->school_id);
+                    });
+                }
+            })
+            ->where(fn ($q) => $q->where('name', 'like', "%{$needle}%")
+                ->orWhere('nisn', 'like', "%{$needle}%")
+                ->orWhere('nis', 'like', "%{$needle}%"));
+
+        if ($genderCode = $this->dormitoryGenderCode($dormitory)) {
+            $query->where('gender', $genderCode);
+        }
+
+        // Status penempatan tiap santri agar wali asrama tahu sebelum memilih.
+        $activeYearId = \App\Models\AcademicYear::where('is_active', true)->value('id');
+        $placements = DormitoryResident::query()
+            ->where('is_active', true)
+            ->whereIn('student_id', (clone $query)->select('id'))
+            ->when($activeYearId, fn ($q) => $q->where('academic_year_id', $activeYearId))
+            ->with(['dormitory:id,name', 'room:id,name,code'])
+            ->get()
+            ->keyBy('student_id');
+
+        $students = $query
+            ->with(['school:id,name', 'currentClassHistory.studyGroup.gradeLevel'])
+            ->orderBy('name')
+            ->limit(30)
+            ->get(['id', 'name', 'nisn', 'nis', 'gender', 'school_id']);
+
+        return response()->json([
+            'success' => true,
+            'dormitory_school' => $dormitory?->school?->name,
+            'students' => $students->map(function ($s) use ($placements, $asramaUuid) {
+                $placement = $placements->get($s->id);
+                $sameDorm = $placement && (string) $placement->dormitory_id === (string) $asramaUuid;
+
+                return [
+                    'id' => $s->id,
+                    'name' => $s->name,
+                    'nis' => $s->nis,
+                    'nisn' => $s->nisn,
+                    'gender' => $s->gender,
+                    'class_name' => $s->class_name,
+                    'school_name' => $s->school?->name,
+                    'placement' => $placement
+                        ? ($sameDorm
+                            ? 'Sudah di asrama ini' . ($placement->room ? ' · ' . ($placement->room->name ?: $placement->room->code) : '')
+                            : 'Di ' . ($placement->dormitory?->name ?? 'asrama lain'))
+                        : 'Belum berkamar',
+                    'in_this_dormitory' => (bool) $sameDorm,
+                ];
+            })->values(),
+        ]);
+    }
+
+    /**
+     * Tetapkan santri (boleh dari satuan pendidikan lain) sebagai ketua kamar.
+     * Ketua otomatis menjadi penghuni kamar ini, jadi kapasitas ranjang tetap
+     * dihitung dan gender harus sesuai.
+     */
+    public function assignRoomLeader(Request $request, string $userId, string $asramaUuid, string $roomUuid)
+    {
+        $data = $request->validate([
+            'student_id' => 'required|exists:students,id',
+        ], [
+            'student_id.required' => 'Pilih santri yang akan dijadikan ketua kamar.',
+        ]);
+
+        $room = DormitoryRoom::where('dormitory_id', $asramaUuid)->find($roomUuid);
+        if (! $room) {
+            return response()->json(['success' => false, 'message' => 'Kamar tidak ditemukan.'], 404);
+        }
+
+        $dormitory = \App\Models\Dormitory::with('school:id,name')->find($asramaUuid);
+        if (! $dormitory) {
+            return response()->json(['success' => false, 'message' => 'Asrama tidak ditemukan.'], 404);
+        }
+
+        $student = \App\Models\Student::find($data['student_id']);
+        if (! $student || $student->status !== 'active') {
+            return response()->json(['success' => false, 'message' => 'Santri tidak aktif.'], 422);
+        }
+
+        if ($dormitory->school_id && (string) $student->school_id === (string) $dormitory->school_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Santri '.($dormitory->school->name ?? 'satuan pendidikan ini').' ditempatkan lewat Tarik Data Santri, bukan sebagai ketua kamar.',
+            ], 422);
+        }
+
+        $genderCode = $this->dormitoryGenderCode($dormitory);
+        if ($genderCode && $student->gender !== $genderCode) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gender santri tidak sesuai dengan asrama ini.',
+            ], 422);
+        }
+
+        $activeYearId = \App\Models\AcademicYear::where('is_active', true)->value('id');
+        if (! $activeYearId) {
+            return response()->json(['success' => false, 'message' => 'Tidak ada tahun ajaran aktif.'], 422);
+        }
+
+        try {
+            TransaksiKunci::jalankan(function () use ($student, $room, $asramaUuid, $activeYearId) {
+                // Cari penempatan aktif santri di asrama mana pun pada TA ini
+                // (satu santri hanya punya satu baris penghuni aktif per TA).
+                $resident = DormitoryResident::query()
+                    ->where('student_id', $student->id)
+                    ->where('is_active', true)
+                    ->when($activeYearId, fn ($q) => $q->where('academic_year_id', $activeYearId))
+                    ->first();
+
+                if ($resident
+                    && (string) $resident->room_id === (string) $room->id
+                    && (string) $resident->dormitory_id === (string) $asramaUuid) {
+                    $resident->update(['is_room_leader' => true]);
+
+                    return;
+                }
+
+                if ($resident) {
+                    // Sudah ada di kamar lain → pindah kamar. Mutasinya dicatat
+                    // sampai ke asrama & kamar asal, tetapi langsung diterapkan:
+                    // satu aksi "tetapkan ketua" tidak boleh berhenti di antrean.
+                    ResidentMove::record(
+                        $resident,
+                        $room,
+                        $asramaUuid,
+                        $activeYearId,
+                        'Pindah kamar untuk ditetapkan sebagai ketua kamar',
+                        auth()->id()
+                    );
+                }
+
+                $used = DormitoryResident::where('room_id', $room->id)->where('is_active', true)->count();
+                if ($used >= (int) $room->capacity) {
+                    throw new \RuntimeException("Kamar {$room->code} sudah penuh ({$room->capacity} penghuni). Jangan tetapkan ketua sebelum ada ranjang kosong.");
+                }
+
+                $nextBed = ((int) DormitoryResident::where('room_id', $room->id)->max('bed_number')) + 1;
+
+                if ($resident) {
+                    $resident->update([
+                        'room_id' => $room->id,
+                        'dormitory_id' => $asramaUuid,
+                        'bed_number' => $nextBed,
+                        'check_in_date' => $resident->check_in_date ?: now()->toDateString(),
+                        'is_room_leader' => true,
+                    ]);
+
+                    return;
+                }
+
+                // Santri yang belum pernah berkamar: ditempatkan langsung.
+                DormitoryResident::create([
+                    'student_id' => $student->id,
+                    'room_id' => $room->id,
+                    'dormitory_id' => $asramaUuid,
+                    'academic_year_id' => $activeYearId,
+                    'bed_number' => ((int) DormitoryResident::where('room_id', $room->id)->max('bed_number')) + 1,
+                    'is_active' => true,
+                    'is_room_leader' => true,
+                    'check_in_date' => now()->toDateString(),
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => $student->name.' ditetapkan sebagai ketua kamar '.($room->name ?: $room->code).'.',
+        ]);
+    }
+
+    /**
+     * Lepas status ketua kamar. Santri tetap penghuni kamar.
+     */
+    public function releaseRoomLeader(Request $request, string $userId, string $asramaUuid, string $roomUuid, string $residentId)
+    {
+        $resident = DormitoryResident::query()
+            ->where('id', $residentId)
+            ->where('dormitory_id', $asramaUuid)
+            ->where('room_id', $roomUuid)
+            ->where('is_active', true)
+            ->first();
+
+        if (! $resident) {
+            return response()->json(['success' => false, 'message' => 'Penghuni tidak ditemukan di kamar ini.'], 404);
+        }
+
+        $resident->update(['is_room_leader' => false]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Status ketua kamar dilepas. Santri tetap tercatat sebagai penghuni.',
+        ]);
     }
 
     /**

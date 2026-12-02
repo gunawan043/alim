@@ -210,6 +210,13 @@
                                             <small class="text-muted">{{ $room->code }}</small>
                                         </div>
                                     </div>
+                                    @php $leaderNames = $room->leaders->map(fn ($l) => $l->student?->name)->filter(); @endphp
+                                    @if($leaderNames->isNotEmpty())
+                                        <span class="badge bg-warning-subtle text-warning mt-1"
+                                              title="Ketua kamar: {{ $leaderNames->implode(', ') }}">
+                                            <i class="ri-vip-crown-line me-1"></i>{{ $leaderNames->count() }} ketua
+                                        </span>
+                                    @endif
                                 </td>
                                 <td>{{ $room->wing?->name ?? '—' }}</td>
                                 <td class="text-center">{{ $kapasitas }}</td>
@@ -227,6 +234,12 @@
                                                 aria-expanded="false"
                                                 title="Lihat penghuni">
                                             <i class="ri-eye-line"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-warning btn-ketua"
+                                                data-room="{{ $room->id }}"
+                                                data-room-name="{{ $room->name ?: $room->code }}"
+                                                title="Cari ketua kamar (boleh dari satuan pendidikan lain)">
+                                            <i class="ri-vip-crown-line"></i>
                                         </button>
                                         <button type="button" class="btn btn-sm btn-outline-success btn-tempatkan"
                                                 data-room="{{ $room->id }}"
@@ -253,6 +266,11 @@
                                                             <span class="small">
                                                                 <i class="ri-user-line me-1 text-muted"></i>
                                                                 <strong>{{ $resident->student?->name ?? '—' }}</strong>
+                                                                @if($resident->is_room_leader)
+                                                                    <span class="badge bg-warning-subtle text-warning ms-1" title="Ketua kamar">
+                                                                        <i class="ri-vip-crown-line me-1"></i>Ketua
+                                                                    </span>
+                                                                @endif
                                                                 @if($resident->student?->class_name && $resident->student->class_name !== '-')
                                                                     <span class="badge bg-info-subtle text-info ms-1">{{ $resident->student->class_name }}</span>
                                                                 @endif
@@ -430,14 +448,24 @@
             <div id="pending-moves"></div>
         </div>
     </div>
+
+    @include('dormitory.rooms.partials.room-leader-modal', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
 @endsection
 
 @section('script')
+@include('dormitory.rooms.partials.room-leader-script')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const asrama = "{{ $dormitory->id }}";
     const userId = "{{ $userId }}";
     const csrf = "{{ csrf_token() }}";
+
+    // Tombol mahkota: buka wizard Cari Ketua Kamar untuk kamar baris ini.
+    document.querySelectorAll('.btn-ketua').forEach(function (button) {
+        button.addEventListener('click', function () {
+            window.openRoomLeaderWizard(this.dataset.room, this.dataset.roomName);
+        });
+    });
 
     /* ============================================================
        PLACEMENT FILTER (inline, tanpa modal)

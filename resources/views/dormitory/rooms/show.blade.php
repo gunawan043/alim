@@ -167,9 +167,15 @@
             <div class="card">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <h5 class="mb-0">Penghuni Kamar</h5>
-                    <button type="button" class="btn btn-primary btn-sm" onclick="openBulkModal()">
-                        <i class="ri-add-line me-1"></i> Tarik Penghuni
-                    </button>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-warning btn-sm"
+                                onclick="openRoomLeaderWizard('{{ $room->id }}', @js($room->name ?: $room->code))">
+                            <i class="ri-vip-crown-line me-1"></i> Cari Ketua Kamar
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="openBulkModal()">
+                            <i class="ri-add-line me-1"></i> Tarik Penghuni
+                        </button>
+                    </div>
                 </div>
                 <div class="card-body p-0">
                     @if($activeResidents->isEmpty())
@@ -206,6 +212,11 @@
                                                 <a href="{{ route('user.students.show', ['userId' => $userId, 'santriUuid' => $resident->student_id]) }}">
                                                     {{ $resident->student?->name ?? '-' }}
                                                 </a>
+                                                @if($resident->is_room_leader)
+                                                    <span class="badge bg-warning-subtle text-warning ms-1" title="Ketua kamar">
+                                                        <i class="ri-vip-crown-line me-1"></i>Ketua
+                                                    </span>
+                                                @endif
                                             </td>
                                             <td>
                                                 @if($resident->student?->class_name && $resident->student->class_name !== '-')
@@ -241,6 +252,13 @@
                                                 @endif
                                             </td>
                                             <td>
+                                                @if($resident->is_room_leader)
+                                                    <button type="button" class="btn btn-outline-warning btn-sm py-0 px-1"
+                                                        onclick="releaseRoomLeader('{{ $room->id }}', '{{ $resident->id }}', @js($resident->student?->name))"
+                                                        title="Lepas status ketua kamar">
+                                                        <i class="ri-vip-crown-line"></i>
+                                                    </button>
+                                                @endif
                                                 <button type="button" class="btn btn-outline-danger btn-sm py-0 px-1"
                                                     onclick="removeResident('{{ $resident->id }}')"
                                                     title="Keluarkan dari kamar">
@@ -333,10 +351,13 @@
         </div>
     </div>
 </div>
+
+@include('dormitory.rooms.partials.room-leader-modal', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
 @endsection
 
 @section('script')
 <script src="{{ URL::asset('build/libs/sweetalert2/sweetalert2.min.js') }}"></script>
+@include('dormitory.rooms.partials.room-leader-script')
 <script>
 /* ─── Constants ─── */
 const ROOM_ID   = '{{ $room->id }}';
