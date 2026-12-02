@@ -163,6 +163,15 @@ class InstitutionDecreeController extends Controller
                 ->mapWithKeys(fn ($row) => [$row->subject_id.'|'.$row->study_group_id => (float) $row->weekly_hours])
                 ->all();
 
+            // Default JP untuk MATRIKS diambil dari Peta Kurikulum (sumber yang
+            // diatur user), bukan dari jadwal rombel: jadwal bisa tertinggal
+            // dari Peta sehingga editor menampilkan angka lama (mis. 2 JP
+            // padahal Peta jurusan 3 JP).
+            $jpDefaults = array_merge(
+                $jpDefaults,
+                $this->petaDefaults($studyGroups, $selectedAyId),
+            );
+
             $teachingRows = TeachingAssignment::with(['subject:id,name', 'studyGroup:id,name'])
                 ->whereIn('teacher_id', $teacherIds)
                 ->where('status', 'active')
@@ -360,6 +369,57 @@ class InstitutionDecreeController extends Controller
             'selectedSchoolId', 'selectedAyId', 'selectedSchool',
             'teachers', 'subjects', 'studyGroups', 'canSelectSchool', 'currentAssignments', 'currentTasks', 'currentPositions', 'currentPositionIds', 'positionOptions', 'jpDefaults', 'taskTypeOptions', 'crossUnitByTeacher', 'pendampingSubjects', 'pendampingHoursByGrade', 'autoWaliSubjects'
         ));
+    }
+
+    /**
+     * JP bawaan matriks SK untuk tiap rombel, diambil dari Peta Kurikulum
+     * sesuai jurusan rombel.
+     *
+     * Kunci "subject_id|study_group_id". Mapel berjurusan memakai baris
+     * jurusan rombel; rombel tanpa jurusan memakai JP terbesar (semua baris
+     * mapel itu diterimanya). Mapel dipecah per jurusan harus menang atas
+     * jadwal rombel yang mungkin masih angka lama.
+     *
+     * @param  \Illuminate\Support\Collection<int, StudyGroup>  $studyGroups
+     * @return array<string, float>
+     */
+    private function petaDefaults($studyGroups, ?string $academicYearId): array
+    {
+        if ($studyGroups->isEmpty()) {
+            return [];
+        }
+
+        $rows = GradeLevelSubject::query()
+            ->whereIn('grade_level_id', $studyGroups->pluck('grade_level_id')->unique()->all())
+            ->when($academicYearId, fn ($q) => $q->forAcademicYear($academicYearId)->orderByAcademicYearFirst())
+            ->where('is_active', true)
+            ->get(['grade_level_id', 'subject_id', 'allocation_hours', 'track'])
+            ->groupBy(fn ($row) => $row->grade_level_id.'|'.$row->subject_id);
+
+        $hasil = [];
+
+        foreach ($studyGroups as $group) {
+            $peminatan = strtolower(trim((string) $group->peminatan));
+
+            foreach ($rows->filter(fn ($items, $key) => str_starts_with((string) $key, $group->grade_level_id.'|')) as $items) {
+                $items = $items->unique(fn ($row) => strtolower(trim((string) $row->track)));
+
+                $khusus = $peminatan === ''
+                    ? null
+                    : $items->first(fn ($row) => strtolower(trim((string) $row->track)) === $peminatan);
+
+                $dipilih = $khusus
+                    ?? ($peminatan === ''
+                        ? $items->sortByDesc('allocation_hours')->first()
+                        : $items->first(fn ($row) => blank($row->track)));
+
+                if ($dipilih) {
+                    $hasil[$dipilih->subject_id.'|'.$group->id] = (float) $dipilih->allocation_hours;
+                }
+            }
+        }
+
+        return $hasil;
     }
 
     /**
