@@ -98,6 +98,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Admin Address
+    |--------------------------------------------------------------------------
+    |
+    | Penerima laporan jadwal (schedule) yang gagal. Bila kosong, laporan
+    | email otomatis TIDAK dipasang sama sekali — Laravel akan melempar
+    | "An email must have a To header" setiap jadwal gagal bila alamatnya
+    | null. Gunakan ScheduledReport::emailIfConfigured() untuk memakainya.
+    |
+    */
+
+    'admin_address' => env('MAIL_ADMIN_ADDRESS'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Markdown Mail Settings
     |--------------------------------------------------------------------------
     |

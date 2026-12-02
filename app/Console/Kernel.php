@@ -17,10 +17,12 @@ class Kernel extends ConsoleKernel
         // AUTO-CLOSE LOWONGAN EXPIRED
 
         // Setiap jam cek dan tutup lowongan expired
-        $schedule->command('recruitment:close-expired-jobs --days=0')
-            ->hourly()
-            ->withoutOverlapping()
-            ->runInBackground();
+        \App\Support\ScheduledReport::emailIfConfigured(
+            $schedule->command('recruitment:close-expired-jobs --days=0')
+                ->hourly()
+                ->withoutOverlapping()
+                ->runInBackground()
+        );
 
         // Setiap jam 23:55, tutup lowongan yang expired hari ini
         $schedule->command('recruitment:close-expired-jobs --days=0')
@@ -84,10 +86,12 @@ class Kernel extends ConsoleKernel
         // TODO REMINDER
 
         // Cek reminder todo setiap menit (harus dijalankan setiap menit untuk akurasi)
-        $schedule->command('todo:send-reminders')
-            ->everyMinute()
-            ->withoutOverlapping()
-            ->runInBackground();
+        \App\Support\ScheduledReport::emailIfConfigured(
+            $schedule->command('todo:send-reminders')
+                ->everyMinute()
+                ->withoutOverlapping()
+                ->runInBackground()
+        );
 
         // DORMITORY OVERDUE PERMITS
         // Dijadwalkan setiap menit di routes/console.php agar interval
@@ -120,10 +124,12 @@ class Kernel extends ConsoleKernel
             ->runInBackground();
 
         // Backup database + file asrama otomatis setiap dini hari.
-        $schedule->command('app:backup --keep=14 --with-files --verify')
-            ->dailyAt('02:15')
-            ->withoutOverlapping()
-            ->runInBackground();
+        \App\Support\ScheduledReport::emailIfConfigured(
+            $schedule->command('app:backup --keep=14 --with-files --verify')
+                ->dailyAt('02:15')
+                ->withoutOverlapping()
+                ->runInBackground()
+        );
 
         // Retensi PDP data asrama: anonimkan data lama & bersihkan audit QR.
         $schedule->command('dormitory:purge-retention')
