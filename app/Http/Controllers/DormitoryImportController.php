@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Exports\DormitoryRoomsTemplateExport;
+use App\Exports\DormitorySantriPlacementTemplateExport;
 use App\Imports\DormitoryRoomsImport;
 use App\Models\Dormitory;
 use App\Models\DormitoryRoom;
 use App\Models\DormitoryWing;
+use App\Services\Dormitory\DormitoryPlacementImportService;
+use App\Services\Dormitory\DormitoryPlacementSpreadsheetReader;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -55,6 +58,106 @@ class DormitoryImportController extends Controller
             ->route('user.asrama.imports.index', ['userId' => $userId, 'asramaUuid' => $asramaUuid])
             ->with($import->errors === [] ? 'success' : 'warning', $message)
             ->with('import_errors', $import->errors);
+    }
+
+    /**
+     * Unduh template penempatan yang sudah diisi penempatan berjalan.
+     * Semua santri aktif satuan pendidikan asrama ikut, termasuk yang belum
+     * mendapat kamar (kolom KM kosong untuk diisi pengguna).
+     */
+    public function placementTemplate(Request $request, string $userId, string $asramaUuid)
+    {
+        $dormitory = $this->authorizedDormitory($asramaUuid);
+
+        return (new DormitorySantriPlacementTemplateExport($dormitory))->download(
+            'template_penempatan_santri_'.strtolower($dormitory->code ?: 'asrama').'.xlsx'
+        );
+    }
+
+    /**
+     * Langkah 1: baca berkas dan tampilkan rencana (belum ada yang disimpan).
+     */
+    public function placementPreview(Request $request, string $userId, string $asramaUuid)
+    {
+        $dormitory = $this->authorizedDormitory($asramaUuid);
+
+        $request->validate([
+            'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
+        ], [
+            'file.required' => 'Pilih berkas template yang sudah diisi.',
+        ]);
+
+        try {
+            $rows = app(DormitoryPlacementSpreadsheetReader::class)->read($request->file('file'));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Berkas tidak dapat dibaca. Pastikan memakai template yang diunduh dari halaman ini.');
+        }
+
+        if ($rows === []) {
+            return back()->with('error', 'Tidak ada baris yang terbaca. Header kolom NISN dan KM harus ada seperti pada template.');
+        }
+
+        $service = new DormitoryPlacementImportService($dormitory);
+        $preview = $service->preview($rows);
+
+        // Rencana disimpan di sesi: langkah "terapkan" memakai rencana yang
+        // sudah dilihat pengguna, bukan membaca ulang berkas.
+        $request->session()->put($this->previewKey($asramaUuid), [
+            'items' => $preview['items'],
+            'created_at' => now()->toDateTimeString(),
+        ]);
+
+        return view('dormitory.imports.placement-preview', [
+            'dormitory' => $dormitory,
+            'userId' => $userId,
+            'items' => $preview['items'],
+            'summary' => $preview['summary'],
+        ]);
+    }
+
+    /**
+     * Langkah 2: jalankan rencana yang sudah diperiksa.
+     */
+    public function placementApply(Request $request, string $userId, string $asramaUuid)
+    {
+        $dormitory = $this->authorizedDormitory($asramaUuid);
+
+        $plan = $request->session()->pull($this->previewKey($asramaUuid));
+
+        if (! $plan || empty($plan['items'])) {
+            return redirect()
+                ->route('user.asrama.imports.index', ['userId' => $userId, 'asramaUuid' => $asramaUuid])
+                ->with('error', 'Rencana import sudah tidak berlaku. Silakan unggah ulang berkas template.');
+        }
+
+        $result = (new DormitoryPlacementImportService($dormitory))->apply($plan['items']);
+
+        $parts = [];
+        if ($result['placed'] > 0) {
+            $parts[] = $result['placed'].' santri ditempatkan';
+        }
+        if ($result['moved'] > 0) {
+            $parts[] = $result['moved'].' santri dipindah';
+        }
+        if ($result['unchecked'] > 0) {
+            $parts[] = $result['unchecked'].' santri dikeluarkan';
+        }
+
+        $message = $parts === []
+            ? 'Tidak ada perubahan — penempatan sudah sesuai berkas.'
+            : 'Import selesai: '.implode(', ', $parts).'.';
+
+        return redirect()
+            ->route('user.asrama.imports.index', ['userId' => $userId, 'asramaUuid' => $asramaUuid])
+            ->with($result['failed'] === [] ? 'success' : 'warning', $message)
+            ->with('import_errors', $result['failed']);
+    }
+
+    private function previewKey(string $asramaUuid): string
+    {
+        return 'dormitory_placement_preview:'.$asramaUuid;
     }
 
     private function authorizedDormitory(string $asramaUuid): Dormitory

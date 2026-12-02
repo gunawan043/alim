@@ -2672,6 +2672,11 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::get('/{asramaUuid}/import', [DormitoryImportController::class, 'index'])->name('imports.index');
                 Route::get('/{asramaUuid}/import/kamar/template', [DormitoryImportController::class, 'roomsTemplate'])->name('imports.rooms.template');
                 Route::post('/{asramaUuid}/import/kamar', [DormitoryImportController::class, 'roomsStore'])->name('imports.rooms.store');
+
+                // ── IMPORT PENEMPATAN SANTRI (template terisi) ───────
+                Route::get('/{asramaUuid}/import/penempatan/template', [DormitoryImportController::class, 'placementTemplate'])->name('imports.placement.template');
+                Route::post('/{asramaUuid}/import/penempatan/pratinjau', [DormitoryImportController::class, 'placementPreview'])->name('imports.placement.preview');
+                Route::post('/{asramaUuid}/import/penempatan/terapkan', [DormitoryImportController::class, 'placementApply'])->name('imports.placement.apply');
                 Route::get('/{asramaUuid}/kamar/{roomUuid}/edit', [DormitoryRoomController::class, 'edit'])->name('rooms.edit');
                 Route::put('/{asramaUuid}/kamar/{roomUuid}', [DormitoryRoomController::class, 'update'])->name('rooms.update');
                 Route::delete('/{asramaUuid}/kamar/{roomUuid}', [DormitoryRoomController::class, 'destroy'])->name('rooms.destroy');

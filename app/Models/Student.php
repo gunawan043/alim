@@ -145,6 +145,15 @@ class Student extends Model
         return $this->hasOne(DormitoryResident::class, 'student_id')->where('is_active', true);
     }
 
+    /**
+     * Seluruh baris penempatan asrama milik santri (termasuk yang lama/nonaktif
+     * dan, karena batas unique hanya `is_active`, bisa lebih dari satu baris).
+     */
+    public function dormitoryResidents()
+    {
+        return $this->hasMany(DormitoryResident::class, 'student_id');
+    }
+
     public function province()
     {
         return $this->belongsTo(Province::class, 'province_code', 'code');

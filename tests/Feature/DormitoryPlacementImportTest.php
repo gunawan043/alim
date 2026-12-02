@@ -1,0 +1,348 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Exports\DormitorySantriPlacementTemplateExport;
+use App\Models\AcademicYear;
+use App\Models\Dormitory;
+use App\Models\DormitoryResident;
+use App\Models\DormitoryRoom;
+use App\Models\DormitoryRoomMove;
+use App\Models\DormitoryWing;
+use App\Models\RoomSupervisor;
+use App\Models\School;
+use App\Models\Student;
+use App\Models\User;
+use App\Services\Dormitory\DormitoryPlacementImportService;
+use App\Services\Dormitory\DormitoryPlacementSpreadsheetReader;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use Tests\TestCase;
+
+/**
+ * Import penempatan santri asrama: template yang sudah terisi, pratinjau
+ * (tanpa menulis), dan penerapan (menempatkan, memindah + riwayat, keluar).
+ */
+class DormitoryPlacementImportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private School $school;
+
+    private School $otherSchool;
+
+    private Dormitory $dormitory;
+
+    private DormitoryWing $wing;
+
+    private DormitoryRoom $roomA;
+
+    private DormitoryRoom $roomB;
+
+    private DormitoryRoom $roomKecil;
+
+    private Student $santriBaru;
+
+    private Student $santriLama;
+
+    private Student $santriPindah;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (! Schema::hasTable('positions')) {
+            Schema::create('positions', function ($table) {
+                $table->uuid('id')->primary();
+                $table->string('name')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        $workUnitId = (string) Str::uuid();
+        DB::table('work_units')->insert([
+            'id' => $workUnitId, 'name' => 'Unit Asrama', 'code' => 'UU-ASR',
+            'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->school = School::create(['work_unit_id' => $workUnitId, 'npsn' => '90000111', 'name' => 'Sekolah Asrama', 'boarding_type' => 'boarding']);
+        $this->otherSchool = School::create(['work_unit_id' => $workUnitId, 'npsn' => '90000222', 'name' => 'Sekolah Lain', 'boarding_type' => 'boarding']);
+
+        $this->dormitory = Dormitory::create([
+            'work_unit_id' => $workUnitId, 'school_id' => $this->school->id,
+            'code' => 'ASR-PA', 'name' => 'Asrama Putra', 'gender' => 'putra',
+        ]);
+
+        AcademicYear::create([
+            'id' => (string) Str::uuid(), 'name' => '2026/2027', 'semester' => 'ganjil',
+            'is_active' => true, 'start_date' => '2026-07-01', 'end_date' => '2027-06-30',
+        ]);
+
+        $this->wing = DormitoryWing::create([
+            'id' => (string) Str::uuid(), 'dormitory_id' => $this->dormitory->id,
+            'code' => 'GD-PA-01', 'name' => 'Thalhah Bin Ubaidillah — Lantai 1', 'floor' => 1, 'gender' => 'putra',
+        ]);
+
+        $this->roomA = $this->room('GD-PA-0101', 'Ruang 101', 6);
+        $this->roomB = $this->room('GD-PA-0102', 'Ruang 102', 6);
+        $this->roomKecil = $this->room('GD-PA-0199', 'Ruang Isolasi', 1);
+
+        $wali = User::create(['id' => (string) Str::uuid(), 'name' => 'Ust. Hamzah', 'email' => 'wali@example.test', 'password' => bcrypt('x')]);
+
+        RoomSupervisor::create([
+            'user_id' => $wali->id, 'room_id' => $this->roomA->id, 'dormitory_id' => $this->dormitory->id,
+            'academic_year_id' => $this->activeYearId(),
+            'start_date' => '2026-07-01', 'end_date' => null, 'status' => 'active',
+        ]);
+
+        $this->admin = User::create([
+            'id' => (string) Str::uuid(), 'name' => 'Admin Asrama', 'email' => 'admin@example.test',
+            'password' => bcrypt('x'), 'is_system_admin' => true,
+        ]);
+
+        $this->santriBaru = $this->student('1110000001', 'Ahmad Fauzi');
+        $this->santriLama = $this->student('1110000002', 'Bilal Rahman');
+        $this->santriPindah = $this->student('1110000003', 'Cahya Hidayat');
+
+        DormitoryResident::create([
+            'student_id' => $this->santriLama->id, 'room_id' => $this->roomA->id,
+            'dormitory_id' => $this->dormitory->id, 'academic_year_id' => $this->activeYearId(),
+            'is_active' => true, 'check_in_date' => '2026-07-01',
+        ]);
+
+        DormitoryResident::create([
+            'student_id' => $this->santriPindah->id, 'room_id' => $this->roomA->id,
+            'dormitory_id' => $this->dormitory->id, 'academic_year_id' => $this->activeYearId(),
+            'is_active' => true, 'check_in_date' => '2026-07-01',
+        ]);
+    }
+
+    private function room(string $code, string $name, int $capacity): DormitoryRoom
+    {
+        return DormitoryRoom::create([
+            'id' => (string) Str::uuid(), 'dormitory_id' => $this->dormitory->id,
+            'wing_id' => $this->wing->id, 'code' => $code, 'name' => $name,
+            'gender' => 'putra', 'capacity' => $capacity,
+        ]);
+    }
+
+    private function student(string $nisn, string $name, ?School $school = null): Student
+    {
+        return Student::create([
+            'id' => (string) Str::uuid(), 'school_id' => ($school ?? $this->school)->id,
+            'nisn' => $nisn, 'name' => $name, 'gender' => 'L', 'status' => 'active',
+            'boarding_status' => 'boarding',
+        ]);
+    }
+
+    private function activeYearId(): string
+    {
+        return AcademicYear::where('is_active', true)->value('id');
+    }
+
+    private function service(): DormitoryPlacementImportService
+    {
+        return new DormitoryPlacementImportService($this->dormitory);
+    }
+
+    public function test_template_terisi_penempatan_lama_dan_santri_belum_berkamar_ikut(): void
+    {
+        $path = $this->downloadTemplatePath();
+
+        $book = IOFactory::load($path);
+        $sheet = $book->getSheetByName('PENEMPATAN');
+        $firstDataRow = DormitorySantriPlacementTemplateExport::FIRST_DATA_ROW;
+
+        $byNisn = [];
+        for ($row = $firstDataRow; $row <= $firstDataRow + 4; $row++) {
+            $nisn = (string) $sheet->getCell('B'.$row)->getValue();
+            if ($nisn !== '') {
+                $byNisn[$nisn] = $row;
+            }
+        }
+
+        $this->assertArrayHasKey('1110000001', $byNisn, 'Santri belum berkamar tetap ikut di template.');
+        $this->assertSame('', (string) $sheet->getCell('H'.$byNisn['1110000001'])->getValue(), 'Kolom KM santri belum berkamar harus kosong.');
+
+        $this->assertArrayHasKey('1110000002', $byNisn);
+        $this->assertSame('GD-PA-0101', (string) $sheet->getCell('H'.$byNisn['1110000002'])->getValue());
+
+        $reference = $book->getSheetByName('PILIHAN_KAMAR');
+        $this->assertSame('GD-PA-0101', (string) $reference->getCell('A2')->getValue());
+        $this->assertSame('Thalhah Bin Ubaidillah', (string) $reference->getCell('D2')->getValue(), 'BLOK tanpa sufiks lantai.');
+        $this->assertSame('Ust. Hamzah', (string) $reference->getCell('E2')->getValue(), 'Wali kamar aktif ikut terisi.');
+        $this->assertSame(2, (int) $reference->getCell('H2')->getValue(), 'TERISI menunjukkan penghuni aktif kamar.');
+
+        @unlink($path);
+    }
+
+    public function test_pratinjau_tidak_menulis_dan_menjelaskan_setiap_tindakan(): void
+    {
+        $preview = $this->service()->preview([
+            ['row' => 5, 'nisn' => '1110000001', 'nama' => 'Ahmad Fauzi', 'km' => 'GD-PA-0102'],
+            ['row' => 6, 'nisn' => '1110000002', 'nama' => 'Bilal Rahman', 'km' => 'GD-PA-0101'],
+            ['row' => 7, 'nisn' => '1110000003', 'nama' => 'Cahya Hidayat', 'km' => 'GD-PA-0102'],
+            ['row' => 8, 'nisn' => '9999999999', 'nama' => 'Tidak Ada', 'km' => 'GD-PA-0101'],
+        ]);
+
+        $status = collect($preview['items'])->pluck('status', 'nisn')->all();
+
+        $this->assertSame('placed', $status['1110000001']);
+        $this->assertSame('unchanged', $status['1110000002']);
+        $this->assertSame('moved', $status['1110000003']);
+        $this->assertSame('invalid', $status['9999999999']);
+
+        $this->assertSame(2, DormitoryResident::where('is_active', true)->count(), 'Pratinjau tidak boleh menulis.');
+        $this->assertSame(0, DormitoryRoomMove::count());
+        $this->assertSame(0, DormitoryResident::where('student_id', $this->santriBaru->id)->count());
+    }
+
+    public function test_terapkan_menempatkan_memindah_dan_mencatat_riwayat(): void
+    {
+        $preview = $this->service()->preview([
+            ['row' => 5, 'nisn' => '1110000001', 'nama' => 'Ahmad Fauzi', 'km' => 'GD-PA-0102'],
+            ['row' => 7, 'nisn' => '1110000003', 'nama' => 'Cahya Hidayat', 'km' => 'GD-PA-0102'],
+        ]);
+
+        fwrite(STDERR, "\nPREVIEW=".json_encode($preview['items'])."\n");
+        $result = $this->service()->apply($preview['items']);
+        fwrite(STDERR, "RESULT=".json_encode($result)."\n");
+
+        $this->assertSame(1, $result['placed'], implode(' | ', $result['failed']));
+        $this->assertSame(1, $result['moved'], implode(' | ', $result['failed']));
+        $this->assertSame([], $result['failed']);
+
+        $baru = DormitoryResident::where('student_id', $this->santriBaru->id)->where('is_active', true)->first();
+        $this->assertNotNull($baru);
+        $this->assertSame($this->roomB->id, $baru->room_id);
+        $this->assertSame(1, (int) $baru->bed_number, 'Nomor ranjang mengikuti isi kamar tujuan.');
+
+        $this->assertSame(1, DormitoryRoomMove::where('student_id', $this->santriPindah->id)->count());
+        $move = DormitoryRoomMove::where('student_id', $this->santriPindah->id)->first();
+        $this->assertSame($this->roomA->id, $move->from_room_id);
+        $this->assertSame($this->roomB->id, $move->to_room_id);
+        $this->assertSame('approved', $move->approval_status);
+
+        $lama = DormitoryResident::where('student_id', $this->santriPindah->id)->where('is_active', false)->first();
+        $this->assertSame('pindah_kamar', $lama->check_out_reason);
+    }
+
+    public function test_kapasitas_kamar_dihormati_termasuk_baris_kembar_dalam_satu_berkas(): void
+    {
+        $preview = $this->service()->preview([
+            ['row' => 5, 'nisn' => '1110000001', 'nama' => 'Ahmad Fauzi', 'km' => 'GD-PA-0199'],
+            ['row' => 6, 'nisn' => '1110000002', 'nama' => 'Bilal Rahman', 'km' => 'GD-PA-0199'],
+        ]);
+
+        $status = collect($preview['items'])->pluck('message')->all();
+        $this->assertSame(['placed', 'invalid'], collect($preview['items'])->pluck('status')->all(), implode(' | ', $status));
+
+        $preview = $this->service()->preview([
+            ['row' => 5, 'nisn' => '1110000001', 'nama' => 'Ahmad Fauzi', 'km' => 'GD-PA-0199'],
+        ]);
+        $this->service()->apply($preview['items']);
+
+        // Santri teladan pindah ke kamar penuh ditolak.
+        $preview = $this->service()->preview([
+            ['row' => 6, 'nisn' => '1110000002', 'nama' => 'Bilal Rahman', 'km' => 'GD-PA-0199'],
+        ]);
+        $this->assertSame('invalid', $preview['items'][0]['status']);
+    }
+
+    public function test_santri_di_luar_satuan_pendidikan_atau_kamar_asing_ditolak(): void
+    {
+        $this->student('1110000009', 'Santri Sekolah Lain', $this->otherSchool);
+
+        $preview = $this->service()->preview([
+            ['row' => 5, 'nisn' => '1110000009', 'nama' => 'Santri Sekolah Lain', 'km' => 'GD-PA-0102'],
+            ['row' => 6, 'nisn' => '1110000001', 'nama' => 'Ahmad Fauzi', 'km' => 'TIDAK-ADA'],
+            ['row' => 7, 'nisn' => '', 'nama' => '', 'km' => 'GD-PA-0102'],
+        ]);
+
+        $messages = collect($preview['items'])->pluck('message')->all();
+        $status = collect($preview['items'])->pluck('status')->all();
+
+        $this->assertSame(['invalid', 'invalid', 'invalid'], $status);
+        $this->assertStringContainsString('tidak ditemukan di satuan pendidikan', $messages[0]);
+        $this->assertStringContainsString("Kode kamar 'TIDAK-ADA'", $messages[1]);
+        $this->assertStringContainsString('NISN kosong', $messages[2]);
+    }
+
+    public function test_kolom_km_dikosongkan_mengeluarkan_santri_dari_kamar(): void
+    {
+        $preview = $this->service()->preview([
+            ['row' => 6, 'nisn' => '1110000002', 'nama' => 'Bilal Rahman', 'km' => ''],
+        ]);
+
+        $this->assertSame('unchecked', $preview['items'][0]['status']);
+
+        $this->service()->apply($preview['items']);
+
+        $resident = DormitoryResident::where('student_id', $this->santriLama->id)->first();
+        $this->assertFalse((bool) $resident->is_active);
+        $this->assertSame('keluar', $resident->check_out_reason);
+        $this->assertSame(0, DormitoryRoomMove::count(), 'Mengeluarkan bukan pindah kamar.');
+    }
+
+    public function test_halaman_import_menyediakan_unduhan_dan_pratinjau_lewat_http(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->get(route('user.asrama.imports.index', ['userId' => $this->admin->id, 'asramaUuid' => $this->dormitory->id]))
+            ->assertOk()
+            ->assertSee('Import Penempatan Santri');
+
+        $this->get(route('user.asrama.imports.placement.template', ['userId' => $this->admin->id, 'asramaUuid' => $this->dormitory->id]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $this->post(route('user.asrama.imports.placement.preview', ['userId' => $this->admin->id, 'asramaUuid' => $this->dormitory->id]), [
+            'file' => UploadedFile::fake()->createWithContent('penempatan.csv', $this->csvContent()),
+        ])
+            ->assertOk()
+            ->assertSee('Ahmad Fauzi')
+            ->assertSee('Ditempatkan');
+
+        // Pratinjau belum menyimpan apa pun.
+        $this->assertSame(0, DormitoryResident::where('student_id', $this->santriBaru->id)->count());
+
+        $this->post(route('user.asrama.imports.placement.apply', ['userId' => $this->admin->id, 'asramaUuid' => $this->dormitory->id]))
+            ->assertRedirect(route('user.asrama.imports.index', ['userId' => $this->admin->id, 'asramaUuid' => $this->dormitory->id]));
+
+        $this->assertSame(1, DormitoryResident::where('student_id', $this->santriBaru->id)->where('is_active', true)->count());
+    }
+
+    private function csvContent(): string
+    {
+        return implode("\n", [
+            'TEMPLATE,,,,,,,,,',
+            'Asrama,,,,,,,,,',
+            'Petunjuk,,,,,,,,,',
+            'NO,NISN,NAMA,ROMBEL,GEDUNG,LANTAI,BLOK,KM,WALI KAMAR,KOORDINATOR',
+            '1,1110000001,Ahmad Fauzi,,,,,GD-PA-0102,,',
+            '2,1110000002,Bilal Rahman,,,,,GD-PA-0101,,',
+        ]);
+    }
+
+    private function downloadTemplatePath(): string
+    {
+        $this->actingAs($this->admin);
+
+        $response = $this->get(route('user.asrama.imports.placement.template', [
+            'userId' => $this->admin->id, 'asramaUuid' => $this->dormitory->id,
+        ]));
+
+        $response->assertOk();
+
+        $path = sys_get_temp_dir().'/template_penempatan_'.uniqid().'.xlsx';
+        file_put_contents($path, $response->streamedContent() ?: $response->getFile()?->getContent());
+
+        return $path;
+    }
+}

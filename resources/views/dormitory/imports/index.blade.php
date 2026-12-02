@@ -85,7 +85,63 @@
             <div class="card h-90">
                 <div class="card-body py-3 d-flex align-items-center gap-2">
                     <i class="ri-information-line text-info fs-20"></i>
-                    <span class="small text-muted">Data santri tidak diimpor dari sini. Data santri tetap berasal dari Satuan Pendidikan. Import ini untuk kebutuhan operasional asrama: gedung dan kamar.</span>
+                    <span class="small text-muted">Data santri tidak diimpor dari sini. Data santri tetap berasal dari Satuan Pendidikan. Import ini untuk kebutuhan operasional asrama: penempatan santri, gedung dan kamar.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ============================================================
+         PENEMPATAN SANTRI (template terisi)
+    ============================================================ --}}
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header border-bottom-dashed">
+                    <h5 class="card-title mb-0"><i class="ri-user-location-line me-1 text-primary"></i>Import Penempatan Santri</h5>
+                    <p class="text-muted mb-0 small">
+                        Unduh template — sudah terisi seluruh santri aktif dan kamar yang mereka tempati sekarang.
+                        Isi kolom <strong>KM</strong> untuk santri yang belum mendapat kamar, lalu unggah kembali berkas yang sama.
+                    </p>
+                </div>
+                <div class="card-body">
+                    <ol class="small text-muted ps-4 mb-4">
+                        <li>Unduh template. Kolom KM santri yang sudah berkamar berisi kode kamar; yang belum berkamar berwarna kuning.</li>
+                        <li>Isi/ubah kolom KM lewat dropdown &mdash; gedung, lantai, blok, wali kamar, dan koordinator terisi otomatis.</li>
+                        <li>Unggah berkas untuk pratinjau. Tidak ada data yang berubah sebelum Anda menekan <strong>Terapkan</strong>.</li>
+                    </ol>
+
+                    <div class="d-flex flex-wrap gap-2 mb-4">
+                        <a href="{{ route('user.asrama.imports.placement.template', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
+                           class="btn btn-outline-success btn-sm">
+                            <i class="ri-file-excel-2-line me-1"></i> Unduh Template Penempatan
+                        </a>
+                        <a href="{{ route('user.asrama.rooms.index', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
+                           class="btn btn-light btn-sm">
+                            <i class="ri-door-open-line me-1"></i> Lihat Kamar
+                        </a>
+                    </div>
+
+                    <form method="POST"
+                          action="{{ route('user.asrama.imports.placement.preview', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
+                          enctype="multipart/form-data">
+                        @csrf
+                        <div class="mb-3">
+                            <label for="placementFile" class="form-label fs-12 text-muted mb-1">
+                                Berkas Penempatan <span class="text-danger">*</span>
+                            </label>
+                            <input type="file" name="file" id="placementFile"
+                                   class="form-control @error('file') is-invalid @enderror"
+                                   accept=".xlsx,.xls,.csv" required>
+                            <div class="form-text">Format XLSX, XLS, atau CSV. Maksimal 10 MB.</div>
+                            @error('file')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm">
+                            <i class="ri-eye-line me-1"></i> Pratinjau
+                        </button>
+                    </form>
                 </div>
             </div>
         </div>
