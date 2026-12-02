@@ -54,7 +54,7 @@ class GuruPendampingHours
         $groups = StudyGroup::query()
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
             ->whereIn('id', $groupIds)
-            ->get(['id', 'name', 'grade_level_id']);
+            ->get(['id', 'name', 'grade_level_id', 'peminatan']);
 
         $result = [];
 
@@ -67,15 +67,7 @@ class GuruPendampingHours
                 continue;
             }
 
-            $jpBySubject = GradeLevelSubject::query()
-                ->where('grade_level_id', $group->grade_level_id)
-                ->whereIn('subject_id', $applicable)
-                ->forAcademicYear($academicYearId)
-                ->orderByAcademicYearFirst()
-                ->get(['subject_id', 'allocation_hours'])
-                ->unique('subject_id')
-                ->mapWithKeys(fn ($row) => [(string) $row->subject_id => (int) $row->allocation_hours])
-                ->all();
+            $jpBySubject = $this->jpForGroup($group, $applicable, $academicYearId);
 
             $result[$group->id] = [
                 'group_id' => $group->id,
@@ -88,6 +80,48 @@ class GuruPendampingHours
         }
 
         return $result;
+    }
+
+    /**
+     * JP per mapel untuk SATU rombel, mengikuti jurusannya.
+     *
+     * Mapel bisa punya baris JP berbeda per jurusan (mis. Bahasa Inggris 3 JP
+     * untuk IPA, 2 JP untuk Bahasa), jadi baris dipilih dengan aturan yang
+     * sama seperti rombel menerima mapel: baris jurusan rombel menang atas
+     * baris umum. Tingkat 11/12 yang belum berjurusan menerima semua baris
+     * (JP terbesar), sesuai aturan pengaturan rombel.
+     *
+     * @param  array<int, string>  $subjectIds
+     * @return array<string, int>
+     */
+    private function jpForGroup(StudyGroup $group, array $subjectIds, ?string $academicYearId): array
+    {
+        $peminatan = strtolower(trim((string) $group->peminatan));
+
+        $rows = GradeLevelSubject::query()
+            ->where('grade_level_id', $group->grade_level_id)
+            ->whereIn('subject_id', $subjectIds)
+            ->forAcademicYear($academicYearId)
+            ->where('is_active', true)
+            ->orderByAcademicYearFirst()
+            ->get(['subject_id', 'allocation_hours', 'track']);
+
+        $jp = [];
+
+        foreach ($rows->groupBy('subject_id') as $subjectId => $items) {
+            $items = $items->unique(fn ($row) => (string) $row->track);
+
+            $khusus = $peminatan === ''
+                ? null
+                : $items->first(fn ($row) => strtolower(trim((string) $row->track)) === $peminatan);
+
+            $dipilih = $khusus
+                ?? ($peminatan === '' ? $items->sortByDesc('allocation_hours')->first() : $items->first(fn ($row) => blank($row->track)));
+
+            $jp[(string) $subjectId] = (int) ($dipilih?->allocation_hours ?? 0);
+        }
+
+        return $jp;
     }
 
     /**

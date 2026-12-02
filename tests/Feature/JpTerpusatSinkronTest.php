@@ -330,8 +330,7 @@ class JpTerpusatSinkronTest extends TestCase
         $this->actingAs($wakil)
             ->get(route('user.kurikulum.index', ['userId' => $wakil->id]))
             ->assertOk()
-            ->assertSee('jpFormPeta')
-            ->assertSee('Simpan JP');
+            ->assertSee('Simpan Peta');
     }
 
     private function makeKurikulumUser(): User

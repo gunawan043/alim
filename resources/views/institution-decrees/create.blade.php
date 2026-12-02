@@ -546,7 +546,7 @@ const subjects        = {!! json_encode($subjects->map(fn($s) => [
     'name' => $s->name,
     'multi' => $s->allowsMultipleTeachers(),
 ])->values()->toArray()) !!};
-const studyGroups     = {!! json_encode($studyGroups->map(fn($sg) => ['id' => $sg->id, 'name' => $sg->name, 'level' => $sg->gradeLevel->level ?? 0, 'gradeLevelId' => $sg->grade_level_id])->toArray()) !!};
+const studyGroups     = {!! json_encode($studyGroups->map(fn($sg) => ['id' => $sg->id, 'name' => $sg->name, 'level' => $sg->gradeLevel->level ?? 0, 'gradeLevelId' => $sg->grade_level_id, 'track' => strtolower((string) ($sg->peminatan ?? ''))])->toArray()) !!};
 const currentAssignments = {!! json_encode($currentAssignments) !!};
 const currentTasks       = {!! json_encode($currentTasks) !!};
 const currentPositions   = {!! json_encode($currentPositions) !!};
@@ -555,7 +555,8 @@ const positionOptions    = {!! json_encode($positionOptions) !!};
 const jpDefaults         = {!! json_encode($jpDefaults) !!};
 const taskTypeOptions    = {!! json_encode($taskTypeOptions) !!};
 // Guru Pendamping: mapel yang boleh didampingi + JP per tingkat dari
-// Peta Kurikulum (kunci "grade_level_id|subject_id").
+// Peta Kurikulum. Kunci "grade_level_id|subject_id|jurusan" — mapel bisa
+// punya JP berbeda untuk tiap jurusan (3 JP di IPA, 2 JP di Bahasa).
 const pendampingSubjectIds     = {!! json_encode(array_values($pendampingSubjects ?? [])) !!};
 const pendampingHoursByGrade   = {!! json_encode($pendampingHoursByGrade ?? []) !!};
 // SD IT kelas 1–3: aturan mapel Wali Kelas otomatis. Kosong untuk jenjang lain.
@@ -672,6 +673,60 @@ function subjectJp(tid, sid) {
 function subjectTotalHours(sub) {
     if (!sub || !sub.hours) return 0;
     return Object.values(sub.hours).reduce((sum, h) => sum + (parseFloat(h) || 0), 0);
+}
+
+// JP dari Peta Kurikulum untuk satu mapel × rombel, mengikuti jurusan rombel.
+// Mapel berjurusan punya JP sendiri (3 JP di IPA, 2 JP di Bahasa), jadi
+// rombel jurusan IPA tidak boleh membaca JP jurusan Bahasa dan sebaliknya.
+function petaHoursFor(subjectId, sgId) {
+    const sg = studyGroups.find(s => String(s.id) === String(sgId));
+    if (!sg) return null;
+    const base = `${sg.gradeLevelId}|${subjectId}`;
+    const track = sg.track || '';
+    const umum = pendampingHoursByGrade[`${base}|`];
+
+    if (track) {
+        return pendampingHoursByGrade[`${base}|${track}`] ?? umum ?? null;
+    }
+
+    const semua = Object.keys(pendampingHoursByGrade)
+        .filter(k => k.startsWith(base + '|'))
+        .map(k => parseFloat(pendampingHoursByGrade[k]) || 0);
+
+    return semua.length ? Math.max(...semua) : null;
+}
+
+/**
+ * JP rombel yang berbeda dari Peta Kurikulum jurusannya. Tujuan: angka
+ * mencurigakan terlihat saat menyimpan SK, sebelum menjadi beban guru.
+ *
+ * @returns {Array<{subject: string, group: string, sk: number, peta: number}>}
+ */
+function jpMismatches() {
+    const hasil = [];
+    const namaMapel = id => subjectNameOf(id) || id;
+
+    Object.entries(activeSubjects).forEach(([tid, subs]) => {
+        (subs || []).forEach(sub => {
+            if (!sub || !sub.id || !sub.hours) return;
+            Object.entries(sub.hours).forEach(([sgId, h]) => {
+                const sk = parseFloat(h) || 0;
+                if (sk <= 0) return;
+                const peta = petaHoursFor(sub.id, sgId);
+                if (peta === null) return;
+                if (Number(sk) !== Number(peta)) {
+                    const sg = studyGroups.find(s => String(s.id) === String(sgId));
+                    hasil.push({ subject: namaMapel(sub.id), group: sg ? sg.name : sgId, sk, peta });
+                }
+            });
+        });
+    });
+
+    return hasil;
+}
+
+function jpMismatchHtml(item) {
+    return `${escapeHtml(item.subject)} ${escapeHtml(item.group)}: ${item.sk} JP (peta ${item.peta} JP)`;
 }
 
 function teacherTotalHours(tid) {
@@ -1727,8 +1782,23 @@ window.pendampingPicks = [];
 function pendampingHoursFor(subjectId, sgId) {
     const sg = studyGroups.find(s => String(s.id) === String(sgId));
     if (!sg) return 0;
-    // JP dibaca dari Peta Kurikulum per tingkat: kunci "grade_level_id|subject_id".
-    return parseFloat(pendampingHoursByGrade[`${sg.gradeLevelId}|${subjectId}`]) || 0;
+    // JP dibaca dari Peta Kurikulum: baris jurusan rombel menang atas baris
+    // umum. Tingkat yang belum berjurusan memakai JP terbesar (semua baris
+    // mapel itu diterima rombelnya), sama seperti aturan pengaturan rombel.
+    const base = `${sg.gradeLevelId}|${subjectId}`;
+    const track = sg.track || '';
+    const umum = pendampingHoursByGrade[`${base}|`];
+
+    if (track) {
+        const khusus = pendampingHoursByGrade[`${base}|${track}`];
+        return parseFloat(khusus ?? umum) || 0;
+    }
+
+    const semua = Object.keys(pendampingHoursByGrade)
+        .filter(k => k.startsWith(base + '|'))
+        .map(k => parseFloat(pendampingHoursByGrade[k]) || 0);
+
+    return semua.length ? Math.max(...semua) : 0;
 }
 
 function subjectNameOf(id) {
@@ -2222,6 +2292,39 @@ function updateInfoPreview() {
    SUBMIT
    ===================================================================== */
 document.getElementById('decreeForm').addEventListener('submit', function () {
+    const form = this;
+
+    // JP yang berbeda dari Peta Kurikulum jurusannya hampir selalu salah
+    // ketik dan langsung menjadi beban guru di SK. Peringatkan dulu dengan
+    // daftar yang menyebut mapel + rombel agar mudah diperbaiki.
+    const beda = jpMismatches();
+    if (beda.length && !form.dataset.jpConfirmed) {
+        const daftar = beda.slice(0, 12).map(jpMismatchHtml).join('<br>')
+            + (beda.length > 12 ? `<br>… dan ${beda.length - 12} lainnya` : '');
+
+        const lanjut = () => {
+            form.dataset.jpConfirmed = '1';
+            form.requestSubmit();
+        };
+
+        if (window.Swal) {
+            Swal.fire({
+                icon: 'warning',
+                title: `JP berbeda dari Peta Kurikulum (${beda.length})`,
+                html: `${daftar}<br><br>Simpan tetap?`,
+                showCancelButton: true,
+                confirmButtonText: 'Simpan tetap',
+                cancelButtonText: 'Perbaiki dulu',
+            }).then(result => {
+                if (result.isConfirmed) lanjut();
+            });
+        } else if (confirm(`JP berbeda dari Peta Kurikulum:\n` + beda.map(b => `${b.subject} ${b.group}: ${b.sk} JP (peta ${b.peta})`).join('\n') + '\n\nSimpan tetap?')) {
+            lanjut();
+        }
+
+        return false;
+    }
+
     // Hentikan autosave & buang draft agar sebelum-unload tidak menulis ulang
     // data yang baru saja dikirim (dan agar form berikutnya mulai bersih).
     isSubmitting = true;

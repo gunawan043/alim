@@ -26,7 +26,46 @@ use Illuminate\Support\Facades\DB;
 class SubjectHoursSynchronizer
 {
     /**
+     * Simpan JP untuk SATU baris Peta (mapel × tingkat × jurusan), lalu
+     * sebarkan hanya ke rombel yang menerima baris itu.
+     *
+     * Satu mapel boleh punya baris berbeda per jurusan (mis. Bahasa Inggris
+     * 3 JP untuk IPA dan 2 JP untuk Bahasa). Karena itu baris dipilih lewat
+     * id, bukan lewat mapel + tingkat saja — tanpa ini, menyimpan baris
+     * jurusan kedua akan menimpa JP baris jurusan pertama.
+     *
+     * @return array{rombel: int, guru: int}
+     */
+    public function applyStructureHours(string $structureId, int $hours): array
+    {
+        return DB::transaction(function () use ($structureId, $hours) {
+            $row = GradeLevelSubject::query()->find($structureId);
+
+            if (! $row) {
+                return ['rombel' => 0, 'guru' => 0];
+            }
+
+            $row->forceFill([
+                'allocation_hours' => $hours,
+                'is_active' => true,
+            ])->save();
+
+            return $this->propagate(
+                $row->academic_year_id,
+                $row->subject_id,
+                [$row->grade_level_id],
+                $hours,
+                $row->track,
+            );
+        });
+    }
+
+    /**
      * Simpan JP untuk satu pasangan mapel × tingkat, lalu sebarkan.
+     *
+     * Hanya untuk pemanggil yang tidak mengenal jurusan; bila satu tingkat
+     * memiliki baris jurusan, pakai applyStructureHours() agar JP setiap
+     * jurusan tidak saling menimpa.
      *
      * @return array{rombel: int, guru: int}
      */

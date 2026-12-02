@@ -21,7 +21,6 @@ use App\Services\PekanEfektifService;
 use App\Services\RaporSubjectOrderService;
 use App\Services\SubjectHoursSynchronizer;
 use App\Services\SubjectKktpService;
-use App\Services\TeachingHoursResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -37,7 +36,6 @@ class KurikulumController extends Controller
 {
     public function __construct(
         private readonly PekanEfektifService $pekanService,
-        private readonly TeachingHoursResolver $hoursResolver,
     ) {}
 
     public function index(Request $request, string $userId)
@@ -208,7 +206,10 @@ class KurikulumController extends Controller
                         continue;
                     }
 
-                    $weeklyHours = $this->hoursResolver->resolve(null, $subject, null, $grade->id, $academicYearId);
+                    // JP milik BARIS ini. Satu mapel bisa punya baris berbeda
+                    // per jurusan, jadi resolver mapel-tingkat akan menampilkan
+                    // JP baris lain — angka baris ini dibaca langsung.
+                    $weeklyHours = (int) $gradeSubject->allocation_hours;
                     $atp = $atpBy->get($subject->id.'|'.$grade->id);
 
                     $rows->push([
@@ -520,6 +521,10 @@ class KurikulumController extends Controller
             'jp' => 'required|array',
             'jp.*' => 'array',
             'jp.*.*' => 'nullable|integer|min:0|max:40',
+            // Kunci per baris Peta (mapel × tingkat × jurusan). Dipakai bila
+            // satu mapel punya baris berbeda untuk tiap jurusan.
+            'jp_struktur' => 'nullable|array',
+            'jp_struktur.*' => 'nullable|integer|min:0|max:40',
         ]);
 
         $pendidikan = $this->simpanJp(
@@ -528,6 +533,7 @@ class KurikulumController extends Controller
             $request->user(),
             $data['academic_year_id'],
             $data['jp'],
+            $data['jp_struktur'] ?? [],
         );
 
         $pesan = "JP tersimpan ({$pendidikan['diubah']} mapel-tingkat).";
@@ -624,6 +630,8 @@ class KurikulumController extends Controller
             'jp' => 'nullable|array',
             'jp.*' => 'array',
             'jp.*.*' => 'nullable|integer|min:0|max:40',
+            'jp_struktur' => 'nullable|array',
+            'jp_struktur.*' => 'nullable|integer|min:0|max:40',
             'struktur' => 'nullable|array',
             'struktur.*' => 'array',
             'struktur.*.*' => 'array',
@@ -639,8 +647,15 @@ class KurikulumController extends Controller
 
         $pesan = [];
 
-        if (($data['jp'] ?? []) !== []) {
-            $jp = $this->simpanJp($request, $schoolId, $user, $data['academic_year_id'], $data['jp']);
+        if (($data['jp'] ?? []) !== [] || ($data['jp_struktur'] ?? []) !== []) {
+            $jp = $this->simpanJp(
+                $request,
+                $schoolId,
+                $user,
+                $data['academic_year_id'],
+                $data['jp'] ?? [],
+                $data['jp_struktur'] ?? [],
+            );
             $pesan[] = "JP {$jp['diubah']} mapel-tingkat";
         }
 
@@ -677,6 +692,13 @@ class KurikulumController extends Controller
 
     /**
      * Tetapkan jurusan penerima satu baris mapel Peta Kurikulum.
+     *
+     * "Semua" pada baris yang satu tingkatnya sudah punya baris jurusan lain
+     * untuk mapel yang sama berarti "jurusan yang belum punya baris sendiri":
+     * satu baris tidak boleh diterima semua rombel sekaligus, karena JP-nya
+     * akan bentrok dengan JP jurusan. Baris itu dipecah menjadi satu baris per
+     * jurusan yang tersisa, memakai JP baris asal. Selama masih ada jurusan
+     * yang belum diatur, perpindahan ditolak dengan penjelasan jurusan mana.
      *
      * Kosong = mapel umum (semua rombel). Nilai jurusan = hanya rombel dengan
      * jurusan itu yang menerima mapel, baik di buku nilai, jadwal, maupun
@@ -733,18 +755,166 @@ class KurikulumController extends Controller
 
         $row->forceFill(['track' => $track])->save();
 
-        $provisioner = app(\App\Services\Academic\RombelSubjectProvisioner::class);
+        // Urutan rapor milik MAPEL: semua baris jurusannya ikut.
+        $this->samakanUrutanBaris($row);
 
-        // Rombel pada tingkat & TA yang sama: yang kini menerima mapel
-        // diaktifkan, yang tidak lagi menerima dinonaktifkan.
-        $groups = StudyGroup::query()
+        $label = $track
+            ? (Track::labelMap($row->gradeLevel?->school_id)[$track] ?? strtoupper($track))
+            : 'semua rombel';
+
+        // Jurusan pada tingkat ini dari master sekolah (yang dipakai kolom
+        // Jurusan pada Peta). Satu JP per jurusan, disimpan pada satu baris:
+        // baris umum ("Semua") mengisi jurusan yang belum punya baris sendiri.
+        $jurusanTingkat = Track::forSchool($row->gradeLevel?->school_id)
+            ->map(fn (Track $t) => $t->code);
+
+        $rombelTingkat = StudyGroup::query()
             ->where('grade_level_id', $row->grade_level_id)
             ->where('is_active', true)
             ->when($row->academic_year_id, fn ($q) => $q->where('academic_year_id', $row->academic_year_id))
             ->get();
 
-        $diterima = 0;
-        $dilepas = 0;
+        $rombelJurusan = $track
+            ? $rombelTingkat->filter(fn (StudyGroup $g) => strtolower(trim((string) $g->peminatan)) === $track)->count()
+            : null;
+
+        // Jurusan yang sudah punya baris sendiri (selain baris ini).
+        $barisLain = GradeLevelSubject::query()
+            ->where('grade_level_id', $row->grade_level_id)
+            ->where('subject_id', $row->subject_id)
+            ->forAcademicYear($row->academic_year_id)
+            ->orderByAcademicYearFirst()
+            ->get()
+            ->reject(fn (GradeLevelSubject $r) => $r->id === $row->id);
+
+        $sudahAda = $barisLain
+            ->pluck('track')
+            ->filter()
+            ->map(fn ($t) => strtolower((string) $t))
+            ->unique();
+
+        $pesan = "Jurusan mapel tersimpan: berlaku untuk {$label}.";
+
+        // Mapel yang sudah dipecah per jurusan tidak boleh punya baris yang
+        // diterima semua rombel: JP-nya akan bentrok dengan JP jurusan.
+        if ($track === null && $jurusanTingkat->isNotEmpty()) {
+            $sisa = $jurusanTingkat->diff($sudahAda)->values();
+
+            if ($sisa->isEmpty()) {
+                return $this->tolakJurusan(
+                    $request,
+                    'Mapel ini sudah punya baris JP untuk setiap jurusan. '
+                    .'Ubah kotak JP pada baris jurusan yang ingin diganti angkanya.',
+                    409
+                );
+            }
+
+            $pesan = 'Mapel ini berlaku hanya untuk jurusan '
+                .$sisa->map(fn ($k) => Track::labelMap($row->gradeLevel?->school_id)[$k] ?? strtoupper($k))->implode(', ')
+                .'. Begitu jurusan lain diberi baris sendiri, baris ini ikut menjadi baris jurusan pertama.';
+        }
+
+        // Jurusan yang dipilih pada baris umum "memecah" mapel: sisa jurusan
+        // yang belum punya baris dibuatkan baris sendiri dengan JP yang sama,
+        // bukan ditinggal tanpa JP.
+        if ($track !== null && $barisLain->isEmpty() && $jurusanTingkat->count() > 1) {
+            $dibuat = [];
+
+            foreach ($jurusanTingkat->diff($sudahAda)->diff([$track]) as $kode) {
+                $baru = GradeLevelSubject::create([
+                    'academic_year_id' => $row->academic_year_id,
+                    'grade_level_id' => $row->grade_level_id,
+                    'subject_id' => $row->subject_id,
+                    'allocation_hours' => $row->allocation_hours,
+                    'track' => $kode,
+                    'is_active' => true,
+                    'sort_order' => $row->sort_order,
+                    'subject_source' => $row->subject_source,
+                    'bobot' => $row->bobot,
+                ]);
+
+                $this->samakanUrutanBaris($baru);
+                $this->aktifkanSesuaiJurusan($baru);
+                $dibuat[] = Track::labelMap($row->gradeLevel?->school_id)[$kode] ?? strtoupper($kode);
+            }
+
+            if ($dibuat !== []) {
+                $pesan .= ' Mapel juga dipecah menjadi baris JP sendiri untuk jurusan '.implode(', ', $dibuat)
+                    .' — atur JP tiap baris sesuai matriks.';
+            }
+        }
+
+        if ($track !== null) {
+            $this->aktifkanSesuaiJurusan($row);
+        }
+
+        if ($track && $rombelJurusan === 0) {
+            $pesan .= " Belum ada rombel berjurusan {$label} pada periode ini, jadi baris ini belum diterima rombel mana pun. "
+                .'Tetapkan jurusan rombel di halaman Rombongan Belajar.';
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $pesan]);
+        }
+
+        return back()->with($track && $rombelJurusan === 0 ? 'warning' : 'success', $pesan);
+    }
+
+    /**
+     * Samakan nomor urut rapor semua baris satu mapel pada satu tingkat.
+     *
+     * Urutan rapor milik MAPEL, bukan jurusan: baris IPA dan baris Bahasa
+     * untuk mapel yang sama harus duduk pada posisi yang sama.
+     */
+    private function samakanUrutanBaris(GradeLevelSubject $row): void
+    {
+        $nomor = $row->sort_order
+            ?? GradeLevelSubject::query()
+                ->where('grade_level_id', $row->grade_level_id)
+                ->where('subject_id', $row->subject_id)
+                ->whereKeyNot($row->id)
+                ->whereNotNull('sort_order')
+                ->value('sort_order');
+
+        if ($nomor === null) {
+            return;
+        }
+
+        GradeLevelSubject::query()
+            ->where('grade_level_id', $row->grade_level_id)
+            ->where('subject_id', $row->subject_id)
+            ->forAcademicYear($row->academic_year_id)
+            ->where(fn ($q) => $q->whereNull('sort_order')->orWhere('sort_order', '!=', $nomor))
+            ->update(['sort_order' => $nomor]);
+    }
+
+    /**
+     * Jawaban penolakan perpindahan jurusan: JSON untuk fetch, atau kembali
+     * dengan pesan error bila formulir biasa.
+     */
+    private function tolakJurusan(Request $request, string $pesan, int $status)
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $pesan], $status);
+        }
+
+        return back()->with('error', $pesan);
+    }
+
+    /**
+     * Samakan status mapel rombel dengan jurusan baris Peta: rombel yang
+     * menerima baris ini diaktifkan, yang tidak lagi menerima dinonaktifkan.
+     * Nilai dan riwayat yang sudah ada tidak dihapus.
+     */
+    private function aktifkanSesuaiJurusan(GradeLevelSubject $row): void
+    {
+        $provisioner = app(\App\Services\Academic\RombelSubjectProvisioner::class);
+
+        $groups = StudyGroup::query()
+            ->where('grade_level_id', $row->grade_level_id)
+            ->where('is_active', true)
+            ->when($row->academic_year_id, fn ($q) => $q->where('academic_year_id', $row->academic_year_id))
+            ->get();
 
         foreach ($groups as $group) {
             $subject = \App\Models\StudyGroupSubject::query()
@@ -753,7 +923,6 @@ class KurikulumController extends Controller
                 ->first();
 
             if ($provisioner->appliesTo($row, $group)) {
-                $diterima++;
                 if ($subject && ! $subject->is_active) {
                     $subject->forceFill(['is_active' => true])->save();
                 }
@@ -768,37 +937,8 @@ class KurikulumController extends Controller
                     ->where('subject_id', $row->subject_id)
                     ->where('is_active', true)
                     ->update(['is_active' => false]);
-                $dilepas++;
             }
         }
-
-        $label = $track
-            ? (Track::labelMap($row->gradeLevel?->school_id)[$track] ?? strtoupper($track))
-            : 'semua rombel';
-
-        $pesan = "Jurusan mapel tersimpan: berlaku untuk {$label} ({$diterima} rombel), dilepas dari {$dilepas} rombel.";
-
-        // Mapel berjurusan yang belum punya rombel pemakai tidak akan sampai
-        // ke rombel mana pun — beri jalan keluar, bukan sekadar info.
-        $rombelJurusan = $track
-            ? StudyGroup::query()
-                ->where('grade_level_id', $row->grade_level_id)
-                ->where('is_active', true)
-                ->when($row->academic_year_id, fn ($q) => $q->where('academic_year_id', $row->academic_year_id))
-                ->whereRaw("LOWER(TRIM(COALESCE(peminatan, ''))) = ?", [$track])
-                ->count()
-            : null;
-
-        if ($track && $rombelJurusan === 0) {
-            $pesan .= " Belum ada rombel berjurusan {$label} pada periode ini, jadi mapel ini belum diterima rombel mana pun. "
-                .'Tetapkan jurusan rombel di halaman Rombongan Belajar.';
-        }
-
-        if ($request->expectsJson()) {
-            return response()->json(['message' => $pesan]);
-        }
-
-        return back()->with($track && $rombelJurusan === 0 ? 'warning' : 'success', $pesan);
     }
 
     /**
@@ -828,6 +968,7 @@ class KurikulumController extends Controller
             'academic_year_id' => 'required|exists:academic_years,id',
             'semester' => 'required|in:ganjil,genap',
             'grade_level_id' => 'required|exists:grade_levels,id',
+            'structure_id' => 'nullable|exists:grade_level_subjects,id',
             'subject_id' => 'required|exists:subjects,id',
             'direction' => 'required|in:up,down',
             'semester' => 'nullable|in:ganjil,genap',
@@ -877,8 +1018,12 @@ class KurikulumController extends Controller
         $newOrder = $movingOrder + $step;
 
         // Simpan seluruh daftar supaya nomor unik dan berurutan menurut baru.
-        $moving->sort_order = $newOrder;
-        $moving->save();
+        // Urutan rapor milik MAPEL, jadi semua baris jurusannya ikut bergeser.
+        GradeLevelSubject::query()
+            ->where('grade_level_id', $gradeLevel->id)
+            ->where('subject_id', $data['subject_id'])
+            ->forAcademicYear($data['academic_year_id'])
+            ->update(['sort_order' => $newOrder]);
 
         foreach ($positions as $position => $subject) {
             if ((string) $subject->id === (string) $data['subject_id']) {
@@ -980,8 +1125,14 @@ class KurikulumController extends Controller
      * @param  array<string, array<string, int|string|null>>  $jp
      * @return array{diubah: int, rombel: int, guru: int}
      */
-    private function simpanJp(Request $request, ?string $schoolId, $user, string $academicYearId, array $jp): array
-    {
+    private function simpanJp(
+        Request $request,
+        ?string $schoolId,
+        $user,
+        string $academicYearId,
+        array $jp,
+        array $jpStruktur = [],
+    ): array {
         abort_unless(
             app(KurikulumAccess::class)->canManageSubjectHours($user),
             403,
@@ -991,7 +1142,7 @@ class KurikulumController extends Controller
         // Hanya tingkat milik satuan pendidikan ini yang boleh diubah.
         $gradeLevelIds = GradeLevel::query()
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-            ->whereIn('id', array_keys($jp))
+            ->whereIn('id', array_merge(array_keys($jp), $this->gradeLevelIdsDariStruktur($jpStruktur)))
             ->pluck('id')
             ->all();
 
@@ -1006,6 +1157,13 @@ class KurikulumController extends Controller
         $diubah = 0;
         $rombel = 0;
         $guru = 0;
+
+        // Baris yang dikirim lewat id: setiap baris jurusan disimpan sendiri,
+        // sehingga JP jurusan IPA dan Bahasa tidak saling menimpa.
+        $viaStruktur = $this->simpanJpPerStruktur($jpStruktur, $academicYearId, $subjectIds, $gradeLevelIds, $synchronizer);
+        $diubah += $viaStruktur['diubah'];
+        $rombel += $viaStruktur['rombel'];
+        $guru += $viaStruktur['guru'];
 
         foreach ($jp as $gradeLevelId => $subjects) {
             if (! in_array($gradeLevelId, $gradeLevelIds, true)) {
@@ -1031,6 +1189,89 @@ class KurikulumController extends Controller
         }
 
         return ['diubah' => $diubah, 'rombel' => $rombel, 'guru' => $guru];
+    }
+
+    /**
+     * Simpan JP per BARIS Peta (mapel × tingkat × jurusan).
+     *
+     * @param  array<string, int|string|null>  $jpStruktur
+     * @param  array<int, string>  $subjectIds
+     * @param  array<int, string>  $gradeLevelIds
+     * @return array{diubah: int, rombel: int, guru: int, structure_ids: array<int, string>}
+     */
+    private function simpanJpPerStruktur(
+        array $jpStruktur,
+        string $academicYearId,
+        array $subjectIds,
+        array $gradeLevelIds,
+        SubjectHoursSynchronizer $synchronizer,
+    ): array {
+        $hasil = ['diubah' => 0, 'rombel' => 0, 'guru' => 0, 'structure_ids' => []];
+
+        if ($jpStruktur === []) {
+            return $hasil;
+        }
+
+        try {
+            $rows = GradeLevelSubject::query()
+                ->whereIn('id', array_keys($jpStruktur))
+                ->get();
+
+            foreach ($rows as $row) {
+                $hours = $jpStruktur[$row->id] ?? null;
+
+                if ($hours === null || $hours === '') {
+                    continue;
+                }
+
+                if (! in_array($row->grade_level_id, $gradeLevelIds, true)
+                    || ! in_array($row->subject_id, $subjectIds, true)) {
+                    continue;
+                }
+
+                $sebar = $synchronizer->applyStructureHours($row->id, (int) $hours);
+
+                $hasil['diubah']++;
+                $hasil['rombel'] += $sebar['rombel'];
+                $hasil['guru'] += $sebar['guru'];
+                $hasil['structure_ids'][] = $row->id;
+            }
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Id tingkat yang disebut pada kunci per baris.
+     *
+     * Kunci normal adalah id baris Peta; kunci "tingkat|mapel|jurusan" tetap
+     * diterima untuk klien lama.
+     *
+     * @param  array<string, int|string|null>  $jpStruktur
+     * @return array<int, string>
+     */
+    private function gradeLevelIdsDariStruktur(array $jpStruktur): array
+    {
+        if ($jpStruktur === []) {
+            return [];
+        }
+
+        $keys = array_map('strval', array_keys($jpStruktur));
+
+        $ids = array_values(array_filter(
+            GradeLevelSubject::query()->whereIn('id', $keys)->pluck('grade_level_id')->all()
+        ));
+
+        $dariKunci = collect($keys)
+            ->map(fn ($key) => explode('|', $key))
+            ->filter(fn ($parts) => count($parts) === 3)
+            ->map(fn ($parts) => $parts[1])
+            ->all();
+
+        return array_values(array_unique(array_merge($ids, $dariKunci)));
     }
 
     /**

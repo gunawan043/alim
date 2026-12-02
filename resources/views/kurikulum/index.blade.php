@@ -386,7 +386,8 @@
                             @forelse($rows as $row)
                                 <tr data-peta-row
                                     data-grade="{{ $row['grade_level_id'] }}"
-                                    data-subject="{{ $row['subject_id'] }}">
+                                    data-subject="{{ $row['subject_id'] }}"
+                                    data-structure="{{ $row['structure_id'] }}">
                                     <td class="fw-medium">{{ $row['grade'] }}</td>
                                     <td class="text-center">
                                         @if($row['fase'])
@@ -398,16 +399,20 @@
                                     <td class="text-center">{{ $row['subject'] }}</td>
                                     <td class="text-center peta-col-jp">
                                         @if($canEditJp ?? false)
+                                            {{-- Satu kotak JP per BARIS Peta. Mapel yang dipecah per
+                                                 jurusan punya baris sendiri, jadi JP IPA dan JP
+                                                 Bahasa tidak saling menimpa. --}}
                                             <input type="number"
                                                    form="petaForm"
-                                                   name="jp[{{ $row['grade_level_id'] }}][{{ $row['subject_id'] }}]"
+                                                   name="jp_struktur[{{ $row['structure_id'] }}]"
                                                    value="{{ $row['weekly_hours'] }}"
                                                    min="0" max="40" step="1"
                                                    class="form-control form-control-sm text-center jp-input"
                                                    data-order-field="jp"
                                                    data-grade="{{ $row['grade_level_id'] }}"
+                                                   data-subject="{{ $row['subject_id'] }}"
                                                    style="width:80px;margin:0 auto"
-                                                   title="JP per minggu untuk mapel ini di tingkat {{ $row['grade'] }}">
+                                                   title="JP per minggu untuk {{ $row['subject'] }}@if(filled($row['track'] ?? null)) · jurusan {{ strtoupper((string) $row['track']) }}@endif di tingkat {{ $row['grade'] }}">
                                         @else
                                             <span class="fw-semibold">{{ $row['weekly_hours'] }}</span>
                                         @endif
@@ -698,21 +703,31 @@
             return;
         }
 
-        const bySubject = new Map(rows.map((row) => [row.dataset.subject, row]));
+        // Satu mapel bisa punya beberapa baris (per jurusan): semuanya
+        // dipindah berurutan, dan urutan rapor ikut disamakan.
+        const bySubject = new Map();
+        rows.forEach((row) => {
+            if (!bySubject.has(row.dataset.subject)) {
+                bySubject.set(row.dataset.subject, []);
+            }
+            bySubject.get(row.dataset.subject).push(row);
+        });
         const anchor = rows[0].parentNode;
 
         subjects.forEach((item) => {
-            const row = bySubject.get(item.id);
-            if (!row) {
+            const group = bySubject.get(item.id);
+            if (!group) {
                 return;
             }
 
-            const input = row.querySelector('[data-order-field="urutan"]');
-            if (input) {
-                input.value = item.sort_order === null || item.sort_order === undefined ? '' : item.sort_order;
-            }
+            group.forEach((row) => {
+                const input = row.querySelector('[data-order-field="urutan"]');
+                if (input) {
+                    input.value = item.sort_order === null || item.sort_order === undefined ? '' : item.sort_order;
+                }
 
-            anchor.appendChild(row);
+                anchor.appendChild(row);
+            });
         });
     }
 })();

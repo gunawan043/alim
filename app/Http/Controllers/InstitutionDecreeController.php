@@ -330,10 +330,12 @@ class InstitutionDecreeController extends Controller
             $pendampingSubjects = $subjects->pluck('id')->map(fn ($id) => (string) $id)->all();
 
             // JP per mapel untuk tingkat kelas pada tahun ajaran SK ini.
+            // Mapel berjurusan punya JP sendiri: kunci "tingkat|mapel|jurusan".
+            // Penghitungan pendamping memilih baris sesuai jurusan rombel.
             $pendampingHoursByGrade = GradeLevelSubject::query()
                 ->when($selectedAyId, fn ($q) => $q->forAcademicYear($selectedAyId)->orderByAcademicYearFirst())
-                ->get(['subject_id', 'grade_level_id', 'allocation_hours'])
-                ->groupBy(fn ($row) => $row->grade_level_id.'|'.$row->subject_id)
+                ->get(['subject_id', 'grade_level_id', 'allocation_hours', 'track'])
+                ->groupBy(fn ($row) => $row->grade_level_id.'|'.$row->subject_id.'|'.(string) $row->track)
                 ->map(fn ($rows) => (int) $rows->first()->allocation_hours)
                 ->all();
 
