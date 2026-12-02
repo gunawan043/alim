@@ -65,39 +65,22 @@ class KembalikanTugasSk extends Command
             ->whereIn('teacher_id', array_column($asli, 'teacher_id'))->count();
         $this->line("baris tugas produksi pada TA ini: {$calon} · di antaranya milik guru SK ini: {$guruTugas}");
 
-        $terikat = 0;
+        // Data lama tidak pernah ditimpa: tugas yang dianggap sama (guru ×
+        // nama tugas × rombel) dibiarkan apa adanya, dan baris backup yang
+        // tidak ada padanannya dibuat BARU dengan id baru.
         $dibuat = 0;
-        $tanpaCalon = [];
+        $dilewati = 0;
 
         foreach ($asli as $row) {
-            $ada = OtherTeacherTask::where('teacher_id', $row['teacher_id'])
+            $sudahAda = OtherTeacherTask::where('teacher_id', $row['teacher_id'])
                 ->where('task_name', $row['task_name'])
                 ->whereRaw("ifnull(study_group_id, '') = ?", [$row['rombel']])
                 ->where('academic_year_id', $decree->academic_year_id)
                 ->where('is_active', true)
-                ->first();
+                ->exists();
 
-            if ($ada) {
-                if ((string) $ada->decree_id === (string) $decree->id) {
-                    continue;
-                }
-
-                if (! $this->option('dry-run')) {
-                    $ada->forceFill(['decree_id' => $decree->id])->save();
-                }
-                $terikat++;
-
-                continue;
-            }
-
-            $calon = OtherTeacherTask::where('teacher_id', $row['teacher_id'])
-                ->where('task_name', $row['task_name'])
-                ->where('academic_year_id', $decree->academic_year_id)
-                ->where('is_active', true)
-                ->get();
-
-            if ($calon->isEmpty()) {
-                $tanpaCalon[] = $row['task_name'];
+            if ($sudahAda) {
+                $dilewati++;
 
                 continue;
             }
@@ -121,10 +104,7 @@ class KembalikanTugasSk extends Command
             $dibuat++;
         }
 
-        $this->info(($this->option('dry-run') ? '[dry-run] ' : '')."dipindah: {$terikat} · dibuat: {$dibuat}");
-        foreach ($tanpaCalon as $nama) {
-            $this->warn('  tidak ada baris di produksi: '.$nama);
-        }
+        $this->info(($this->option('dry-run') ? '[dry-run] ' : '')."dibuat: {$dibuat} · dilewati (sudah ada): {$dilewati}");
 
         return self::SUCCESS;
     }
