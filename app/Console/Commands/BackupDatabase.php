@@ -175,9 +175,35 @@ class BackupDatabase extends Command
             throw new \RuntimeException('File SQLite tidak ditemukan: '.$database);
         }
 
-        File::copy($database, $target);
+        // Salinan berkas biasa bisa menangkap database di tengah penulisan
+        // (isi tidak konsisten) dan berbagi kunci tulis dengan web. `sqlite3
+        // .backup` memakai backup API sehingga snapshot konsisten tanpa
+        // menghentikan pengguna.
+        try {
+            $this->salinLewatBackupApi($database, $target);
 
-        return $target;
+            return $target;
+        } catch (\Throwable $e) {
+            @unlink($target);
+            throw new \RuntimeException('Backup SQLite gagal: '.$e->getMessage(), 0, $e);
+        }
+    }
+
+    /**
+     * Snapshot SQLite lewat CLI `.backup` — cara yang aman saat database
+     * sedang ditulis (salinan berkas mentah bisa rusak/tidak konsisten).
+     */
+    private function salinLewatBackupApi(string $database, string $target): void
+    {
+        $hasil = Process::timeout(300)->run([
+            'sqlite3', $database, '.backup '.$target,
+        ]);
+
+        clearstatcache(true, $target);
+
+        if (! $hasil->successful() || ! is_file($target) || filesize($target) === 0) {
+            throw new \RuntimeException('sqlite3 .backup gagal: '.trim($hasil->errorOutput().$hasil->output()));
+        }
     }
 
     private function backupFiles(string $target): ?string
@@ -241,13 +267,16 @@ class BackupDatabase extends Command
     private function prune(int $keep): void
     {
         $keep = max(1, $keep);
+        // Backup lama dipisah per jenis: yang dihitung sebagai jatah hanya
+        // ".sqlite"/".sql.gz". Ikutannya (.sha256, _files.zip) dihapus bersama
+        // berkas induknya dan tidak memakan jatah.
         $files = collect(File::glob(storage_path('app/backups').'/backup_*'))
-            ->reject(fn ($file) => str_ends_with($file, '.sha256'))
+            ->filter(fn ($file) => preg_match('/\.(sqlite|sql\.gz)$/', $file) === 1)
             ->sortByDesc(fn ($file) => File::lastModified($file))
             ->values();
 
         foreach ($files->slice($keep) as $file) {
-            File::delete($file, $file.'.sha256');
+            File::delete($file, $file.'.sha256', preg_replace('/\.(sqlite|sql\.gz)$/', '_files.zip', $file));
         }
     }
 }

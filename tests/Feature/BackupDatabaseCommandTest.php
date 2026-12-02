@@ -16,7 +16,7 @@ use Tests\TestCase;
  *  - kata sandi tidak pernah menjadi argumen perintah maupun nilai environment;
  *  - berkas opsi sementara berpermisi 0600 selama proses dump berjalan;
  *  - berkas sementara dihapus, baik dump sukses maupun gagal;
- *  - jalur SQLite tidak berubah (menyalin berkas, tanpa proses eksternal).
+ *  - SQLite memakai `sqlite3 .backup` (backup API), bukan salinan berkas.
  */
 class BackupDatabaseCommandTest extends TestCase
 {
@@ -162,17 +162,44 @@ class BackupDatabaseCommandTest extends TestCase
         $this->assertFalse($o['exists_after']);
     }
 
-    public function test_sqlite_path_still_copies_file_without_external_process(): void
+    public function test_sqlite_backup_memakai_backup_api_bukan_salinan_berkas(): void
     {
         $source = tempnam(sys_get_temp_dir(), 'alim-sqlite-src');
-        file_put_contents($source, 'SQLite format 3'.str_repeat("\0", 84));
+        // Database SQLite sungguhan dengan satu tabel, supaya `.backup` valid.
+        $pdo = new \PDO('sqlite:'.$source);
+        $pdo->exec('create table t (id integer primary key, nilai text)');
+        $pdo->exec("insert into t (nilai) values ('baris-uji')");
+        $pdo = null;
 
         config()->set('database.connections.sqlite_probe', [
             'driver' => 'sqlite',
             'database' => $source,
         ]);
 
-        Process::preventStrayProcesses();
+        Process::swap(new class extends PendingProcess
+        {
+            public array $commands = [];
+
+            public function __construct()
+            {
+                parent::__construct(app(Factory::class));
+            }
+
+            public function run(array|string|null $command = null, ?callable $output = null)
+            {
+                $this->commands[] = $command;
+
+                // Tiru `sqlite3 <db> ".backup <target>"` dengan backup API.
+                $parts = (array) $command;
+                $db = new \PDO('sqlite:'.$parts[1]);
+                $db->exec('vacuum into '.escapeshellarg(trim(substr($parts[2], strlen('.backup ')))));
+
+                $process = new \Symfony\Component\Process\Process($parts);
+                $process->run();
+
+                return new \Illuminate\Process\ProcessResult($process, 0, '', '');
+            }
+        });
 
         $command = app(BackupDatabase::class);
         $ref = new ReflectionMethod($command, 'backupSqlite');
@@ -182,8 +209,10 @@ class BackupDatabaseCommandTest extends TestCase
         $returned = $ref->invoke($command, 'sqlite_probe', $target);
 
         $this->assertSame($target, $returned);
-        $this->assertSame(hash_file('sha256', $source), hash_file('sha256', $target));
-        $this->assertSame(file_get_contents($source), file_get_contents($target));
+        $this->assertFileExists($target);
+
+        $salinan = new \PDO('sqlite:'.$target);
+        $this->assertSame('baris-uji', $salinan->query('select nilai from t')->fetchColumn());
 
         @unlink($source);
         @unlink($target);
