@@ -81,7 +81,7 @@
                                             <i class="ri-pencil-line"></i>
                                         </button>
                                         <form method="POST" action="{{ route('user.schools.satuan-kerja.other-tasks.destroy', ['workUnitId' => $workUnitId, 'userId' => $userId, 'id' => $task->id]) }}"
-                                              class="d-inline" onsubmit="return confirm('Hapus tugas ini?')">
+                                              class="d-inline" onsubmit="return confirm('Hapus tugas {{ $task->task_name }}{{ $task->teacher?->name ? ' milik '.$task->teacher->name : '' }}? Tugas ini juga hilang dari SK yang memuatnya.')">
                                             @csrf @method('DELETE')
                                             <button type="button" class="btn btn-soft-danger btn-sm delete-btn">
                                                 <i class="ri-delete-bin-line"></i>
