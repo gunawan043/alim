@@ -364,7 +364,9 @@ class DormitoryPlacementImportTest extends TestCase
 
         $this->get(route('user.asrama.imports.index', ['userId' => $this->admin->id, 'asramaUuid' => $this->dormitory->id]))
             ->assertOk()
-            ->assertSee('Import Penempatan Santri');
+            ->assertSee('Penempatan Santri')
+            ->assertSee('Klik atau seret berkas template yang sudah diisi')
+            ->assertSee('Pratinjau Penempatan');
 
         $this->get(route('user.asrama.imports.placement.template', ['userId' => $this->admin->id, 'asramaUuid' => $this->dormitory->id]))
             ->assertOk()
