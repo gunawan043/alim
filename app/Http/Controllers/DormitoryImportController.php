@@ -19,12 +19,16 @@ class DormitoryImportController extends Controller
     public function index(Request $request, string $userId, string $asramaUuid)
     {
         $dormitory = $this->authorizedDormitory($asramaUuid);
+        $reader = new DormitoryPlacementReader($dormitory);
+        $students = $reader->students();
 
         return view('dormitory.imports.index', [
             'dormitory' => $dormitory,
             'userId' => $userId,
             'roomCount' => DormitoryRoom::where('dormitory_id', $asramaUuid)->count(),
             'wingCount' => DormitoryWing::where('dormitory_id', $asramaUuid)->count(),
+            'studentCount' => $students->count(),
+            'unplacedCount' => $students->filter(fn ($row) => $row['km'] === '')->count(),
         ]);
     }
 

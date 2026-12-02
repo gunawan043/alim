@@ -17,7 +17,7 @@
             'unchecked' => ['Dikeluarkan', 'warning'],
             'unchanged' => ['Tetap (sudah sesuai)', 'secondary'],
             'invalid' => ['Ditolak', 'danger'],
-            'empty' => ['Dibiar kosong', 'light'],
+            'empty' => ['Dibiarkan kosong', 'secondary'],
         ];
         $totalChanges = ($summary['placed'] ?? 0) + ($summary['moved'] ?? 0) + ($summary['unchecked'] ?? 0);
     @endphp
@@ -41,7 +41,7 @@
                 @endif
             @endforeach
 
-            <div class="ms-auto d-flex gap-2">
+            <div class="d-flex flex-wrap gap-2 ms-auto">
                 <form method="POST"
                       action="{{ route('user.asrama.imports.placement.apply', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">
                     @csrf
@@ -112,9 +112,9 @@
                     <p class="text-muted mb-0 small">Seluruh GTK satuan kerja asrama ini + wali kamar yang ditugaskan.</p>
                 </div>
                 <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
-                            <thead class="table-light">
+                    <div class="table-responsive" style="max-height: 420px;">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light" style="position: sticky; top: 0; z-index: 1;">
                                 <tr>
                                     <th>Nama</th>
                                     <th>Peran</th>
@@ -129,6 +129,9 @@
                                         <td class="small text-muted">{{ $person['kamar'] }}</td>
                                     </tr>
                                 @endforeach
+                                @if (count($staff) === 0)
+                                    <tr><td colspan="3" class="text-center text-muted small py-3">Belum ada GTK terdaftar di satuan kerja asrama ini.</td></tr>
+                                @endif
                             </tbody>
                         </table>
                     </div>
