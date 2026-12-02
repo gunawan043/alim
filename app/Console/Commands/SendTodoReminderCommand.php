@@ -35,6 +35,7 @@ class SendTodoReminderCommand extends Command
 
         $todos = Todo::needsReminder()
             ->with(['owner', 'delegatedByUser'])
+            ->whereNotNull('owner_id')
             ->whereDoesntHave('comments', function ($q) {
                 $q->where('created_at', '>=', now()->subHours(12));
             })
@@ -91,6 +92,8 @@ class SendTodoReminderCommand extends Command
                         ? "Tugas '{$todo->title}' sudah melewati tenggat ({$dueText}). Segera selesaikan tugas ini."
                         : "Pengingat: tugas '{$todo->title}' memiliki tenggat pada {$dueText}. Prioritas: {$todo->priorityLabel}.",
                     'action' => 'view',
+                    // Tautan butuh id user pemilik; todo tanpa pemilik dilewati
+                    // di atas supaya tidak memicu UrlGenerationException.
                     'action_url' => route('user.todos.index', ['userId' => $todo->owner_id]),
                     'action_text' => 'Lihat Detail',
                     'reference_type' => Todo::class,
