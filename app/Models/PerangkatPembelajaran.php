@@ -110,6 +110,8 @@ class PerangkatPembelajaran extends Model
         'identifikasi_peserta_didik' => 'Peserta Didik',
         'identifikasi_materi' => 'Materi',
         'profil_lulusan' => 'Profil Lulusan',
+        'capaian_pembelajaran' => 'Capaian Pembelajaran',
+        'tujuan_pembelajaran' => 'Tujuan Pembelajaran',
         'topik' => 'Topik',
         'lintas_disiplin' => 'Lintas Disiplin Ilmu',
         'praktik_pedagogik' => 'Praktik Pedagogik',
@@ -152,6 +154,31 @@ class PerangkatPembelajaran extends Model
         'kbc_diferensiasi' => 'Diferensiasi Pembelajaran',
         'merdeka_pemahaman_bermakna' => 'Pemahaman Bermakna (Merdeka)',
         'merdeka_pertanyaan_pemantik' => 'Pertanyaan Pemantik (Merdeka)',
+    ];
+
+    /**
+     * Kolom yang bisa berbeda tiap pertemuan. Desain tersimpan tetap satu set
+     * teks per dokumen; isian per pertemuan digabung dengan label
+     * "Pertemuan N — …" sehingga data tiap pertemuan tidak hilang.
+     */
+    const DESAIN_PERTEMUAN = [
+        'identifikasi_peserta_didik' => 'Peserta Didik',
+        'identifikasi_materi' => 'Materi Pelajaran',
+        'profil_lulusan' => 'Dimensi Profil Lulusan',
+        'capaian_pembelajaran' => 'Capaian Pembelajaran',
+        'tujuan_pembelajaran' => 'Tujuan Pembelajaran',
+        'topik' => 'Topik Pembelajaran',
+        'lintas_disiplin' => 'Lintas Disiplin Ilmu',
+        'praktik_pedagogik' => 'Praktik Pedagogik',
+        'kemitraan_pembelajaran' => 'Kemitraan Pembelajaran',
+        'lingkungan_pembelajaran' => 'Lingkungan Pembelajaran',
+        'pemanfaatan_digital' => 'Pemanfaatan Digital',
+        'kegiatan_awal' => 'Kegiatan Awal',
+        'kegiatan_inti' => 'Kegiatan Inti',
+        'penutup' => 'Kegiatan Penutup',
+        'asesmen_awal_instrumen' => 'Asesmen Awal',
+        'asesmen_proses_instrumen' => 'Asesmen Proses',
+        'asesmen_akhir_instrumen' => 'Asesmen Akhir',
     ];
 
     /**
@@ -444,7 +471,43 @@ class PerangkatPembelajaran extends Model
         return array_values(array_unique(array_merge(
             array_keys(self::DESAIN_SECTIONS),
             array_keys(self::SECTIONS_RPM),
+            array_keys(self::DESAIN_PERTEMUAN),
         )));
+    }
+
+    /**
+     * Ubah isian per pertemuan menjadi satu nilai per kunci desain.
+     *
+     * Satu nilai → dipakai apa adanya. Banyak nilai → digabung sebagai
+     * "Pertemuan 1 — …" per baris, supaya tiap pertemuan tetap terbaca
+     * (mis. pada cetak/lihat RPM dan saat editor menyimpan ulang).
+     *
+     * @param  array<int, array<string, mixed>>  $pertemuan
+     * @return array<string, string|null>
+     */
+    public static function gabungPertemuan(array $pertemuan): array
+    {
+        $hasil = [];
+
+        foreach (array_keys(self::DESAIN_PERTEMUAN) as $key) {
+            $values = [];
+            foreach ($pertemuan as $index => $baris) {
+                $value = trim((string) ($baris[$key] ?? ''));
+                if ($value !== '') {
+                    $values[(int) $index + 1] = $value;
+                }
+            }
+
+            if ($values === []) {
+                continue;
+            }
+
+            $hasil[$key] = count($values) === 1 && isset($values[1])
+                ? reset($values)
+                : implode("\n", array_map(fn ($no, $value) => "Pertemuan {$no} — {$value}", array_keys($values), $values));
+        }
+
+        return $hasil;
     }
 
     /**
@@ -607,6 +670,12 @@ class PerangkatPembelajaran extends Model
     public function mergeDesain(array $input): array
     {
         $desain = is_array($this->desain) ? $this->desain : [];
+
+        // `pertemuan` (isian per pertemuan) diterjemahkan ke kunci desain.
+        if (is_array($input['pertemuan'] ?? null)) {
+            $input = array_merge($input, self::gabungPertemuan($input['pertemuan']));
+        }
+        unset($input['pertemuan']);
 
         foreach ($input as $key => $value) {
             if (! in_array($key, self::allDesainKeys(), true)) {

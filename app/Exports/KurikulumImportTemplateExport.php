@@ -62,17 +62,11 @@ class KurikulumImportTemplateExport
             'Tahun Ajaran', 'Semester', 'Kode Mapel', 'Mapel', 'Kelas', 'Kode TP', 'Urutan', 'JP', 'Catatan',
         ], [16, 12, 14, 28, 14, 14, 10, 10, 40], 'Item ATP. Jika satu ATP memiliki baris di sheet ini, seluruh item ATP tersebut diganti dengan daftar di sini.');
 
-        $this->buildDataSheet($spreadsheet->createSheet()->setTitle('PERANGKAT'), 'PERANGKAT', [
-            'Tahun Ajaran', 'Semester', 'Kode Mapel', 'Mapel', 'Kelas', 'Rombel', 'Guru', 'Judul', 'Tipe', 'Status', 'Catatan', 'Desain JSON',
-        ], [16, 12, 14, 28, 14, 14, 28, 40, 12, 12, 40, 60], 'Perangkat/RPM. Kunci: Mapel + Kelas + TA + Semester (satu dokumen current). Desain JSON opsional; hanya kunci desain yang dikenal yang dipakai.');
+        $this->buildPerangkatSheet($spreadsheet->createSheet()->setTitle('PERANGKAT'));
 
-        $this->buildDataSheet($spreadsheet->createSheet()->setTitle('PROTA'), 'PROTA', [
-            'Tahun Ajaran', 'Semester', 'Kode Mapel', 'Mapel', 'Kelas', 'Guru', 'Status', 'Catatan',
-        ], [16, 12, 14, 28, 14, 28, 12, 40], 'PROTA dibuat dari ATP. Jika sudah ada dan opsi perbarui aktif, item PROTA disinkronkan ulang dari ATP.');
+        $this->buildProtaSheet($spreadsheet->createSheet()->setTitle('PROTA'));
 
-        $this->buildDataSheet($spreadsheet->createSheet()->setTitle('PROSEM'), 'PROSEM', [
-            'Tahun Ajaran', 'Semester', 'Kode Mapel', 'Mapel', 'Kelas', 'Guru', 'Status', 'Catatan',
-        ], [16, 12, 14, 28, 14, 28, 12, 40], 'PROSEM dibuat dari PROTA dan Pekan Efektif. Jika sudah ada, distribusi disinkronkan ulang.');
+        $this->buildProsemSheet($spreadsheet->createSheet()->setTitle('PROSEM'));
 
         $this->buildGuideSheet($spreadsheet->createSheet()->setTitle('PETUNJUK'));
         $this->buildSubjectReference($spreadsheet->createSheet()->setTitle('REF_MAPEL'));
@@ -94,6 +88,106 @@ class KurikulumImportTemplateExport
         return response()->download($path, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ])->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Sheet PERANGKAT — satu baris = satu pertemuan.
+     *
+     * Kolom identitas cukup diisi pada baris pertemuan 1; baris berikutnya
+     * melanjutkan dokumen yang sama.
+     */
+    private function buildPerangkatSheet(Worksheet $sheet): void
+    {
+        $headers = [
+            'Tahun Ajaran', 'Semester', 'Mapel', 'Kelas', 'Guru', 'Judul RPM',
+            'Pertemuan', 'Peserta Didik', 'Materi Pelajaran', 'Dimensi Profil Lulusan',
+            'Capaian Pembelajaran', 'Tujuan Pembelajaran', 'Topik Pembelajaran',
+            'Lintas Disiplin Ilmu', 'Praktik Pedagogik', 'Kemitraan Pembelajaran',
+            'Lingkungan Pembelajaran', 'Pemanfaatan Digital',
+            'Kegiatan Awal', 'Kegiatan Inti', 'Kegiatan Penutup',
+            'Asesmen Awal', 'Asesmen Proses', 'Asesmen Akhir',
+        ];
+        $widths = [
+            16, 12, 24, 12, 26, 34,
+            11, 30, 30, 26,
+            34, 34, 26,
+            24, 26, 26,
+            26, 24,
+            40, 48, 32,
+            28, 28, 28,
+        ];
+
+        $this->writeHeader($sheet, $headers, $widths);
+        $sheet->freezePane('H2');
+        $sheet->setAutoFilter('A1:'.self::columnLetter(count($headers)).'1');
+
+        $contoh = [
+            [
+                $this->academicYear?->name, $this->semester, 'Nama Mapel', 'Nama Kelas', $this->onlyTeacher?->name, 'RPM Matematika Bilangan Bulat',
+                1,
+                'Peserta didik kelas 7 dengan gaya belajar visual dan kinestetik, kemampuan berhitung beragam.',
+                'Bilangan bulat dan operasinya.',
+                'Bernalar kritis; Kreatif',
+                'Peserta didik memahami operasi bilangan bulat dan menerapkannya pada situasi nyata.',
+                'Peserta didik mampu menyelesaikan operasi hitung bilangan bulat dengan tepat.',
+                'Mengenal bilangan negatif',
+                'IPA (suhu), Ekonomi (utang-piutang)',
+                'Pembelajaran berbasis masalah dengan kerja kelompok kecil.',
+                'Mengundang orang tua untuk berbagi pengalaman mencatat keuangan rumah tangga.',
+                'Kelas dengan pengaturan meja berkelompok dan pojok baca.',
+                'Tayangan garis bilangan interaktif serta kuis daring.',
+                'Apersepsi suhu udara, tujuan pembelajaran, dan pembagian kelompok.',
+                'Kelompok mengerjakan kartu soal bilangan bulat, guru memberi umpan balik bergiliran.',
+                'Merangkum simpulan bersama, refleksi singkat, dan tugas mandiri.',
+                'Kuis singkat 5 soal',
+                'Observasi diskusi kelompok dan penilaian lembar kerja',
+                'Tes tulis akhir pertemuan',
+            ],
+            [
+                null, null, null, null, null, null,
+                2,
+                null,
+                'Penjumlahan dan pengurangan bilangan bulat.',
+                null,
+                null,
+                'Peserta didik mampu menyelesaikan penjumlahan dan pengurangan bilangan bulat.',
+                'Operasi campuran',
+                null,
+                null,
+                null,
+                'Tayangan simulasi dan kalkulator daring',
+                'Mengulas kuis pertemuan sebelumnya.',
+                'Permainan garis bilangan berpasangan, dilanjutkan latihan mandiri bertingkat.',
+                'Papan hadiah kelompok, penugasan soal cerita.',
+                'Tanya jawab lisan',
+                'Dokumentasi hasil permainan',
+                'Soal cerita akhir pertemuan',
+            ],
+        ];
+
+        foreach ($contoh as $index => $row) {
+            $this->writeRow($sheet, $index + 2, $row);
+            $sheet->getRowDimension($index + 2)->setRowHeight(64);
+        }
+
+        $sheet->getStyle('A2:F2')->getFont()->setBold(true);
+        $sheet->getStyle('A2:G3')->getFill()
+            ->setFillType(Fill::FILL_SOLID)
+            ->getStartColor()->setARGB('FFE0F2FE');
+    }
+
+    private function buildProtaSheet(Worksheet $sheet): void
+    {
+        $this->buildDataSheet($sheet, 'PROTA', [
+            'Tahun Ajaran', 'Semester', 'Kode Mapel', 'Mapel', 'Kelas', 'Guru', 'Status', 'Catatan',
+        ], [16, 12, 14, 28, 14, 28, 12, 40], 'PROTA dibuat dari ATP. Jika sudah ada dan opsi perbarui aktif, item PROTA disinkronkan ulang dari ATP.');
+    }
+
+    private function buildProsemSheet(Worksheet $sheet): void
+    {
+        $this->buildDataSheet($sheet, 'PROSEM', [
+            'Tahun Ajaran', 'Semester', 'Kode Mapel', 'Mapel', 'Kelas', 'Guru', 'Status', 'Catatan',
+        ], [16, 12, 14, 28, 14, 28, 12, 40], 'PROSEM dibuat dari PROTA dan Pekan Efektif. Jika sudah ada, distribusi disinkronkan ulang.');
     }
 
     private function buildDataSheet(Worksheet $sheet, string $title, array $headers, array $widths, string $note): void
@@ -123,9 +217,11 @@ class KurikulumImportTemplateExport
             ['5.', 'ATP: kunci Mapel + Kelas + Tahun Ajaran + Semester.'],
             ['6.', 'ATP_ITEM: hanya untuk ATP yang barisnya ada di sheet ini; item lain tidak diubah.'],
             ['7.', 'PROTA/PROSEM dibuat dari ATP/PROTA. Jika sudah ada dan opsi perbarui aktif, item/distribusi disinkronkan ulang.'],
-            ['8.', 'Perangkat: satu dokumen current per Mapel + Kelas + TA + Semester. Desain JSON opsional.'],
-            ['9.', 'Data yang sudah ada diperbarui bila opsi "Perbarui data lama" dicentang; jika tidak, dilaporkan sebagai error.'],
-            ['10.', 'Baris yang gagal dilaporkan per baris; baris lain tetap diproses.'],
+            ['8.', 'PERANGKAT: SATU BARIS = SATU PERTEMUAN. Kolom Tahun Ajaran s.d. Judul RPM cukup diisi di baris pertemuan 1; baris berikutnya melanjutkan RPM yang sama.'],
+            ['9.', 'PERANGKAT: kolom Pertemuan boleh dikosongkan (urutan baris dipakai). Isian yang berbeda per pertemuan digabung otomatis; isian yang sama disimpan sekali.'],
+            ['10.', 'PERANGKAT: tipe RPM (Agama/Umum) otomatis dari jenis mapel — tidak perlu diisi.'],
+            ['11.', 'Data yang sudah ada diperbarui bila opsi "Perbarui data lama" dicentang; jika tidak, dilaporkan sebagai error.'],
+            ['12.', 'Baris yang gagal dilaporkan per baris; baris lain tetap diproses.'],
         ];
 
         $row = 3;
@@ -147,7 +243,7 @@ class KurikulumImportTemplateExport
             ['TP', 'Matematika | Kelas 7 | TP-01 | Menjelaskan operasi bilangan bulat | 4 JP'],
             ['ATP', 'Matematika | Kelas 7 | 2026/2027 | ganjil'],
             ['ATP_ITEM', 'Matematika | Kelas 7 | TP-01 | urutan 1 | 4 JP'],
-            ['PERANGKAT', 'Matematika | Kelas 7 | judul RPM | desain JSON opsional'],
+            ['PERANGKAT', 'Matematika | Kelas 7 | judul RPM | pertemuan 1 | isian kegiatan & asesmen'],
             ['PROTA/PROSEM', 'Isi setelah ATP/PROTA tersedia.'],
         ];
         foreach ($examples as [$label, $text]) {
@@ -293,7 +389,7 @@ class KurikulumImportTemplateExport
         $last = $this->columnLetter(count($values));
         $sheet->getStyle("A{$row}:{$last}{$row}")->applyFromArray([
             'font' => ['size' => 9],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF'.($row % 2 === 0 ? self::GRAY : 'FFFFFF')]],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF'.self::GRAY]],
             'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
             'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => 'FF'.self::BORDER]]],
         ]);

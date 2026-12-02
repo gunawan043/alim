@@ -64,6 +64,13 @@ class KurikulumPembelajaranTest extends TestCase
 
     private User $guru;
 
+    protected function tearDown(): void
+    {
+        \App\Observers\StudyGroupSubjectObserver::enable();
+
+        parent::tearDown();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -805,6 +812,10 @@ class KurikulumPembelajaranTest extends TestCase
 
     private function seedFixture(): void
     {
+        // Rombel & mapel tingkat dibuat sesudahnya; observer rombel cukup
+        // memakai keadaan bersih supaya baris uji tidak tertimpa sisa uji lain.
+        \App\Observers\StudyGroupSubjectObserver::enable();
+
         $workUnitId = (string) Str::uuid();
         DB::table('work_units')->insert([
             'id' => $workUnitId,
@@ -927,11 +938,15 @@ class KurikulumPembelajaranTest extends TestCase
         }
 
         // Beban JP rombel (otoritatif untuk kelas) — math 4 JP.
-        StudyGroupSubject::create([
-            'school_id' => $this->school->id,
+        // Observer rombel sudah menyusulkan baris tanpa guru; baris di sini
+        // hanya melengkapi guru, sehingga tidak bentrok dengan indeks unik
+        // (rombel + mapel + TA).
+        StudyGroupSubject::updateOrCreate([
             'academic_year_id' => $this->ay->id,
             'study_group_id' => $this->group->id,
             'subject_id' => $this->math->id,
+        ], [
+            'school_id' => $this->school->id,
             'teacher_id' => $this->guru->id,
             'weekly_hours' => 4,
             'is_active' => true,
@@ -1598,14 +1613,104 @@ class KurikulumPembelajaranTest extends TestCase
         @unlink($path);
     }
 
+    public function test_import_perangkat_satu_baris_per_pertemuan(): void
+    {
+        $this->makeTp('TP.01', 4);
+
+        AlurTujuanPembelajaran::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'subject_id' => $this->math->id,
+            'grade_level_id' => $this->grade->id,
+            'fase' => 'D',
+            'teacher_id' => $this->guru->id,
+            'status' => 'draft',
+            'total_jp' => 0,
+            'created_by' => $this->kurikulum->id,
+        ]);
+
+
+        $path = $this->makePerangkatWorkbook([
+            ['2026/2027', 'ganjil', 'Matematika', 'Kelas 7', $this->guru->name, 'RPM Bilangan Bulat',
+                1, 'Santri kelas 7', 'Bilangan bulat', 'Bernalar kritis', 'CP uji', 'TP uji', 'Bilangan negatif',
+                'IPA', 'Pembelajaran berbasis masalah', 'Orang tua', 'Kelas berkelompok', 'Kuis daring',
+                'Apersepsi', 'Kerja kelompok', 'Simpulan bersama', 'Kuis lisan', 'Observasi', 'Tes tulis'],
+            [null, null, null, null, null, null,
+                2, null, 'Penjumlahan bilangan bulat', null, null, null, null,
+                null, null, null, null, null,
+                'Mengulas pertemuan 1', 'Permainan garis bilangan', 'Penugasan rumah', 'Tanya jawab', 'Lembar kerja', 'Soal cerita'],
+        ]);
+
+        $result = (new KurikulumImport($this->school, $this->ay, 'ganjil', true, $this->guru, [$this->math->id]))
+            ->import(new UploadedFile($path, 'perangkat.xlsx', null, null, true));
+
+
+        $this->assertSame([], $result['errors']);
+        $this->assertSame(1, $result['stats']['perangkat_created']);
+
+        $perangkat = PerangkatPembelajaran::firstOrFail();
+        $this->assertSame('RPM Bilangan Bulat', $perangkat->judul);
+        $this->assertSame($this->grade->id, $perangkat->grade_level_id);
+        $this->assertSame(PerangkatPembelajaran::TIPE_UMUM, $perangkat->tipe);
+        $this->assertSame($this->guru->id, $perangkat->teacher_id);
+
+        // Isian di pertemuan 1 saja → dipakai apa adanya; isian di beberapa
+        // pertemuan → digabung berlabel pertemuan.
+        $this->assertSame('Bernalar kritis', $perangkat->desainValue('profil_lulusan'));
+        $this->assertSame('Bilangan negatif', $perangkat->desainValue('topik'));
+        $this->assertStringContainsString('Pertemuan 1 — Bilangan bulat', $perangkat->desainValue('identifikasi_materi'));
+        $this->assertStringContainsString('Pertemuan 2 — Penjumlahan bilangan bulat', $perangkat->desainValue('identifikasi_materi'));
+        $this->assertStringContainsString('Pertemuan 2 — Permainan garis bilangan', $perangkat->desainValue('kegiatan_inti'));
+
+        // Asesmen masuk baris matriks yang tepat dan jenisnya terisi.
+        $matrix = $perangkat->assessmentMatrix();
+        $this->assertStringContainsString('Pertemuan 2 — Soal cerita', $matrix['akhir']['instrumen']);
+        $this->assertSame('Awal Pembelajaran', $matrix['awal']['jenis']);
+
+        // Simpan ulang dari editor tidak menghapus isian hasil import.
+        $perangkat->update(['desain' => $perangkat->mergeDesain(['topik' => 'Topik dari editor'])]);
+
+        $perangkat->refresh();
+        $this->assertSame('Topik dari editor', $perangkat->desainValue('topik'));
+        $this->assertStringContainsString('Pertemuan 2 — Permainan garis bilangan', $perangkat->desainValue('kegiatan_inti'));
+
+        @unlink($path);
+    }
+
+    /**
+     * Workbook minimal berisi sheet PERANGKAT format per pertemuan.
+     *
+     * @param  array<int, array<int, mixed>>  $rows
+     */
+    private function makePerangkatWorkbook(array $rows): string
+    {
+        $book = new Spreadsheet;
+        $sheet = $book->getActiveSheet()->setTitle('PERANGKAT');
+        $sheet->fromArray([
+            'Tahun Ajaran', 'Semester', 'Mapel', 'Kelas', 'Guru', 'Judul RPM',
+            'Pertemuan', 'Peserta Didik', 'Materi Pelajaran', 'Dimensi Profil Lulusan',
+            'Capaian Pembelajaran:', 'Tujuan Pembelajaran', 'Topik Pembelajaran',
+            'Lintas Disiplin Ilmu', 'Praktik Pedagogik', 'Kemitraan Pembelajaran',
+            'Lingkungan Pembelajaran', 'Pemanfaatan Digital',
+            'Kegiatan Awal', 'Kegiatan Inti', 'Kegiatan Penutup',
+            'Asesmen Awal:', 'Asesmen Proses', 'Asesmen Akhir',
+        ], null, 'A1');
+        $sheet->fromArray($rows, null, 'A2');
+
+        $path = tempnam(sys_get_temp_dir(), 'perangkat_import_').'.xlsx';
+        IOFactory::createWriter($book, 'Xlsx')->save($path);
+
+        return $path;
+    }
+
     /**
      * Workbook minimal berisi sheet CP untuk uji import.
      *
      * @param  array<int, array<int, mixed>>  $rows
      */
     private function makeCpWorkbook(array $rows): string
-    {
-        $book = new Spreadsheet;
+    {        $book = new Spreadsheet;
         $sheet = $book->getActiveSheet()->setTitle('CP');
         $sheet->fromArray([
             'Tahun Ajaran', 'Kode Mapel', 'Mapel', 'Fase', 'Elemen', 'Deskripsi', 'Urutan', 'Aktif',

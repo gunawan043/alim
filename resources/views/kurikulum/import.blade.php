@@ -184,7 +184,7 @@
                         <li class="mb-1"><strong>TP</strong> — mapel + kelas + kode TP + TA + semester; terhubung ke CP.</li>
                         <li class="mb-1"><strong>ATP</strong> — mapel + kelas + TA + semester.</li>
                         <li class="mb-1"><strong>ATP_ITEM</strong> — kode TP + urutan + JP; item ATP diganti bila baris tersedia.</li>
-                        <li class="mb-1"><strong>PERANGKAT</strong> — satu dokumen current per mapel + kelas + TA + semester.</li>
+                        <li class="mb-1"><strong>PERANGKAT</strong> — satu baris = satu pertemuan. Identitas (TA, Mapel, Kelas, Guru, Judul RPM) cukup di baris pertemuan 1; isian kegiatan &amp; asesmen per pertemuan digabung otomatis.</li>
                         <li class="mb-1"><strong>PROTA</strong> — dari ATP; item disinkronkan dari ATP.</li>
                         <li><strong>PROSEM</strong> — dari PROTA; distribusi mengikuti Pekan Efektif.</li>
                     </ol>

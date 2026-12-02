@@ -12,7 +12,6 @@ use App\Models\PerangkatPembelajaran;
 use App\Models\Prosem;
 use App\Models\Prota;
 use App\Models\School;
-use App\Models\StudyGroup;
 use App\Models\Subject;
 use App\Models\TujuanPembelajaran;
 use App\Models\User;
@@ -34,6 +33,9 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  */
 class KurikulumImport
 {
+    /** Kolom identitas dokumen perangkat (cukup di baris pertemuan pertama). */
+    private const PERANGKAT_IDENTITAS = ['tahun_ajaran', 'semester', 'kode_mapel', 'mapel', 'kelas', 'guru', 'judul_rpm', 'judul', 'catatan'];
+
     private School $school;
 
     private ?AcademicYear $defaultAcademicYear;
@@ -70,9 +72,6 @@ class KurikulumImport
 
     /** @var array<string, array<int, User>> */
     private array $usersByName = [];
-
-    /** @var array<string, array<int, StudyGroup>> */
-    private array $groupsByYear = [];
 
     private array $errors = [];
 
@@ -383,91 +382,215 @@ class KurikulumImport
 
     private function processPerangkat(array $rows): void
     {
+        $groups = [];
+        $context = null;
+
         foreach ($rows as $row) {
-            $rowNumber = $row['__row'];
+            // Kolom identitas hanya wajib di baris pertama dokumen; baris
+            // pertemuan berikutnya mewarisi konteks dari baris sebelumnya.
+            if ($this->hasAnyValue($row, self::PERANGKAT_IDENTITAS)) {
+                $context = $this->perangkatContext($row);
+            } elseif ($context === null) {
+                $this->errors[] = "Sheet PERANGKAT baris {$row['__row']}: Tahun Ajaran, Mapel, Kelas, dan Judul RPM wajib diisi pada baris pertama dokumen.";
 
+                continue;
+            }
+
+            $groups[$context['key']]['context'] ??= $context;
+            $groups[$context['key']]['rows'][] = $row;
+        }
+
+        foreach ($groups as $key => $group) {
             try {
-                $ay = $this->resolveAcademicYear($row);
-                $semester = $this->resolveSemester($row);
-                $subject = $this->resolveSubject($row);
-                $grade = $this->resolveGrade($row);
-                $atp = $this->findAtp($subject, $grade, $ay, $semester);
-
-                if ($atp === null) {
-                    throw new \RuntimeException('ATP belum ada untuk mapel/kelas/TA/semester ini.');
-                }
-
-                if (app(PerangkatFormatResolver::class)->resolve($subject) === PerangkatFormatResolver::TAHFIDZ) {
-                    throw new \RuntimeException('Perangkat mapel Tahfidz disusun melalui modul RPP Tahfizh, bukan import ini.');
-                }
-
-                $judul = trim((string) ($row['judul'] ?? ''));
-                if ($judul === '') {
-                    throw new \RuntimeException('judul wajib diisi.');
-                }
-
-                $teacher = $this->resolveTeacher($row) ?: $this->user;
-                $group = $this->resolveGroup($row, $ay);
-                $tipe = $this->normalizeStatus($row['tipe'] ?? 'umum', ['umum', 'agama']);
-                $status = $this->normalizeStatus($row['status'] ?? 'draft', ['draft', 'final']);
-
-                $existing = PerangkatPembelajaran::where('school_id', $this->school->id)
-                    ->where('academic_year_id', $ay->id)
-                    ->where('semester', $semester)
-                    ->where('subject_id', $subject->id)
-                    ->where('grade_level_id', $grade?->id)
-                    ->where('is_current', true)
-                    ->first();
-
-                if ($existing && ! $this->updateExisting) {
-                    throw new \RuntimeException('Perangkat untuk konteks ini sudah ada. Aktifkan "Perbarui data lama".');
-                }
-                if ($existing && $existing->isLocked()) {
-                    throw new \RuntimeException('Perangkat sudah final/terkunci dan tidak dapat diubah lewat import.');
-                }
-
-                $desain = $existing?->desain ?: PerangkatPembelajaran::defaultDesain();
-                $rawDesain = trim((string) ($row['desain_json'] ?? ''));
-                if ($rawDesain !== '') {
-                    $decoded = json_decode($rawDesain, true);
-                    if (! is_array($decoded)) {
-                        throw new \RuntimeException('desain_json tidak valid.');
-                    }
-                    $desain = array_merge($desain, array_intersect_key($decoded, $desain));
-                }
-
-                $payload = [
-                    'atp_id' => $atp->id,
-                    'study_group_id' => $group?->id,
-                    'teacher_id' => $teacher->id,
-                    'judul' => $judul,
-                    'tipe' => $tipe,
-                    'status' => $status,
-                    'catatan' => trim((string) ($row['catatan'] ?? '')) ?: null,
-                    'desain' => $desain,
-                ];
-
-                if ($existing) {
-                    $existing->update($payload);
-                    $this->stats['perangkat_updated']++;
-                } else {
-                    PerangkatPembelajaran::create(array_merge($payload, [
-                        'school_id' => $this->school->id,
-                        'academic_year_id' => $ay->id,
-                        'semester' => $semester,
-                        'subject_id' => $subject->id,
-                        'grade_level_id' => $grade?->id,
-                        'source' => 'import',
-                        'is_current' => true,
-                        'version' => 1,
-                        'created_by' => $this->user->id,
-                    ]));
-                    $this->stats['perangkat_created']++;
-                }
+                $this->storePerangkat($group['context'], $group['rows']);
             } catch (\Throwable $e) {
-                $this->errors[] = "Sheet PERANGKAT baris {$rowNumber}: ".$e->getMessage();
+                $this->errors[] = "Sheet PERANGKAT ({$group['context']['judul']}): ".$e->getMessage();
             }
         }
+    }
+
+    /**
+     * @return array{key:string,ay:AcademicYear,semester:string,subject:Subject,grade:?GradeLevel,teacher:?User,judul:string,catatan:?string}
+     */
+    private function perangkatContext(array $row): array
+    {
+        $ay = $this->resolveAcademicYear($row);
+        $semester = $this->resolveSemester($row);
+        $subject = $this->resolveSubject($row);
+        $grade = $this->resolveGrade($row);
+        $judul = trim((string) ($row['judul_rpm'] ?? $row['judul'] ?? ''));
+
+        if ($judul === '') {
+            throw new \RuntimeException('judul RPM wajib diisi.');
+        }
+
+        return [
+            'key' => implode('|', [$ay->id, $semester, $subject->id, $grade?->id ?? '-']),
+            'ay' => $ay,
+            'semester' => $semester,
+            'subject' => $subject,
+            'grade' => $grade,
+            'teacher' => $this->resolveTeacher($row),
+            'judul' => $judul,
+            'catatan' => trim((string) ($row['catatan'] ?? '')) ?: null,
+        ];
+    }
+
+    /**
+     * Satu dokumen perangkat (RPM) berisi banyak baris pertemuan.
+     *
+     * @param  array{key:string,ay:AcademicYear,semester:string,subject:Subject,grade:?GradeLevel,teacher:?User,judul:string,catatan:?string}  $context
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    private function storePerangkat(array $context, array $rows): void
+    {
+        $ay = $context['ay'];
+        $semester = $context['semester'];
+        $subject = $context['subject'];
+        $grade = $context['grade'];
+
+        $atp = $this->findAtp($subject, $grade, $ay, $semester);
+        if ($atp === null) {
+            throw new \RuntimeException('ATP belum ada untuk mapel/kelas/TA/semester ini. Import sheet ATP dahulu.');
+        }
+
+        $format = app(PerangkatFormatResolver::class)->resolve($subject);
+        if ($format === PerangkatFormatResolver::TAHFIDZ) {
+            throw new \RuntimeException('Perangkat mapel Tahfidz disusun melalui modul RPP Tahfizh, bukan import ini.');
+        }
+
+        $existing = PerangkatPembelajaran::where('school_id', $this->school->id)
+            ->where('academic_year_id', $ay->id)
+            ->where('semester', $semester)
+            ->where('subject_id', $subject->id)
+            ->where('grade_level_id', $grade?->id)
+            ->where('is_current', true)
+            ->first();
+
+        if ($existing && ! $this->updateExisting) {
+            throw new \RuntimeException('Perangkat untuk konteks ini sudah ada. Aktifkan "Perbarui data lama".');
+        }
+        if ($existing && $existing->isLocked()) {
+            throw new \RuntimeException('Perangkat sudah final/terkunci dan tidak dapat diubah lewat import.');
+        }
+
+        $pertemuan = [];
+        foreach ($rows as $row) {
+            $isian = [];
+            foreach (array_keys(PerangkatPembelajaran::DESAIN_PERTEMUAN) as $key) {
+                $isian[$key] = $this->cellText($row[$this->perangkatKolom($key)] ?? null);
+
+            }
+
+
+            if (! $this->hasAnyValue($isian)) {
+                continue;
+            }
+
+            $pertemuan[] = $isian;
+        }
+
+        if ($pertemuan === []) {
+            throw new \RuntimeException('tidak ada isian pertemuan. Isi minimal kolom Kegiatan Awal/Inti/Penutup.');
+        }
+
+        // Isian per pertemuan digabung menjadi satu nilai per bagian desain.
+        $isianDesain = PerangkatPembelajaran::gabungPertemuan($pertemuan);
+
+
+        // Jenis asesmen diturunkan dari baris matriksnya; hanya diisi bila kosong.
+        foreach (array_keys(PerangkatPembelajaran::ASSESSMENT_ROWS) as $rowKey) {
+            $isianDesain['asesmen_'.$rowKey.'_jenis'] ??= PerangkatPembelajaran::ASSESSMENT_ROWS[$rowKey];
+        }
+
+        // Hanya kunci yang benar-benar terisi yang ditimpa; bagian desain
+        // yang sudah ada tetapi kosong di sheet tidak dikosongkan.
+        $desain = $existing
+            ? $existing->mergeDesain(array_filter($isianDesain, fn ($v) => filled($v)))
+            : array_merge(PerangkatPembelajaran::defaultDesain(), $isianDesain);
+
+        $payload = [
+            'atp_id' => $atp->id,
+            'teacher_id' => $context['teacher']?->id ?? $existing?->teacher_id ?? $this->user->id,
+            'judul' => $context['judul'],
+            'tipe' => $format === PerangkatFormatResolver::AGAMA
+                ? PerangkatPembelajaran::TIPE_AGAMA
+                : PerangkatPembelajaran::TIPE_UMUM,
+            'status' => PerangkatPembelajaran::STATUS_DRAFT,
+            'catatan' => $context['catatan'],
+            'desain' => $desain,
+        ];
+
+        if ($existing) {
+            $existing->update($payload);
+            $this->stats['perangkat_updated']++;
+        } else {
+            PerangkatPembelajaran::create(array_merge($payload, [
+                'school_id' => $this->school->id,
+                'academic_year_id' => $ay->id,
+                'semester' => $semester,
+                'subject_id' => $subject->id,
+                'grade_level_id' => $grade?->id,
+                'study_group_id' => null,
+                'source' => 'import',
+                'is_current' => true,
+                'version' => 1,
+                'created_by' => $this->user->id,
+            ]));
+            $this->stats['perangkat_created']++;
+        }
+    }
+
+    /**
+     * Nama kolom sheet PERANGKAT untuk satu kunci desain per pertemuan.
+     * Judul kolom sengaja dibuat ramah guru, jadi tidak sama dengan kunci
+     * desain internal (mis. "Dimensi Profil Lulusan" → profil_lulusan).
+     */
+    private function perangkatKolom(string $key): string
+    {
+        return [
+            'identifikasi_peserta_didik' => 'peserta_didik',
+            'identifikasi_materi' => 'materi_pelajaran',
+            'profil_lulusan' => 'dimensi_profil_lulusan',
+            'capaian_pembelajaran' => 'capaian_pembelajaran',
+            'tujuan_pembelajaran' => 'tujuan_pembelajaran',
+            'topik' => 'topik_pembelajaran',
+            'lintas_disiplin' => 'lintas_disiplin_ilmu',
+            'praktik_pedagogik' => 'praktik_pedagogik',
+            'kemitraan_pembelajaran' => 'kemitraan_pembelajaran',
+            'lingkungan_pembelajaran' => 'lingkungan_pembelajaran',
+            'pemanfaatan_digital' => 'pemanfaatan_digital',
+            'kegiatan_awal' => 'kegiatan_awal',
+            'kegiatan_inti' => 'kegiatan_inti',
+            'penutup' => 'kegiatan_penutup',
+            'asesmen_awal_instrumen' => 'asesmen_awal',
+            'asesmen_proses_instrumen' => 'asesmen_proses',
+            'asesmen_akhir_instrumen' => 'asesmen_akhir',
+        ][$key] ?? $key;
+    }
+
+    /**
+     * Teks sel yang aman untuk JSON: buang BOM/karakter tak terlihat.
+     */
+    private function cellText($value): ?string
+    {
+        $text = preg_replace('/[\x{FEFF}\x{200B}]/u', '', trim((string) $value));
+
+        return $text === '' ? null : $text;
+    }
+
+    private function hasAnyValue(array $row, ?array $onlyKeys = null): bool
+    {
+        foreach ($row as $key => $value) {
+            if ($key === '__row' || ($onlyKeys !== null && ! in_array($key, $onlyKeys, true))) {
+                continue;
+            }
+            if ($value !== null && trim((string) $value) !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function processProta(array $rows): void
@@ -719,25 +842,6 @@ class KurikulumImport
         throw new \RuntimeException("guru \"{$name}\" tidak ditemukan pada satuan pendidikan ini.");
     }
 
-    private function resolveGroup(array $row, AcademicYear $ay): ?StudyGroup
-    {
-        $name = trim((string) ($row['rombel'] ?? ''));
-        if ($name === '') {
-            return null;
-        }
-
-        $groups = $this->groupsByYear[$ay->id] ?? [];
-        $key = $this->normalizeKey($name);
-
-        foreach ($groups as $group) {
-            if ($this->normalizeKey($group->name) === $key || $this->normalizeKey($group->code ?? '') === $key) {
-                return $group;
-            }
-        }
-
-        throw new \RuntimeException("rombel \"{$name}\" tidak ditemukan pada tahun ajaran {$ay->name}.");
-    }
-
     private function resolveCp(array $row, Subject $subject, AcademicYear $ay, ?GradeLevel $grade): ?CapaianPembelajaran
     {
         $raw = trim((string) ($row['cp'] ?? ''));
@@ -882,6 +986,7 @@ class KurikulumImport
     private function normalizeHeader($header): string
     {
         $header = mb_strtolower(trim((string) $header));
+        $header = rtrim($header, ':;');
         $header = str_replace(['*', '(', ')', '/', '-', '?', '%'], ' ', $header);
         $header = preg_replace('/\s+/', '_', $header);
 
@@ -912,11 +1017,6 @@ class KurikulumImport
         $userIds = SchoolGroupService::userIdsForSchool($this->school->id);
         foreach (User::whereIn('id', $userIds)->get() as $user) {
             $this->usersByName[$this->normalizeName($user->name)][] = $user;
-        }
-
-        $groups = StudyGroup::where('school_id', $this->school->id)->get();
-        foreach ($groups as $group) {
-            $this->groupsByYear[$group->academic_year_id][] = $group;
         }
     }
 
