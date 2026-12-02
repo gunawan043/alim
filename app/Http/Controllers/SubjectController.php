@@ -635,7 +635,7 @@ class SubjectController extends Controller
     public function mapelKembar(Request $request, string $userId)
     {
         $schoolId = $request->attributes->get('schoolContextId');
-        $laporan = app(SubjectDeduplicator::class)->laporan($schoolId);
+        $laporan = app(SubjectDeduplicator::class)->laporan($schoolId ? [$schoolId] : null);
 
         return view('subjects.kembar', compact('userId', 'laporan', 'schoolId'));
     }
@@ -648,14 +648,15 @@ class SubjectController extends Controller
     {
         $schoolId = $request->attributes->get('schoolContextId');
 
-        $ringkasan = app(SubjectDeduplicator::class)->gabungkan($schoolId);
+        $ringkasan = app(SubjectDeduplicator::class)->gabungkan($schoolId ? [$schoolId] : null);
 
         if ($ringkasan === []) {
-            return back()->with('error', 'Tidak ada mapel kembar yang bisa digabung di satuan pendidikan ini.');
+            return back()->with('error', 'Tidak ada mapel kembar yang bisa digabung.');
         }
 
         $pesan = collect($ringkasan)
-            ->map(fn ($r) => "{$r['nama']}: {$r['induk']} ← ".implode(', ', $r['digabung']))
+            ->map(fn ($r) => "{$r['sekolah']} — {$r['nama']}: {$r['induk']} ← ".implode(', ', $r['digabung'])
+                ." ({$r['baris_peta']} baris Peta)")
             ->implode('; ');
 
         return back()->with('success', 'Mapel kembar digabung — '.$pesan.'. Peta, jadwal, dan SK sudah mengikuti mapel induk.');

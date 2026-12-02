@@ -94,10 +94,10 @@ class MapelKembarTest extends TestCase
         $this->baris($induk, 'ipa', 3);
         $this->baris($induk, 'bahasa', 2);
 
-        $laporan = app(SubjectDeduplicator::class)->laporan($this->school->id);
+        $laporan = app(SubjectDeduplicator::class)->laporan([$this->school->id]);
 
         $this->assertCount(1, $laporan);
-        $this->assertSame($induk->id, $laporan[0]['induk']['id']);
+        $this->assertSame($induk->code, $laporan[0]['induk']);
     }
 
     public function test_gabung_memindahkan_baris_peta_dan_menonaktifkan_duplikat(): void
@@ -128,7 +128,7 @@ class MapelKembarTest extends TestCase
             ->whereKey($jadwal->first()->id)
             ->update(['subject_id' => $kecil->id, 'weekly_hours' => 2]);
 
-        $ringkasan = app(SubjectDeduplicator::class)->gabungkan($this->school->id);
+        $ringkasan = app(SubjectDeduplicator::class)->gabungkan([$this->school->id]);
 
         $this->assertNotEmpty($ringkasan);
         $this->assertFalse((bool) $kecil->fresh()->is_active, 'Duplikat harus dinonaktifkan.');
@@ -155,12 +155,68 @@ class MapelKembarTest extends TestCase
         $this->baris($kecil, null, 2);
         $this->baris($induk, 'ipa', 3);
 
-        app(SubjectDeduplicator::class)->gabungkan($this->school->id);
+        app(SubjectDeduplicator::class)->gabungkan([$this->school->id]);
 
         $this->assertSame(
             1,
             Subject::where('school_id', $this->school->id)->where('name', 'Bahasa Inggris')->where('is_active', true)->count(),
             'Setelah digabung hanya satu "Bahasa Inggris" aktif.'
+        );
+    }
+
+    /**
+     * Kondisi nyata di produksi: satu mapel "Bahasa Inggris" dipecah menjadi
+     * beberapa data, masing-masing memegang satu jurusan. Setelah digabung
+     * semua baris Peta harus berkumpul di induk dengan JP yang tetap:
+     * IPA 3 JP, Bahasa 2 JP — bukan saling menimpa.
+     */
+    public function test_gabung_menyatukan_baris_jurusan_tanpa_mengubah_jp(): void
+    {
+        $umum = $this->mapel('BIG');
+        $ipa = $this->mapel('BIGA');
+        $bahasa = $this->mapel('BIGB');
+
+        $this->baris($umum, null, 2);
+        $this->baris($ipa, 'ipa', 3);
+        $this->baris($bahasa, 'bahasa', 2);
+
+        app(SubjectDeduplicator::class)->gabungkan([$this->school->id]);
+
+        $aktif = Subject::where('school_id', $this->school->id)
+            ->where('name', 'Bahasa Inggris')->where('is_active', true)->get();
+
+        $this->assertCount(1, $aktif);
+        $induk = $aktif->first();
+
+        $jp = GradeLevelSubject::where('subject_id', $induk->id)->where('is_active', true)
+            ->get()->mapWithKeys(fn ($r) => [strtolower(trim((string) $r->track)) => (float) $r->allocation_hours]);
+
+        $this->assertSame(3.0, $jp['ipa'], 'JP jurusan IPA harus tetap 3.');
+        $this->assertSame(2.0, $jp['bahasa'], 'JP jurusan Bahasa harus tetap 2.');
+        $this->assertSame(2.0, $jp[''], 'Baris umum tetap 2 JP.');
+    }
+
+    /**
+     * Mapel kembar bisa berada di sekolah lain dalam satu unit; laporan tanpa
+     * batas sekolah menampilkan kelompok per sekolah dan penggabungan
+     * mengerjakan semuanya.
+     */
+    public function test_laporan_dan_gabung_menjangkau_semua_sekolah(): void
+    {
+        $this->mapel('BIG');
+        $this->mapel('BIG2');
+
+        $laporan = app(SubjectDeduplicator::class)->laporan(null);
+
+        $this->assertCount(1, $laporan);
+        $this->assertSame($this->school->id, $laporan[0]['school_id']);
+
+        $ringkasan = app(SubjectDeduplicator::class)->gabungkan(null);
+
+        $this->assertCount(1, $ringkasan);
+        $this->assertSame(
+            1,
+            Subject::where('school_id', $this->school->id)->where('name', 'Bahasa Inggris')->where('is_active', true)->count()
         );
     }
 }

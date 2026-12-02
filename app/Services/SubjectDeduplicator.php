@@ -3,52 +3,57 @@
 namespace App\Services;
 
 use App\Models\GradeLevelSubject;
-use App\Models\Subject;
+use App\Models\School;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Merapikan mapel kembar (nama sama di satu sekolah).
+ * Merapikan mapel kembar: master mapel dengan nama sama yang sebenarnya
+ * satu jenis mapel.
  *
- * Satu jenis mapel cukup punya SATU data master. Baris Peta per jurusan
- * (mis. Bahasa Inggris IPA 3 JP, Bahasa 2 JP) adalah milik mapel yang sama,
- * bukan alasan membuat mapel baru. Mapel kembar yang tidak dipakai Peta
- * disatukan ke mapel induknya:
+ * Mapel kembar terbentuk saat satu jenis mapel dibuat ulang (biasanya karena
+ * baris Peta per jurusan dibedakan mapelnya, mis. Bahasa Inggris IPA dan
+ * Bahasa Inggris Bahasa). Akibatnya muncul beberapa pilihan untuk mapel yang
+ * sama, dan rombel bisa membaca JP dari baris Peta mapel lain.
  *
- *   - baris Peta yang belum ada di induk dipindahkan (id baris tetap,
- *     sehingga referensi lain seperti jalur hanya-tingkat tidak berubah);
- *   - jadwal rombel & penugasan guru dipindahkan, atau digabung bila induk
- *     sudah memegang mapel itu di rombel yang sama;
- *   - buku nilai dipindahkan;
- *   - mapel kembar dinonaktifkan (data lama tetap tersimpan).
- *
- * Pemakaian lewat service ini selalu dalam satu transaksi per sekolah.
+ * Penggabungan hanya memindahkan baris Peta yang BELUM ada di mapel induk
+ * (tingkat × jurusan), sehingga JP tiap jurusan tidak berubah. Jadwal rombel
+ * dan penugasan guru ikut dipindah bila induk belum memegang mapel itu pada
+ * rombel yang sama. Mapel kembar dinonaktifkan (kode diberi penanda) dan
+ * seluruh perubahan berjalan dalam satu transaksi.
  */
 class SubjectDeduplicator
 {
     /**
-     * Laporan tanpa mengubah data: mapel mana yang bisa digabung ke mana.
+     * Laporan tanpa mengubah data: kelompok mapel kembar per sekolah dan
+     * mapel mana yang akan menjadi induk.
      *
-     * @return array<int, array{nama:string, induk:array{id:string,code:?string}|null, kelompok:array<int, array{id:string,code:?string,peta:int,jadwal:int,sk:int}>, alasan:?string}>
+     * @param  array<int, string>|null  $schoolIds  batasi ke sekolah tertentu
+     * @return array<int, array{school_id:string, sekolah:string, nama:string, induk:string|null, baris_peta:int, kelompok:array<int, array{id:string, code:?string, nama:string, peta:int, jadwal:int, sk:int}>}>
      */
-    public function laporan(?string $schoolId): array
+    public function laporan(?array $schoolIds = null): array
     {
         $hasil = [];
 
-        foreach ($this->kelompokKembar($schoolId) as $nama => $items) {
-            $induk = $this->pilihInduk($items->values());
+        foreach ($this->sekolahan($schoolIds) as $school) {
+            foreach ($this->kelompokKembar($school->id) as $items) {
+                $induk = $this->pilihInduk($items->values());
 
-            $hasil[] = [
-                'nama' => $items->first()->name,
-                'induk' => $induk ? ['id' => $induk->id, 'code' => $induk->code] : null,
-                'kelompok' => $items->map(fn (Subject $s) => [
-                    'id' => $s->id,
-                    'code' => $s->code,
-                    'peta' => GradeLevelSubject::where('subject_id', $s->id)->count(),
-                    'jadwal' => \App\Models\StudyGroupSubject::withTrashed()->where('subject_id', $s->id)->count(),
-                    'sk' => \App\Models\TeachingAssignment::withTrashed()->where('subject_id', $s->id)->count(),
-                ])->values()->all(),
-                'alasan' => $induk === null ? 'Tidak ada mapel yang dipakai Peta — perlu dipilih manual.' : null,
-            ];
+                $hasil[] = [
+                    'school_id' => (string) $school->id,
+                    'sekolah' => (string) $school->name,
+                    'nama' => $items->first()->name,
+                    'induk' => $induk ? (string) $induk->code : null,
+                    'baris_peta' => $induk ? GradeLevelSubject::where('subject_id', $induk->id)->count() : 0,
+                    'kelompok' => $items->map(fn ($s) => [
+                        'id' => (string) $s->id,
+                        'code' => $s->code,
+                        'nama' => (string) $s->name,
+                        'peta' => GradeLevelSubject::where('subject_id', $s->id)->count(),
+                        'jadwal' => \App\Models\StudyGroupSubject::withTrashed()->where('subject_id', $s->id)->count(),
+                        'sk' => \App\Models\TeachingAssignment::withTrashed()->where('subject_id', $s->id)->count(),
+                    ])->values()->all(),
+                ];
+            }
         }
 
         return $hasil;
@@ -57,103 +62,112 @@ class SubjectDeduplicator
     /**
      * Gabungkan mapel kembar ke mapel induknya.
      *
-     * @param  array<int, string>|null  $ids  batasi ke mapel tertentu (kosong = semua kembar)
-     * @return array<int, array{nama:string, induk:string, digabung:array<int,string>}>
+     * @param  array<int, string>|null  $schoolIds
+     * @return array<int, array{sekolah:string, nama:string, induk:string, digabung:array<int,string>, baris_peta:int}>
      */
-    public function gabungkan(?string $schoolId, ?array $ids = null): array
+    public function gabungkan(?array $schoolIds = null): array
     {
         $ringkasan = [];
 
-        foreach ($this->kelompokKembar($schoolId) as $items) {
-            if ($ids !== null) {
-                $items = $items->filter(fn (Subject $s) => in_array($s->id, $ids, true));
-            }
+        foreach ($this->sekolahan($schoolIds) as $school) {
+            foreach ($this->kelompokKembar($school->id) as $items) {
+                $induk = $this->pilihInduk($items->values());
 
-            if ($items->count() < 2) {
-                continue;
-            }
-
-            $induk = $this->pilihInduk($items->values());
-
-            if (! $induk) {
-                continue;
-            }
-
-            // Urutan dibuat pasti: yang dipakai Peta lebih dulu.
-            $items = $items->values();
-
-            $digabung = [];
-
-            DB::transaction(function () use ($items, $induk, &$digabung) {
-                foreach ($items as $subject) {
-                    if ($subject->id === $induk->id) {
-                        continue;
-                    }
-
-                    $this->pindahkan($subject, $induk);
-                    $digabung[] = (string) $subject->code;
+                if (! $induk) {
+                    continue;
                 }
-            });
 
-            $ringkasan[] = [
-                'nama' => $induk->name,
-                'induk' => (string) $induk->code,
-                'digabung' => $digabung,
-            ];
+                $digabung = [];
+
+                DB::transaction(function () use ($items, $induk, &$digabung) {
+                    foreach ($items as $subject) {
+                        if ((string) $subject->id === (string) $induk->id) {
+                            continue;
+                        }
+
+                        $this->pindahkan($subject, $induk);
+                        $digabung[] = (string) $subject->code;
+                    }
+                });
+
+                $ringkasan[] = [
+                    'sekolah' => (string) $school->name,
+                    'nama' => (string) $induk->name,
+                    'induk' => (string) $induk->code,
+                    'digabung' => $digabung,
+                    'baris_peta' => GradeLevelSubject::where('subject_id', $induk->id)->where('is_active', true)->count(),
+                ];
+            }
         }
 
         return $ringkasan;
     }
 
     /**
-     * @return \Illuminate\Support\Collection<int, \Illuminate\Support\Collection<int, Subject>>
+     * @param  array<int, string>|null  $schoolIds
+     * @return \Illuminate\Support\Collection<int, School>
      */
-    private function kelompokKembar(?string $schoolId)
+    private function sekolahan(?array $schoolIds)
     {
-        return Subject::query()
-            ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+        return School::query()
+            ->when($schoolIds !== null, fn ($q) => $q->whereIn('id', $schoolIds))
+            ->orderBy('name')
+            ->get();
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, \Illuminate\Support\Collection<int, \App\Models\Subject>>
+     */
+    private function kelompokKembar(string $schoolId)
+    {
+        return \App\Models\Subject::query()
+            ->where('school_id', $schoolId)
             ->whereNotNull('name')
             ->where('is_active', true)
             ->orderBy('created_at')
             ->get()
-            ->groupBy(fn (Subject $s) => mb_strtolower(trim((string) $s->name)))
+            ->groupBy(fn ($s) => mb_strtolower(trim((string) $s->name)))
             ->filter(fn ($items) => $items->count() > 1)
             ->values();
     }
 
     /**
-     * Mapel induk = yang paling banyak dipakai Peta; bila seri, yang punya
-     * baris jurusan; lalu yang paling aktif dan paling lama dibuat.
+     * Mapel induk = yang paling banyak dipakai baris Peta aktif; bila seri,
+     * yang punya baris jurusan (paling banyak variannya), lalu yang paling
+     * lama dibuat.
      *
-     * @param  \Illuminate\Support\Collection<int, Subject>  $items
+     * @param  \Illuminate\Support\Collection<int, \App\Models\Subject>  $items
      */
-    private function pilihInduk($items): ?Subject
+    private function pilihInduk($items): ?\App\Models\Subject
     {
         return $items
-            ->map(fn (Subject $s) => [
+            ->map(fn ($s) => [
                 'subject' => $s,
                 'skor' => [
                     GradeLevelSubject::where('subject_id', $s->id)->where('is_active', true)->count(),
-                    GradeLevelSubject::where('subject_id', $s->id)->whereNotNull('track')->count(),
-                    $s->is_active ? 1 : 0,
+                    GradeLevelSubject::where('subject_id', $s->id)->where('is_active', true)->whereNotNull('track')->count(),
+                    -$items->search(fn ($x) => (string) $x->id === (string) $s->id),
                 ],
             ])
             ->sortByDesc('skor')
-            ->first()['subject'];
+            ->first()['subject'] ?? null;
     }
 
     /**
      * Pindahkan seluruh pemakaian mapel kembar ke mapel induk.
      */
-    private function pindahkan(Subject $dari, Subject $induk): void
+    private function pindahkan($dari, $induk): void
     {
         // 1. Baris Peta per (tingkat × jurusan). Yang sudah ada di induk
-        //    dinonaktifkan supaya tidak ada dua JP untuk mapel yang sama.
+        //    dinonaktifkan supaya tidak ada dua JP untuk mapel yang sama;
+        //    yang belum ada dipindahkan (id baris tetap).
         foreach (GradeLevelSubject::where('subject_id', $dari->id)->get() as $row) {
             $sudahAda = GradeLevelSubject::query()
                 ->where('subject_id', $induk->id)
                 ->where('grade_level_id', $row->grade_level_id)
-                ->where(fn ($q) => $q->where('track', $row->track)->orWhere(fn ($r) => $r->whereNull('track')->whereNull($row->track)))
+                ->where('academic_year_id', $row->academic_year_id)
+                ->where(fn ($q) => $q->where('track', $row->track)
+                    ->orWhere(fn ($r) => $r->whereNull('track')->whereNull($row->track)))
                 ->exists();
 
             if ($sudahAda) {
@@ -206,10 +220,10 @@ class SubjectDeduplicator
             $ta->forceFill(['subject_id' => $induk->id])->save();
         }
 
-        // 4. Buku nilai guru. Satu guru bisa punya buku di mapel induk dan
-        //    duplikat untuk rombel/TA/semester yang sama; buku duplikat yang
-        //    bentrok cukup dinonaktifkan agar tidak ada buku ganda.
-        foreach (DB::table('teacher_admin_books')->where('subject_id', $dari->id)->get(['id', 'teacher_id', 'study_group_id', 'academic_year_id', 'semester']) as $book) {
+        // 4. Buku nilai guru. Buku duplikat yang bentrok dengan buku induk
+        //    dinonaktifkan agar tidak ada buku ganda.
+        foreach (DB::table('teacher_admin_books')->where('subject_id', $dari->id)
+            ->get(['id', 'teacher_id', 'study_group_id', 'academic_year_id', 'semester']) as $book) {
             $bentrok = DB::table('teacher_admin_books')
                 ->where('subject_id', $induk->id)
                 ->where('teacher_id', $book->teacher_id)
@@ -228,7 +242,7 @@ class SubjectDeduplicator
         }
 
         // 5. Mapel kembar dinonaktifkan; kode diberi penanda agar tidak
-        //    muncul lagi di pilihan dan jejaknya tetap terlihat.
+        //    bentrok dengan kode yang mungkin dipakai mapel lain.
         $dari->forceFill([
             'is_active' => false,
             'code' => \Illuminate\Support\Str::limit((string) $dari->code.'-gabung-'.$induk->code, 20, ''),
