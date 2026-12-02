@@ -2325,11 +2325,12 @@ document.getElementById('decreeForm').addEventListener('submit', function () {
         return false;
     }
 
-    // Hentikan autosave & buang draft agar sebelum-unload tidak menulis ulang
-    // data yang baru saja dikirim (dan agar form berikutnya mulai bersih).
+    // Hentikan autosave; draft TIDAK dihapus di sini. Simpan bisa gagal
+    // (mis. database terkunci) dan halaman kembali dengan pesan error —
+    // draft adalah satu-satunya salinan isian yang tersisa. Draft dibuang
+    // hanya setelah simpan benar-benar berhasil (lihat halaman tujuan).
     isSubmitting = true;
     clearTimeout(autosaveTimer);
-    try { localStorage.removeItem(draftStorageKey); } catch (_) {}
 
     const assignments = {};
 

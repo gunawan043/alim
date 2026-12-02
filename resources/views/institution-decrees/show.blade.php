@@ -334,3 +334,14 @@
 
     @include('institution-decrees._print_settings_modal')
 @endsection
+@section('script')
+@if(session('success'))
+<script>
+    // Simpan berhasil: draft editor untuk SK ini baru boleh dibuang sekarang.
+    (function () {
+        const key = @json('institution-decree-draft:v3:'.$userId.':'.$decree->school_id.':'.$decree->academic_year_id.':'.$decree->id);
+        try { localStorage.removeItem(key); } catch (_) {}
+    })();
+</script>
+@endif
+@endsection
