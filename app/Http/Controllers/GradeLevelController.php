@@ -369,30 +369,13 @@ class GradeLevelController extends Controller
 
         if ($gls) {
             $subjectId = $gls->subject_id;
-            $activeAy = AcademicYear::where('is_active', true)->first();
 
-            // Ada periode lain? Hanya bila ada, baris lama (lintas periode) perlu
-            // dipertahankan untuk arsip dan cukup disembunyikan lewat baris versi
-            // periode (shadow nonaktif). Pada sistem satu TA perilaku lama tetap:
-            // baris dihapus.
-            $hasOtherPeriods = $activeAy
-                && AcademicYear::where('id', '!=', $activeAy->id)->exists();
-
-            if ($gls->academic_year_id || ! $activeAy || ! $hasOtherPeriods) {
-                $gls->delete();
-            } else {
-                GradeLevelSubject::updateOrCreate(
-                    [
-                        'academic_year_id' => $activeAy->id,
-                        'grade_level_id' => $id,
-                        'subject_id' => $subjectId,
-                        'track' => $gls->track,
-                    ],
-                    [
-                        'allocation_hours' => $gls->allocation_hours,
-                        'is_active' => false,
-                    ]
-                );
+            // Baris Peta Kurikulum selalu dinonaktifkan, tidak dihapus: JP-nya
+            // menjadi dasar matriks SK dan jam mengajar, jadi baris yang hilang
+            // membuat JP kembali ke nilai bawaan tanpa jejak. Baris tanpa tahun
+            // ajaran (arsip periode lama) dibiarkan apa adanya.
+            if ($gls->academic_year_id) {
+                $gls->update(['is_active' => false]);
             }
 
             // Nonaktifkan mapel pada rombel tingkat ini (riwayat nilai tidak dihapus).
@@ -402,7 +385,6 @@ class GradeLevelController extends Controller
                 ->where('grade_level_id', $id)
                 ->where('subject_id', $subjectId)
                 ->where('is_active', true)
-                ->whereKeyNot($gls->id)
                 ->exists();
 
             if (! $masihAdaBarisLain) {
