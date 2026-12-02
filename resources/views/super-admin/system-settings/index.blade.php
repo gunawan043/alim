@@ -579,363 +579,313 @@
                         {{-- TAB: Notifications --}}
                         @if($tab === 'notifications')
                             <input type="hidden" name="notification_settings" value="1">
-                            <div class="row g-4">
-                                <div class="col-lg-4">
-                                    <div class="card h-100">
-                                        <div class="card-header border-bottom-dashed"><h6 class="mb-0"><i class="ri-notification-3-line me-1"></i>Notifikasi Umum</h6></div>
-                                        <div class="card-body">
-                                            <div class="form-check form-switch mb-3">
-                                                <input class="form-check-input" type="checkbox" name="email_notifications" value="1"
-                                                    id="email-notif" {{ ($settings['email_notifications'] ?? '1') == '1' ? 'checked' : '' }}>
-                                                <label class="form-check-label" for="email-notif">Notifikasi Email</label>
-                                            </div>
-                                            <div class="form-check form-switch mb-3">
-                                                <input class="form-check-input" type="checkbox" name="whatsapp_notifications" value="1"
-                                                    id="wa-notif" {{ ($settings['whatsapp_notifications'] ?? '1') == '1' ? 'checked' : '' }}>
-                                                <label class="form-check-label" for="wa-notif">Notifikasi WhatsApp</label>
-                                            </div>
-                                            <div class="form-check form-switch">
-                                                <input class="form-check-input" type="checkbox" name="push_notifications" value="1"
-                                                    id="push-notif" {{ ($settings['push_notifications'] ?? '1') == '1' ? 'checked' : '' }}>
-                                                <label class="form-check-label" for="push-notif">Push Notifications</label>
-                                            </div>
-                                        </div>
-                                    </div>
+
+                            <style>
+                                .notif-nav { gap: .25rem; }
+                                .notif-nav .nav-link { border-radius: .5rem; font-size: .85rem; }
+                                .stat-tile { background: var(--vz-light); border-radius: .6rem; padding: .85rem 1rem; height: 100%; }
+                                .notif-template-card { background: var(--vz-light); }
+                                .notif-event-table td, .notif-event-table th { padding: .5rem .75rem; }
+                                .notif-event-table .gap-input { max-width: 96px; margin-inline: auto; }
+                                .notif-event-table .gap-input.is-default { background: transparent; border-style: dashed; }
+                                .notif-block { scroll-margin-top: 90px; }
+                                .notif-savebar { position: sticky; top: 0; z-index: 5; background: var(--vz-card-bg);
+                                                 border: 1px solid var(--vz-border-color); border-radius: .6rem;
+                                                 padding: .6rem .9rem; }
+                                .wa-preview { background: #e5ddd5; border-radius: .75rem; padding: .85rem 1rem;
+                                              white-space: pre-line; font-size: .8rem; color: #111b21;
+                                              max-height: 220px; overflow: auto; }
+                            </style>
+
+                            {{-- Tombol utama taruh di atas: bagian bawah tab ini
+                                 sangat panjang, sehingga tombol di akhir halaman
+                                 sulit dijangkau. Tombol per bagian tetap ada. --}}
+                            <div class="notif-savebar d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                <div class="small text-muted">
+                                    Tab ini punya tombol simpan per bagian: <strong>Jeda</strong>,
+                                    <strong>Channel &amp; jeda</strong>, dan <strong>Jam tenang</strong>.
+                                    Simpan semuanya sekaligus dengan tombol ini.
                                 </div>
+                                <button type="submit" id="notifSaveAll" value="1" class="btn btn-success btn-sm flex-shrink-0">
+                                    <i class="ri-save-3-line me-1"></i>Simpan semua pengaturan notifikasi
+                                </button>
+                            </div>
 
-                                <div class="col-lg-8">
-                                    <div class="card h-100">
-                                        <div class="card-header border-bottom-dashed d-flex justify-content-between align-items-center">
-                                            <h6 class="mb-0"><i class="ri-whatsapp-line me-1"></i>Gateway WhatsApp (Fonnte / Meta Cloud API Resmi)</h6>
-                                            <div class="d-flex gap-2">
-                                                <button type="submit" name="check_device" value="1" class="btn btn-sm btn-soft-info">
-                                                    <i class="ri-signal-tower-line me-1"></i>Cek Status Device
-                                                </button>
-                                                <button type="submit" name="test_wa" value="1" class="btn btn-sm btn-soft-success">
-                                                    <i class="ri-send-plane-line me-1"></i>Uji Kirim ke Nomor Pusat
-                                                </button>
-                                            </div>
-                                        </div>
-                                        <div class="card-body">
-                                            <div class="row g-3">
-                                                <div class="col-md-4">
-                                                    <label class="form-label small">Status Gateway</label>
-                                                    <select name="wa_enabled" class="form-select form-select-sm">
-                                                        <option value="1" {{ ($settings['wa_enabled'] ?? '1') == '1' ? 'selected' : '' }}>Aktif</option>
-                                                        <option value="0" {{ ($settings['wa_enabled'] ?? '1') == '0' ? 'selected' : '' }}>Nonaktif</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <label class="form-label small">Provider</label>
-                                                    <select name="wa_provider" class="form-select form-select-sm">
-                                                        @foreach(['log' => 'Log / Gratis (wa.me manual)', 'connect' => 'ALIM Connect (WhatsApp pribadi)', 'fonnte' => 'Fonnte (tidak resmi)', 'meta' => 'Meta WhatsApp Cloud API (resmi)', 'wablas' => 'Wablas', 'generic' => 'Generic Webhook'] as $value => $label)
-                                                            <option value="{{ $value }}" {{ ($settings['wa_provider'] ?? 'log') === $value ? 'selected' : '' }}>{{ $label }}</option>
-                                                        @endforeach
-                                                    </select>
-                                                    @if(($settings['wa_provider'] ?? '') === 'connect')
-                                                        @php $connectMissing = \App\Support\ConnectApiConfig::missing(); @endphp
-                                                        @if($connectMissing === [])
-                                                            <div class="form-text text-success">Alamat, sesi, dan key Connect sudah lengkap.</div>
-                                                        @else
-                                                            <div class="form-text text-danger">
-                                                                Belum bisa mengirim: {{ implode(' ', $connectMissing) }}
-                                                                — lengkapi di tab <strong>WhatsApp Connect</strong>.
-                                                            </div>
-                                                        @endif
-                                                    @endif
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <label class="form-label small">Mode Penerima</label>
-                                                    <select name="wa_delivery_mode" class="form-select form-select-sm">
-                                                        <option value="central" {{ ($settings['wa_delivery_mode'] ?? 'central') === 'central' ? 'selected' : '' }}>Terpusat — nomor admin ALIM</option>
-                                                        <option value="guardian" {{ ($settings['wa_delivery_mode'] ?? '') === 'guardian' ? 'selected' : '' }}>Ke wali santri</option>
-                                                        <option value="both" {{ ($settings['wa_delivery_mode'] ?? '') === 'both' ? 'selected' : '' }}>Keduanya</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <label class="form-label small">Nomor Admin ALIM (pusat)</label>
-                                                    <input type="text" name="wa_central_number" class="form-control form-control-sm" value="{{ $settings['wa_central_number'] ?? '' }}" placeholder="08xxxxxxxxxx">
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <label class="form-label small">API Token</label>
-                                                    <input type="text" name="wa_api_token" class="form-control form-control-sm" value="{{ $settings['wa_api_token'] ?? '' }}" placeholder="token Fonnte/Wablas">
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <label class="form-label small">API URL (opsional)</label>
-                                                    <input type="text" name="wa_api_url" class="form-control form-control-sm" value="{{ $settings['wa_api_url'] ?? '' }}" placeholder="https://api.fonnte.com/send">
-                                                </div>
-                                                <input type="hidden" name="wa_sender" value="{{ $settings['wa_sender'] ?? '' }}">
+                            <nav class="notif-nav nav nav-pills mb-4 flex-wrap">
+                                <a class="nav-link" href="#notif-gateway"><i class="ri-whatsapp-line me-1"></i>Gateway</a>
+                                <a class="nav-link" href="#notif-pacing"><i class="ri-timer-flash-line me-1"></i>Jeda</a>
+                                <a class="nav-link" href="#notif-channel"><i class="ri-links-line me-1"></i>Channel &amp; jenis</a>
+                                <a class="nav-link" href="#notif-template"><i class="ri-file-text-line me-1"></i>Template</a>
+                                <a class="nav-link" href="#notif-log"><i class="ri-history-line me-1"></i>Riwayat</a>
+                            </nav>
 
-                                                <div class="col-12"><hr class="my-1"></div>
-                                                <div class="col-12">
-                                                    <div class="alert alert-info small mb-0">
-                                                        <strong><i class="ri-verified-badge-line me-1"></i>Meta WhatsApp Cloud API (resmi)</strong> —
-                                                        buat aplikasi di <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a>
-                                                        → WhatsApp → API Setup. Salin <em>Phone Number ID</em> dan <em>permanent access token</em>.
-                                                        <br>
-                                                        Webhook URL: <code>{{ url('/webhook/whatsapp') }}</code> ·
-                                                        Verify token: <code>{{ $settings['wa_meta_verify_token'] ?? '(isi di bawah)' }}</code>
-                                                        <br>
-                                                        <span class="text-muted">Nomor uji Meta gratis untuk pengembangan. Untuk produksi, pengiriman di luar jendela 24 jam wajib memakai template yang disetujui Meta (biaya per pesan sesuai tarif Meta).</span>
-                                                    </div>
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <label class="form-label small">Meta Phone Number ID</label>
-                                                    <input type="text" name="wa_meta_phone_number_id" class="form-control form-control-sm"
-                                                           value="{{ $settings['wa_meta_phone_number_id'] ?? '' }}" placeholder="123456789012345">
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <label class="form-label small">Meta Access Token (permanent)</label>
-                                                    <input type="password" name="wa_meta_access_token" class="form-control form-control-sm"
-                                                           value="{{ $settings['wa_meta_access_token'] ?? '' }}" placeholder="EAAG...">
-                                                </div>
-                                                <div class="col-md-2">
-                                                    <label class="form-label small">API Version</label>
-                                                    <input type="text" name="wa_meta_api_version" class="form-control form-control-sm"
-                                                           value="{{ $settings['wa_meta_api_version'] ?? 'v20.0' }}" placeholder="v20.0">
-                                                </div>
-                                                <div class="col-md-2">
-                                                    <label class="form-label small">Webhook Verify Token</label>
-                                                    <input type="text" name="wa_meta_verify_token" class="form-control form-control-sm"
-                                                           value="{{ $settings['wa_meta_verify_token'] ?? '' }}" placeholder="token rahasia">
-                                                </div>
-                                                <div class="col-md-2">
-                                                    <label class="form-label small">App Secret (opsional)</label>
-                                                    <input type="password" name="wa_meta_app_secret" class="form-control form-control-sm"
-                                                           value="{{ $settings['wa_meta_app_secret'] ?? '' }}" placeholder="untuk validasi signature">
-                                                </div>
-                                                <div class="col-md-3">
-                                                    <div class="form-check form-switch mt-2">
-                                                        <input class="form-check-input" type="checkbox" name="wa_meta_template_enabled" value="1"
-                                                               id="waMetaTemplateEnabled" {{ ($settings['wa_meta_template_enabled'] ?? '0') == '1' ? 'checked' : '' }}>
-                                                        <label class="form-check-label small" for="waMetaTemplateEnabled">Gunakan template Meta</label>
-                                                    </div>
-                                                </div>
-                                                <div class="col-md-3">
-                                                    <label class="form-label small">Nama Template</label>
-                                                    <input type="text" name="wa_meta_template_name" class="form-control form-control-sm"
-                                                           value="{{ $settings['wa_meta_template_name'] ?? '' }}" placeholder="alim_lesson_reminder">
-                                                </div>
-                                                <div class="col-md-2">
-                                                    <label class="form-label small">Bahasa Template</label>
-                                                    <input type="text" name="wa_meta_template_language" class="form-control form-control-sm"
-                                                           value="{{ $settings['wa_meta_template_language'] ?? 'id' }}" placeholder="id">
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <label class="form-label small d-block">&nbsp;</label>
-                                                    <div class="form-text small mt-0">
-                                                        Template pengingat 5 menit memakai 3 parameter:
-                                                        <code>@{{1}}</code> mapel, <code>@{{2}}</code> kelas,
-                                                        <code>@{{3}}</code> jam mulai.
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="col-12">
-                                    <div class="card">
-                                        <div class="card-header border-bottom-dashed d-flex justify-content-between align-items-start gap-3">
-                                            <div>
-                                                <h6 class="mb-0"><i class="ri-links-line me-1"></i>Matriks Channel Notifikasi</h6>
-                                                <small class="text-muted">
-                                                    Pilih channel untuk tiap jenis notifikasi. <strong>Sistem</strong> = lonceng in-app.
-                                                    Channel Email/WhatsApp tetap mengikuti preferensi masing-masing pengguna.
-                                                </small>
-                                            </div>
-                                            <button type="button" id="enable-all-notif" class="btn btn-sm btn-soft-success flex-shrink-0">
-                                                <i class="ri-check-double-line me-1"></i>Aktifkan semua
-                                            </button>
-                                        </div>
-                                        <div class="card-body p-0">
-                                            @php
-                                                $channelMatrix = json_decode($settings['notification_channel_matrix'] ?? '[]', true) ?: [];
-                                                $allChannelsOff = ! empty($channelMatrix)
-                                                    && collect($channelMatrix)->every(fn ($channels) => ! collect($channels)->contains(true));
-                                            @endphp
-                                            @if($allChannelsOff)
-                                                <div class="alert alert-warning small rounded-0 border-0 border-bottom mb-0">
-                                                    <i class="ri-error-warning-line me-1"></i>
-                                                    Semua channel notifikasi sedang <strong>nonaktif</strong>. Notifikasi tidak akan tampil di lonceng dan tidak dikirim ke email/WhatsApp.
-                                                    Klik <strong>Aktifkan semua</strong>, lalu simpan.
-                                                </div>
-                                            @endif
-                                            <div class="table-responsive">
-                                                <table class="table table-sm table-hover align-middle mb-0">
-                                                    <thead class="table-light">
-                                                        <tr>
-                                                            <th>Jenis Notifikasi</th>
-                                                            @foreach(config('notifications.channels') as $channelKey => $channelMeta)
-                                                                <th class="text-center" style="width:110px">
-                                                                    <i class="{{ $channelMeta['icon'] }} me-1"></i>{{ $channelMeta['label'] }}
-                                                                </th>
-                                                            @endforeach
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        @foreach(config('notifications.events') as $eventKey => $event)
-                                                            <tr>
-                                                                <td>
-                                                                    <div class="fw-medium small">{{ $event['label'] }}</div>
-                                                                    <div class="text-muted" style="font-size:.7rem">{{ $event['group'] }}</div>
-                                                                </td>
-                                                                @foreach(config('notifications.channels') as $channelKey => $channelMeta)
-                                                                    <td class="text-center">
-                                                                        <input class="form-check-input" type="checkbox"
-                                                                               name="notif_channels[{{ $eventKey }}][{{ $channelKey }}]" value="1"
-                                                                               {{ ($channelMatrix[$eventKey][$channelKey] ?? true) ? 'checked' : '' }}>
-                                                                    </td>
-                                                                @endforeach
-                                                            </tr>
-                                                        @endforeach
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="col-12">
-                                    <div class="card">
-                                        <div class="card-header border-bottom-dashed">
-                                            <h6 class="mb-0"><i class="ri-file-text-line me-1"></i>Template Pesan</h6>
-                                            <small class="text-muted">Biarkan kosong untuk memakai template bawaan. Placeholder: {santri} {waktu} {penjemput} {tujuan} {estimasi} {catatan} {mapel} {rombel} {judul} {tanggal}</small>
-                                        </div>
-                                        <div class="card-body">
-                                            <div class="row g-3">
-                                                @foreach(['picked_up' => 'Dijemput', 'returned' => 'Kembali ke asrama', 'sick' => 'Sakit', 'rapor' => 'Rapor siap', 'holiday' => 'Libur/Jadwal', 'permit_approved' => 'Izin disetujui', 'permit_rejected' => 'Izin ditolak', 'violation' => 'Pelanggaran', 'overdue' => 'Belum kembali (overdue)', 'achievement' => 'Prestasi', 'announcement' => 'Pengumuman', 'visit' => 'Kunjungan'] as $tkey => $tlabel)
-                                                    <div class="col-md-6">
-                                                        <div class="d-flex justify-content-between align-items-center">
-                                                            <label class="form-label small mb-1">{{ $tlabel }}</label>
-                                                            <div class="form-check form-switch mb-1">
-                                                                <input class="form-check-input" type="checkbox" name="wa_event_{{ $tkey }}" value="1"
-                                                                    {{ ($settings['wa_event_'.$tkey] ?? '1') == '1' ? 'checked' : '' }}>
-                                                                <label class="form-check-label small">Aktif</label>
-                                                            </div>
+                            <div id="notif-gateway" class="mb-4 notif-block">
+                                <div class="row g-4">
+                                    <div class="col-lg-4">
+                                        <div class="card border-0 shadow-sm h-100">
+                                            <div class="card-header border-bottom-dashed"><h6 class="mb-0"><i class="ri-notification-3-line me-1"></i>Notifikasi Umum</h6></div>
+                                            <div class="card-body">
+                                                @foreach([
+                                                    'email_notifications' => ['Notifikasi Email', 'Pesan sistem lewat email'],
+                                                    'whatsapp_notifications' => ['Notifikasi WhatsApp', 'Pesan sistem lewat WhatsApp'],
+                                                    'push_notifications' => ['Push Notifications', 'Notifikasi aplikasi mobile/web'],
+                                                ] as $toggleKey => [$toggleLabel, $toggleHint])
+                                                    <div class="d-flex justify-content-between align-items-center {{ $loop->last ? '' : 'mb-3' }}">
+                                                        <div>
+                                                            <div class="small fw-medium">{{ $toggleLabel }}</div>
+                                                            <div class="text-muted" style="font-size:.72rem">{{ $toggleHint }}</div>
                                                         </div>
-                                                        <textarea name="wa_template_{{ $tkey }}" rows="3" class="form-control form-control-sm"
-                                                            placeholder="{{ config('whatsapp.templates.'.$tkey) }}">{{ $settings['wa_template_'.$tkey] ?? '' }}</textarea>
+                                                        <div class="form-check form-switch mb-0">
+                                                            <input class="form-check-input" type="checkbox" name="{{ $toggleKey }}" value="1"
+                                                                   id="toggle-{{ $toggleKey }}" {{ ($settings[$toggleKey] ?? '1') == '1' ? 'checked' : '' }}>
+                                                        </div>
                                                     </div>
                                                 @endforeach
                                             </div>
                                         </div>
                                     </div>
-                                </div>
 
-                                <div class="col-12">
-                                    <div class="card">
-                                        <div class="card-header border-bottom-dashed">
-                                            <h6 class="mb-0"><i class="ri-file-text-line me-1"></i>Footer pesan WhatsApp</h6>
+                                    <div class="col-lg-8">
+                                        <div class="card border-0 shadow-sm h-100">
+                                            <div class="card-header border-bottom-dashed d-flex justify-content-between align-items-center gap-2">
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <h6 class="mb-0"><i class="ri-whatsapp-line me-1"></i>Gateway WhatsApp</h6>
+                                                    @php $providerNow = $settings['wa_provider'] ?? 'log'; @endphp
+                                                    <span class="badge bg-{{ $providerNow === 'log' ? 'secondary' : 'success' }}-subtle text-{{ $providerNow === 'log' ? 'secondary' : 'success' }}">
+                                                        {{ $providerNow === 'log' ? 'Mode manual wa.me' : strtoupper($providerNow) }}
+                                                    </span>
+                                                </div>
+                                                <div class="d-flex gap-2 flex-shrink-0">
+                                                    <button type="submit" name="check_device" value="1" class="btn btn-sm btn-soft-info">
+                                                        <i class="ri-signal-tower-line me-1"></i>Cek Status
+                                                    </button>
+                                                    <button type="submit" name="test_wa" value="1" class="btn btn-sm btn-soft-success">
+                                                        <i class="ri-send-plane-line me-1"></i>Uji Kirim
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div class="card-body">
+                                                @if($providerNow === 'log')
+                                                    <div class="alert alert-info small">
+                                                        Provider <strong>Log / Gratis</strong> tidak mengirim otomatis. Notifikasi dicatat di riwayat dan
+                                                        dibuka manual lewat tombol WhatsApp di tabel riwayat — pola ini paling aman untuk nomor pribadi.
+                                                    </div>
+                                                @endif
+                                                <div class="row g-3">
+                                                    <div class="col-md-4">
+                                                        <label class="form-label small">Status Gateway</label>
+                                                        <select name="wa_enabled" class="form-select form-select-sm">
+                                                            <option value="1" {{ ($settings['wa_enabled'] ?? '1') == '1' ? 'selected' : '' }}>Aktif</option>
+                                                            <option value="0" {{ ($settings['wa_enabled'] ?? '1') == '0' ? 'selected' : '' }}>Nonaktif</option>
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-md-4">
+                                                        <label class="form-label small">Provider</label>
+                                                        <select name="wa_provider" class="form-select form-select-sm">
+                                                            @foreach(['log' => 'Log / Gratis (wa.me manual)', 'connect' => 'ALIM Connect (WhatsApp pribadi)', 'fonnte' => 'Fonnte (tidak resmi)', 'meta' => 'Meta WhatsApp Cloud API (resmi)', 'wablas' => 'Wablas', 'generic' => 'Generic Webhook'] as $value => $label)
+                                                                <option value="{{ $value }}" {{ $providerNow === $value ? 'selected' : '' }}>{{ $label }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                        @if($providerNow === 'connect')
+                                                            @php $connectMissing = \App\Support\ConnectApiConfig::missing(); @endphp
+                                                            <div class="form-text {{ $connectMissing === [] ? 'text-success' : 'text-danger' }}">
+                                                                @if($connectMissing === [])
+                                                                    Alamat, sesi, dan key Connect sudah lengkap.
+                                                                @else
+                                                                    Belum bisa mengirim: {{ implode(' ', $connectMissing) }} — lengkapi di tab <strong>WhatsApp Connect</strong>.
+                                                                @endif
+                                                            </div>
+                                                        @endif
+                                                    </div>
+                                                    <div class="col-md-4">
+                                                        <label class="form-label small">Mode Penerima</label>
+                                                        <select name="wa_delivery_mode" class="form-select form-select-sm">
+                                                            <option value="central" {{ ($settings['wa_delivery_mode'] ?? 'central') === 'central' ? 'selected' : '' }}>Terpusat — nomor admin ALIM</option>
+                                                            <option value="guardian" {{ ($settings['wa_delivery_mode'] ?? '') === 'guardian' ? 'selected' : '' }}>Ke wali santri</option>
+                                                            <option value="both" {{ ($settings['wa_delivery_mode'] ?? '') === 'both' ? 'selected' : '' }}>Keduanya</option>
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-md-4">
+                                                        <label class="form-label small">Nomor Admin ALIM (pusat)</label>
+                                                        <input type="text" name="wa_central_number" class="form-control form-control-sm" value="{{ $settings['wa_central_number'] ?? '' }}" placeholder="08xxxxxxxxxx">
+                                                    </div>
+                                                    <div class="col-md-4">
+                                                        <label class="form-label small">API Token</label>
+                                                        <input type="text" name="wa_api_token" class="form-control form-control-sm" value="{{ $settings['wa_api_token'] ?? '' }}" placeholder="token Fonnte/Wablas">
+                                                    </div>
+                                                    <div class="col-md-4">
+                                                        <label class="form-label small">API URL (opsional)</label>
+                                                        <input type="text" name="wa_api_url" class="form-control form-control-sm" value="{{ $settings['wa_api_url'] ?? '' }}" placeholder="https://api.fonnte.com/send">
+                                                    </div>
+                                                    <input type="hidden" name="wa_sender" value="{{ $settings['wa_sender'] ?? '' }}">
+                                                </div>
+
+                                                <details class="mt-3" {{ in_array($providerNow, ['meta', 'fonnte', 'wablas', 'generic'], true) ? 'open' : '' }}>
+                                                    <summary class="small text-muted" style="cursor:pointer">Pengaturan lanjutan Meta Cloud API</summary>
+                                                    <div class="row g-3 mt-1">
+                                                        <div class="col-12">
+                                                            <div class="alert alert-info small mb-0">
+                                                                Webhook: <code>{{ url('/webhook/whatsapp') }}</code> ·
+                                                                Verify token: <code>{{ $settings['wa_meta_verify_token'] ?? '(isi di bawah)' }}</code>
+                                                                <br><span class="text-muted">Di luar jendela 24 jam, Meta wajib memakai template yang disetujui (berbiaya).</span>
+                                                            </div>
+                                                        </div>
+                                                        <div class="col-md-4">
+                                                            <label class="form-label small">Phone Number ID</label>
+                                                            <input type="text" name="wa_meta_phone_number_id" class="form-control form-control-sm" value="{{ $settings['wa_meta_phone_number_id'] ?? '' }}">
+                                                        </div>
+                                                        <div class="col-md-4">
+                                                            <label class="form-label small">Access Token (permanent)</label>
+                                                            <input type="password" name="wa_meta_access_token" class="form-control form-control-sm" value="{{ $settings['wa_meta_access_token'] ?? '' }}" placeholder="EAAG...">
+                                                        </div>
+                                                        <div class="col-md-2">
+                                                            <label class="form-label small">API Version</label>
+                                                            <input type="text" name="wa_meta_api_version" class="form-control form-control-sm" value="{{ $settings['wa_meta_api_version'] ?? 'v20.0' }}">
+                                                        </div>
+                                                        <div class="col-md-2">
+                                                            <label class="form-label small">Verify Token</label>
+                                                            <input type="text" name="wa_meta_verify_token" class="form-control form-control-sm" value="{{ $settings['wa_meta_verify_token'] ?? '' }}">
+                                                        </div>
+                                                        <div class="col-md-2">
+                                                            <label class="form-label small">App Secret</label>
+                                                            <input type="password" name="wa_meta_app_secret" class="form-control form-control-sm" value="{{ $settings['wa_meta_app_secret'] ?? '' }}">
+                                                        </div>
+                                                        <div class="col-md-3 d-flex align-items-end">
+                                                            <div class="form-check form-switch mb-2">
+                                                                <input class="form-check-input" type="checkbox" name="wa_meta_template_enabled" value="1"
+                                                                       id="waMetaTemplateEnabled" {{ ($settings['wa_meta_template_enabled'] ?? '0') == '1' ? 'checked' : '' }}>
+                                                                <label class="form-check-label small" for="waMetaTemplateEnabled">Gunakan template Meta</label>
+                                                            </div>
+                                                        </div>
+                                                        <div class="col-md-3">
+                                                            <label class="form-label small">Nama Template</label>
+                                                            <input type="text" name="wa_meta_template_name" class="form-control form-control-sm" value="{{ $settings['wa_meta_template_name'] ?? '' }}" placeholder="alim_lesson_reminder">
+                                                        </div>
+                                                        <div class="col-md-2">
+                                                            <label class="form-label small">Bahasa</label>
+                                                            <input type="text" name="wa_meta_template_language" class="form-control form-control-sm" value="{{ $settings['wa_meta_template_language'] ?? 'id' }}" placeholder="id">
+                                                        </div>
+                                                        <div class="col-md-4 d-flex align-items-end">
+                                                            <div class="form-text small mt-0">Template pengingat 5 menit memakai 3 parameter:
+                                                                <code>@{{1}}</code> mapel, <code>@{{2}}</code> kelas, <code>@{{3}}</code> jam mulai.</div>
+                                                        </div>
+                                                    </div>
+                                                </details>
+                                            </div>
                                         </div>
-                                        <div class="card-body">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="notif-pacing" class="mb-4 notif-block">
+                                @include('super-admin.system-settings.partials.notif-pacing', ['stats' => $notifStats])
+                            </div>
+
+                            <div id="notif-channel" class="mb-4 notif-block">
+                                <div class="row g-4">
+                                    <div class="col-lg-9">
+                                        @include('super-admin.system-settings.partials.notif-event-table')
+                                    </div>
+                                    <div class="col-lg-3">
+                                        @include('super-admin.system-settings.partials.notif-quiet')
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="notif-template" class="mb-4 notif-block">
+                                <div class="row g-4">
+                                    <div class="col-lg-8">
+                                        @include('super-admin.system-settings.partials.notif-templates')
+                                    </div>
+                                    <div class="col-lg-4">
+                                        <div class="card border-0 shadow-sm h-100">
+                                            <div class="card-header border-bottom-dashed">
+                                                <h6 class="mb-0"><i class="ri-at-line me-1"></i>Footer pesan</h6>
+                                            </div>
+                                            <div class="card-body">
                                                 <label class="form-label small">Tulisan di akhir setiap pesan</label>
                                                 <input type="text" name="wa_brand_footer" class="form-control form-control-sm font-monospace"
                                                        value="{{ $settings['wa_brand_footer'] ?? '' }}"
-                                                       placeholder="_Pesan otomatis dari aplikasi ALIM | Pondok Pesantren Abu Hurairah_">
+                                                       placeholder="_Pesan otomatis dari aplikasi ALIM_">
                                                 <div class="form-text">
-                                                    Ditambahkan otomatis ke semua pesan — OTP, notifikasi wali, keamanan, dan uji kirim.
-                                                    Boleh dikosongkan untuk mematikan. Watermark Fonnte tetap mengikuti paket device.
+                                                    Ditambahkan ke semua pesan — OTP, notifikasi wali, keamanan, uji kirim.
+                                                    Kosongkan untuk mematikan.
                                                 </div>
-                                                <div class="alert alert-light border small mt-3 mb-0">
-                                                    <div class="fw-semibold mb-1">Contoh hasil di WhatsApp:</div>
-                                                    <div class="font-monospace" style="white-space: pre-line;">Assalamu'alaikum Bpk/Ibu wali,
-
-            Santri *Ahmad* telah *KEMBALI KE ASRAMA*.
-
-            {{ ($settings['wa_brand_footer'] ?? '') !== '' ? $settings['wa_brand_footer'] : '_Pesan otomatis dari aplikasi ALIM | Pondok Pesantren Abu Hurairah_' }}</div>
+                                                <div class="mt-3">
+                                                    <div class="text-muted small mb-1">Contoh di WhatsApp:</div>
+                                                    <div class="wa-preview font-monospace">{{ filled($settings['wa_brand_footer'] ?? null) ? $settings['wa_brand_footer'] : '_Pesan otomatis dari aplikasi ALIM | Pondok Pesantren Abu Hurairah_' }}</div>
                                                 </div>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
+                            </div>
 
-                                <div class="col-12">
-                                    <div class="card">
-                                        <div class="card-header border-bottom-dashed">
-                                            <h6 class="mb-0"><i class="ri-timer-line me-1"></i>Jeda pengiriman (anti-banned)</h6>
-                                        </div>
-                                        <div class="card-body">
-                                                <p class="small text-muted mb-3">
-                                                    Mengirim ratusan pesan sekaligus membuat nomor WhatsApp dibatasi atau diblokir.
-                                                    Pesan pertama dalam satu periode dikirim langsung; pesan berikutnya menunggu jeda
-                                                    satu per satu. Berlaku untuk broadcast, pengumuman, dan semua notifikasi.
-                                                </p>
-
-                                                <div class="row g-3">
-                                                    <div class="col-md-4">
-                                                        <label class="form-label small">Jeda antar pesan (detik)</label>
-                                                        <input type="number" name="wa_send_gap" class="form-control form-control-sm"
-                                                               min="0" max="120" step="1"
-                                                               value="{{ $settings['wa_send_gap'] ?? '0' }}">
-                                                        <div class="form-text">0 = tanpa jeda. Saran 3–8 detik.</div>
-                                                    </div>
-                                                    <div class="col-md-4">
-                                                        <label class="form-label small">Kirim langsung tanpa jeda</label>
-                                                        <input type="number" name="wa_send_burst" class="form-control form-control-sm"
-                                                               min="1" max="500" step="1"
-                                                               value="{{ $settings['wa_send_burst'] ?? '10' }}">
-                                                        <div class="form-text">Jumlah pesan awal pada tiap rentetan sebelum jeda berlaku.</div>
-                                                    </div>
-                                                    <div class="col-md-4">
-                                                        <label class="form-label small">Periode hitungan (detik)</label>
-                                                        <input type="number" name="wa_send_window" class="form-control form-control-sm"
-                                                               min="10" max="3600" step="1"
-                                                               value="{{ $settings['wa_send_window'] ?? '60' }}">
-                                                        <div class="form-text">Setelah diam selama ini, kuota tanpa jeda dipulihkan.</div>
-                                                    </div>
-                                                </div>
-
-                                                @php
-                                                    $gapNow = (int) ($settings['wa_send_gap'] ?? 0);
-                                                    $burstNow = max(1, (int) ($settings['wa_send_burst'] ?? 10));
-                                                    $windowNow = max(1, (int) ($settings['wa_send_window'] ?? 60));
-                                                @endphp
-
-                                                <div class="alert alert-light border small mt-3 mb-0">
-                                                    <div class="fw-semibold mb-1">Akibat pengaturan saat ini:</div>
-                                                    @if($gapNow <= 0)
-                                                        <span class="text-danger">Tanpa jeda — semua pesan dikirim secepat mungkin.</span>
-                                                    @else
-                                                        {{ $burstNow }} pesan pertama dalam {{ $windowNow }} detik dikirim langsung, lalu tiap pesan berjarak
-                                                        {{ $gapNow }} detik. Contoh 100 penerima: pesan ke-{{ $burstNow }} langsung terkirim, sisanya butuh sekitar
-                                                        <strong>{{ (int) ceil(max(0, 100 - $burstNow) * $gapNow / 60) }} menit</strong>.
-                                                    @endif
-                                                </div>
-                                        </div>
+                            <div id="notif-log" class="notif-block">
+                                <div class="card border-0 shadow-sm">
+                                    <div class="card-header border-bottom-dashed d-flex justify-content-between align-items-center">
+                                        <h6 class="mb-0"><i class="ri-history-line me-1"></i>Riwayat Pengiriman Terakhir</h6>
+                                        <a href="{{ route('user.sa.system-settings.index', ['userId' => $userId, 'tab' => 'notifications']) }}" class="btn btn-sm btn-soft-secondary">
+                                            <i class="ri-refresh-line me-1"></i>Muat ulang
+                                        </a>
                                     </div>
-                                </div>
-
-                                <div class="col-12">
-                                    <div class="card">
-                                        <div class="card-header border-bottom-dashed"><h6 class="mb-0"><i class="ri-history-line me-1"></i>Riwayat Pengiriman Terakhir</h6></div>
-                                        <div class="card-body">
-                                            @if(!empty($waLogs) && $waLogs->count() > 0)
-                                                <div class="table-responsive">
-                                                    <table class="table table-sm table-bordered align-middle mb-0">
-                                                        <thead class="table-light"><tr><th>Waktu</th><th>Nomor</th><th>Event</th><th>Status</th><th>Pratinjau</th><th>Kirim Manual</th></tr></thead>
-                                                        <tbody>
-                                                            @foreach($waLogs as $log)
-                                                                <tr>
-                                                                    <td class="small">{{ \Illuminate\Support\Carbon::parse($log->created_at)->format('d/m H:i') }}</td>
-                                                                    <td class="small">{{ $log->phone }}</td>
-                                                                    <td class="small">{{ $log->event ?? '-' }}</td>
-                                                                    <td><span class="badge bg-{{ $log->status === 'sent' ? 'success' : ($log->status === 'logged' ? 'info' : 'danger') }}-subtle text-{{ $log->status === 'sent' ? 'success' : ($log->status === 'logged' ? 'info' : 'danger') }}">{{ $log->status }}</span></td>
-                                                                    <td class="small">{{ \Illuminate\Support\Str::limit($log->message, 70) }}@if(!empty($log->error))<div class="text-danger" style="font-size:0.7rem">{{ \Illuminate\Support\Str::limit($log->error, 90) }}</div>@endif</td>
-                                                                    <td class="text-center">
-                                                                        <a href="https://wa.me/{{ $log->phone }}?text={{ rawurlencode((string) $log->message) }}"
-                                                                           target="_blank" rel="noopener" class="btn btn-sm btn-soft-success" title="Buka WhatsApp untuk kirim manual">
-                                                                            <i class="ri-whatsapp-line"></i>
-                                                                        </a>
-                                                                    </td>
-                                                                </tr>
-                                                            @endforeach
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                            @else
-                                                <p class="text-muted small mb-0">Belum ada riwayat pengiriman.</p>
-                                            @endif
-                                        </div>
+                                    <div class="card-body p-0">
+                                        @if(!empty($waLogs) && $waLogs->count() > 0)
+                                            <div class="table-responsive">
+                                                <table class="table table-hover align-middle mb-0">
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th style="width:110px">Waktu</th>
+                                                            <th>Nomor</th>
+                                                            <th>Jenis</th>
+                                                            <th class="text-center" style="width:110px">Jeda</th>
+                                                            <th style="width:110px">Status</th>
+                                                            <th>Pratinjau</th>
+                                                            <th class="text-center" style="width:80px">Manual</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach($waLogs as $log)
+                                                            @php
+                                                                $statusTone = match ($log->status) {
+                                                                    'sent' => 'success',
+                                                                    'logged' => 'info',
+                                                                    'deferred' => 'warning',
+                                                                    default => 'danger',
+                                                                };
+                                                                $statusLabel = match ($log->status) {
+                                                                    'sent' => 'Terkirim',
+                                                                    'logged' => 'Dicatat',
+                                                                    'deferred' => 'Ditunda',
+                                                                    default => 'Gagal',
+                                                                };
+                                                            @endphp
+                                                            <tr>
+                                                                <td class="small text-muted">{{ \Illuminate\Support\Carbon::parse($log->created_at)->format('d/m H:i') }}</td>
+                                                                <td class="small font-monospace">{{ $log->phone }}</td>
+                                                                <td class="small">{{ $log->event ?? '-' }}</td>
+                                                                <td class="small text-center text-muted">{{ isset($log->gap_seconds) && $log->gap_seconds !== null ? $log->gap_seconds.'s' : '—' }}</td>
+                                                                <td><span class="badge bg-{{ $statusTone }}-subtle text-{{ $statusTone }}">{{ $statusLabel }}</span></td>
+                                                                <td class="small">
+                                                                    {{ \Illuminate\Support\Str::limit($log->message, 70) }}
+                                                                    @if(!empty($log->error))
+                                                                        <div class="text-danger" style="font-size:0.7rem">{{ \Illuminate\Support\Str::limit($log->error, 90) }}</div>
+                                                                    @endif
+                                                                </td>
+                                                                <td class="text-center">
+                                                                    <a href="https://wa.me/{{ $log->phone }}?text={{ rawurlencode((string) $log->message) }}"
+                                                                       target="_blank" rel="noopener" class="btn btn-sm btn-soft-success" title="Buka WhatsApp untuk kirim manual">
+                                                                        <i class="ri-whatsapp-line"></i>
+                                                                    </a>
+                                                                </td>
+                                                            </tr>
+                                                        @endforeach
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        @else
+                                            <div class="p-4 text-center text-muted small">Belum ada riwayat pengiriman.</div>
+                                        @endif
                                     </div>
                                 </div>
                             </div>
@@ -2185,8 +2135,8 @@
                             </div>
                         @endif
 
-                        @if($tab !== 'cache')
-                            <div class="mt-4">
+                        @if($tab !== 'cache' && $tab !== 'notifications')
+                            <div class="mt-4 d-flex flex-wrap align-items-center gap-2">
                                 <button type="submit" class="btn btn-success"><i class="ri-save-line me-1"></i> Simpan Pengaturan</button>
                             </div>
                         @endif
@@ -2223,10 +2173,146 @@
 @if($tab === 'notifications')
     @push('scripts')
         <script>
-            document.getElementById('enable-all-notif')?.addEventListener('click', function () {
-                document.querySelectorAll('input[name^="notif_channels["]').forEach(function (checkbox) {
-                    checkbox.checked = true;
+            document.addEventListener('DOMContentLoaded', function () {
+                // Tombol "Simpan semua" mengirim semua bagian sekaligus.
+                document.getElementById('notifSaveAll')?.addEventListener('click', function () {
+                    var form = this.form;
+                    if (!form) return;
+                    ['save_pacing', 'save_events', 'save_quiet'].forEach(function (name) {
+                        if (form.querySelector('input[name="' + name + '"]')) return;
+                        var hidden = document.createElement('input');
+                        hidden.type = 'hidden';
+                        hidden.name = name;
+                        hidden.value = '1';
+                        form.appendChild(hidden);
+                    });
                 });
+
+                // Pencarian jenis notifikasi: saring baris berdasarkan nama,
+                // grup, atau kode; judul grup ikut tersembunyi bila kosong.
+                var eventSearch = document.getElementById('notifEventSearch');
+                var eventSearchClear = document.getElementById('notifEventSearchClear');
+                var eventSearchInfo = document.getElementById('notifEventSearchInfo');
+                var eventTable = document.querySelector('.notif-event-table');
+
+                function filterEventRows() {
+                    if (!eventSearch || !eventTable) return;
+
+                    var term = eventSearch.value.trim().toLowerCase();
+                    var rows = eventTable.querySelectorAll('.notif-event-row');
+                    var groups = eventTable.querySelectorAll('.notif-group-row');
+                    var emptyRow = document.getElementById('notifEventEmpty');
+                    var shown = 0;
+
+                    rows.forEach(function (row) {
+                        var match = term === '' || (row.dataset.search || '').indexOf(term) !== -1;
+                        row.classList.toggle('d-none', !match);
+                        if (match) shown++;
+                    });
+
+                    // Judul grup hanya tampil bila ada baris di bawahnya yang
+                    // masih terlihat — hitung berdasarkan grup berikutnya.
+                    groups.forEach(function (groupRow) {
+                        var hasVisible = false;
+                        var next = groupRow.nextElementSibling;
+                        while (next && !next.classList.contains('notif-group-row')) {
+                            if (next.classList.contains('notif-event-row') && !next.classList.contains('d-none')) {
+                                hasVisible = true;
+                                break;
+                            }
+                            next = next.nextElementSibling;
+                        }
+                        groupRow.classList.toggle('d-none', !hasVisible);
+                    });
+
+                    if (emptyRow) emptyRow.classList.toggle('d-none', shown > 0 || term === '');
+                    eventSearchClear?.classList.toggle('d-none', term === '');
+                    if (eventSearchInfo) {
+                        eventSearchInfo.textContent = term === '' ? '' : shown + ' dari ' + rows.length + ' jenis notifikasi';
+                    }
+                }
+
+                eventSearch?.addEventListener('input', filterEventRows);
+                eventSearchClear?.addEventListener('click', function () {
+                    eventSearch.value = '';
+                    filterEventRows();
+                    eventSearch.focus();
+                });
+                eventSearch?.addEventListener('keydown', function (event) {
+                    if (event.key === 'Escape') {
+                        eventSearch.value = '';
+                        filterEventRows();
+                    }
+                });
+
+                // Aktifkan semua channel sekaligus.
+                document.getElementById('enable-all-notif')?.addEventListener('click', function () {
+                    document.querySelectorAll('input[name^="notif_channels["]').forEach(function (checkbox) {
+                        checkbox.checked = true;
+                    });
+                });
+
+                // Navigasi bagian: pill ikut aktif saat digulir.
+                document.querySelectorAll('.notif-nav .nav-link').forEach(function (link) {
+                    link.addEventListener('click', function (event) {
+                        var target = document.querySelector(link.getAttribute('href'));
+                        if (!target) return;
+                        event.preventDefault();
+                        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        document.querySelectorAll('.notif-nav .nav-link').forEach(function (other) {
+                            other.classList.toggle('active', other === link);
+                        });
+                    });
+                });
+
+                // Jeda kosong = ikut default; beri tanda visual agar jelas.
+                function markGap(input) {
+                    input.classList.toggle('is-default', input.value.trim() === '');
+                    if (input.classList.contains('gap-input')) {
+                        input.placeholder = 'ikut default';
+                    }
+                }
+                document.querySelectorAll('.gap-input').forEach(function (input) {
+                    markGap(input);
+                    input.addEventListener('input', function () { markGap(input); });
+                });
+
+                // Pratinjau akibat jeda tanpa harus menyimpan.
+                var gapInput = document.querySelector('input[name="channel_gap[wa]"]');
+                var burstInput = document.querySelector('input[name="wa_send_burst"]');
+                var preview = document.getElementById('gapPreview');
+                var defaultLabel = document.getElementById('gap-default-label');
+
+                function refreshPreview() {
+                    if (!gapInput || !preview) return;
+                    var gap = parseInt(gapInput.value || '0', 10) || 0;
+                    var burst = parseInt((burstInput && burstInput.value) || '5', 10) || 5;
+                    if (defaultLabel) defaultLabel.textContent = gap + ' detik';
+
+                    if (gap <= 0) {
+                        preview.innerHTML = '<span class="text-danger">Tanpa jeda — semua pesan dikirim secepat mungkin.</span>';
+                        return;
+                    }
+                    var minutes = Math.ceil(Math.max(0, 100 - burst) * gap / 60);
+                    preview.innerHTML = burst + ' pesan pertama langsung, lalu ± ' + gap +
+                        ' detik per pesan. 100 penerima ≈ <strong>' + minutes + ' menit</strong>.';
+                }
+                [gapInput, burstInput].forEach(function (input) {
+                    input?.addEventListener('input', refreshPreview);
+                });
+
+                // Jam tenang: sembunyikan isian jam saat nonaktif.
+                var quietToggle = document.getElementById('quietEnabled');
+                var quietFields = document.getElementById('quietFields');
+                function refreshQuiet() {
+                    if (!quietToggle || !quietFields) return;
+                    quietFields.querySelectorAll('input[type="time"]').forEach(function (input) {
+                        input.disabled = !quietToggle.checked;
+                    });
+                    quietFields.style.opacity = quietToggle.checked ? '1' : '.55';
+                }
+                quietToggle?.addEventListener('change', refreshQuiet);
+                refreshQuiet();
             });
         </script>
     @endpush

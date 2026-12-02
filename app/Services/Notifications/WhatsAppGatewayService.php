@@ -17,9 +17,25 @@ use Illuminate\Support\Facades\Log;
  */
 class WhatsAppGatewayService
 {
+    /**
+     * Notifikasi yang tidak boleh ditahan — pengguna butuh saat itu juga.
+     * OTP/2FA dan peringatan keamanan harus lolos walau jam tenang aktif.
+     */
+    private const URGENT_EVENTS = [
+        'otp', 'login_otp', 'two_factor', '2fa', 'security', 'security_alert',
+        'password_reset', 'account_locked',
+    ];
+
     private string $lastResponseBody = '';
 
     private ?string $lastProviderMessageId = null;
+
+    /** Jeda yang benar-benar ditunggu pada pengiriman terakhir (detik). */
+    private int $appliedGap = 0;
+
+    private bool $deferredUntilQuietEnd = false;
+
+    private bool $deferredForHourlyLimit = false;
 
     public function enabled(): bool
     {
@@ -122,6 +138,10 @@ class WhatsAppGatewayService
             return false;
         }
 
+        $this->appliedGap = 0;
+        $this->deferredUntilQuietEnd = false;
+        $this->deferredForHourlyLimit = false;
+
         // Footer dipasang di sini, bukan di tiap pemanggil, supaya SEMUA jalur
         // (OTP, keamanan, wali, antrean job, uji kirim) memakai tulisan yang
         // sama dan tidak ada yang terlewat saat pemanggil baru ditambahkan.
@@ -129,10 +149,19 @@ class WhatsAppGatewayService
 
         $provider = $this->provider();
 
-        // Jeda diambil SEBELUM kirim. Pada broadcast, kiriman pertama tidak
-        // menunggu dan baru kiriman ke-11 yang mulai dijeda; hitungannya
-        // disimpan per periode waktu sehingga tetap berlaku lintas request.
-        $this->respectSendGap();
+        // Jeda diambil SEBELUM kirim. Kiriman pertama sebuah rentetan tidak
+        // menunggu; kiriman berikutnya menunggu jeda khusus jenis notifikasi
+        // (bila diatur) atau jeda global. Hitungannya disimpan di cache
+        // sehingga tetap berlaku lintas request/job.
+        $this->respectSendGap((string) ($context['event'] ?? ''));
+
+        if ($this->wasDeferred()) {
+            // Ditahan, bukan gagal: simpan sebagai 'deferred' agar operator
+            // melihat antrean dan bisa mengirim ulang di luar jam tenang.
+            $this->persistLog($target, $message, $context, $provider, false, $this->deferredUntilQuietEnd ? 'deferred_quiet' : 'deferred_limit');
+
+            return false;
+        }
 
         try {
             $sent = match ($provider) {
@@ -143,6 +172,10 @@ class WhatsAppGatewayService
                 'generic' => $this->sendViaGeneric($target, $message),
                 default => $this->sendViaLog($target, $message, $context),
             };
+
+            if ($sent && class_exists(\App\Support\NotificationPacing::class)) {
+                \App\Support\NotificationPacing::recordHourly('wa');
+            }
 
             $this->logDelivery($target, $message, $context, $provider, $sent);
             $this->persistLog($target, $message, $context, $provider, $sent);
@@ -160,51 +193,92 @@ class WhatsAppGatewayService
     }
 
     /**
-     * Batasi laju pengiriman agar tidak membanjiri WhatsApp.
+     * Batasi laju pengiriman agar nomor WhatsApp tidak diblokir.
      *
-     * Setting `wa_send_burst` (default 10) pesan pertama pada tiap rentetan
-     * dikirim tanpa jeda; pesan berikutnya menunggu `wa_send_gap` detik
-     * (default 3) satu per satu. Bila jeda diisi 0, pembatas dimatikan.
+     * Urutan pengaturan:
+     *  1. Jeda per jenis notifikasi (`wa_event_gap_*`) bila diisi.
+     *  2. Jeda per channel WhatsApp (`wa_channel_gap_wa`).
+     *  3. Jeda global (`wa_send_gap`).
      *
-     * Rentetan dihitung ulang setelah tidak ada pengiriman selama
-     * `wa_send_window` detik, jadi dua broadcast terpisah tidak saling
-     * menghabiskan kuota, sedangkan satu broadcast panjang tetap dijeda.
+     * Sejumlah `send_burst` pesan pertama dalam satu rentetan dikirim tanpa
+     * jeda; sesudahnya setiap pesan menunggu jeda + jitter acak. Rentetan
+     * dihitung ulang setelah diam selama `send_window` detik.
      *
-     * Hitungan disimpan di cache, bukan di memori proses, karena broadcast
-     * berjalan pada request/job terpisah.
+     * Batas per jam dan jam tenang diambil dari `NotificationPacing`. OTP dan
+     * notifikasi keamanan sengaja dibebaskan dari jam tenang karena tujuannya
+     * membuat pengguna bisa masuk saat itu juga.
      */
-    private function respectSendGap(): void
+    private function respectSendGap(string $event = '', ?array $override = null): void
     {
-        $gap = (int) $this->config('send_gap', 0);
-
-        if ($gap <= 0) {
+        if (in_array($event, self::URGENT_EVENTS, true)) {
             return;
         }
 
-        $gap = min($gap, 120);
-        $burst = max(1, (int) $this->config('send_burst', 10));
-        $window = max(1, (int) $this->config('send_window', 60));
-        $now = time();
+        if (class_exists(\App\Support\NotificationPacing::class) && \App\Support\NotificationPacing::isQuietNow()) {
+            $this->deferredUntilQuietEnd = true;
 
-        $countKey = 'wa:send-gap:count';
-        $lastKey = 'wa:send-gap:last';
+            Log::info('WhatsApp ditahan jam tenang', ['event' => $event]);
 
-        $last = (int) Cache::get($lastKey, 0);
-        $idle = $last === 0 || ($now - $last) >= $window;
-        $count = $idle ? 0 : (int) Cache::get($countKey, 0);
-
-        if ($count >= $burst) {
-            $wait = ($last + $gap) - $now;
-
-            if ($wait > 0) {
-                sleep($wait);
-            }
-
-            $now = time();
+            return;
         }
 
-        Cache::put($countKey, $idle ? 1 : $count + 1, $window * 4);
-        Cache::put($lastKey, $now, $window * 4);
+        $pacing = $override ?? $this->pacing($event);
+
+        if ($pacing['hourly_limit'] > 0
+            && \App\Support\NotificationPacing::hourlyCount() >= $pacing['hourly_limit']) {
+            $this->deferredForHourlyLimit = true;
+
+            Log::warning('Batas kirim per jam tercapai; pesan ditunda', [
+                'event' => $event,
+                'limit' => $pacing['hourly_limit'],
+            ]);
+
+            return;
+        }
+
+        $wait = \App\Support\NotificationPacing::reserve($pacing);
+
+        if ($wait > 0) {
+            sleep($wait);
+        }
+
+        $this->appliedGap = $wait > 0 ? $pacing['gap'] : 0;
+    }
+
+    /**
+     * Jeda efektif yang dipakai saat pengiriman terakhir (untuk antrean & log).
+     */
+    public function lastAppliedGap(): int
+    {
+        return $this->appliedGap;
+    }
+
+    /**
+     * Pesan terakhir ditahan oleh jam tenang / batas per jam, bukan benar-benar
+     * dikirim? Pemanggil bisa memakai ini untuk menjadwalkan ulang.
+     */
+    public function wasDeferred(): bool
+    {
+        return $this->deferredUntilQuietEnd || $this->deferredForHourlyLimit;
+    }
+
+    /**
+     * @return array{gap:int, burst:int, window:int, jitter:int, hourly_limit:int}
+     */
+    private function pacing(string $event): array
+    {
+        if (class_exists(\App\Support\NotificationPacing::class)) {
+            return \App\Support\NotificationPacing::forEvent($event !== '' ? $event : null);
+        }
+
+        // Cadangan bila kelas pacing belum ada (instalasi lama).
+        return [
+            'gap' => min(120, max(0, (int) $this->config('send_gap', 0))),
+            'burst' => max(1, (int) $this->config('send_burst', 10)),
+            'window' => max(1, (int) $this->config('send_window', 60)),
+            'jitter' => 0,
+            'hourly_limit' => 0,
+        ];
     }
 
     /**
@@ -490,9 +564,29 @@ class WhatsAppGatewayService
     /**
      * Simpan riwayat pengiriman ke wa_message_logs (tanpa memblokir alur).
      */
-    private function persistLog(string $target, string $message, array $context, string $provider, bool $sent): void
-    {
+    private function persistLog(
+        string $target,
+        string $message,
+        array $context,
+        string $provider,
+        bool $sent,
+        ?string $deferredReason = null,
+    ): void {
         try {
+            $status = match (true) {
+                $deferredReason !== null => 'deferred',
+                $sent => $provider === 'log' ? 'logged' : 'sent',
+                default => 'failed',
+            };
+
+            $error = match (true) {
+                $deferredReason === 'deferred_quiet' => 'Ditunda: jam tenang WhatsApp aktif',
+                $deferredReason === 'deferred_limit' => 'Ditunda: batas kirim per jam tercapai',
+                $sent => null,
+                $this->lastResponseBody !== '' => mb_substr($this->lastResponseBody, 0, 500),
+                default => 'Pengiriman gagal',
+            };
+
             \Illuminate\Support\Facades\DB::table('wa_message_logs')->insert([
                 'id' => (string) \Illuminate\Support\Str::uuid(),
                 'phone' => $target,
@@ -501,9 +595,11 @@ class WhatsAppGatewayService
                 'reference_id' => $context['reference_id'] ?? null,
                 'provider' => $provider,
                 'provider_message_id' => $this->lastProviderMessageId,
-                'status' => $sent ? ($provider === 'log' ? 'logged' : 'sent') : 'failed',
+                'channel' => 'wa',
+                'gap_seconds' => $this->appliedGap,
+                'status' => $status,
                 'message' => $message,
-                'error' => $sent ? null : ($this->lastResponseBody !== '' ? mb_substr($this->lastResponseBody, 0, 500) : 'Pengiriman gagal'),
+                'error' => $error,
                 'sent_at' => $sent ? now() : null,
                 'created_at' => now(),
                 'updated_at' => now(),

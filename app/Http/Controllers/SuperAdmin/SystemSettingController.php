@@ -24,6 +24,7 @@ use App\Support\PosApiConfig;
 use App\Support\PosProcurementConfig;
 use App\Support\Qr\QrBranding;
 use App\Support\RecruitmentApiConfig;
+use App\Support\NotificationPacing;
 use App\Support\RecruitmentOutboundConfig;
 use App\Support\ServiceCenter;
 use App\Support\WebPushConfig;
@@ -91,6 +92,9 @@ class SystemSettingController extends Controller
 
         $qrLogoUrl = QrBranding::logoUrl();
 
+        // Statistik jeda dipakai tab Notifikasi (kondisi nyata pengiriman).
+        $notifStats = NotificationPacing::stats();
+
         $serviceCenter = [
             'enabled' => ServiceCenter::isEnabled(),
             'number' => ServiceCenter::number(),
@@ -99,7 +103,7 @@ class SystemSettingController extends Controller
         ];
 
         return response()
-            ->view('super-admin.system-settings.index', compact('settings', 'tab', 'userId', 'waLogs', 'mailSettings', 'push', 'webPush', 'qrLogoUrl', 'serviceCenter'))
+            ->view('super-admin.system-settings.index', compact('settings', 'tab', 'userId', 'waLogs', 'mailSettings', 'push', 'webPush', 'qrLogoUrl', 'serviceCenter', 'notifStats'))
             ->header('Cache-Control', 'no-store, private')
             ->header('Pragma', 'no-cache');
     }
@@ -186,6 +190,15 @@ class SystemSettingController extends Controller
             'wa_send_gap' => 'nullable|integer|min:0|max:120',
             'wa_send_burst' => 'nullable|integer|min:1|max:500',
             'wa_send_window' => 'nullable|integer|min:10|max:3600',
+            'wa_send_jitter' => 'nullable|integer|min:0|max:30',
+            'wa_send_hourly_limit' => 'nullable|integer|min:0|max:2000',
+            'channel_gap' => 'nullable|array',
+            'channel_gap.*' => 'nullable|integer|min:0|max:120',
+            'event_gap' => 'nullable|array',
+            'event_gap.*' => 'nullable|integer|min:0|max:120',
+            'quiet_enabled' => 'boolean',
+            'quiet_start' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'quiet_end' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'wa_template_picked_up' => 'nullable|string|max:2000',
             'wa_template_returned' => 'nullable|string|max:2000',
             'wa_template_sick' => 'nullable|string|max:2000',
@@ -344,6 +357,56 @@ class SystemSettingController extends Controller
 
         $notificationTab = $request->boolean('notification_settings');
 
+        // Jeda pengiriman, channel/jenis, dan jam tenang punya tombol simpan
+        // masing-masing. Disimpan per bagian agar satu tombol tidak menimpa
+        // isian bagian lain yang tidak ikut terkirim.
+        if ($notificationTab) {
+            $eventKeys = array_keys(config('notifications.events', []));
+
+            if ($request->boolean('save_pacing')) {
+                NotificationPacing::save([
+                    'gap' => $request->input('wa_send_gap'),
+                    'burst' => $request->input('wa_send_burst'),
+                    'window' => $request->input('wa_send_window'),
+                    'jitter' => $request->input('wa_send_jitter'),
+                    'hourly_limit' => $request->input('wa_send_hourly_limit'),
+                    'channel_gap' => NotificationPacing::normalizeGapInput((array) $request->input('channel_gap', []), true),
+                ], []);
+                $this->writeSettingsAudit($request, 'NOTIFICATION_PACING_UPDATED');
+            }
+
+            if ($request->boolean('save_events')) {
+                // Hanya kirimkan penanda yang benar-benar diketik agar jenis
+                // lain tetap "ikut default" dan tidak ditulis ulang.
+                $eventGap = collect($request->input('event_gap', []))
+                    ->map(fn ($value) => is_scalar($value) ? trim((string) $value) : '')
+                    ->filter(fn (string $value) => $value !== '')
+                    ->all();
+
+                NotificationPacing::save([
+                    'event_gap' => NotificationPacing::normalizeEventGapInput($eventGap),
+                ], $eventKeys);
+                $this->writeSettingsAudit($request, 'NOTIFICATION_EVENT_PACING_UPDATED');
+            }
+
+            if ($request->boolean('save_quiet')) {
+                NotificationPacing::save([
+                    'quiet_enabled' => $request->boolean('quiet_enabled'),
+                    'quiet_start' => $request->input('quiet_start'),
+                    'quiet_end' => $request->input('quiet_end'),
+                ], []);
+                $this->writeSettingsAudit($request, 'NOTIFICATION_QUIET_HOURS_UPDATED');
+            }
+        }
+
+        unset(
+            $validated['channel_gap'],
+            $validated['event_gap'],
+            $validated['quiet_enabled'],
+            $validated['quiet_start'],
+            $validated['quiet_end'],
+        );
+
         // Toggle event: checkbox tidak tercentang = nonaktif.
         if ($notificationTab) {
             // Checkbox tidak tercentang = nonaktif.
@@ -360,11 +423,24 @@ class SystemSettingController extends Controller
                     $notifMatrix[$event][$channel] = $request->boolean("notif_channels.{$event}.{$channel}");
                 }
             }
-            SystemSetting::updateOrCreate(
-                ['key' => 'notification_channel_matrix'],
-                ['value' => json_encode($notifMatrix), 'group' => 'notifications']
-            );
+            // Tabel "Channel & Jeda Khusus" punya tombol simpan sendiri. Bila
+            // matriks ditulis ulang dari request yang tidak memuat tabel itu
+            // (mis. tombol "Simpan jeda"), semua channel dianggap tidak
+            // dicentang dan pengaturan channel terhapus. Karena itu matriks
+            // hanya ditulis saat inputnya benar-benar terkirim.
+            $hasMatrixInput = collect($request->input('notif_channels', []))->flatten()->count() > 0;
+
+            if ($hasMatrixInput) {
+                SystemSetting::updateOrCreate(
+                    ['key' => 'notification_channel_matrix'],
+                    ['value' => json_encode($notifMatrix), 'group' => 'notifications']
+                );
+
+                $request->attributes->set('notification_tab_saved', true);
+            }
         }
+
+        Cache::forget('system_settings_map');
         unset($validated['notif_channels']);
 
         // Field POS API ditangani khusus di bawah (normalisasi header, IP, dan
@@ -1034,8 +1110,16 @@ class SystemSettingController extends Controller
             $redirect->with('connect_outbound_result', $connectOutboundResult);
         }
 
+        $notificationFlash = $request->attributes->get('notification_tab_saved')
+            ? 'Pengaturan notifikasi disimpan. Jeda baru langsung berlaku untuk pengiriman berikutnya.'
+            : ($request->boolean('save_pacing')
+                ? 'Jeda pengiriman disimpan. Berlaku untuk semua jenis notifikasi yang tidak diatur khusus.'
+                : ($request->boolean('save_quiet')
+                    ? 'Jam tenang disimpan. Notifikasi rutin akan ditunda di dalam rentang tersebut.'
+                    : null));
+
         return $redirect
-            ->with('success', $serviceCenterFlash ?? $posFlash ?? $recruitmentFlash ?? $connectSsoFlash ?? $connectOutboundFlash ?? $connectApprovalFlash ?? $pushFlash ?? $webPushFlash ?? 'Pengaturan berhasil disimpan.');
+            ->with('success', $notificationFlash ?? $serviceCenterFlash ?? $posFlash ?? $recruitmentFlash ?? $connectSsoFlash ?? $connectOutboundFlash ?? $connectApprovalFlash ?? $pushFlash ?? $webPushFlash ?? 'Pengaturan berhasil disimpan.');
     }
 
     /**
