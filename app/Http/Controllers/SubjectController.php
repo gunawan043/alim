@@ -370,24 +370,33 @@ class SubjectController extends Controller
             : null;
         $mingguEfektif = (int) ($ringkasan['minggu_efektif'] ?? 0);
 
+        // Satu baris per (tingkat × jurusan) — sama dengan Peta Kurikulum.
+        // Mapel berjurusan punya JP sendiri (3 JP di IPA, 2 JP di Bahasa),
+        // jadi menggabungkan per tingkat akan menampilkan JP jurusan lain.
         $gradeHours = GradeLevelSubject::query()
             ->where('subject_id', $subject->id)
             ->when($academicYear, fn ($q) => $q->forAcademicYear($academicYear->id)->orderByAcademicYearFirst())
             ->with('gradeLevel')
             ->get()
-            ->unique('grade_level_id')
+            ->unique(fn (GradeLevelSubject $row) => $row->grade_level_id.'|'.(string) $row->track)
             ->filter(fn (GradeLevelSubject $row) => $row->gradeLevel !== null)
-            ->sortBy(fn (GradeLevelSubject $row) => $row->gradeLevel->level ?? 0)
+            ->sortBy(fn (GradeLevelSubject $row) => [$row->gradeLevel->level ?? 0, (string) $row->track])
             ->map(fn (GradeLevelSubject $row) => [
+                'structure_id' => $row->id,
                 'grade_level_id' => $row->grade_level_id,
                 'grade' => $row->gradeLevel->name,
                 'level' => $row->gradeLevel->level,
                 'fase' => $row->gradeLevel->fase,
+                'track' => $row->track,
                 'hours' => (int) $row->allocation_hours,
                 'rombel' => (int) StudyGroup::query()
                     ->where('grade_level_id', $row->grade_level_id)
                     ->when($academicYear, fn ($q) => $q->where('academic_year_id', $academicYear->id))
                     ->where('is_active', true)
+                    ->when($row->track, fn ($q) => $q->whereRaw(
+                        "LOWER(TRIM(COALESCE(peminatan, ''))) = ?",
+                        [strtolower(trim((string) $row->track))]
+                    ))
                     ->count(),
             ])
             ->map(fn (array $row) => $row + ['jp_efektif' => $row['hours'] * $mingguEfektif])
@@ -446,13 +455,24 @@ class SubjectController extends Controller
         $rombel = 0;
         $guru = 0;
 
-        foreach ($data['jp'] as $gradeLevelId => $hours) {
-            $hasil = $synchronizer->applyGradeLevelHours(
-                $subject->id,
-                (string) $gradeLevelId,
-                $academicYearId,
-                (int) $hours,
-            );
+        // Kunci kiriman mengikuti Peta: id baris bila tersedia (satu baris
+        // per jurusan), selain itu id tingkat. JP tiap jurusan disimpan pada
+        // barisnya sendiri agar tidak saling menimpa.
+        $perBaris = GradeLevelSubject::query()
+            ->where('subject_id', $subject->id)
+            ->whereIn('id', array_map('strval', array_keys($data['jp'])))
+            ->get()
+            ->keyBy('id');
+
+        foreach ($data['jp'] as $key => $hours) {
+            $hasil = $perBaris->has((string) $key)
+                ? $synchronizer->applyStructureHours((string) $key, (int) $hours)
+                : $synchronizer->applyGradeLevelHours(
+                    $subject->id,
+                    (string) $key,
+                    $academicYearId,
+                    (int) $hours,
+                );
 
             $rombel += $hasil['rombel'];
             $guru += $hasil['guru'];

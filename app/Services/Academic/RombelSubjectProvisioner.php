@@ -80,9 +80,12 @@ class RombelSubjectProvisioner
                     $subject->restore();
                 }
 
+                // JP rombel mengikuti Peta untuk jurusannya. Tanpa ini jadwal
+                // rombel menyimpan angka lama (mis. 2 JP) sementara Peta
+                // jurusan sudah 3 JP, dan SK membaca angka jadwal itu.
                 $subject->fill([
                     'school_id' => $group->school_id,
-                    'weekly_hours' => (float) ($row->allocation_hours ?: 2),
+                    'weekly_hours' => $this->hoursFromRow($subject, $row),
                     'is_active' => true,
                 ])->save();
 
@@ -238,8 +241,35 @@ class RombelSubjectProvisioner
     }
 
     /**
+     * JP yang disimpan ke jadwal rombel untuk satu baris Peta.
+     *
+     * JP yang sudah diatur (berbeda dari bawaan lama) adalah penyesuaian
+     * jadwal yang disengaja, dan dipertahankan. Selain itu angka mengikuti
+     * Peta baris tersebut — termasuk perubahan 2 JP → 3 JP pada Peta jurusan.
+     *
+     * @param  array<int, int>  $bawaan  JP bawaan lama sistem (2 JP)
+     */
+    private function hoursFromRow(StudyGroupSubject $subject, GradeLevelSubject $row, array $bawaan = [2]): float
+    {
+        $peta = (float) ($row->allocation_hours ?: 2);
+
+        if (! $subject->exists) {
+            return $peta;
+        }
+
+        $tersimpan = (float) $subject->weekly_hours;
+
+        if ($tersimpan > 0 && ! in_array((int) $tersimpan, $bawaan, true) && (int) $tersimpan !== (int) $peta) {
+            return $tersimpan;
+        }
+
+        return $peta;
+    }
+
+    /**
      * Sebarkan satu baris mapel tingkat ke seluruh rombel aktif pada
-     * tingkat dan tahun ajaran yang sama.
+     * tingkat dan tahun ajaran yang sama, lalu samakan JP jadwal rombel
+     * dengan baris Peta itu (hanya untuk rombel yang menerimanya).
      */
     public function provisionGradeLevelRow(GradeLevelSubject $row): int
     {
@@ -257,6 +287,60 @@ class RombelSubjectProvisioner
             $this->provision($group);
         }
 
+        $this->sebarJam($row, $groups);
+
         return $groups->count();
+    }
+
+    /**
+     * Samakan JP jadwal rombel dengan baris Peta, hanya pada rombel jurusan
+     * baris itu. Tanpa ini, mengubah JP di Peta tidak pernah sampai ke
+     * jadwal rombel sehingga SK tetap menampilkan angka lama.
+     *
+     * @param  \Illuminate\Support\Collection<int, StudyGroup>  $groups
+     * @return int jumlah baris jadwal yang ikut berubah
+     */
+    public function sebarJam(GradeLevelSubject $row, $groups = null): int
+    {
+        $academicYearId = $row->academic_year_id
+            ?: AcademicYear::where('is_active', true)->value('id');
+
+        $groups ??= StudyGroup::query()
+            ->where('grade_level_id', $row->grade_level_id)
+            ->where('is_active', true)
+            ->when($academicYearId, fn ($q) => $q->where('academic_year_id', $academicYearId))
+            ->get();
+
+        $diubah = 0;
+
+        foreach ($groups as $group) {
+            if (! $this->appliesTo($row, $group)) {
+                continue;
+            }
+
+            $subject = StudyGroupSubject::withTrashed()->firstOrNew([
+                'study_group_id' => $group->id,
+                'subject_id' => $row->subject_id,
+                'academic_year_id' => $academicYearId,
+            ]);
+
+            if ($subject->trashed()) {
+                $subject->restore();
+            }
+
+            $hours = $this->hoursFromRow($subject, $row);
+
+            if (! $subject->is_active || (float) $subject->weekly_hours !== $hours) {
+                $subject->fill([
+                    'school_id' => $group->school_id,
+                    'weekly_hours' => $hours,
+                    'is_active' => true,
+                ])->save();
+
+                $diubah++;
+            }
+        }
+
+        return $diubah;
     }
 }

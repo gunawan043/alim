@@ -793,6 +793,8 @@ class KurikulumController extends Controller
             ->map(fn ($t) => strtolower((string) $t))
             ->unique();
 
+        $provisioner = app(\App\Services\Academic\RombelSubjectProvisioner::class);
+
         $pesan = "Jurusan mapel tersimpan: berlaku untuk {$label}.";
 
         // Mapel yang sudah dipecah per jurusan tidak boleh punya baris yang
@@ -809,9 +811,17 @@ class KurikulumController extends Controller
                 );
             }
 
-            $pesan = 'Mapel ini berlaku hanya untuk jurusan '
-                .$sisa->map(fn ($k) => Track::labelMap($row->gradeLevel?->school_id)[$k] ?? strtoupper($k))->implode(', ')
-                .'. Begitu jurusan lain diberi baris sendiri, baris ini ikut menjadi baris jurusan pertama.';
+            // Baris ini menjadi baris jurusan pertama; mapel dipecah, karena
+            // JP satu untuk semua rombel akan bentrok dengan JP jurusan.
+            $track = (string) $sisa->first();
+            $row->forceFill(['track' => $track])->save();
+
+            [$jumlahRombel, $dilepas] = $this->aktifkanSesuaiJurusan($row);
+            $provisioner->provisionGradeLevelRow($row);
+
+            $pesan = 'Mapel dipecah: baris ini menjadi jurusan '
+                .(Track::labelMap($row->gradeLevel?->school_id)[$track] ?? strtoupper($track))
+                ." ({$jumlahRombel} rombel, {$dilepas} dilepas).";
         }
 
         // Jurusan yang dipilih pada baris umum "memecah" mapel: sisa jurusan
@@ -835,6 +845,7 @@ class KurikulumController extends Controller
 
                 $this->samakanUrutanBaris($baru);
                 $this->aktifkanSesuaiJurusan($baru);
+                $this->sebarJamKeRombel($baru, $provisioner);
                 $dibuat[] = Track::labelMap($row->gradeLevel?->school_id)[$kode] ?? strtoupper($kode);
             }
 
@@ -846,6 +857,7 @@ class KurikulumController extends Controller
 
         if ($track !== null) {
             $this->aktifkanSesuaiJurusan($row);
+            $this->sebarJamKeRombel($row, $provisioner);
         }
 
         if ($track && $rombelJurusan === 0) {
@@ -858,6 +870,48 @@ class KurikulumController extends Controller
         }
 
         return back()->with($track && $rombelJurusan === 0 ? 'warning' : 'success', $pesan);
+    }
+
+    /**
+     * Pastikan jadwal setiap rombel memuat mapel baris ini, lalu samakan
+     * JP-nya dengan baris Peta. Tanpa langkah ini rombel yang baru menerima
+     * mapel (mis. setelah dipecah per jurusan) tidak punya baris jadwal dan
+     * SK akan menampilkan angka bawaan.
+     */
+    private function sebarJamKeRombel(GradeLevelSubject $row, \App\Services\Academic\RombelSubjectProvisioner $provisioner): void
+    {
+        $academicYearId = $row->academic_year_id;
+
+        $groups = StudyGroup::query()
+            ->where('grade_level_id', $row->grade_level_id)
+            ->where('is_active', true)
+            ->when($academicYearId, fn ($q) => $q->where('academic_year_id', $academicYearId))
+            ->get();
+
+        $perluProvision = false;
+
+        foreach ($groups as $group) {
+            if (! $provisioner->appliesTo($row, $group)) {
+                continue;
+            }
+
+            $ada = \App\Models\StudyGroupSubject::query()
+                ->where('study_group_id', $group->id)
+                ->where('subject_id', $row->subject_id)
+                ->where('is_active', true)
+                ->exists();
+
+            if (! $ada) {
+                $perluProvision = true;
+                break;
+            }
+        }
+
+        if ($perluProvision) {
+            $provisioner->provisionGradeLevelRow($row);
+        }
+
+        $provisioner->sebarJam($row);
     }
 
     /**
@@ -906,9 +960,11 @@ class KurikulumController extends Controller
      * menerima baris ini diaktifkan, yang tidak lagi menerima dinonaktifkan.
      * Nilai dan riwayat yang sudah ada tidak dihapus.
      */
-    private function aktifkanSesuaiJurusan(GradeLevelSubject $row): void
+    private function aktifkanSesuaiJurusan(GradeLevelSubject $row): array
     {
         $provisioner = app(\App\Services\Academic\RombelSubjectProvisioner::class);
+        $diterima = 0;
+        $dilepas = 0;
 
         $groups = StudyGroup::query()
             ->where('grade_level_id', $row->grade_level_id)
@@ -923,6 +979,7 @@ class KurikulumController extends Controller
                 ->first();
 
             if ($provisioner->appliesTo($row, $group)) {
+                $diterima++;
                 if ($subject && ! $subject->is_active) {
                     $subject->forceFill(['is_active' => true])->save();
                 }
@@ -937,8 +994,11 @@ class KurikulumController extends Controller
                     ->where('subject_id', $row->subject_id)
                     ->where('is_active', true)
                     ->update(['is_active' => false]);
+                $dilepas++;
             }
         }
+
+        return [$diterima, $dilepas];
     }
 
     /**

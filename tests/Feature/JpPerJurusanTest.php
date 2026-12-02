@@ -293,4 +293,47 @@ class JpPerJurusanTest extends TestCase
         );
 
     }
+
+    public function test_menyimpan_jp_peta_ikut_mengubah_jadwal_rombel(): void
+    {
+        // Kasus produksi: Peta jurusan IPA 3 JP, jadwal rombel masih 2 JP
+        // (angka bawaan), sehingga editor SK menampilkan 2 JP.
+        $ipa = $this->group('11J', 'ipa');
+        $bahasa = $this->group('11K', 'bahasa');
+
+        $jadwal = fn (StudyGroup $g) => (float) \App\Models\StudyGroupSubject::query()
+            ->where('study_group_id', $g->id)
+            ->where('subject_id', $this->mapel->id)
+            ->value('weekly_hours');
+
+        $this->assertSame(3.0, $jadwal($ipa));
+        $this->assertSame(2.0, $jadwal($bahasa));
+
+        // JP baris IPA dinaikkan: jadwal rombel IPA wajib ikut, rombel Bahasa tidak.
+        app(SubjectHoursSynchronizer::class)->applyStructureHours($this->barisIpa->id, 4);
+
+        $this->assertSame(4.0, $jadwal($ipa));
+        $this->assertSame(2.0, $jadwal($bahasa));
+    }
+
+    public function test_penyesuaian_jadwal_manual_tetap_dipertahankan(): void
+    {
+        $ipa = $this->group('11L', 'ipa');
+
+        // Jadwal disesuaikan manual (bukan angka bawaan 2) — jangan ditimpa.
+        \App\Models\StudyGroupSubject::query()
+            ->where('study_group_id', $ipa->id)
+            ->where('subject_id', $this->mapel->id)
+            ->update(['weekly_hours' => 5]);
+
+        app(\App\Services\Academic\RombelSubjectProvisioner::class)->provisionGradeLevelRow($this->barisIpa);
+
+        $this->assertSame(
+            5.0,
+            (float) \App\Models\StudyGroupSubject::query()
+                ->where('study_group_id', $ipa->id)
+                ->where('subject_id', $this->mapel->id)
+                ->value('weekly_hours')
+        );
+    }
 }

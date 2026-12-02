@@ -155,13 +155,19 @@
                                                     @if($row['fase'])
                                                         <span class="badge bg-info-subtle text-info ms-1">{{ $row['fase'] }}</span>
                                                     @endif
+                                                    @if(filled($row['track'] ?? null))
+                                                        <span class="badge bg-primary-subtle text-primary ms-1">Jurusan {{ strtoupper((string) $row['track']) }}</span>
+                                                    @endif
                                                 </td>
                                                 <td class="text-center">
+                                                    {{-- Kunci per baris Peta: mapel berjurusan punya JP sendiri,
+                                                         jadi menyimpan jurusan IPA tidak menimpa jurusan lain. --}}
                                                     <input type="number"
-                                                           name="jp[{{ $row['grade_level_id'] }}]"
+                                                           name="jp[{{ $row['structure_id'] }}]"
                                                            value="{{ $row['hours'] }}"
                                                            min="0" max="40" step="1"
                                                            class="form-control form-control-sm text-center"
+                                                           title="{{ $row['grade'] }}@if(filled($row['track'] ?? null)) · jurusan {{ strtoupper((string) $row['track']) }}@endif"
                                                            style="width:80px;margin:0 auto">
                                                 </td>
                                                 <td class="text-center text-muted">{{ $row['jp_efektif'] }}</td>

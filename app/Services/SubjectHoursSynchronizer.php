@@ -132,6 +132,34 @@ class SubjectHoursSynchronizer
             ->where('academic_year_id', $academicYearId)
             ->update(['weekly_hours' => $hours]);
 
+        // Rombel yang belum punya baris jadwal mapel ini (mis. rombel baru)
+        // dibuatkan sekalian, supaya JP-nya tidak jatuh ke angka bawaan.
+        $adaJadwal = StudyGroupSubject::query()
+            ->whereIn('study_group_id', $groupIds)
+            ->where('subject_id', $subjectId)
+            ->where('academic_year_id', $academicYearId)
+            ->pluck('study_group_id')
+            ->all();
+
+        foreach ($groupIds->diff($adaJadwal) as $groupId) {
+            $group = StudyGroup::find($groupId);
+
+            if (! $group) {
+                continue;
+            }
+
+            StudyGroupSubject::create([
+                'study_group_id' => $group->id,
+                'subject_id' => $subjectId,
+                'school_id' => $group->school_id,
+                'academic_year_id' => $academicYearId,
+                'weekly_hours' => $hours,
+                'is_active' => true,
+            ]);
+
+            $rombel++;
+        }
+
         // Penugasan guru ikut disamakan agar beban mengajar, jadwal, dan
         // pekan efektif tidak berbeda dari Peta Kurikulum.
         $guru = TeachingAssignment::query()
