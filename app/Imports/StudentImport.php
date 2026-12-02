@@ -253,25 +253,15 @@ class StudentImport implements ToCollection
                 $this->seenInFile[$key] = $rowNumber;
             }
 
-            $existing = Student::query()
-                ->where(function ($q) use ($nisn, $nik, $nis) {
-                    $q->where('nisn', $nisn);
-                    if ($nik !== '') {
-                        $q->orWhere('nik', $nik);
-                    }
-                    if ($nis !== '' && $this->schoolId) {
-                        $q->orWhere(fn ($q2) => $q2->where('school_id', $this->schoolId)->where('nis', $nis));
-                    }
-                })
-                ->orderByRaw('case when nisn = ? then 0 else 1 end', [$nisn])
-                ->orderByRaw('case when school_id = ? then 0 else 1 end', [(string) $this->schoolId])
-                ->first();
+            // ── Cari santri lama: kunci utama NISN/NIK/NIS, cadangan nama+tgl lahir ──
+            $birthDate = $this->parseDate($this->cell($row, 6));
+            [$existing, $matchedBy] = $this->findExistingStudent($nama, $nisn, $nik, $nis, $birthDate);
 
             if ($existing) {
-                // Santri sudah tercatat → perbarui datanya dari file (termasuk
-                // NIS/NIPD). Ini jalur normal saat sekolah memperbaiki NIS atau
-                // menyegarkan data santri lewat impor ulang.
-                $updated = $this->updateExisting($existing, $row, $shiftFrom, $rowNumber);
+                // Santri sudah tercatat → perbarui datanya dari file. Ini jalur
+                // normal saat sekolah memperbaiki NIS/NISN/NIK atau menyegarkan
+                // data santri lewat impor ulang.
+                $updated = $this->updateExisting($existing, $row, $shiftFrom, $rowNumber, $matchedBy);
 
                 $synced = $this->createMahroms($existing, $row, $shiftFrom);
                 $this->mahromCount += $synced;
@@ -386,18 +376,111 @@ class StudentImport implements ToCollection
     }
 
     /**
+     * Cari santri lama yang cocok dengan baris file.
+     *
+     * Kunci: NISN → NIK → NIS (per sekolah). Bila ketiganya tidak cocok,
+     * dipakai kunci cadangan nama + tanggal lahir agar sekolah tetap dapat
+     * memperbaiki NISN/NIK lewat impor ulang tanpa membuat santri ganda.
+     * Kunci cadangan hanya dipakai bila hasilnya satu santri.
+     *
+     * @return array{0: ?Student, 1: ?string}
+     */
+    private function findExistingStudent(string $nama, string $nisn, string $nik, string $nis, ?string $birthDate): array
+    {
+        $matches = [];
+
+        if ($nisn !== '') {
+            $matches['nisn'] = Student::query()->where('nisn', $nisn)
+                ->orderByRaw('case when school_id = ? then 0 else 1 end', [(string) $this->schoolId])
+                ->first();
+        }
+        if ($nik !== '') {
+            $matches['nik'] = Student::query()->where('nik', $nik)->first();
+        }
+        if ($nis !== '' && $this->schoolId) {
+            $matches['nis'] = Student::query()
+                ->where('school_id', $this->schoolId)
+                ->where('nis', $nis)
+                ->first();
+        }
+
+        foreach (['nisn', 'nik', 'nis'] as $key) {
+            if (! empty($matches[$key])) {
+                return [$matches[$key], $key];
+            }
+        }
+
+        if ($nama !== '' && $birthDate && $this->schoolId) {
+            $candidates = Student::query()
+                ->where('school_id', $this->schoolId)
+                ->where('birth_date', $birthDate)
+                ->whereRaw('upper(trim(name)) = ?', [mb_strtoupper(trim($nama))])
+                ->limit(2)
+                ->get();
+
+            if ($candidates->count() === 1) {
+                return [$candidates->first(), 'nama+tanggal lahir'];
+            }
+        }
+
+        return [null, null];
+    }
+
+    /**
+     * Pastikan nilai identitas baru tidak menabrak santri lain.
+     *
+     * Aturan produksi: NISN dan NIK unik global, NIS unik per sekolah.
+     * Kolom yang bentrok tidak diubah (dan dilaporkan), kolom lain tetap
+     * diperbarui sehingga impor tidak gagal total.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    private function guardIdentityUniqueness(array $fields, Student $student, int $rowNumber, string $nama): array
+    {
+        $checks = [
+            'nisn' => ['rule' => 'NISN unik nasional', 'query' => fn ($q) => $q->where('nisn', $fields['nisn'])],
+            'nik' => ['rule' => 'NIK unik nasional', 'query' => fn ($q) => $q->where('nik', $fields['nik'])],
+            'nis' => ['rule' => 'NIS unik per sekolah', 'query' => fn ($q) => $q->where('school_id', $student->school_id)->where('nis', $fields['nis'])],
+        ];
+
+        foreach ($checks as $field => $meta) {
+            if (! array_key_exists($field, $fields) || (string) ($fields[$field] ?? '') === '') {
+                continue;
+            }
+
+            $conflict = Student::query()
+                ->where('id', '!=', $student->id)
+                ->where($meta['query'])
+                ->first(['id', 'name', 'school_id']);
+
+            if (! $conflict) {
+                continue;
+            }
+
+            $value = $fields[$field];
+            unset($fields[$field]);
+
+            $this->errors[] = "Baris {$rowNumber} ({$nama}): {$field} {$value} sudah dipakai santri lain"
+                .' ('.($conflict->name ?: '-')
+                .', '.($conflict->school?->name ?? 'sekolah lain').')'
+                ." — aturan {$meta['rule']}. Kolom {$field} tidak diubah, kolom lain tetap diperbarui.";
+        }
+
+        return $fields;
+    }
+
+    /**
      * Perbarui santri yang sudah ada dengan data dari file.
      *
      * Hanya kolom yang terisi di file yang menimpa data lama; kolom kosong
-     * tidak mengosongkan data yang sudah tersimpan. NIS divalidasi lebih dulu
-     * karena harus unik per sekolah.
+     * tidak mengosongkan data yang sudah tersimpan.
      *
      * @return bool true bila ada perubahan tersimpan.
      */
-    private function updateExisting(Student $student, Collection $row, ?int $shiftFrom, int $rowNumber): bool
+    private function updateExisting(Student $student, Collection $row, ?int $shiftFrom, int $rowNumber, ?string $matchedBy = null): bool
     {
         $nama = $this->logicalCell($row, 1, $shiftFrom);
-        $nis = $this->logicalCell($row, 2, $shiftFrom);
         $fields = $this->parseRow($row, $shiftFrom);
 
         // Nama kosong atau JK tidak valid tidak boleh menghapus/merusak data.
@@ -410,19 +493,10 @@ class StudentImport implements ToCollection
         }
 
         $oldNis = (string) ($student->nis ?? '');
+        $oldNisn = (string) ($student->nisn ?? '');
+        $oldNik = (string) ($student->nik ?? '');
 
-        if ($nis !== '' && $nis !== $oldNis) {
-            $conflict = Student::query()
-                ->where('id', '!=', $student->id)
-                ->where('school_id', $student->school_id)
-                ->where('nis', $nis)
-                ->exists();
-
-            if ($conflict) {
-                unset($fields['nis']);
-                $this->errors[] = "Baris {$rowNumber} ({$nama}): NIS {$nis} sudah dipakai santri lain di sekolah ini — NIS tidak diubah, kolom lain tetap diperbarui.";
-            }
-        }
+        $fields = $this->guardIdentityUniqueness($fields, $student, $rowNumber, $nama);
 
         $changes = [];
         foreach ($fields as $key => $value) {
@@ -450,14 +524,21 @@ class StudentImport implements ToCollection
             'nama' => $student->name,
             'nis_lama' => $oldNis,
             'nis_baru' => (string) ($student->nis ?? ''),
+            'nisn_lama' => $oldNisn,
+            'nisn_baru' => (string) ($student->nisn ?? ''),
+            'nik_lama' => $oldNik,
+            'nik_baru' => (string) ($student->nik ?? ''),
             'nisn' => (string) ($student->nisn ?? ''),
+            'dicocokkan' => $matchedBy ?? '-',
             'kolom' => count($changes),
         ];
 
         Log::info('[StudentImport] Santri diperbarui', [
             'student_id' => $student->id,
-            'nis_lama' => $oldNis,
-            'nis_baru' => $student->nis,
+            'matched_by' => $matchedBy,
+            'nis' => [$oldNis, $student->nis],
+            'nisn' => [$oldNisn, $student->nisn],
+            'nik' => [$oldNik, $student->nik],
             'fields' => array_keys($changes),
         ]);
 

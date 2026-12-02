@@ -137,9 +137,10 @@
                                 <th style="width:40px">#</th>
                                 <th>Nama</th>
                                 <th>NISN</th>
-                                <th>NIS Lama</th>
-                                <th>NIS Baru</th>
-                                <th class="text-center">Kolom Berubah</th>
+                                <th>NIK</th>
+                                <th>NIS</th>
+                                <th>Dicocokkan via</th>
+                                <th class="text-center">Kolom</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -147,14 +148,41 @@
                                 <tr>
                                     <td class="text-center text-muted">{{ $loop->iteration }}</td>
                                     <td class="fw-semibold">{{ $row['nama'] }}</td>
-                                    <td><code>{{ $row['nisn'] ?: '-' }}</code></td>
-                                    <td><code>{{ $row['nis_lama'] ?: '-' }}</code></td>
                                     <td>
-                                        @if($row['nis_lama'] !== $row['nis_baru'])
-                                            <code class="text-success fw-bold">{{ $row['nis_baru'] ?: '-' }}</code>
+                                        @php $nL = $row['nisn_lama'] ?? ''; $nB = $row['nisn_baru'] ?? ''; @endphp
+                                        @if($nL !== $nB)
+                                            <code class="text-muted text-decoration-line-through">{{ $nL ?: '-' }}</code>
                                             <i class="ri-arrow-right-line text-muted small"></i>
+                                            <code class="text-success fw-bold">{{ $nB ?: '-' }}</code>
                                         @else
-                                            <code>{{ $row['nis_baru'] ?: '-' }}</code>
+                                            <code>{{ $nB ?: '-' }}</code>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @php $kL = $row['nik_lama'] ?? ''; $kB = $row['nik_baru'] ?? ''; @endphp
+                                        @if($kL !== $kB)
+                                            <code class="text-muted text-decoration-line-through">{{ $kL ?: '-' }}</code>
+                                            <i class="ri-arrow-right-line text-muted small"></i>
+                                            <code class="text-success fw-bold">{{ $kB ?: '-' }}</code>
+                                        @else
+                                            <code>{{ str_repeat('•', max(0, min(16, strlen($kB)))) ?: '-' }}</code>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @php $sL = $row['nis_lama'] ?? ''; $sB = $row['nis_baru'] ?? ''; @endphp
+                                        @if($sL !== $sB)
+                                            <code class="text-muted text-decoration-line-through">{{ $sL ?: '-' }}</code>
+                                            <i class="ri-arrow-right-line text-muted small"></i>
+                                            <code class="text-success fw-bold">{{ $sB ?: '-' }}</code>
+                                        @else
+                                            <code>{{ $sB ?: '-' }}</code>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @if(($row['dicocokkan'] ?? '-') === 'nama+tanggal lahir')
+                                            <span class="badge bg-warning text-dark">nama + tgl lahir</span>
+                                        @else
+                                            <span class="badge bg-light text-dark">{{ strtoupper($row['dicocokkan'] ?? '-') }}</span>
                                         @endif
                                     </td>
                                     <td class="text-center"><span class="badge bg-light text-dark">{{ $row['kolom'] }}</span></td>
@@ -401,8 +429,8 @@
                                     <div class="fw-semibold mb-1">Upload</div>
                                     <p class="text-muted small mb-0">
                                         Drag file atau klik area upload.<br>
-                                        NISN/NIK yang sudah terdaftar akan diperbarui otomatis — termasuk NIS/NIPD.<br>
-                                        Kolom kosong di file tidak mengosongkan data lama.
+                                        NISN/NIK/NIS yang sudah terdaftar akan diperbarui otomatis, termasuk bila NISN/NIK-nya berubah.<br>
+                                        Bila NISN & NIK sama-sama berubah, santri dicocokkan lewat <strong>nama + tanggal lahir</strong>. Kolom kosong di file tidak mengosongkan data lama.
                                     </p>
                                 </div>
                             </div>
@@ -521,7 +549,7 @@
             {{-- Info Penting --}}
             <div class="alert alert-warning py-2 px-3 small mb-2">
                 <i class="ri-error-warning-line me-1"></i>
-                <strong>Catatan:</strong> Baris yang NISN/NIK-nya sudah terdaftar akan <strong>diperbarui otomatis</strong> (termasuk NIS/NIPD). NIS baru harus belum dipakai santri lain di sekolah ini. Semua kolom selain Nama & JK boleh kosong.
+                <strong>Catatan:</strong> Baris yang NISN/NIK/NIS-nya sudah terdaftar akan <strong>diperbarui otomatis</strong>; bila ketiganya berubah dipakai pencocokan nama + tanggal lahir. NISN &amp; NIK harus unik, NIS unik per sekolah — nilai yang bentrok dengan santri lain tidak diubah dan dilaporkan. Semua kolom selain Nama &amp; JK boleh kosong.
             </div>
         </div>
     </div>
