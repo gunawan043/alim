@@ -16,19 +16,19 @@ use App\Models\TahfidzWeightSetting;
 class TahfidzWeightService
 {
     /**
-     * Bobot semester GANJIL.
-     *
-     * Sejak 30 Nov 2026 ganjil memakai bobot SAS yang sama dengan genap
-     * (keputusan user: "selalu pakai bobot SAS"), sehingga siswa tetap punya
-     * kolom SAS yang berbobot di semester mana pun.
+     * Bobot semester GANJIL — mengikuti format penilaian pondok (dikonfirmasi
+     * 2 Des 2026):
+     *   NPT 25 + Ziyadah 20 + Rabt 20 + Tikrar 10 + STS 25 = 100
+     * SAS tidak dinilai pada semester ganjil, sehingga bobotnya 0 dan
+     * tidak mempengaruhi Nilai Rapor STS maupun NR Final.
      */
     public const DEFAULT_GANJIL = [
         'npt' => 25.0,
-        'ziyadah' => 10.0,
-        'rabt' => 10.0,
+        'ziyadah' => 20.0,
+        'rabt' => 20.0,
         'tikrar' => 10.0,
-        'sts' => 20.0,
-        'sas' => 25.0,
+        'sts' => 25.0,
+        'sas' => 0.0,
     ];
 
     /**
@@ -36,10 +36,10 @@ class TahfidzWeightService
      */
     public const DEFAULT_GENAP = [
         'npt' => 25.0,
-        'ziyadah' => 10.0,
-        'rabt' => 10.0,
+        'ziyadah' => 20.0,
+        'rabt' => 20.0,
         'tikrar' => 10.0,
-        'sts' => 20.0,
+        'sts' => 0.0,
         'sas' => 25.0,
     ];
 

@@ -124,6 +124,9 @@ class TahfidzGradebookCalculator
     /**
      * Validasi bobot: tiap komponen 0–100 dan totalnya 100.
      *
+     * Pengecualian format pondok ganjil: SAS tidak dinilai (bobot 0), sehingga
+     * lima komponen lain harus berjumlah 100.
+     *
      * @param  array<string, mixed>  $weights
      * @return array<string, string> pesan kesalahan per kolom (kosong = valid)
      */
@@ -143,6 +146,8 @@ class TahfidzGradebookCalculator
             $total += (float) $value;
         }
 
+        // Bobot komponen boleh 0 (mis. SAS diganti STS pada semester ganjil),
+        // selama totalnya 100. Validasi total tetap berlaku.
         if ($errors === [] && abs($total - 100) > 0.01) {
             $errors['total'] = 'Total bobot harus 100% (sekarang '.rtrim(rtrim(number_format($total, 1, '.', ''), '0'), '.').'%).';
         }
