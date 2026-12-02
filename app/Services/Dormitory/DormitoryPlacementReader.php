@@ -169,71 +169,130 @@ class DormitoryPlacementReader
     }
 
     /**
-     * Ringkasan gedung/lantai/blok beserta kamar dan wali kamarnya.
+     * DAFTAR GEDUNG LENGKAP dari master Sarpras pada satuan kerja asrama.
      *
-     * Dipakai lembar "GEDUNG & STAF": pengguna perlu melihat dulu susunan
-     * gedung sebelum memilih kamar, tanpa menghitung ulang dari daftar kamar.
+     * Sengaja tidak hanya gedung yang sudah punya kamar: pengguna butuh
+     * referensi seluruh gedung yang terdaftar agar isiannya bisa dicocokkan
+     * sistem. Gedung tanpa kamar tetap tampil dengan penanda "belum ada kamar".
      *
-     * @return Collection<int, array{gedung: string, lantai: int|null, blok: string, kamar: int, kapasitas: int, terisi: int, kamar_kosong: int, terisi_ruang: int, wali_kamar: string, koordinator: string}>
+     * @return Collection<int, array{building_code: string, gedung: string, jenis: string, lantai: int|null, total_kamar_gedung: int, kamar: int, kapasitas: int, terisi: int, sisa_ranjang: int, kamar_kosong: int, wali_kamar: string, tercatat: bool}>
      */
     public function buildings(): Collection
     {
-        $groups = [];
+        $workUnitId = $this->dormitory->work_unit_id;
 
-        foreach ($this->rooms() as $room) {
-            $key = $room['gedung'].'|'.$room['lantai'].'|'.$room['blok'];
+        $master = \App\Models\AssetBuilding::query()
+            ->when($workUnitId, fn ($q) => $q->where('work_unit_id', $workUnitId))
+            ->where('is_active', true)
+            ->orderBy('building_code')
+            ->get(['id', 'building_code', 'building_name', 'building_type', 'total_floors', 'total_rooms']);
 
-            $groups[$key] ??= [
-                'gedung' => $room['gedung'],
-                'lantai' => $room['lantai'],
-                'blok' => $room['blok'],
-                'kamar' => 0,
-                'kapasitas' => 0,
-                'terisi' => 0,
-                'kamar_kosong' => 0,
-                'terisi_ruang' => 0,
-                'wali_kamar' => [],
-                'koordinator' => $room['koordinator'],
+        // Ringkasan per gedung dari kamar asrama yang benar-benar terdaftar.
+        $byBuilding = $this->rooms()
+            ->groupBy(fn (array $room) => mb_strtolower($room['gedung']))
+            ->map(function ($group) {
+                $kapasitas = (int) $group->sum('kapasitas');
+                $terisi = (int) $group->sum('terisi');
+
+                return [
+                    'kamar' => $group->count(),
+                    'kapasitas' => $kapasitas,
+                    'terisi' => $terisi,
+                    'sisa_ranjang' => max(0, $kapasitas - $terisi),
+                    'kamar_kosong' => $group->filter(fn ($r) => $r['kapasitas'] > $r['terisi'])->count(),
+                    'wali_kamar' => $group
+                        ->filter(fn ($r) => $r['wali_kamar'] !== '')
+                        ->map(fn ($r) => $r['wali_kamar'].' ('.$r['km'].')')
+                        ->unique()
+                        ->implode(', '),
+                ];
+            });
+
+        $rows = $master->map(function ($building) use ($byBuilding) {
+            $ringkas = $byBuilding->get(mb_strtolower((string) $building->building_name));
+
+            return [
+                'building_code' => (string) $building->building_code,
+                'gedung' => (string) $building->building_name,
+                'jenis' => (string) ($building->building_type ?? ''),
+                'lantai' => $building->total_floors ? (int) $building->total_floors : null,
+                'total_kamar_gedung' => (int) ($building->total_rooms ?? 0),
+                'kamar' => $ringkas['kamar'] ?? 0,
+                'kapasitas' => $ringkas['kapasitas'] ?? 0,
+                'terisi' => $ringkas['terisi'] ?? 0,
+                'sisa_ranjang' => $ringkas['sisa_ranjang'] ?? 0,
+                'kamar_kosong' => $ringkas['kamar_kosong'] ?? 0,
+                'wali_kamar' => $ringkas['wali_kamar'] ?? '',
+                'tercatat' => $ringkas !== null,
             ];
+        })->values();
 
-            $groups[$key]['kamar']++;
-            $groups[$key]['kapasitas'] += $room['kapasitas'];
-            $groups[$key]['terisi'] += $room['terisi'];
+        // Gedung yang dipakai kamar tetapi tidak ada di master satuan kerja
+        // ini tetap ditampilkan supaya tidak ada kamar yang "hilang" dari
+        // referensi (bisa jadi gedungnya tercatat di satuan kerja lain).
+        $known = $master->map(fn ($b) => mb_strtolower((string) $b->building_name))->all();
 
-            $sisa = max(0, $room['kapasitas'] - $room['terisi']);
-            if ($sisa > 0) {
-                $groups[$key]['kamar_kosong']++;
-                $groups[$key]['terisi_ruang'] += $sisa;
+        foreach ($byBuilding as $nama => $ringkas) {
+            if (in_array($nama, $known, true)) {
+                continue;
             }
 
-            if ($room['wali_kamar'] !== '') {
-                $groups[$key]['wali_kamar'][] = $room['wali_kamar'].' ('.$room['km'].')';
-            }
+            // Nama diambil dari kamar aslinya (bukan kunci huruf kecil).
+            $namaAsli = $this->rooms()
+                ->first(fn ($r) => mb_strtolower($r['gedung']) === $nama)['gedung'] ?? $nama;
+
+            $rows->push(array_merge($ringkas, [
+                'building_code' => '',
+                'gedung' => $namaAsli,
+                'jenis' => 'asrama',
+                'lantai' => null,
+                'total_kamar_gedung' => 0,
+                'tercatat' => false,
+            ]));
         }
 
-        return collect($groups)
-            ->sortBy(fn (array $g) => mb_strtolower($g['gedung'].'|'.str_pad((string) $g['lantai'], 3, '0', STR_PAD_LEFT).'|'.$g['blok']))
-            ->map(fn (array $g) => array_merge($g, [
-                'wali_kamar' => implode(', ', array_unique($g['wali_kamar'])),
-            ]))
-            ->values();
+        return $rows->values();
     }
 
     /**
-     * Staf asrama: wali kamar aktif per kamar + penugasan jabatan asrama.
+     * DAFTAR STAF ASRAMA LENGKAP: seluruh GTK yang terdata pada satuan kerja
+     * asrama ini (jabatan struktural + tugas tambahan) DAN wali kamar yang
+     * sudah ditugaskan — bukan hanya yang kebetulan sudah memegang kamar.
      *
-     * Satu sumber untuk dropdown "WALI KAMAR" di template, supaya nama yang
-     * dipilih pengguna sama dengan nama yang tercatat di penugasan.
+     * Hanya data dari sistem ini yang bisa dibaca saat import, jadi daftar
+     * ini adalah satu-satunya sumber nama yang sah.
      *
-     * @return array<int, array{nama: string, peran: string, kamar: string, mulai: string}>
+     * @return array<int, array{nama: string, peran: string, kamar: string, sumber: string}>
      */
     public function staff(): array
     {
+        $workUnitId = $this->dormitory->work_unit_id;
         $asrama = (string) $this->dormitory->name;
 
-        // Penugasan jabatan dicari lebih dulu; wali kamar dari penugasan kamar.
-        // Wali kamar yang juga tercatat sebagai staf jabatan tidak didaftarkan
-        // dua kali, tetapi kamarnya tetap dicantumkan.
+        $rows = [];
+
+        // 1) GTK yang terdata di satuan kerja asrama ini.
+        if ($workUnitId) {
+            $gtk = DB::table('gtk_work_unit as g')
+                ->join('users as u', 'u.id', '=', 'g.user_id')
+                ->leftJoin('structural_positions as sp', 'sp.id', '=', 'g.position_id')
+                ->where('g.work_unit_id', $workUnitId)
+                ->whereNull('u.deleted_at')
+                ->get(['u.name as nama', 'sp.name as jabatan', 'g.jabatan as jabatan_lama']);
+
+            foreach ($gtk as $person) {
+                $peran = $person->jabatan ?: ucwords(str_replace('_', ' ', (string) $person->jabatan_lama)) ?: 'Staf Asrama';
+
+                $rows[$person->nama] = [
+                    'nama' => (string) $person->nama,
+                    'peran' => (string) $peran,
+                    'kamar' => '—',
+                    'sumber' => 'Data GTK satuan kerja',
+                ];
+            }
+        }
+
+        // 2) Wali kamar aktif per kamar — lengkapi kamar/lingkupnya.
         $wali = DB::table('room_supervisors as rs')
             ->join('users as u', 'u.id', '=', 'rs.user_id')
             ->join('dormitory_rooms as r', 'r.id', '=', 'rs.room_id')
@@ -243,53 +302,37 @@ class DormitoryPlacementReader
             ->whereDate('rs.start_date', '<=', today())
             ->where(fn ($q) => $q->whereNull('rs.end_date')->orWhereDate('rs.end_date', '>=', today()))
             ->orderBy('r.code')
-            ->get(['u.name as nama', 'r.code as kamar', 'rs.start_date as mulai'])
+            ->get(['u.name as nama', 'r.code as kamar'])
             ->groupBy('nama');
-
-        $jabatan = \App\Models\DormitoryStaffAssignment::query()
-            ->with(['user:id,name', 'structuralPosition:id,name'])
-            ->where('dormitory_id', $this->dormitory->id)
-            ->active()
-            ->get()
-            ->filter(fn ($a) => $a->user)
-            ->map(fn ($a) => [
-                'nama' => (string) $a->user->name,
-                'peran' => $a->structuralPosition?->name ?: ucwords(str_replace('_', ' ', (string) $a->position)),
-                'kamar' => 'Seluruh asrama',
-                'mulai' => optional($a->start_date)->toDateString() ?? '',
-            ])
-            ->keyBy('nama');
 
         foreach ($wali as $nama => $group) {
             $kamar = $group->pluck('kamar')->unique()->implode(', ');
-            $mulai = substr((string) ($group->min('mulai') ?? ''), 0, 10);
 
-            if ($jabatan->has((string) $nama)) {
-                $row = $jabatan->get((string) $nama);
-                $row['kamar'] = $kamar !== '' ? $kamar : $row['kamar'];
-                $jabatan->put((string) $nama, $row);
+            if (isset($rows[(string) $nama])) {
+                $rows[(string) $nama]['kamar'] = $kamar;
+                $rows[(string) $nama]['sumber'] = 'GTK + wali kamar';
 
                 continue;
             }
 
-            $jabatan->put((string) $nama, [
+            $rows[(string) $nama] = [
                 'nama' => (string) $nama,
                 'peran' => 'Wali Kamar',
                 'kamar' => $kamar,
-                'mulai' => $mulai,
-            ]);
+                'sumber' => 'Penugasan wali kamar',
+            ];
         }
 
-        if ($jabatan->isEmpty()) {
-            $jabatan->put($asrama, [
+        if ($rows === []) {
+            return [[
                 'nama' => '— belum ada data —',
-                'peran' => 'Belum ada wali kamar/staf asrama tercatat',
+                'peran' => 'Belum ada GTK/staf asrama terdata pada satuan kerja '.$asrama,
                 'kamar' => '—',
-                'mulai' => '',
-            ]);
+                'sumber' => '—',
+            ]];
         }
 
-        return $jabatan
+        return collect($rows)
             ->sortBy(fn (array $row) => mb_strtolower($row['nama']))
             ->values()
             ->all();

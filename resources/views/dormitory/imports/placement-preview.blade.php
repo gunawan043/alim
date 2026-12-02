@@ -64,42 +64,39 @@
         <div class="col-lg-7">
             <div class="card h-100">
                 <div class="card-header border-bottom-dashed">
-                    <h5 class="card-title mb-0"><i class="ri-building-2-line me-1 text-primary"></i>Gedung, Lantai &amp; Blok</h5>
-                    <p class="text-muted mb-0 small">Rujukan kapasitas saat memilih kamar untuk santri yang ditolak.</p>
+                    <h5 class="card-title mb-0"><i class="ri-building-2-line me-1 text-primary"></i>Daftar Gedung Terdaftar</h5>
+                    <p class="text-muted mb-0 small">Seluruh gedung pada satuan kerja asrama ini. Baris kuning = belum punya kamar asrama.</p>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0">
                             <thead class="table-light">
                                 <tr>
+                                    <th>Kode</th>
                                     <th>Gedung</th>
                                     <th class="text-center">Lantai</th>
-                                    <th>Blok</th>
                                     <th class="text-center">Kamar</th>
                                     <th class="text-center">Terisi / Kapasitas</th>
-                                    <th class="text-center">Kamar ada ruang</th>
-                                    <th>Sisa ranjang</th>
+                                    <th class="text-center">Sisa</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach ($buildings as $building)
-                                    @php $sisa = max(0, $building['kapasitas'] - $building['terisi']); @endphp
-                                    <tr>
+                                    <tr class="{{ $building['tercatat'] ? '' : 'table-warning' }}">
+                                        <td class="small">{{ $building['building_code'] ?: '—' }}</td>
                                         <td class="small">{{ $building['gedung'] ?: '—' }}</td>
                                         <td class="text-center small">{{ $building['lantai'] ?? '—' }}</td>
-                                        <td class="small">{{ $building['blok'] ?: '—' }}</td>
                                         <td class="text-center small">{{ $building['kamar'] }}</td>
                                         <td class="text-center small">{{ $building['terisi'] }} / {{ $building['kapasitas'] }}</td>
-                                        <td class="text-center small">{{ $building['kamar_kosong'] }}</td>
                                         <td class="small">
-                                            <span class="badge bg-{{ $sisa > 0 ? 'success' : 'secondary' }}-subtle text-{{ $sisa > 0 ? 'success' : 'secondary' }}">
-                                                {{ $sisa }} ranjang
+                                            <span class="badge bg-{{ $building['sisa_ranjang'] > 0 ? 'success' : 'secondary' }}-subtle text-{{ $building['sisa_ranjang'] > 0 ? 'success' : 'secondary' }}">
+                                                {{ $building['sisa_ranjang'] }} ranjang
                                             </span>
                                         </td>
                                     </tr>
                                 @endforeach
                                 @if ($buildings->isEmpty())
-                                    <tr><td colspan="7" class="text-center text-muted small py-3">Belum ada kamar terdaftar di asrama ini.</td></tr>
+                                    <tr><td colspan="6" class="text-center text-muted small py-3">Belum ada gedung terdaftar di satuan kerja asrama ini.</td></tr>
                                 @endif
                             </tbody>
                         </table>
@@ -111,8 +108,8 @@
         <div class="col-lg-5">
             <div class="card h-100">
                 <div class="card-header border-bottom-dashed">
-                    <h5 class="card-title mb-0"><i class="ri-team-line me-1 text-primary"></i>Staf Asrama &amp; Wali Kamar</h5>
-                    <p class="text-muted mb-0 small">Sumber isian kolom <strong>WALI KAMAR</strong> di template.</p>
+                    <h5 class="card-title mb-0"><i class="ri-team-line me-1 text-primary"></i>Staf Asrama Lengkap</h5>
+                    <p class="text-muted mb-0 small">Seluruh GTK satuan kerja asrama ini + wali kamar yang ditugaskan.</p>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">

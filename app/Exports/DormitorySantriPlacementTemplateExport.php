@@ -215,7 +215,7 @@ class DormitorySantriPlacementTemplateExport
         $rows = $this->reader->buildings();
 
         $sheet->mergeCells('A1:J1');
-        $sheet->setCellValue('A1', 'GEDUNG, LANTAI, BLOK, DAN WALI KAMAR — '.$this->dormitory->name);
+        $sheet->setCellValue('A1', 'DAFTAR GEDUNG TERDAFTAR (SATUAN KERJA) & STAF ASRAMA — '.$this->dormitory->name);
         $sheet->getStyle('A1')->applyFromArray([
             'font' => ['bold' => true, 'size' => 12, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '00416C']],
@@ -224,13 +224,13 @@ class DormitorySantriPlacementTemplateExport
         $sheet->getRowDimension(1)->setRowHeight(24);
 
         $sheet->mergeCells('A2:J2');
-        $sheet->setCellValue('A2', 'Pilih kamar berdasarkan gedung/lantai ini. Rincian per kamar ada di sheet PILIHAN_KAMAR; daftar wali kamar & staf asrama ada di bawah tabel ini.');
+        $sheet->setCellValue('A2', 'Seluruh gedung yang terdaftar di satuan kerja asrama ini. Baris kuning = gedung ada di sistem tetapi belum punya kamar asrama. Rincian per kamar: sheet PILIHAN_KAMAR.');
         $sheet->getStyle('A2')->applyFromArray([
             'font' => ['italic' => true, 'size' => 9, 'color' => ['rgb' => '334155']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
         ]);
 
-        $headers = ['GEDUNG', 'LANTAI', 'BLOK', 'JUMLAH KAMAR', 'KAPASITAS', 'TERISI', 'SISA RANJANG', 'KAMAR MASIH ADA RUANG', 'WALI KAMAR', 'KOORDINATOR'];
+        $headers = ['KODE GEDUNG', 'GEDUNG', 'JENIS', 'LANTAI', 'KAMAR', 'KAPASITAS', 'TERISI', 'SISA RANJANG', 'KAMAR ADA RUANG', 'WALI KAMAR'];
         foreach ($headers as $index => $header) {
             $cell = Coordinate::stringFromColumnIndex($index + 1).'4';
             $sheet->setCellValue($cell, $header);
@@ -240,34 +240,44 @@ class DormitorySantriPlacementTemplateExport
         $rowNumber = 5;
         foreach ($rows as $row) {
             $sheet->fromArray([
+                $row['building_code'] ?: '—',
                 $row['gedung'],
+                $row['jenis'],
                 $row['lantai'],
-                $row['blok'],
                 $row['kamar'],
                 $row['kapasitas'],
                 $row['terisi'],
-                max(0, $row['kapasitas'] - $row['terisi']),
+                $row['sisa_ranjang'],
                 $row['kamar_kosong'],
                 $row['wali_kamar'],
-                $row['koordinator'],
             ], null, 'A'.$rowNumber);
+
             $sheet->getStyle('A'.$rowNumber.':J'.$rowNumber)->applyFromArray([
                 'font' => ['size' => 9],
                 'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
             ]);
+
+            // Gedung yang terdaftar di master tetapi belum punya kamar asrama
+            // ditandai agar pengguna tahu ia ada di sistem, hanya belum dipakai.
+            if (! $row['tercatat']) {
+                $sheet->getStyle('A'.$rowNumber.':J'.$rowNumber)->getFill()
+                    ->setFillType(Fill::FILL_SOLID)
+                    ->getStartColor()->setRGB('FFF7CC');
+            }
+
             $rowNumber++;
         }
 
         $staffStart = $rowNumber + 2;
         $sheet->mergeCells('A'.$staffStart.':J'.$staffStart);
-        $sheet->setCellValue('A'.$staffStart, 'STAF ASRAMA & WALI KAMAR');
+        $sheet->setCellValue('A'.$staffStart, 'STAF ASRAMA LENGKAP (GTK SATUAN KERJA + WALI KAMAR)');
         $sheet->getStyle('A'.$staffStart)->applyFromArray([
             'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '005981']],
         ]);
 
         $staffHeader = $staffStart + 1;
-        foreach (['NAMA', 'PERAN', 'KAMAR / LINGKUP', 'MULAI TUGAS'] as $index => $header) {
+        foreach (['NAMA', 'PERAN', 'KAMAR / LINGKUP', 'SUMBER DATA'] as $index => $header) {
             $cell = Coordinate::stringFromColumnIndex($index + 1).$staffHeader;
             $sheet->setCellValue($cell, $header);
             $this->styleHeaderCell($sheet, $cell);
@@ -279,7 +289,7 @@ class DormitorySantriPlacementTemplateExport
                 $staff['nama'],
                 $staff['peran'],
                 $staff['kamar'],
-                $staff['mulai'],
+                $staff['sumber'],
             ], null, 'A'.$staffRow);
             $sheet->getStyle('A'.$staffRow.':D'.$staffRow)->applyFromArray([
                 'font' => ['size' => 9],
@@ -302,7 +312,7 @@ class DormitorySantriPlacementTemplateExport
     {
         $sheet = $spreadsheet->createSheet();
         $sheet->setTitle('STAF ASRAMA');
-        $sheet->fromArray(['NAMA', 'PERAN', 'KAMAR / LINGKUP', 'MULAI TUGAS'], null, 'A1');
+        $sheet->fromArray(['NAMA', 'PERAN', 'KAMAR / LINGKUP', 'SUMBER DATA'], null, 'A1');
         $sheet->getStyle('A1:D1')->applyFromArray([
             'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '005981']],
@@ -310,7 +320,7 @@ class DormitorySantriPlacementTemplateExport
 
         $rowNumber = 2;
         foreach ($this->reader->staff() as $staff) {
-            $sheet->fromArray([$staff['nama'], $staff['peran'], $staff['kamar'], $staff['mulai']], null, 'A'.$rowNumber);
+            $sheet->fromArray([$staff['nama'], $staff['peran'], $staff['kamar'], $staff['sumber']], null, 'A'.$rowNumber);
             $rowNumber++;
         }
 

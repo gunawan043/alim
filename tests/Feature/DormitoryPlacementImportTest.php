@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Exports\DormitorySantriPlacementTemplateExport;
 use App\Models\AcademicYear;
+use App\Models\AssetBuilding;
 use App\Models\Dormitory;
 use App\Models\DormitoryResident;
 use App\Models\DormitoryRoom;
@@ -183,8 +184,29 @@ class DormitoryPlacementImportTest extends TestCase
         @unlink($path);
     }
 
-    public function test_template_memuat_lembar_gedung_dan_staf_untuk_rujukan_pengguna(): void
+    public function test_template_memuat_daftar_gedung_dan_staf_lengkap_dari_satuan_kerja(): void
     {
+        // Gedung terdaftar di master satuan kerja asrama (belum tentu punya kamar).
+        // Model AssetBuilding hanya mengizinkan created_by di $fillable, jadi
+        // kolom lain diisi lewat forceFill seperti data hasil seeder Sarpras.
+        AssetBuilding::forceCreate([
+            'id' => (string) Str::uuid(), 'work_unit_id' => $this->dormitory->fresh()->work_unit_id,
+            'school_id' => $this->school->id, 'building_code' => 'GD-PA-09',
+            'building_name' => 'Bilal bin Rabah', 'building_type' => 'asrama',
+            'is_active' => true, 'created_by' => $this->admin->id,
+        ]);
+
+        // GTK terdata di satuan kerja asrama, belum memegang kamar.
+        $gtk = User::create([
+            'id' => (string) Str::uuid(), 'name' => 'Ust. Fulan', 'email' => 'fulan@example.test',
+            'password' => bcrypt('x'),
+        ]);
+        DB::table('gtk_work_unit')->insert([
+            'id' => (string) Str::uuid(), 'user_id' => $gtk->id,
+            'work_unit_id' => $this->dormitory->fresh()->work_unit_id, 'jabatan' => 'Staf Asrama',
+            'is_primary' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
         $path = $this->downloadTemplatePath();
         $book = IOFactory::load($path);
 
@@ -194,23 +216,38 @@ class DormitoryPlacementImportTest extends TestCase
             'Lembar penempatan tetap pertama; lembar referensi menyusul.'
         );
 
-        // Ringkasan gedung/lantai/blok: 3 kamar kapasitas 6, terisi 2.
         $buildings = $book->getSheetByName('GEDUNG & STAF');
-        $this->assertSame('GEDUNG', (string) $buildings->getCell('A4')->getValue());
-        $this->assertSame('Thalhah Bin Ubaidillah', (string) $buildings->getCell('A5')->getValue());
-        $this->assertSame(1, (int) $buildings->getCell('B5')->getValue(), 'Lantai gedung ikut tampil.');
-        $this->assertSame(3, (int) $buildings->getCell('D5')->getValue(), 'Jumlah kamar di gedung ini.');
-        $this->assertSame(13, (int) $buildings->getCell('E5')->getValue(), 'Kapasitas = 6 + 6 + 1 ranjang isolasi.');
-        $this->assertSame(2, (int) $buildings->getCell('F5')->getValue(), 'Dua santri sudah berkamar.');
-        $this->assertStringContainsString('Ust. Hamzah', (string) $buildings->getCell('I5')->getValue());
+        $this->assertSame('KODE GEDUNG', (string) $buildings->getCell('A4')->getValue());
 
-        // Daftar staf: wali kamar + nama yang sama tidak muncul dua kali.
+        $gedung = [];
+        for ($row = 5; $row <= $buildings->getHighestRow(); $row++) {
+            $name = (string) $buildings->getCell('B'.$row)->getValue();
+            if ($name !== '') {
+                $gedung[$name] = $row;
+            }
+        }
+
+        // Observer Sarpras merapikan penulisan nama gedung (Title Case).
+        $this->assertArrayHasKey('Bilal Bin Rabah', $gedung, 'Gedung yang belum punya kamar tetap masuk daftar referensi.');
+        $this->assertSame('GD-PA-09', (string) $buildings->getCell('A'.$gedung['Bilal Bin Rabah'])->getValue());
+        $this->assertSame(0, (int) $buildings->getCell('E'.$gedung['Bilal Bin Rabah'])->getValue(), 'Belum ada kamar.');
+
+        $this->assertArrayHasKey('Thalhah Bin Ubaidillah', $gedung);
+        $this->assertSame(3, (int) $buildings->getCell('E'.$gedung['Thalhah Bin Ubaidillah'])->getValue(), 'Jumlah kamar terdaftar.');
+        $this->assertStringContainsString('Ust. Hamzah', (string) $buildings->getCell('J'.$gedung['Thalhah Bin Ubaidillah'])->getValue());
+
+        // Staf: GTK satuan kerja ikut, walinya juga, tanpa duplikasi.
         $staff = $book->getSheetByName('STAF ASRAMA');
         $this->assertSame('NAMA', (string) $staff->getCell('A1')->getValue());
-        $this->assertSame('Ust. Hamzah', (string) $staff->getCell('A2')->getValue());
-        $this->assertSame('Wali Kamar', (string) $staff->getCell('B2')->getValue());
-        $this->assertSame('GD-PA-0101', (string) $staff->getCell('C2')->getValue());
-        $this->assertSame(2, $staff->getHighestRow(), 'Satu wali kamar, tidak didaftarkan ganda.');
+
+        $nama = [];
+        for ($row = 2; $row <= $staff->getHighestRow(); $row++) {
+            $nama[] = (string) $staff->getCell('A'.$row)->getValue();
+        }
+
+        $this->assertContains('Ust. Fulan', $nama, 'GTK satuan kerja yang belum memegang kamar tetap terdaftar.');
+        $this->assertContains('Ust. Hamzah', $nama);
+        $this->assertSame(count($nama), count(array_unique($nama)), 'Tidak ada nama ganda.');
 
         @unlink($path);
     }
@@ -340,8 +377,8 @@ class DormitoryPlacementImportTest extends TestCase
             ->assertSee('Ahmad Fauzi')
             ->assertSee('Ditempatkan')
             // Panel rujukan: gedung/lantai/blok dan staf asrama.
-            ->assertSee('Gedung, Lantai &amp; Blok', false)
-            ->assertSee('Staf Asrama &amp; Wali Kamar', false)
+            ->assertSee('Daftar Gedung Terdaftar')
+            ->assertSee('Staf Asrama Lengkap')
             ->assertSee('Thalhah Bin Ubaidillah')
             ->assertSee('Ust. Hamzah');
 
