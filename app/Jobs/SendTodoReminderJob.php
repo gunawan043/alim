@@ -36,6 +36,12 @@ class SendTodoReminderJob implements ShouldQueue
 
             $this->todo->load(['owner', 'delegatedByUser']);
 
+            // Tanpa pemilik tidak ada penerima dan tautan halaman tidak bisa
+            // dibentuk (route butuh {userId}) — lewati, jangan lempar error.
+            if (! $this->todo->owner_id || ! $this->todo->owner) {
+                return;
+            }
+
             $dueText = $this->todo->due_date
                 ? $this->todo->due_date->format('d/m/Y')
                 : 'tanpa tenggat';
@@ -52,7 +58,7 @@ class SendTodoReminderJob implements ShouldQueue
                 'dueText' => $dueText,
                 'isOverdue' => $this->todo->is_overdue,
                 'priority' => $priorityLabel,
-                'url' => route('user.todos.index', ['id' => $this->todo->id]),
+                'url' => route('user.todos.index', ['userId' => $this->todo->owner_id]),
             ];
 
             Mail::send('emails.todo-reminder', $viewData, function ($message) use ($subject) {
