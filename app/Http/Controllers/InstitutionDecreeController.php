@@ -394,6 +394,7 @@ class InstitutionDecreeController extends Controller
             ->when($academicYearId, fn ($q) => $q->forAcademicYear($academicYearId)->orderByAcademicYearFirst())
             ->where('is_active', true)
             ->get(['grade_level_id', 'subject_id', 'allocation_hours', 'track'])
+            ->unique(fn ($row) => $row->grade_level_id.'|'.$row->subject_id.'|'.strtolower(trim((string) $row->track)))
             ->groupBy(fn ($row) => $row->grade_level_id.'|'.$row->subject_id);
 
         $hasil = [];
@@ -401,9 +402,15 @@ class InstitutionDecreeController extends Controller
         foreach ($studyGroups as $group) {
             $peminatan = strtolower(trim((string) $group->peminatan));
 
-            foreach ($rows->filter(fn ($items, $key) => str_starts_with((string) $key, $group->grade_level_id.'|')) as $items) {
-                $items = $items->unique(fn ($row) => strtolower(trim((string) $row->track)));
+            foreach ($rows as $key => $items) {
+                [$gradeLevelId, $subjectId] = explode('|', (string) $key);
 
+                if ($gradeLevelId !== (string) $group->grade_level_id) {
+                    continue;
+                }
+
+                // Baris jurusan rombel menang; rombel tanpa jurusan memakai
+                // JP terbesar (semua baris mapel itu diterimanya).
                 $khusus = $peminatan === ''
                     ? null
                     : $items->first(fn ($row) => strtolower(trim((string) $row->track)) === $peminatan);
@@ -414,7 +421,7 @@ class InstitutionDecreeController extends Controller
                         : $items->first(fn ($row) => blank($row->track)));
 
                 if ($dipilih) {
-                    $hasil[$dipilih->subject_id.'|'.$group->id] = (float) $dipilih->allocation_hours;
+                    $hasil[$subjectId.'|'.$group->id] = (float) $dipilih->allocation_hours;
                 }
             }
         }
