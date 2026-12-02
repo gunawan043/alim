@@ -20,8 +20,7 @@ class Kernel extends ConsoleKernel
         $schedule->command('recruitment:close-expired-jobs --days=0')
             ->hourly()
             ->withoutOverlapping()
-            ->runInBackground()
-            ->emailOutputOnFailure(config('mail.admin_address'));
+            ->runInBackground();
 
         // Setiap jam 23:55, tutup lowongan yang expired hari ini
         $schedule->command('recruitment:close-expired-jobs --days=0')
@@ -88,8 +87,7 @@ class Kernel extends ConsoleKernel
         $schedule->command('todo:send-reminders')
             ->everyMinute()
             ->withoutOverlapping()
-            ->runInBackground()
-            ->emailOutputOnFailure(config('mail.admin_address'));
+            ->runInBackground();
 
         // DORMITORY OVERDUE PERMITS
         // Dijadwalkan setiap menit di routes/console.php agar interval
@@ -125,8 +123,7 @@ class Kernel extends ConsoleKernel
         $schedule->command('app:backup --keep=14 --with-files --verify')
             ->dailyAt('02:15')
             ->withoutOverlapping()
-            ->runInBackground()
-            ->emailOutputOnFailure(config('mail.admin_address'));
+            ->runInBackground();
 
         // Retensi PDP data asrama: anonimkan data lama & bersihkan audit QR.
         $schedule->command('dormitory:purge-retention')
