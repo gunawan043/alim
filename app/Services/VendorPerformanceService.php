@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AuditTrail;
 use App\Models\PurchaseOrder;
 use App\Models\Vendor;
@@ -17,7 +19,7 @@ class VendorPerformanceService
 
     public function recordSnapshot(Vendor $vendor, array $metrics = []): VendorPerformanceHistory
     {
-        return DB::transaction(function () use ($vendor, $metrics) {
+        return TransaksiKunci::jalankan(function () use ($vendor, $metrics) {
             $snapshot = VendorPerformanceHistory::create([
                 'vendor_id' => $vendor->id,
                 'snapshot_date' => now()->toDateString(),

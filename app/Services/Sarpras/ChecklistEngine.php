@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\ChecklistInstance;
 use App\Models\ChecklistInstanceResponse;
 use App\Models\ChecklistTemplate;
@@ -27,7 +29,7 @@ class ChecklistEngine
 
     public function start(Model $context, ChecklistTemplate $template, ?string $executorId = null): ChecklistInstance
     {
-        return DB::transaction(function () use ($context, $template, $executorId) {
+        return TransaksiKunci::jalankan(function () use ($context, $template, $executorId) {
             return ChecklistInstance::create([
                 'template_id' => $template->id,
                 'context_type' => $context->getMorphClass(),
@@ -46,7 +48,7 @@ class ChecklistEngine
 
         $passed = $this->evaluatePassed($item, $value);
 
-        return DB::transaction(function () use ($instance, $item, $value, $passed, $meta) {
+        return TransaksiKunci::jalankan(function () use ($instance, $item, $value, $passed, $meta) {
             $response = ChecklistInstanceResponse::updateOrCreate(
                 [
                     'instance_id' => $instance->id,
@@ -67,7 +69,7 @@ class ChecklistEngine
 
     public function complete(ChecklistInstance $instance, array $summary = []): ChecklistInstance
     {
-        return DB::transaction(function () use ($instance, $summary) {
+        return TransaksiKunci::jalankan(function () use ($instance, $summary) {
             $totalItems = $instance->template->items()->count();
             $answeredItems = $instance->responses()->count();
             $missingRequired = $instance->template->items()

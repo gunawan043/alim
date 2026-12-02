@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\PekanEfektif;
 use App\Models\Prosem;
 use App\Models\ProsemItem;
@@ -155,7 +157,7 @@ class ProsemService
     {
         $computed = $this->buildFromProta($prota);
 
-        return DB::transaction(function () use ($prota, $user, $computed) {
+        return TransaksiKunci::jalankan(function () use ($prota, $user, $computed) {
             $prosem = Prosem::create([
                 'prota_id' => $prota->id,
                 'school_id' => $prota->school_id,
@@ -208,7 +210,7 @@ class ProsemService
 
         $computed = $this->buildFromProta($prota->fresh());
 
-        DB::transaction(function () use ($prosem, $computed, $regenerate) {
+        TransaksiKunci::jalankan(function () use ($prosem, $computed, $regenerate) {
             if ($regenerate) {
                 $existing = $prosem->items()->get()->keyBy('prota_item_id');
 
@@ -299,7 +301,7 @@ class ProsemService
             ->filter(fn ($jp) => $jp > 0)
             ->sortKeys();
 
-        DB::transaction(function () use ($item, $weeks) {
+        TransaksiKunci::jalankan(function () use ($item, $weeks) {
             $item->weeks()->delete();
 
             foreach ($weeks as $pekanKe => $jp) {
@@ -337,7 +339,7 @@ class ProsemService
             return $item;
         }
 
-        DB::transaction(function () use ($item, $row) {
+        TransaksiKunci::jalankan(function () use ($item, $row) {
             $item->weeks()->delete();
 
             foreach (($row['weeks'] ?? []) as $pekanKe => $jp) {

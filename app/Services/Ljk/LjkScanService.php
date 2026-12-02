@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Ljk;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\LjkExam;
 use App\Models\LjkParticipant;
 use App\Models\LjkScan;
@@ -120,7 +122,7 @@ class LjkScanService
             $quality['strip_mismatch'] = true;
         }
 
-        $scan = DB::transaction(function () use ($sheet, $exam, $resolvedParticipant, $actor, $source, $path, $hash, $imageWidth, $imageHeight, $fileSizeKb, $quality, $result, $elapsed, $stripMatches) {
+        $scan = TransaksiKunci::jalankan(function () use ($sheet, $exam, $resolvedParticipant, $actor, $source, $path, $hash, $imageWidth, $imageHeight, $fileSizeKb, $quality, $result, $elapsed, $stripMatches) {
             $status = ($result['ok'] ?? false) ? LjkScan::STATUS_PROCESSED : LjkScan::STATUS_FAILED;
 
             $scan = LjkScan::create([

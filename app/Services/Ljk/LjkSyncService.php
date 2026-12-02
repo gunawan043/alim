@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Ljk;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\LjkExam;
 use App\Models\LjkParticipant;
 use App\Models\LjkScanAnswer;
@@ -171,7 +173,7 @@ class LjkSyncService
             return ['written' => false, 'reason' => 'already_synced', 'mode' => $mode];
         }
 
-        DB::transaction(function () use ($book, $exam, $participant, $mode, $columnId) {
+        TransaksiKunci::jalankan(function () use ($book, $exam, $participant, $mode, $columnId) {
             $this->pushScore($book, $exam, (string) $participant->student_id, (float) $participant->nilai_akhir, $mode, $columnId);
         });
 
@@ -299,7 +301,7 @@ class LjkSyncService
 
         $success = 0;
 
-        DB::transaction(function () use ($ready, $book, $mode, $columnId, $exam, &$success) {
+        TransaksiKunci::jalankan(function () use ($ready, $book, $mode, $columnId, $exam, &$success) {
             foreach ($ready as $studentId => $nilai) {
                 $this->pushScore($book, $exam, (string) $studentId, (float) $nilai, $mode, $columnId);
                 $success++;

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleFuelLog;
@@ -263,7 +265,7 @@ class SarprasVehicleController extends SarprasBaseController
             'receipt_no' => 'nullable|string|max:100',
         ]);
 
-        DB::transaction(function () use ($validated, $request) {
+        TransaksiKunci::jalankan(function () use ($validated, $request) {
             VehicleFuelLog::create([
                 ...$validated,
                 'school_id' => $this->resolveSchoolContextId($request),
@@ -334,7 +336,7 @@ class SarprasVehicleController extends SarprasBaseController
             'notes' => 'nullable|string|max:1000',
         ]);
 
-        DB::transaction(function () use ($validated, $request) {
+        TransaksiKunci::jalankan(function () use ($validated, $request) {
             VehicleServiceLog::create([
                 ...$validated,
                 'school_id' => $this->resolveSchoolContextId($request),

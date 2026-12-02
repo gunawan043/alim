@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\SystemSetting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -17,7 +19,7 @@ class SuratNumberService
     {
         $year = (int) now()->year;
 
-        $number = DB::transaction(function () use ($schoolId, $type, $year) {
+        $number = TransaksiKunci::jalankan(function () use ($schoolId, $type, $year) {
             $row = DB::table('letter_number_sequences')
                 ->where('school_id', $schoolId)
                 ->where('type', $type)

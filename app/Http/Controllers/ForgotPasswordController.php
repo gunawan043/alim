@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Mail\PasswordChangedMail;
 use App\Mail\ResetPasswordOtpMail;
 use App\Models\AuditLog;
@@ -73,7 +75,7 @@ class ForgotPasswordController extends Controller
         $otp = (string) random_int(100000, 999999);
 
         try {
-            DB::transaction(function () use ($user, $otp) {
+            TransaksiKunci::jalankan(function () use ($user, $otp) {
                 PasswordOtp::updateOrCreate(
                     ['user_id' => $user->id],
                     [
@@ -183,7 +185,7 @@ class ForgotPasswordController extends Controller
         $verified = false;
         $error = null;
 
-        DB::transaction(function () use ($userId, $validated, &$verified, &$error) {
+        TransaksiKunci::jalankan(function () use ($userId, $validated, &$verified, &$error) {
             $otpData = PasswordOtp::where('user_id', $userId)->lockForUpdate()->first();
 
             if (! $otpData || $otpData->used_at !== null || ! $otpData->isValid()) {
@@ -333,7 +335,7 @@ class ForgotPasswordController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($user, $validated, $request) {
+            TransaksiKunci::jalankan(function () use ($user, $validated, $request) {
                 $user->forceFill([
                     'password' => Hash::make($validated['password']),
                     'remember_token' => Str::random(60),
@@ -423,7 +425,7 @@ class ForgotPasswordController extends Controller
         $otp = (string) random_int(100000, 999999);
 
         try {
-            DB::transaction(function () use ($user, $otp) {
+            TransaksiKunci::jalankan(function () use ($user, $otp) {
                 PasswordOtp::updateOrCreate(
                     ['user_id' => $user->id],
                     [

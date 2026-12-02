@@ -2,6 +2,8 @@
 
 namespace App\Services\Clinic;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\ClinicVisit;
 use App\Models\MedicalFollowup;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +41,7 @@ class ClinicSyncService
         // The Clinic module is responsible for its own models and
         // tables. If the Clinic models exist, create them here.
 
-        DB::transaction(function () use ($visitId, $studentId, $boardingPermitId, $permitType, $startDate, $endDate, $notes) {
+        TransaksiKunci::jalankan(function () use ($visitId, $studentId, $boardingPermitId, $permitType, $startDate, $endDate, $notes) {
             // 1. Register clinic visit (only if Clinic module is loaded)
             if (class_exists(ClinicVisit::class)) {
                 ClinicVisit::create([

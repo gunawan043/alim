@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Evaluasi;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Concerns\AuthorizesAcademicScope;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
@@ -480,7 +482,7 @@ class BankSoalController extends Controller
         // tidak tertinggal sebagai yatim tanpa paket.
         $jumlahSoal = $bank->soal()->count();
 
-        DB::transaction(function () use ($bank) {
+        TransaksiKunci::jalankan(function () use ($bank) {
             $bank->soal()->delete();
             $bank->delete();
         });
@@ -632,7 +634,7 @@ class BankSoalController extends Controller
         $engine = app(ContentHashEngine::class);
         $jumlah = 0;
 
-        DB::transaction(function () use ($sumberSoal, $bank, $userId, $engine, &$jumlah) {
+        TransaksiKunci::jalankan(function () use ($sumberSoal, $bank, $userId, $engine, &$jumlah) {
             foreach ($sumberSoal as $asal) {
                 $copy = Soal::create([
                     'bank_soal_id' => $bank->id,

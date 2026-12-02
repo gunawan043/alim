@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Kurikulum;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Concerns\AssertsPeriodLock;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
@@ -473,7 +475,7 @@ class AiContentController extends Controller
             'Anda hanya dapat menyimpan draft untuk mata pelajaran yang diampu.'
         );
 
-        $bank = DB::transaction(function () use ($record, $items, $schoolId, $request) {
+        $bank = TransaksiKunci::jalankan(function () use ($record, $items, $schoolId, $request) {
             $onlyPg = collect($items)->every(fn ($item) => ($item['bentuk'] ?? 'pg') === 'pg');
             $onlyEssay = collect($items)->every(fn ($item) => ($item['bentuk'] ?? 'pg') === 'essay');
 
@@ -636,7 +638,7 @@ class AiContentController extends Controller
             $desain['asesmen_kbc'] = $this->toText($kbc['asesmen'] ?? null);
         }
 
-        $perangkat = DB::transaction(function () use ($record, $existing, $desain, $judul, $request, $profile) {
+        $perangkat = TransaksiKunci::jalankan(function () use ($record, $existing, $desain, $judul, $request, $profile) {
             if ($existing) {
                 $existing->forceFill(['is_current' => false])->saveQuietly();
             }
@@ -729,7 +731,7 @@ class AiContentController extends Controller
             ->values()
             ->all();
 
-        $project = DB::transaction(function () use ($record, $content, $projectType, $profile, $dimensions, $activities, $request) {
+        $project = TransaksiKunci::jalankan(function () use ($record, $content, $projectType, $profile, $dimensions, $activities, $request) {
             $project = CurriculumProject::create([
                 'school_id' => $record->school_id,
                 'academic_year_id' => $record->academic_year_id,

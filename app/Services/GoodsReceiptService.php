@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AuditTrail;
 use App\Models\DeliveryTracking;
 use App\Models\GoodsReceipt;
@@ -40,7 +42,7 @@ class GoodsReceiptService
 
     public function create(PurchaseOrder $po, int $userId, ?DeliveryTracking $delivery = null, array $data = [], array $items = []): GoodsReceipt
     {
-        return DB::transaction(function () use ($po, $userId, $delivery, $data, $items) {
+        return TransaksiKunci::jalankan(function () use ($po, $userId, $delivery, $data, $items) {
             $gr = GoodsReceipt::create([
                 'gr_number' => (new GoodsReceipt)->generateNumber(),
                 'purchase_order_id' => $po->id,
@@ -93,7 +95,7 @@ class GoodsReceiptService
 
     public function recordAcceptedQuantities(GoodsReceipt $gr, array $acceptedQuantities): GoodsReceipt
     {
-        return DB::transaction(function () use ($gr, $acceptedQuantities) {
+        return TransaksiKunci::jalankan(function () use ($gr, $acceptedQuantities) {
             foreach ($gr->items as $item) {
                 $key = (string) $item->id;
                 $accepted = $acceptedQuantities[$key] ?? $item->received_quantity;

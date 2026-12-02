@@ -2,6 +2,8 @@
 
 namespace App\Jobs;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\GtkAnalysisRun;
 use App\Models\GtkEmployment;
 use App\Models\GtkGapSummary;
@@ -373,7 +375,7 @@ class RecalculateTeacherWorkloadJob implements ShouldBeUnique, ShouldQueue
         }
 
         // 9. Atomic bulk insert (single transaction — no partial rows).
-        DB::transaction(function () use ($rows) {
+        TransaksiKunci::jalankan(function () use ($rows) {
             // Wipe any prior run rows for this scope to avoid stale duplicates
             // when re-running for the same (school, year, ref) tuple.
             GtkGapSummary::query()

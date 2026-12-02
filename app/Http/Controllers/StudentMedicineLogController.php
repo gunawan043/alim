@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\Student;
 use App\Models\StudentMedicineInventory;
@@ -125,7 +127,7 @@ class StudentMedicineLogController extends Controller
         $validated['school_id'] = $schoolId;
         $validated['administered_by'] = Auth::id();
 
-        DB::transaction(function () use ($validated) {
+        TransaksiKunci::jalankan(function () use ($validated) {
             $log = StudentMedicineLog::create($validated);
 
             // Kurangi stok otomatis

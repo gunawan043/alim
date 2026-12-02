@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Asset;
 use App\Models\AssetMaintenanceLog;
 use App\Models\AssetMaintenanceSchedule;
@@ -51,7 +53,7 @@ class MaintenanceWorkflow
         ?string $vendorName = null,
         float $estimatedCost = 0
     ): AssetMaintenanceSchedule {
-        return DB::transaction(function () use (
+        return TransaksiKunci::jalankan(function () use (
             $asset,
             $creator,
             $frequency,
@@ -94,7 +96,7 @@ class MaintenanceWorkflow
      */
     public function assignTechnician(AssetMaintenanceSchedule $schedule, User $technician, User $assigner): AssetMaintenanceSchedule
     {
-        return DB::transaction(function () use ($schedule, $technician) {
+        return TransaksiKunci::jalankan(function () use ($schedule, $technician) {
             // Validate that the schedule status is "scheduled" before assigning
             $this->stateMachine->assert(
                 self::MAINTENANCE_STATE,
@@ -126,7 +128,7 @@ class MaintenanceWorkflow
         ?string $photoPath = null,
         ?string $checklistJson = null
     ): AssetMaintenanceLog {
-        return DB::transaction(function () use (
+        return TransaksiKunci::jalankan(function () use (
             $schedule,
             $technician,
             $conditionBefore,

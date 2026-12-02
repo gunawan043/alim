@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\HumasAnnouncement;
 use App\Models\HumasAnnouncementImage;
 use App\Models\User;
@@ -64,7 +66,7 @@ class HumasAnnouncementController extends Controller
             return back()->withInput()->withErrors(['banners' => 'Maksimal 5 gambar carousel.']);
         }
 
-        DB::transaction(function () use ($request, $data, $files, $schoolId, $recipientGroup, $validated) {
+        TransaksiKunci::jalankan(function () use ($request, $data, $files, $schoolId, $recipientGroup, $validated) {
             $announcement = HumasAnnouncement::create($data + [
                 'school_id' => $schoolId,
                 'target_type' => $schoolId ? 'school' : 'global',
@@ -100,7 +102,7 @@ class HumasAnnouncementController extends Controller
             return back()->withInput()->withErrors(['banners' => 'Maksimal 5 gambar carousel.']);
         }
 
-        DB::transaction(function () use ($announcement, $data, $removeIds, $newFiles) {
+        TransaksiKunci::jalankan(function () use ($announcement, $data, $removeIds, $newFiles) {
             $announcement->update($data);
 
             // Simpan gambar baru lebih dulu; jika ada upload yang gagal,

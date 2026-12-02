@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Personalia;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Exports\GenericExport;
 use App\Models\CutiBalance;
@@ -80,7 +82,7 @@ class CutiController extends Controller
             return redirect()->back()->withInput()->with('error', 'Sisa quota tidak mencukupi. Tersisa: '.$balance->tersisa.' hari.');
         }
 
-        DB::transaction(function () use ($validated, $userId, $jumlah, $period) {
+        TransaksiKunci::jalankan(function () use ($validated, $userId, $jumlah, $period) {
             $cuti = CutiRequest::create([
                 'user_id' => $userId,
                 'cuti_template_id' => $validated['cuti_template_id'],
@@ -202,7 +204,7 @@ class CutiController extends Controller
         $isFinal = $stage >= count($chain);
 
         try {
-            DB::transaction(function () use ($cuti, $chain, $stage, $isFinal, $request) {
+            TransaksiKunci::jalankan(function () use ($cuti, $chain, $stage, $isFinal, $request) {
                 $cuti->update([
                     'approval_chain' => $chain,
                     'approval_stage' => $stage,

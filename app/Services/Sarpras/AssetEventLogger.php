@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\AssetLifecycleEvent;
 use App\Models\Asset;
 use App\Models\AssetMovement;
@@ -14,7 +16,7 @@ class AssetEventLogger
     public function log(Asset $asset, string $eventType, array $detail = [], ?string $actorId = null): void
     {
         try {
-            DB::transaction(function () use ($asset, $eventType, $detail, $actorId) {
+            TransaksiKunci::jalankan(function () use ($asset, $eventType, $detail, $actorId) {
                 AssetLifecycleEvent::dispatch($asset, $eventType, $detail, $actorId);
             });
         } catch (\Throwable $e) {

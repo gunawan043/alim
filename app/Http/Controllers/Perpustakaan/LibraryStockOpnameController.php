@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Perpustakaan;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\LibraryItem;
@@ -51,7 +53,7 @@ class LibraryStockOpnameController extends Controller
         abort_unless($this->access->canAccessUnit($request->user(), $unit), 403);
         $year = AcademicYear::where('is_active', true)->first();
 
-        $session = DB::transaction(function () use ($validated, $unit, $year, $request) {
+        $session = TransaksiKunci::jalankan(function () use ($validated, $unit, $year, $request) {
             $session = LibraryStockOpname::create([
                 'library_unit_id' => $unit->id,
                 'academic_year_id' => $year?->id,

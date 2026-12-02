@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Tahfidz;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\TahfidzGroup;
@@ -215,7 +217,7 @@ class TahfidzSetoranBulkController extends Controller
         $saved = 0;
         $touchedStudents = [];
 
-        DB::transaction(function () use ($entries, $group, $request, $setoranDate, $autoVerify, &$saved, &$touchedStudents) {
+        TransaksiKunci::jalankan(function () use ($entries, $group, $request, $setoranDate, $autoVerify, &$saved, &$touchedStudents) {
             foreach ($entries as $entry) {
                 $studentId = $entry['student_id'];
 

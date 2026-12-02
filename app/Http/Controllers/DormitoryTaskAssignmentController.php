@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\AdditionalTaskType;
 use App\Models\Dormitory;
@@ -94,7 +96,7 @@ class DormitoryTaskAssignmentController extends Controller
             ->where('dormitory_id', $asramaUuid)
             ->first();
 
-        DB::transaction(function () use ($data, &$assignment, $dormitory, $request) {
+        TransaksiKunci::jalankan(function () use ($data, &$assignment, $dormitory, $request) {
             $payload = $this->payload($data, $request->user()->id);
 
             if ($assignment) {
@@ -142,7 +144,7 @@ class DormitoryTaskAssignmentController extends Controller
             'notes' => 'nullable|string|max:1000',
         ], $this->validationMessages());
 
-        DB::transaction(function () use ($assignment, $data, $dormitory, $request) {
+        TransaksiKunci::jalankan(function () use ($assignment, $data, $dormitory, $request) {
             $assignment->update($this->payload($data, $request->user()->id));
             $assignment->taskTypes()->sync($this->taskTypeSyncPayload($data));
             $this->syncWorkUnitPosition($dormitory, $assignment->user_id, $data['position_id'] ?? null);

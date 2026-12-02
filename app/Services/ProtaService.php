@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AlurTujuanPembelajaran;
 use App\Models\Prota;
 use App\Models\User;
@@ -69,7 +71,7 @@ class ProtaService
     {
         $computed = $this->buildFromAtp($atp);
 
-        return DB::transaction(function () use ($atp, $user, $computed) {
+        return TransaksiKunci::jalankan(function () use ($atp, $user, $computed) {
             $prota = Prota::create([
                 'school_id' => $atp->school_id,
                 'academic_year_id' => $atp->academic_year_id,
@@ -115,7 +117,7 @@ class ProtaService
 
         $computed = $this->buildFromAtp($atp);
 
-        DB::transaction(function () use ($prota, $computed, $rebuildItems) {
+        TransaksiKunci::jalankan(function () use ($prota, $computed, $rebuildItems) {
             if ($rebuildItems) {
                 $prota->items()->delete();
                 foreach ($computed['items'] as $item) {

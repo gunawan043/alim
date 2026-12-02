@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\SuperAdmin;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\GradeLevel;
@@ -241,7 +243,7 @@ class CurriculumStructureController extends Controller
             abort(422, 'Belum ada satuan pendidikan pada jenjang '.$jenjang.'.');
         }
 
-        DB::transaction(function () use ($data, $def, $schoolIds, $editingCode) {
+        TransaksiKunci::jalankan(function () use ($data, $def, $schoolIds, $editingCode) {
             $activeAcademicYearId = AcademicYear::where('is_active', true)->value('id');
 
             foreach ($schoolIds as $schoolId) {

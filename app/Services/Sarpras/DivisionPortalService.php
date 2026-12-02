@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Asset;
 use App\Models\DivisionBudget;
 use App\Models\DivisionInventory;
@@ -88,7 +90,7 @@ class DivisionPortalService
 
     public function requestAsset(User $user, string $divisionId, array $payload): array
     {
-        return DB::transaction(function () use ($user, $divisionId, $payload) {
+        return TransaksiKunci::jalankan(function () use ($user, $divisionId, $payload) {
             // 1. Verify budget has room
             $budget = DivisionBudget::where('division_id', $divisionId)
                 ->where('fiscal_year', now()->year)

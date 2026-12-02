@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\GtkWorkUnit;
 use App\Models\User;
 use App\Models\WorkUnit;
@@ -123,7 +125,7 @@ class GtkUnitHeadController extends Controller
 
         $assignment = app(GtkUnitHeadAssignment::class);
 
-        DB::transaction(function () use ($assignment, $workUnit, $metadata, $headId, $viceId, $oldHeadId, $oldViceId) {
+        TransaksiKunci::jalankan(function () use ($assignment, $workUnit, $metadata, $headId, $viceId, $oldHeadId, $oldViceId) {
             // Lepas dulu supaya penukaran kepala <-> wakil tidak saling menimpa.
             if ($oldHeadId && (string) $oldHeadId !== (string) $headId) {
                 if ($oldUser = User::find($oldHeadId)) {

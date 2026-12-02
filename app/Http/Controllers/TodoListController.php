@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Todo;
 use App\Models\TodoList;
 use Illuminate\Http\JsonResponse;
@@ -111,7 +113,7 @@ class TodoListController extends Controller
             ], 422);
         }
 
-        DB::transaction(function () use ($list) {
+        TransaksiKunci::jalankan(function () use ($list) {
             // Soft delete all todos in this list
             Todo::where('todo_list_id', $list->id)->delete();
             // Delete the list
@@ -131,7 +133,7 @@ class TodoListController extends Controller
     {
         $list = TodoList::where('user_id', auth()->id())->findOrFail($id);
 
-        DB::transaction(function () use ($list) {
+        TransaksiKunci::jalankan(function () use ($list) {
             TodoList::forUser(auth()->id())->update(['is_default' => 0]);
             $list->update(['is_default' => 1]);
         });
@@ -152,7 +154,7 @@ class TodoListController extends Controller
             'order.*' => 'uuid|exists:todo_lists,id',
         ]);
 
-        DB::transaction(function () use ($data) {
+        TransaksiKunci::jalankan(function () use ($data) {
             foreach ($data['order'] as $index => $listId) {
                 TodoList::where('id', $listId)
                     ->where('user_id', auth()->id())

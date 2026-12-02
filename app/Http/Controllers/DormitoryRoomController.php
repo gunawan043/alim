@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Requests\Dormitory\StoreRoomRequest;
 use App\Models\Dormitory;
 use App\Models\DormitoryPermit;
@@ -119,7 +121,7 @@ class DormitoryRoomController extends Controller
         $data = $request->validated();
 
         try {
-            $room = \DB::transaction(function () use ($request, $asramaUuid, $dormitory, $data, $service) {
+            $room = \TransaksiKunci::jalankan(function () use ($request, $asramaUuid, $dormitory, $data, $service) {
                 $payload = $data;
                 $payload['dormitory_id'] = $asramaUuid;
                 $payload['is_active'] = $request->boolean('is_active', true);

@@ -2,6 +2,8 @@
 
 namespace App\Http\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Authorization\ValueObjects\OrganizationContext;
 use App\Exceptions\ServiceErrorCode;
 use App\Mail\WaliAccessRequestMail;
@@ -163,7 +165,7 @@ class WaliSantriService
         // start a write transaction without a verified school context.
         $schoolId = $this->currentSchoolId(true);
 
-        return DB::transaction(function () use ($data, $wali, $schoolId) {
+        return TransaksiKunci::jalankan(function () use ($data, $wali, $schoolId) {
             // ── STEP 1: Cek NIK sudah terdaftar? ────��────────────────────────
             $existingStudent = Student::where('nik', $data['nik'])->first();
 
@@ -283,7 +285,7 @@ class WaliSantriService
     {
         $schoolId = $this->currentSchoolId(true);
 
-        return DB::transaction(function () use ($data, $wali, $schoolId) {
+        return TransaksiKunci::jalankan(function () use ($data, $wali, $schoolId) {
             // ── STEP 1: Cek Santri ada ───────────────────────────────────────────
             $student = Student::where('nik', $data['nik_santri'])->first();
 
@@ -445,7 +447,7 @@ class WaliSantriService
      */
     public function approveRejectRequest(string $token, User $wali, string $action, ?string $note = null): array
     {
-        return DB::transaction(function () use ($token, $wali, $action, $note) {
+        return TransaksiKunci::jalankan(function () use ($token, $wali, $action, $note) {
             // ── STEP 1: Cari token ──────────────────────────────────────────────
             $verificationQuery = WaliLinkVerification::where('method', 'wali_approval')
                 ->whereNull('used_at')
@@ -650,7 +652,7 @@ class WaliSantriService
             }
         }
 
-        DB::transaction(function () use ($link) {
+        TransaksiKunci::jalankan(function () use ($link) {
             $link->status = WaliSantri::STATUS_REVOKED;
             $link->verified_by = $link->verified_by;
             $link->save();

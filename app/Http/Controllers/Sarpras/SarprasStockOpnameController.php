@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Asset;
 use App\Models\AssetCategory;
 use App\Models\AssetRoom;
@@ -125,7 +127,7 @@ class SarprasStockOpnameController extends SarprasBaseController
             $schoolId = School::query()->where('work_unit_id', $validated['work_unit_id'])->value('id');
         }
 
-        $session = DB::transaction(function () use ($validated, $assets, $schoolId) {
+        $session = TransaksiKunci::jalankan(function () use ($validated, $assets, $schoolId) {
             $session = StockOpnameSession::create([
                 'session_code' => $this->generateSessionCode(),
                 'work_unit_id' => $validated['work_unit_id'],
@@ -237,7 +239,7 @@ class SarprasStockOpnameController extends SarprasBaseController
 
         $item = StockOpnameItem::with('asset')->where('session_id', $session->id)->findOrFail($itemId);
 
-        DB::transaction(function () use ($item, $validated) {
+        TransaksiKunci::jalankan(function () use ($item, $validated) {
             $condition = $validated['observed_condition'] ?? $item->expected_condition ?? 'baik';
             $observedRoom = $validated['observed_room_id'] ?? $item->asset->room_id;
 

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Requests\Dormitory\CheckoutResidentRequest;
 use App\Http\Requests\Dormitory\StoreResidentRequest;
 use App\Models\AcademicYear;
@@ -175,7 +177,7 @@ class DormitoryResidentController extends Controller
             }
         }
 
-        DB::transaction(function () use ($data, $asramaUuid, $activeYear) {
+        TransaksiKunci::jalankan(function () use ($data, $asramaUuid, $activeYear) {
             $data['dormitory_id'] = $asramaUuid;
             $data['academic_year_id'] = $activeYear->id;
             $data['is_active'] = true;

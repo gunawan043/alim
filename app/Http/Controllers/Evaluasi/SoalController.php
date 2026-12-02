@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Evaluasi;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Concerns\AuthorizesAcademicScope;
 use App\Http\Controllers\Controller;
 use App\Models\BankSoal;
@@ -220,7 +222,7 @@ class SoalController extends Controller
         $updated = 0;
         $created = 0;
 
-        DB::transaction(function () use ($validated, $request, $bank, $userId, $bankType, $engine, &$updated, &$created) {
+        TransaksiKunci::jalankan(function () use ($validated, $request, $bank, $userId, $bankType, $engine, &$updated, &$created) {
             foreach ($validated['questions'] as $index => $question) {
                 $soal = null;
 
@@ -370,7 +372,7 @@ class SoalController extends Controller
             'options.*.is_correct' => 'nullable|boolean',
         ]);
 
-        return DB::transaction(function () use ($validated, $request, $bank, $userId) {
+        return TransaksiKunci::jalankan(function () use ($validated, $request, $bank, $userId) {
             $engine = app(ContentHashEngine::class);
             $correctTexts = collect($request->options ?? [])
                 ->filter(fn ($opt) => isset($opt['is_correct']) && (string) $opt['is_correct'] === '1')
@@ -477,7 +479,7 @@ class SoalController extends Controller
 
         $wacana = WacanaSoal::where('bank_soal_id', $bank->id)->findOrFail($wacanaId);
 
-        DB::transaction(function () use ($wacana) {
+        TransaksiKunci::jalankan(function () use ($wacana) {
             Soal::where('wacana_id', $wacana->id)->update(['wacana_id' => null]);
             $wacana->delete();
         });
@@ -562,7 +564,7 @@ class SoalController extends Controller
         $engine = app(ContentHashEngine::class);
         $created = 0;
 
-        DB::transaction(function () use ($validated, $request, $bank, $userId, $bankType, $engine, &$created) {
+        TransaksiKunci::jalankan(function () use ($validated, $request, $bank, $userId, $bankType, $engine, &$created) {
             foreach ($validated['questions'] as $index => $question) {
                 $type = $bank->jenis_soal === 'campuran'
                     ? ($question['tipe_soal'] ?? 'pg')
@@ -700,7 +702,7 @@ class SoalController extends Controller
             'options.*.is_correct' => 'nullable|boolean',
         ]);
 
-        return DB::transaction(function () use ($validated, $request, $soal, $userId) {
+        return TransaksiKunci::jalankan(function () use ($validated, $request, $soal, $userId) {
             $engine = app(ContentHashEngine::class);
             $correctTexts = collect($request->options ?? [])
                 ->filter(fn ($opt) => isset($opt['is_correct']) && (string) $opt['is_correct'] === '1')

@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\GradeLevelSubject;
 use App\Models\School;
 use Illuminate\Support\Facades\DB;
@@ -79,7 +81,7 @@ class SubjectDeduplicator
 
                 $digabung = [];
 
-                DB::transaction(function () use ($items, $induk, &$digabung) {
+                TransaksiKunci::jalankan(function () use ($items, $induk, &$digabung) {
                     foreach ($items as $subject) {
                         if ((string) $subject->id === (string) $induk->id) {
                             continue;

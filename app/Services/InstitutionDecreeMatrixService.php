@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\AdditionalTaskType;
 use App\Models\GtkCrossUnitAssignment;
@@ -334,7 +336,7 @@ class InstitutionDecreeMatrixService
             throw new \InvalidArgumentException('Sekolah dan tahun ajaran SK wajib terisi.');
         }
 
-        return DB::transaction(function () use ($decree, $assignments, $tasks, $schoolId, $replaceTasks) {
+        return TransaksiKunci::jalankan(function () use ($decree, $assignments, $tasks, $schoolId, $replaceTasks) {
             $result = $assignments === null
                 ? [
                     'assignments_created' => 0,

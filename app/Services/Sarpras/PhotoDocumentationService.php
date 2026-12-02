@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Asset;
 use App\Models\AssetPhoto;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +16,7 @@ class PhotoDocumentationService
 {
     public function upload(Model $context, UploadedFile $file, array $meta = []): AssetPhoto
     {
-        return DB::transaction(function () use ($context, $file, $meta) {
+        return TransaksiKunci::jalankan(function () use ($context, $file, $meta) {
             $path = $file->store(
                 $this->diskPath($context),
                 'public'

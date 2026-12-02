@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Asset;
 use App\Models\AssetMovement;
 use App\Models\MovementApproval;
@@ -42,7 +44,7 @@ class MovementWorkflow
 
     public function request(User $requester, array $payload): AssetMovement
     {
-        return DB::transaction(function () use ($requester, $payload) {
+        return TransaksiKunci::jalankan(function () use ($requester, $payload) {
             $asset = Asset::where('id', $payload['asset_id'])->firstOrFail();
 
             $movement = AssetMovement::create([
@@ -69,7 +71,7 @@ class MovementWorkflow
 
     public function approve(AssetMovement $movement, User $approver, array $payload): AssetMovement
     {
-        return DB::transaction(function () use ($movement, $approver, $payload) {
+        return TransaksiKunci::jalankan(function () use ($movement, $approver, $payload) {
             if ($movement->status !== self::STAGE_REQUESTED) {
                 throw new \DomainException("Movement must be in 'requested' status, got: {$movement->status}");
             }
@@ -98,7 +100,7 @@ class MovementWorkflow
 
     public function reject(AssetMovement $movement, User $approver, string $reason): AssetMovement
     {
-        return DB::transaction(function () use ($movement, $approver, $reason) {
+        return TransaksiKunci::jalankan(function () use ($movement, $approver, $reason) {
             $movement->update([
                 'status' => self::STAGE_REJECTED,
                 'approver_id' => $approver->id,
@@ -121,7 +123,7 @@ class MovementWorkflow
 
     public function startTransit(AssetMovement $movement, User $carrier, array $payload = []): AssetMovement
     {
-        return DB::transaction(function () use ($movement, $carrier, $payload) {
+        return TransaksiKunci::jalankan(function () use ($movement, $carrier, $payload) {
             if ($movement->status !== self::STAGE_APPROVED) {
                 throw new \DomainException("Movement must be 'approved' to start transit, got: {$movement->status}");
             }
@@ -148,7 +150,7 @@ class MovementWorkflow
 
     public function confirmReceived(AssetMovement $movement, User $receiver, array $payload = []): AssetMovement
     {
-        return DB::transaction(function () use ($movement, $receiver, $payload) {
+        return TransaksiKunci::jalankan(function () use ($movement, $receiver, $payload) {
             if ($movement->status !== self::STAGE_IN_TRANSIT) {
                 throw new \DomainException("Movement must be 'in_transit' to confirm receipt, got: {$movement->status}");
             }
@@ -175,7 +177,7 @@ class MovementWorkflow
 
     public function verify(AssetMovement $movement, User $verifier, array $payload = []): AssetMovement
     {
-        return DB::transaction(function () use ($movement, $verifier, $payload) {
+        return TransaksiKunci::jalankan(function () use ($movement, $verifier, $payload) {
             $movement->update([
                 'status' => self::STAGE_VERIFIED,
                 'verifier_id' => $verifier->id,
@@ -191,7 +193,7 @@ class MovementWorkflow
 
     public function complete(AssetMovement $movement, User $completer): AssetMovement
     {
-        return DB::transaction(function () use ($movement, $completer) {
+        return TransaksiKunci::jalankan(function () use ($movement, $completer) {
             if ($movement->status !== self::STAGE_VERIFIED) {
                 throw new \DomainException("Movement must be verified before completion. Current: {$movement->status}");
             }

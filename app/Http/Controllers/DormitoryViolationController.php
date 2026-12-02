@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Requests\Dormitory\StoreViolationRequest;
 use App\Models\AcademicYear;
 use App\Models\Dormitory;
@@ -112,7 +114,7 @@ class DormitoryViolationController extends Controller
         $data['academic_year_id'] = $activeYear->id;
         $data['recorded_by'] = auth()->id();
 
-        $violation = DB::transaction(function () use ($data) {
+        $violation = TransaksiKunci::jalankan(function () use ($data) {
             return DormitoryViolation::create($data);
         });
 

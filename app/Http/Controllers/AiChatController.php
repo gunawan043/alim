@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AiChatConversation;
 use App\Services\Ai\AiChatService;
 use App\Services\Ai\AiContextService;
@@ -201,7 +203,7 @@ class AiChatController extends Controller
             ->where('user_id', $request->user()->id)
             ->findOrFail($conversationId);
 
-        DB::transaction(function () use ($conversation) {
+        TransaksiKunci::jalankan(function () use ($conversation) {
             $conversation->messages()->delete();
             $conversation->delete();
         });

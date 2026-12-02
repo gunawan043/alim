@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Bahasa;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\Dormitory;
@@ -285,7 +287,7 @@ class MufradatController extends Controller
         $totalWords = $record->vocabularies()->count();
         $created = 0;
 
-        DB::transaction(function () use ($record, $validated, $totalWords, $request, &$created) {
+        TransaksiKunci::jalankan(function () use ($record, $validated, $totalWords, $request, &$created) {
             foreach ($validated['rows'] ?? [] as $row) {
                 if (empty($row['present'])) {
                     continue;

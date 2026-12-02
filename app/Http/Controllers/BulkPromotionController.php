@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\StudentGraduated;
 use App\Events\StudentMutatedOut;
 use App\Models\AcademicYear;
@@ -161,7 +163,7 @@ class BulkPromotionController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($fromAyId, $toAyId, $targetSgId, $promotionDate, &$results, $validated) {
+        TransaksiKunci::jalankan(function () use ($fromAyId, $toAyId, $targetSgId, $promotionDate, &$results, $validated) {
             foreach ($validated['student_ids'] as $studentId) {
                 $student = Student::find($studentId);
                 if (! $student || $student->status !== 'active') {
@@ -369,7 +371,7 @@ class BulkPromotionController extends Controller
 
         $results = ['success' => 0, 'failed' => 0, 'skipped' => 0];
 
-        DB::transaction(function () use ($validated, $fromStudyGroup, $fromAyId, $toAyId, $promotionDate, $studentActions, $gradeShift, $toStudyGroupId, &$results) {
+        TransaksiKunci::jalankan(function () use ($validated, $fromStudyGroup, $fromAyId, $toAyId, $promotionDate, $studentActions, $gradeShift, $toStudyGroupId, &$results) {
             foreach ($validated['student_ids'] as $studentId) {
                 $action = $studentActions[$studentId] ?? 'promote';
 

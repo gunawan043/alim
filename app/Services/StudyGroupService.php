@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\StudyGroup;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -17,7 +19,7 @@ class StudyGroupService
 {
     public function deleteSafely(StudyGroup $studyGroup): void
     {
-        DB::transaction(function () use ($studyGroup) {
+        TransaksiKunci::jalankan(function () use ($studyGroup) {
             // Jadwal pelajaran — FK restriktif.
             DB::table('jadwal_kbms')->where('study_group_id', $studyGroup->id)->delete();
 

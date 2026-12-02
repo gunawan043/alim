@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\GtkEmployment;
 use App\Models\GtkWorkUnit;
 use App\Models\User;
@@ -25,7 +27,7 @@ class GtkPositionAssignmentService
     {
         $positionId = DB::table('structural_positions')->where('name', $positionName)->value('id');
 
-        DB::transaction(function () use ($user, $workUnit, $positionName, $positionType, $positionId) {
+        TransaksiKunci::jalankan(function () use ($user, $workUnit, $positionName, $positionType, $positionId) {
             $employment = GtkEmployment::firstOrNew(['user_id' => $user->id]);
             $employment->jabatan = $positionName;
             $employment->jabatan_id = $positionId;

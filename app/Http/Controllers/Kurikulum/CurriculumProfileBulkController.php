@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Kurikulum;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\AuditLog;
@@ -92,7 +94,7 @@ class CurriculumProfileBulkController extends Controller
         $batchId = (string) Str::uuid();
         $saved = 0;
 
-        DB::transaction(function () use ($validated, $validSchoolIds, $batchId, $request, &$saved) {
+        TransaksiKunci::jalankan(function () use ($validated, $validSchoolIds, $batchId, $request, &$saved) {
             foreach ($validated['assignments'] as $schoolId => $assignment) {
                 if (! in_array($schoolId, $validSchoolIds, true) || empty($assignment['curriculum_profile_id'])) {
                     continue;
@@ -171,7 +173,7 @@ class CurriculumProfileBulkController extends Controller
         $restored = 0;
         $skipped = 0;
 
-        DB::transaction(function () use ($logs, $request, &$restored, &$skipped) {
+        TransaksiKunci::jalankan(function () use ($logs, $request, &$restored, &$skipped) {
             foreach ($logs as $log) {
                 $setting = SchoolCurriculumSetting::query()
                     ->where('school_id', $log->school_id)

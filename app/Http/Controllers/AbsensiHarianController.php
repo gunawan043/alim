@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Exports\AbsensiRecapExport;
 use App\Exports\AbsensiSemesterFullExport;
 use App\Http\Controllers\Concerns\AuthorizesAcademicScope;
@@ -394,7 +396,7 @@ class AbsensiHarianController extends Controller
         $date = Carbon::parse($validated['attendance_date']);
         $records = $validated['records'];
 
-        DB::transaction(function () use ($records, $validated, $date, $activeYear) {
+        TransaksiKunci::jalankan(function () use ($records, $validated, $date, $activeYear) {
             foreach ($records as $record) {
                 // Tanggal tersimpan sebagai DATETIME ('Y-m-d 00:00:00') walau
                 // kolomnya date. updateOrCreate dengan kunci 'Y-m-d' karena itu
@@ -1086,7 +1088,7 @@ class AbsensiHarianController extends Controller
         $statusKeys = ['hadir', 'terlambat', 'izin', 'sakit', 'alpa'];
         $saved = 0;
 
-        DB::transaction(function () use ($validated, $studyGroup, $statusKeys, &$saved) {
+        TransaksiKunci::jalankan(function () use ($validated, $studyGroup, $statusKeys, &$saved) {
             foreach ($validated['rekap'] as $studentId => $values) {
                 $payload = [];
                 foreach ($statusKeys as $key) {

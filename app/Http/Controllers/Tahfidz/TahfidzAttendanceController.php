@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Tahfidz;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\TahfidzGroup;
@@ -231,7 +233,7 @@ class TahfidzAttendanceController extends Controller
             ->pluck('student_id')
             ->all();
 
-        DB::transaction(function () use ($validated, $group, $memberIds, $request) {
+        TransaksiKunci::jalankan(function () use ($validated, $group, $memberIds, $request) {
             foreach ($validated['statuses'] as $studentId => $status) {
                 if (! in_array($studentId, $memberIds, true)) {
                     continue;

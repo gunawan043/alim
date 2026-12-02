@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\LibraryGenre;
 use App\Models\LibraryItem;
 use App\Models\LibraryMember;
@@ -33,7 +35,7 @@ class LibraryImportService
             $result['total']++;
 
             try {
-                DB::transaction(function () use ($unit, $data) {
+                TransaksiKunci::jalankan(function () use ($unit, $data) {
                     $nis = $this->value($data, 'nis');
                     $nisn = $this->value($data, 'nisn');
                     $email = $this->value($data, 'email');
@@ -137,7 +139,7 @@ class LibraryImportService
             $result['total']++;
 
             try {
-                DB::transaction(function () use ($unit, $data) {
+                TransaksiKunci::jalankan(function () use ($unit, $data) {
                     $titleName = trim($this->value($data, 'judul'));
                     if ($titleName === '') {
                         throw new \InvalidArgumentException('Judul buku wajib diisi.');

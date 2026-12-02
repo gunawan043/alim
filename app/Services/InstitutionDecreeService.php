@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AuditLog;
 use App\Models\InstitutionDecree;
 use App\Models\OtherTeacherTask;
@@ -60,7 +62,7 @@ class InstitutionDecreeService
         $from = $decree->status;
         $replaced = $this->replacesSameType($decree) ? $this->activePeers($decree) : collect();
 
-        DB::transaction(function () use ($decree, $replaced) {
+        TransaksiKunci::jalankan(function () use ($decree, $replaced) {
             foreach ($replaced as $peer) {
                 $peer->forceFill(['status' => InstitutionDecree::STATUS_ARCHIVED])->save();
             }

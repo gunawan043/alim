@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Ljk;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\LjkExam;
 use App\Models\LjkParticipant;
 use App\Models\LjkSheet;
@@ -79,7 +81,7 @@ class LjkExamService
             }
         }
 
-        return DB::transaction(function () use ($data, $paket, $book, $jenis, $items, $template, $actor, $totalWeight, $manualCount, $bahasa) {
+        return TransaksiKunci::jalankan(function () use ($data, $paket, $book, $jenis, $items, $template, $actor, $totalWeight, $manualCount, $bahasa) {
             $exam = LjkExam::create([
                 'bahasa' => $bahasa,
                 'school_id' => $data['school_id'] ?? $book?->school_id ?? $paket->kisiKisi?->school_id,
@@ -148,7 +150,7 @@ class LjkExamService
 
         $created = [];
 
-        DB::transaction(function () use ($exam, $studentIds, $items, &$created) {
+        TransaksiKunci::jalankan(function () use ($exam, $studentIds, $items, &$created) {
             $nextNomor = (int) LjkParticipant::query()->where('ljk_exam_id', $exam->id)->max('nomor_peserta');
 
             foreach ($studentIds as $studentId) {
@@ -278,7 +280,7 @@ class LjkExamService
 
         $count = 0;
 
-        DB::transaction(function () use ($exam, $participants, &$count) {
+        TransaksiKunci::jalankan(function () use ($exam, $participants, &$count) {
             foreach ($participants as $participant) {
                 if ($participant->sheet) {
                     continue;

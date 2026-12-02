@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\StudentAssignedToRombel;
 use App\Events\StudentGraduated;
 use App\Events\StudentMutatedOut;
@@ -285,7 +287,7 @@ class StudentPromotionController extends Controller
             'confirmed' => 'required|accepted',
         ]);
 
-        DB::transaction(function () use ($promotion) {
+        TransaksiKunci::jalankan(function () use ($promotion) {
             $now = now();
             $promotionDate = $promotion->promotion_date;
 

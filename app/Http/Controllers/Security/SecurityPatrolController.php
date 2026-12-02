@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Security;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\Security\SecurityCheckpoint;
 use App\Models\Security\SecurityPatrolLog;
@@ -194,7 +196,7 @@ class SecurityPatrolController extends Controller
                 ->with('error', 'Checkpoint ini sudah dipindai untuk jadwal tersebut.');
         }
 
-        DB::transaction(function () use ($data, $schedule, $request) {
+        TransaksiKunci::jalankan(function () use ($data, $schedule, $request) {
             SecurityPatrolLog::create([
                 'schedule_id' => $schedule->id,
                 'checkpoint_id' => $data['checkpoint_id'],

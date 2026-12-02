@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Pelatihan;
 use App\Models\PelatihanPeserta;
 use App\Models\PelatihanSertifikat;
@@ -28,7 +30,7 @@ class PelatihanService
 
     public function prosesSertifikat(PelatihanPeserta $peserta, array $data): PelatihanSertifikat
     {
-        return DB::transaction(function () use ($peserta, $data) {
+        return TransaksiKunci::jalankan(function () use ($peserta, $data) {
             $sertifikat = PelatihanSertifikat::updateOrCreate(
                 ['pelatihan_peserta_id' => $peserta->id],
                 [

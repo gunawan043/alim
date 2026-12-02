@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\GtkWorkUnit;
 use App\Models\User;
 use App\Models\WorkUnit;
@@ -88,7 +90,7 @@ class SarprasOfficerController extends SarprasBaseController
             }
         }
 
-        DB::transaction(function () use ($validated) {
+        TransaksiKunci::jalankan(function () use ($validated) {
             $isPrimary = (bool) ($validated['is_primary'] ?? false);
 
             if ($isPrimary) {
@@ -140,7 +142,7 @@ class SarprasOfficerController extends SarprasBaseController
         $this->authorizeOfficerManagement($officer->work_unit_id);
         abort_unless($officer->is_active, 422, 'Aktifkan petugas terlebih dahulu.');
 
-        DB::transaction(function () use ($officer) {
+        TransaksiKunci::jalankan(function () use ($officer) {
             WorkUnitSarprasOfficer::where('work_unit_id', $officer->work_unit_id)
                 ->where('is_primary', true)
                 ->update(['is_primary' => false]);

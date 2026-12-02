@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\SatuanKerja;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\GtkAdditionalTask;
 use App\Models\GtkWorkUnit;
 use App\Models\InstitutionDecree;
@@ -58,7 +60,7 @@ class PositionController
             'jabatan_id' => 'nullable|exists:structural_positions,id',
         ]);
 
-        DB::transaction(function () use ($request, $id, $validated, $workUnitId) {
+        TransaksiKunci::jalankan(function () use ($request, $id, $validated, $workUnitId) {
             $userModel = User::where('id', $id)
                 ->whereHas('gtkWorkUnits', fn($q) => $q->where('work_unit_id', $workUnitId))
                 ->whereHas('employment')
@@ -107,7 +109,7 @@ class PositionController
 
         $updated = 0;
 
-        DB::transaction(function () use ($validated, $workUnitId, &$updated) {
+        TransaksiKunci::jalankan(function () use ($validated, $workUnitId, &$updated) {
             foreach ($validated['ids'] as $id) {
                 $userModel = User::where('id', $id)
                     ->whereHas('gtkWorkUnits', fn($q) => $q->where('work_unit_id', $workUnitId))

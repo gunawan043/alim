@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Asset;
 use App\Models\AssetPhoto;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +18,7 @@ class AssetRegistrationService
      */
     public function register(array $data, ?string $actorId = null): Asset
     {
-        return DB::transaction(function () use ($data, $actorId) {
+        return TransaksiKunci::jalankan(function () use ($data, $actorId) {
             if (empty($data['asset_code'])) {
                 $data['asset_code'] = $this->generateAssetCode();
             }
@@ -38,7 +40,7 @@ class AssetRegistrationService
      */
     public function moveToRoom(Asset $asset, string $toRoomId, ?string $actorId = null, ?string $notes = null): Asset
     {
-        return DB::transaction(function () use ($asset, $toRoomId, $actorId) {
+        return TransaksiKunci::jalankan(function () use ($asset, $toRoomId, $actorId) {
             $fromRoom = $asset->room;
 
             $asset->update(['room_id' => $toRoomId]);
@@ -57,7 +59,7 @@ class AssetRegistrationService
 
     public function recordPhoto(Asset $asset, string $path, ?int $uploaderId = null): AssetPhoto
     {
-        return DB::transaction(function () use ($asset, $path, $uploaderId) {
+        return TransaksiKunci::jalankan(function () use ($asset, $path, $uploaderId) {
             $photo = AssetPhoto::create([
                 'asset_id' => $asset->id,
                 'photo_path' => $path,
@@ -75,7 +77,7 @@ class AssetRegistrationService
 
     public function recordAudit(Asset $asset, array $auditData, ?string $actorId = null): Asset
     {
-        return DB::transaction(function () use ($asset, $auditData, $actorId) {
+        return TransaksiKunci::jalankan(function () use ($asset, $auditData, $actorId) {
             $asset->update([
                 'last_audit_date' => now(),
                 'last_audit_by' => $actorId ?? auth()->id(),

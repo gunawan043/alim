@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Http\Requests\VendorStoreRequest;
 use App\Models\Vendor;
@@ -67,7 +69,7 @@ class SarprasVendorController extends Controller
     public function store(VendorStoreRequest $request)
     {
         try {
-            DB::transaction(function () use ($request) {
+            TransaksiKunci::jalankan(function () use ($request) {
                 $data = $request->validated();
                 $data['created_by'] = auth()->id();
                 $vendor = Vendor::create(collect($data)->except(['contacts', 'addresses', 'banks', 'tax'])->toArray());
@@ -128,7 +130,7 @@ class SarprasVendorController extends Controller
     public function update(string $userId, VendorStoreRequest $request, Vendor $vendor)
     {
         try {
-            DB::transaction(function () use ($request, $vendor) {
+            TransaksiKunci::jalankan(function () use ($request, $vendor) {
                 $vendor->update($request->validated());
             });
 

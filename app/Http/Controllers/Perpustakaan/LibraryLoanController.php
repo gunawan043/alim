@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Perpustakaan;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\LibraryItem;
 use App\Models\LibraryLoan;
@@ -70,7 +72,7 @@ class LibraryLoanController extends Controller
         $itemIds = collect($validated['item_ids'])->unique()->values();
         abort_if($itemIds->count() > (int) $setting->max_active_loans, 422, 'Jumlah buku melebihi batas pinjaman.');
 
-        DB::transaction(function () use ($validated, $unit, $member, $setting, $itemIds, $request) {
+        TransaksiKunci::jalankan(function () use ($validated, $unit, $member, $setting, $itemIds, $request) {
             $activeCount = LibraryLoanItem::whereHas('loan', fn ($q) => $q->where('library_unit_id', $unit->id)->where('library_member_id', $member->id)->where('status', LibraryLoan::STATUS_ACTIVE))->count();
             abort_if($activeCount + $itemIds->count() > (int) $setting->max_active_loans, 422, 'Batas pinjaman anggota terlampaui.');
 
@@ -130,7 +132,7 @@ class LibraryLoanController extends Controller
             'return_notes' => 'nullable|string|max:2000',
         ]);
 
-        DB::transaction(function () use ($loan, $validated, $request) {
+        TransaksiKunci::jalankan(function () use ($loan, $validated, $request) {
             foreach ($loan->items as $loanItem) {
                 $condition = $validated['conditions'][$loanItem->id] ?? 'baik';
                 $loanItem->update(['returned_at' => today(), 'return_condition' => $condition, 'return_notes' => $validated['return_notes'] ?? null, 'status' => 'returned']);

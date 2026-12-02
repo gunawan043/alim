@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Requests\Dormitory\StoreRoomMoveRequest;
 use App\Models\AcademicYear;
 use App\Models\Dormitory;
@@ -110,7 +112,7 @@ class DormitoryRoomMoveController extends Controller
         $toRoom = $this->assertDormitoryRoom($asramaUuid, $data['to_room_id']);
 
         // Cek kapasitas dan buat record dalam transaction
-        $roomMove = DB::transaction(function () use ($data, $asramaUuid, $activeYear, $toRoom) {
+        $roomMove = TransaksiKunci::jalankan(function () use ($data, $asramaUuid, $activeYear, $toRoom) {
             $currentOccupancy = DormitoryResident::where('room_id', $data['to_room_id'])
                 ->where('academic_year_id', $activeYear->id)
                 ->where('is_active', true)
@@ -156,7 +158,7 @@ class DormitoryRoomMoveController extends Controller
 
         abort_if($move->approval_status !== 'pending', 403, 'Mutasi ini sudah diproses.');
 
-        DB::transaction(function () use ($move, $activeYear) {
+        TransaksiKunci::jalankan(function () use ($move, $activeYear) {
             $toRoom = \App\Models\DormitoryRoom::findOrFail($move->to_room_id);
             $occupancy = DormitoryResident::where('room_id', $toRoom->id)
                 ->where('academic_year_id', $activeYear->id)

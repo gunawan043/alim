@@ -2,6 +2,8 @@
 
 namespace App\Services\Asrama;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\BoardingTimelineEvent;
 use App\Models\Dormitory;
 use App\Models\Student;
@@ -41,7 +43,7 @@ class AcademicIntegrationService
             throw new RuntimeException("Unsupported academic status: {$newStatus}");
         }
 
-        return DB::transaction(function () use ($student, $newStatus, $reason, $academicYearId, $actorId) {
+        return TransaksiKunci::jalankan(function () use ($student, $newStatus, $reason, $academicYearId, $actorId) {
             $previousStatus = $student->status;
             $previousDorm = $student->dormitory_id;
             $previousRoom = $student->room_id;

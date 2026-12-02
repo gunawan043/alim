@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\StudyGroup;
 use Illuminate\Console\Command;
@@ -174,7 +176,7 @@ class DeactivateStaleStudyGroups extends Command
 
         $updated = 0;
 
-        DB::transaction(function () use ($willDeactivate, &$updated) {
+        TransaksiKunci::jalankan(function () use ($willDeactivate, &$updated) {
             foreach (array_chunk($willDeactivate, 200) as $chunk) {
                 $updated += StudyGroup::query()
                     ->whereIn('id', $chunk)

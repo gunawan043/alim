@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\SuperAdmin;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AiChatConversation;
 use App\Models\School;
@@ -90,7 +92,7 @@ class AiChatMonitorController extends Controller
 
         $message = trim($validated['message']);
 
-        DB::transaction(function () use ($conversation, $message, $request) {
+        TransaksiKunci::jalankan(function () use ($conversation, $message, $request) {
             // Idempotensi: cegah balasan identik ganda dari double-submit.
             $duplicate = $conversation->messages()
                 ->where('role', 'admin')
@@ -159,7 +161,7 @@ class AiChatMonitorController extends Controller
 
         $conversation = AiChatConversation::findOrFail($conversationId);
 
-        DB::transaction(function () use ($conversation) {
+        TransaksiKunci::jalankan(function () use ($conversation) {
             $conversation->messages()->delete();
             $conversation->delete();
         });

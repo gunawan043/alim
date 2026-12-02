@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\GtkAnalysisRun;
 use App\Models\GtkGapSummary;
@@ -60,7 +62,7 @@ class GtkAnalysisEngine
         ]);
 
         try {
-            $summary = DB::transaction(function () use ($run) {
+            $summary = TransaksiKunci::jalankan(function () use ($run) {
                 $this->purgeSummaries($run);
 
                 $schoolId = $run->school_id;

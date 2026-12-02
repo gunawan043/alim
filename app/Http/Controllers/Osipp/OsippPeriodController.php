@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Osipp;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\Osipp\OsippPeriod;
 use Illuminate\Http\Request;
@@ -28,7 +30,7 @@ class OsippPeriodController extends OsippBaseController
         $data = $this->validated($request, $context['schoolId']);
         $data['supervisor_user_id'] = $data['supervisor_user_id'] ?? $context['user']->id;
 
-        $period = DB::transaction(function () use ($data, $context) {
+        $period = TransaksiKunci::jalankan(function () use ($data, $context) {
             if (($data['status'] ?? null) === OsippPeriod::STATUS_ACTIVE) {
                 OsippPeriod::where('school_id', $context['schoolId'])
                     ->update(['status' => OsippPeriod::STATUS_ENDED, 'updated_by' => $context['user']->id]);
@@ -56,7 +58,7 @@ class OsippPeriodController extends OsippBaseController
 
         $data = $this->validated($request, $context['schoolId'], $period);
 
-        DB::transaction(function () use ($data, $period, $context) {
+        TransaksiKunci::jalankan(function () use ($data, $period, $context) {
             if (($data['status'] ?? null) === OsippPeriod::STATUS_ACTIVE) {
                 OsippPeriod::where('school_id', $context['schoolId'])
                     ->where('id', '!=', $period->id)
@@ -77,7 +79,7 @@ class OsippPeriodController extends OsippBaseController
 
         abort_unless((string) $period->school_id === (string) $context['schoolId'], 404);
 
-        DB::transaction(function () use ($period, $context) {
+        TransaksiKunci::jalankan(function () use ($period, $context) {
             OsippPeriod::where('school_id', $context['schoolId'])
                 ->where('id', '!=', $period->id)
                 ->update(['status' => OsippPeriod::STATUS_ENDED, 'updated_by' => $context['user']->id]);

@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AuditTrail;
 use App\Models\PurchaseOrder;
 use App\Models\Quotation;
@@ -73,7 +75,7 @@ class PurchaseOrderService
         array $data = [],
         array $items = []
     ): PurchaseOrder {
-        return DB::transaction(function () use ($userId, $vendor, $quotation, $data, $items) {
+        return TransaksiKunci::jalankan(function () use ($userId, $vendor, $quotation, $data, $items) {
             $po = PurchaseOrder::create([
                 'po_number' => (new PurchaseOrder)->generateNumber(),
                 'vendor_id' => $vendor->id,
@@ -126,7 +128,7 @@ class PurchaseOrderService
             throw new \InvalidArgumentException('Cannot edit PO in current state.');
         }
 
-        return DB::transaction(function () use ($po, $data, $items) {
+        return TransaksiKunci::jalankan(function () use ($po, $data, $items) {
             $po->update(array_filter($data, fn ($v) => ! is_null($v)));
 
             if ($items) {

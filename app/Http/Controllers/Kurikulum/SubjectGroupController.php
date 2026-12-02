@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Kurikulum;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\AdditionalTaskType;
@@ -167,7 +169,7 @@ class SubjectGroupController extends Controller
 
         $taskType = AdditionalTaskType::resolve(null, $group->coordinator_task_name);
 
-        DB::transaction(function () use ($group, $schoolId, $data, $activeYear, $taskType) {
+        TransaksiKunci::jalankan(function () use ($group, $schoolId, $data, $activeYear, $taskType) {
             // Kebijakan: SATU koordinator aktif per rumpun + satuan pendidikan +
             // tahun ajaran. Penetapan baru menggantikan koordinator sebelumnya.
             OtherTeacherTask::query()

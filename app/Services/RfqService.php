@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AuditTrail;
 use App\Models\Notification;
 use App\Models\Quotation;
@@ -40,7 +42,7 @@ class RfqService
 
     public function create(int $userId, array $data, array $items = []): RfqRequest
     {
-        return DB::transaction(function () use ($userId, $data, $items) {
+        return TransaksiKunci::jalankan(function () use ($userId, $data, $items) {
             $rfq = RfqRequest::create([
                 'rfq_number' => (new RfqRequest)->generateNumber(),
                 'title' => $data['title'] ?? null,

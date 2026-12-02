@@ -2,6 +2,8 @@
 
 namespace App\Services\Dormitory;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\DormitoryPointLedger;
 use App\Models\DormitoryPointRule;
 use App\Models\DormitoryReward;
@@ -30,7 +32,7 @@ class DormitoryPointService
         $total = 0;
         $rule = null;
 
-        DB::transaction(function () use ($violation, $catalog, $points, $semester, &$total, &$rule) {
+        TransaksiKunci::jalankan(function () use ($violation, $catalog, $points, $semester, &$total, &$rule) {
             DormitoryPointLedger::updateOrCreate(
                 [
                     'reference_type' => 'dormitory_violation',
@@ -116,7 +118,7 @@ class DormitoryPointService
             $points = max(0, min($points, (int) $maxPerSemester - $earned));
         }
 
-        DB::transaction(function () use ($reward, $catalog, $points, $semester, $recordedAt) {
+        TransaksiKunci::jalankan(function () use ($reward, $catalog, $points, $semester, $recordedAt) {
             DormitoryPointLedger::updateOrCreate(
                 [
                     'reference_type' => 'dormitory_reward',

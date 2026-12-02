@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\SatuanKerja;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AdditionalTaskType;
 use App\Models\AdditionalTaskTypeWorkUnitHour;
 use App\Models\GtkEmployment;
@@ -95,7 +97,7 @@ class TaskController
             'hours.*' => 'nullable|numeric|min:0|max:40',
         ]);
 
-        DB::transaction(function () use ($data, $workUnitId, &$total) {
+        TransaksiKunci::jalankan(function () use ($data, $workUnitId, &$total) {
             foreach ($data['hours'] as $taskTypeId => $value) {
                 AdditionalTaskTypeWorkUnitHour::updateOrCreate(
                     [

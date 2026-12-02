@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\GtkProfile;
 use App\Models\KontrakKerja;
 use App\Models\RecruitmentApplication;
@@ -15,7 +17,7 @@ class RecruitmentConversionService
         $profile = $application->recruitmentProfile;
         $user = $profile->user;
 
-        return DB::transaction(function () use ($application, $profile, $user, $data) {
+        return TransaksiKunci::jalankan(function () use ($application, $profile, $user, $data) {
             // Buat GTK Profile baru
             $gtk = GtkProfile::create([
                 'uuid' => Str::uuid(),

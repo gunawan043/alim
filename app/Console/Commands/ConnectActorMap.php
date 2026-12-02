@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AuditLog;
 use App\Models\ConnectActorIdentity;
 use App\Models\User;
@@ -252,7 +254,7 @@ class ConnectActorMap extends Command
         $operatorId = $this->operatorId();
         $before = $existing?->only(['user_id', 'display_name', 'is_active', 'verified_at']);
 
-        $row = DB::transaction(function () use ($existing, $user, $identity, $operatorId) {
+        $row = TransaksiKunci::jalankan(function () use ($existing, $user, $identity, $operatorId) {
             $attributes = [
                 'channel' => 'whatsapp',
                 'external_identity' => $identity,
@@ -307,7 +309,7 @@ class ConnectActorMap extends Command
 
         $operatorId = $this->operatorId();
 
-        DB::transaction(fn () => $identity->forceFill(['is_active' => false])->save());
+        TransaksiKunci::jalankan(fn () => $identity->forceFill(['is_active' => false])->save());
 
         $this->audit('CONNECT_ACTOR_IDENTITY_REVOKED', $identity, [
             'number_masked' => $this->mask($identity->external_identity),

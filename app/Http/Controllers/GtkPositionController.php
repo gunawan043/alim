@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Dormitory;
 use App\Models\StructuralPosition;
 use App\Models\User;
@@ -85,7 +87,7 @@ class GtkPositionController extends Controller
             'jabatan_id' => 'nullable|exists:structural_positions,id',
         ]);
 
-        DB::transaction(function () use ($request, $id, $validated) {
+        TransaksiKunci::jalankan(function () use ($request, $id, $validated) {
             $user = User::where('id', $id)->whereHas('employment')->firstOrFail();
 
             $schoolId = $request->attributes->get('schoolContextId');
@@ -124,7 +126,7 @@ class GtkPositionController extends Controller
         $schoolId = $request->attributes->get('schoolContextId');
         $updated = 0;
 
-        DB::transaction(function () use ($validated, $schoolId, &$updated) {
+        TransaksiKunci::jalankan(function () use ($validated, $schoolId, &$updated) {
             foreach ($validated['ids'] as $id) {
                 $user = User::where('id', $id)
                     ->whereHas('employment')

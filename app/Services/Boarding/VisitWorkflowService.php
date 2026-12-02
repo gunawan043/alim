@@ -2,6 +2,8 @@
 
 namespace App\Services\Boarding;
 
+use App\Support\TransaksiKunci;
+
 use App\Domain\Events\BoardingVisitCheckIn;
 use App\Domain\Events\BoardingVisitDecided;
 use App\Domain\Exceptions\QuotaExceededException;
@@ -84,7 +86,7 @@ class VisitWorkflowService
         $data['created_by'] = auth()->id();
         $data['visitor_count'] = max(1, (int) ($data['visitor_count'] ?? 1));
 
-        return DB::transaction(fn () => DormitoryVisitLog::create($data));
+        return TransaksiKunci::jalankan(fn () => DormitoryVisitLog::create($data));
     }
 
     private function assertVisitorNotRestricted(array $data, string $dormitoryId): void
@@ -289,7 +291,7 @@ class VisitWorkflowService
             }
         }
 
-        $visit = DB::transaction(function () use ($visit, $note) {
+        $visit = TransaksiKunci::jalankan(function () use ($visit, $note) {
             $visit->update([
                 'status' => 'approved',
                 'approved_by' => auth()->id(),
@@ -323,7 +325,7 @@ class VisitWorkflowService
     {
         $visit = DormitoryVisitLog::where('dormitory_id', $dormitoryId)->findOrFail($visitId);
 
-        $visit = DB::transaction(function () use ($visit, $note) {
+        $visit = TransaksiKunci::jalankan(function () use ($visit, $note) {
             $visit->update([
                 'status' => 'rejected',
                 'approved_by' => auth()->id(),
@@ -387,7 +389,7 @@ class VisitWorkflowService
     {
         $visit = DormitoryVisitLog::where('dormitory_id', $dormitoryId)->findOrFail($visitId);
 
-        return DB::transaction(function () use ($visit) {
+        return TransaksiKunci::jalankan(function () use ($visit) {
             $visit->update([
                 'status' => 'arrived',
                 'actual_arrival_datetime' => now(),
@@ -411,7 +413,7 @@ class VisitWorkflowService
     {
         $visit = DormitoryVisitLog::where('dormitory_id', $dormitoryId)->findOrFail($visitId);
 
-        return DB::transaction(function () use ($visit, $note) {
+        return TransaksiKunci::jalankan(function () use ($visit, $note) {
             $visit->update([
                 'status' => 'checked_out',
                 'departure_datetime' => now(),

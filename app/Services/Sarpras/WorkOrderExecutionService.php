@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AssetMaintenanceLog;
 use App\Models\ChecklistInstance;
 use App\Models\MaintenanceHistory;
@@ -30,7 +32,7 @@ class WorkOrderExecutionService
 
     public function start(WorkOrder $order, User $technician, array $payload = []): WorkOrder
     {
-        return DB::transaction(function () use ($order, $technician, $payload) {
+        return TransaksiKunci::jalankan(function () use ($order, $technician, $payload) {
             if (! in_array($order->status, ['dispatched', 'draft', 'in_progress', 'waiting_parts', 'paused'], true)) {
                 throw new \DomainException("Cannot start — order is '{$order->status}'.");
             }
@@ -61,7 +63,7 @@ class WorkOrderExecutionService
 
     public function pause(WorkOrder $order, User $technician, string $reasonCode, ?string $reasonText = null): WorkOrderPauseEvent
     {
-        return DB::transaction(function () use ($order, $technician, $reasonCode, $reasonText) {
+        return TransaksiKunci::jalankan(function () use ($order, $technician, $reasonCode, $reasonText) {
             $event = WorkOrderPauseEvent::create([
                 'id' => (string) Str::uuid(),
                 'work_order_id' => $order->id,
@@ -82,7 +84,7 @@ class WorkOrderExecutionService
 
     public function resume(WorkOrder $order, User $technician, ?string $notes = null): WorkOrder
     {
-        return DB::transaction(function () use ($order, $technician, $notes) {
+        return TransaksiKunci::jalankan(function () use ($order, $technician, $notes) {
             $lastPause = WorkOrderPauseEvent::where('work_order_id', $order->id)
                 ->whereNull('resumed_at')
                 ->latest('paused_at')
@@ -107,7 +109,7 @@ class WorkOrderExecutionService
 
     public function complete(WorkOrder $order, User $technician, array $payload = []): WorkOrder
     {
-        return DB::transaction(function () use ($order, $technician, $payload) {
+        return TransaksiKunci::jalankan(function () use ($order, $technician, $payload) {
             $asset = $order->asset;
             $schedule = $order->maintenanceSchedule;
             $conditionBefore = $asset?->condition;

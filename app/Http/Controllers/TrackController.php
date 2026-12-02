@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\GradeLevel;
 use App\Models\GradeLevelSubject;
 use App\Models\School;
@@ -177,7 +179,7 @@ class TrackController extends Controller
             }
         }
 
-        DB::transaction(function () use ($groups, $code) {
+        TransaksiKunci::jalankan(function () use ($groups, $code) {
             foreach ($groups as $group) {
                 $group->update(['peminatan' => $code ?: null]);
             }

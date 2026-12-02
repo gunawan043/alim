@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\DormitoryResident;
 use App\Models\StudentBoardingStatus;
 use Illuminate\Console\Command;
@@ -84,7 +86,7 @@ class BoardingSyncStatusCommand extends Command
             return self::SUCCESS;
         }
 
-        DB::transaction(function () use ($residents, $statuses) {
+        TransaksiKunci::jalankan(function () use ($residents, $statuses) {
             $now = now();
 
             foreach ($residents as $resident) {

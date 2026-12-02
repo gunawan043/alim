@@ -2,6 +2,8 @@
 
 namespace App\Listeners;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\StudentStatusChanged;
 use App\Jobs\RecordLifecycleAuditJob;
 use App\Jobs\SendLifecycleNotificationJob;
@@ -27,7 +29,7 @@ final class HandleManualStudentStatusUpdate
         if ($newStatus === $student->status) {
             // Status already persisted; just run side-effects below.
         } else {
-            DB::transaction(function () use ($student, $newStatus) {
+            TransaksiKunci::jalankan(function () use ($student, $newStatus) {
                 $student->update(['status' => $newStatus]);
             });
         }
@@ -38,7 +40,7 @@ final class HandleManualStudentStatusUpdate
             'dropped' => StudentEnrollmentService::EXIT_DROPOUT,
         ];
 
-        DB::transaction(function () use ($student, $newStatus, $previousStatus, $payload, $exitReasons) {
+        TransaksiKunci::jalankan(function () use ($student, $newStatus, $previousStatus, $payload, $exitReasons) {
             // Semua status keluar menutup rombel aktif — bukan hanya lulus.
             if (isset($exitReasons[$newStatus]) && $previousStatus !== $newStatus) {
                 StudentClassHistory::where('student_id', $student->id)

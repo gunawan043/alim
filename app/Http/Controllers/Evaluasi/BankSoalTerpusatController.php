@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Evaluasi;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\BankSoal;
@@ -229,7 +231,7 @@ class BankSoalTerpusatController extends Controller
 
         $this->authorizeBankWrite($request, $targetBank);
 
-        $derivative = DB::transaction(function () use ($original, $targetBank, $user) {
+        $derivative = TransaksiKunci::jalankan(function () use ($original, $targetBank, $user) {
             $correctTexts = $original->options
                 ->where('is_correct', true)
                 ->pluck('teks_opsi')

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AuditLog;
 use App\Models\GtkAddress;
 use App\Models\GtkProfile;
@@ -50,7 +52,7 @@ class PersonaliaController extends Controller
             'alamat_ktp' => 'required|array',
         ]);
 
-        DB::transaction(function () use ($validated) {
+        TransaksiKunci::jalankan(function () use ($validated) {
 
             /** USER */
             $user = User::create([
@@ -139,7 +141,7 @@ class PersonaliaController extends Controller
     {
         $this->authorize('delete', $gtk);
 
-        DB::transaction(function () use ($gtk) {
+        TransaksiKunci::jalankan(function () use ($gtk) {
             $gtk->user->update(['is_active' => false]);
 
             AuditLog::create([
@@ -337,7 +339,7 @@ class PersonaliaController extends Controller
 
         abort_if($transfer->status !== 'PENDING', 400, 'Request tidak valid');
 
-        DB::transaction(function () use ($transfer, $request) {
+        TransaksiKunci::jalankan(function () use ($transfer, $request) {
 
             $user = $transfer->gtk;
 

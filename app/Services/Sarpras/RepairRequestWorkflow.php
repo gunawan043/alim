@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\Sarpras\RepairApproved;
 use App\Events\Sarpras\RepairRejected;
 use App\Events\Sarpras\RepairRequestSubmitted;
@@ -59,7 +61,7 @@ class RepairRequestWorkflow
         string $description,
         string $priority = 'normal'
     ): RepairRequest {
-        return DB::transaction(function () use ($asset, $reporter, $title, $description, $priority) {
+        return TransaksiKunci::jalankan(function () use ($asset, $reporter, $title, $description, $priority) {
             $request = RepairRequest::create([
                 'asset_id' => $asset->id,
                 'reported_by' => $reporter->id,
@@ -94,7 +96,7 @@ class RepairRequestWorkflow
         ?string $notes = null,
         ?string $rejectedReason = null
     ): RepairRequest {
-        return DB::transaction(function () use ($request, $reviewer, $approved, $notes, $rejectedReason) {
+        return TransaksiKunci::jalankan(function () use ($request, $reviewer, $approved, $notes, $rejectedReason) {
             $fromStatus = $request->status;
 
             if ($approved) {
@@ -159,7 +161,7 @@ class RepairRequestWorkflow
         string $scopeOfWork,
         ?string $scheduledDate = null
     ): WorkOrder {
-        return DB::transaction(function () use ($request, $creator, $scopeOfWork, $scheduledDate) {
+        return TransaksiKunci::jalankan(function () use ($request, $creator, $scopeOfWork, $scheduledDate) {
             $this->stateMachine->assert(
                 StateMachineRegistry::REPAIR_REQUEST,
                 $request->status,
@@ -210,7 +212,7 @@ class RepairRequestWorkflow
 
     public function assignTechnician(WorkOrder $order, User $assigner, User $technician): WorkOrder
     {
-        return DB::transaction(function () use ($order, $assigner, $technician) {
+        return TransaksiKunci::jalankan(function () use ($order, $assigner, $technician) {
             $this->stateMachine->assert(
                 StateMachineRegistry::WORK_ORDER,
                 $order->status,
@@ -241,7 +243,7 @@ class RepairRequestWorkflow
      */
     public function acceptWorkOrder(WorkOrder $order, User $technician): WorkOrder
     {
-        return DB::transaction(function () use ($order) {
+        return TransaksiKunci::jalankan(function () use ($order) {
             $order->update([
                 'actual_start' => $order->actual_start ?? now(),
             ]);
@@ -252,7 +254,7 @@ class RepairRequestWorkflow
 
     public function startWork(WorkOrder $order, User $technician): WorkOrder
     {
-        return DB::transaction(function () use ($order, $technician) {
+        return TransaksiKunci::jalankan(function () use ($order, $technician) {
             if ($order->status === 'in_progress') {
                 return $order->fresh();
             }
@@ -285,7 +287,7 @@ class RepairRequestWorkflow
 
     public function markWaitingSparepart(WorkOrder $order, User $technician): WorkOrder
     {
-        return DB::transaction(function () use ($order) {
+        return TransaksiKunci::jalankan(function () use ($order) {
             $this->stateMachine->assert(
                 StateMachineRegistry::WORK_ORDER,
                 $order->status,
@@ -311,7 +313,7 @@ class RepairRequestWorkflow
         string $conditionAfter,
         float $totalCost = 0
     ): WorkOrder {
-        return DB::transaction(function () use ($order, $technician, $completionNotes, $conditionAfter, $totalCost) {
+        return TransaksiKunci::jalankan(function () use ($order, $technician, $completionNotes, $conditionAfter, $totalCost) {
             $this->stateMachine->assert(
                 StateMachineRegistry::WORK_ORDER,
                 $order->status,
@@ -357,7 +359,7 @@ class RepairRequestWorkflow
      */
     public function verifyByPic(RepairRequest $request, User $pic, ?string $notes = null): RepairRequest
     {
-        return DB::transaction(function () use ($request, $pic, $notes) {
+        return TransaksiKunci::jalankan(function () use ($request, $pic, $notes) {
             $request->refresh();
 
             $this->moveRepairRequest($request, 'closed', $pic->id, [

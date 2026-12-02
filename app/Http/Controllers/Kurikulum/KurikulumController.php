@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Kurikulum;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\AlurTujuanPembelajaran;
@@ -392,7 +394,7 @@ class KurikulumController extends Controller
         $createdKktp = 0;
         $createdCp = 0;
 
-        DB::transaction(function () use ($schoolId, $targetAyId, $sourceAyId, $user, &$createdStructure, &$createdKktp, &$createdCp) {
+        TransaksiKunci::jalankan(function () use ($schoolId, $targetAyId, $sourceAyId, $user, &$createdStructure, &$createdKktp, &$createdCp) {
             $sourceRows = GradeLevelSubject::query()
                 ->when($schoolId, fn ($q) => $q->whereHas('gradeLevel', fn ($g) => $g->where('school_id', $schoolId)))
                 ->where('is_active', true)

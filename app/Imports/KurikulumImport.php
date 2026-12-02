@@ -2,6 +2,8 @@
 
 namespace App\Imports;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\AlurTujuanPembelajaran;
 use App\Models\CapaianPembelajaran;
@@ -364,7 +366,7 @@ class KurikulumImport
                     ];
                 }
 
-                DB::transaction(function () use ($atp, $items) {
+                TransaksiKunci::jalankan(function () use ($atp, $items) {
                     $atp->items()->delete();
                     foreach ($items as $item) {
                         $atp->items()->create($item);

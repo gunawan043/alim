@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Sarpras\ReviewDamageReportRequest;
 use App\Http\Requests\Sarpras\SubmitDamageReportRequest;
@@ -39,7 +41,7 @@ class RepairRequestController extends Controller
             $photoPath = $request->file('damage_photo')->store('damage-reports', 'public');
         }
 
-        DB::transaction(function () use ($request, $asset, $photoPath) {
+        TransaksiKunci::jalankan(function () use ($request, $asset, $photoPath) {
             $repair = $this->workflow->submitDamageReport(
                 asset: $asset,
                 reporter: $request->user(),

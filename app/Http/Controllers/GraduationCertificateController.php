@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\GraduationCertificateSetting;
 use App\Models\GraduationCertificateSubject;
@@ -140,7 +142,7 @@ class GraduationCertificateController extends Controller
         $layout['group_labels'] = $this->groupLabels($request->input('group_labels', []));
         $layout['updated_by'] = $request->user()?->id;
 
-        DB::transaction(function () use ($schoolId, $layout, $rows) {
+        TransaksiKunci::jalankan(function () use ($schoolId, $layout, $rows) {
             GraduationCertificateSetting::updateOrCreate(['school_id' => $schoolId], $layout);
 
             $keep = [];
@@ -197,7 +199,7 @@ class GraduationCertificateController extends Controller
 
         $order = (int) GraduationCertificateSubject::where('school_id', $schoolId)->max('sort_order');
 
-        DB::transaction(function () use ($subjects, $schoolId, &$order) {
+        TransaksiKunci::jalankan(function () use ($subjects, $schoolId, &$order) {
             foreach ($subjects as $subject) {
                 $order++;
 

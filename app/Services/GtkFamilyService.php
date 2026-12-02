@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\GtkFamilyMember;
 use App\Models\GtkHousehold;
 use App\Models\GtkProfile;
@@ -167,7 +169,7 @@ class GtkFamilyService
             throw ValidationException::withMessages(['gtk_id' => 'Pasangan tidak boleh diri sendiri.']);
         }
 
-        return DB::transaction(function () use ($a, $b) {
+        return TransaksiKunci::jalankan(function () use ($a, $b) {
             $this->household($a);
             $this->household($b);
             $a->refresh();

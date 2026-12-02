@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Requests\Dormitory\StoreAttendanceRequest;
 use App\Http\Requests\Dormitory\VerifyAttendanceRequest;
 use App\Models\AcademicYear;
@@ -140,7 +142,7 @@ class DormitoryAttendanceController extends Controller
         $created = 0;
         $updated = 0;
 
-        DB::transaction(function () use ($data, $asramaUuid, $activeYear, $recordedBy, &$created, &$updated) {
+        TransaksiKunci::jalankan(function () use ($data, $asramaUuid, $activeYear, $recordedBy, &$created, &$updated) {
             foreach ($data['attendances'] as $item) {
                 if (empty($item['selected']) || empty($item['status'])) {
                     continue;

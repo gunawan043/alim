@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\AssetRoom;
@@ -66,7 +68,7 @@ class StockOpnameController extends Controller
 
         $assets = $assetQuery->get();
 
-        $session = DB::transaction(function () use ($validated, $assets, $request) {
+        $session = TransaksiKunci::jalankan(function () use ($validated, $assets, $request) {
             $schoolId = ! empty($validated['room_id'])
                 ? AssetRoom::query()->whereKey($validated['room_id'])->value('school_id')
                 : School::query()->where('work_unit_id', $validated['work_unit_id'])->value('id');
@@ -169,7 +171,7 @@ class StockOpnameController extends Controller
         $item = StockOpnameItem::with('asset')->where('session_id', $session->id)->findOrFail($itemId);
         $photoPath = $request->hasFile('photo') ? $request->file('photo')->store('opname-evidence', 'public') : null;
 
-        DB::transaction(function () use ($item, $validated, $photoPath, $request) {
+        TransaksiKunci::jalankan(function () use ($item, $validated, $photoPath, $request) {
             $condition = $validated['observed_condition'] ?? $item->expected_condition ?? 'baik';
             $roomId = $validated['observed_room_id'] ?? $item->asset->room_id;
 

@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Exceptions\PlacementLifecycleException;
 use App\Models\GtkWorkUnit;
 use App\Models\GtkWorkUnitPeriod;
@@ -39,7 +41,7 @@ class GtkPlacementLifecycleService
         $positionId = $this->id($position);
         $start = $this->date($startDate);
 
-        return DB::transaction(function () use ($userId, $workUnitId, $positionId, $start, $actorId, $decreeId, $isPrimary, $jabatan) {
+        return TransaksiKunci::jalankan(function () use ($userId, $workUnitId, $positionId, $start, $actorId, $decreeId, $isPrimary, $jabatan) {
             $placement = GtkWorkUnit::query()
                 ->where('user_id', $userId)
                 ->where('work_unit_id', $workUnitId)
@@ -106,7 +108,7 @@ class GtkPlacementLifecycleService
         $placementId = $this->id($placement);
         $end = $this->date($endDate);
 
-        return DB::transaction(function () use ($placementId, $end, $reason, $actorId) {
+        return TransaksiKunci::jalankan(function () use ($placementId, $end, $reason, $actorId) {
             $placement = GtkWorkUnit::whereKey($placementId)->lockForUpdate()->firstOrFail();
 
             $period = GtkWorkUnitPeriod::query()
@@ -174,7 +176,7 @@ class GtkPlacementLifecycleService
             throw PlacementLifecycleException::invalidPeriod('Unit asal dan tujuan tidak boleh sama.');
         }
 
-        return DB::transaction(function () use ($userId, $fromId, $toId, $position, $startDate, $actorId, $decreeId, $jabatan) {
+        return TransaksiKunci::jalankan(function () use ($userId, $fromId, $toId, $position, $startDate, $actorId, $decreeId, $jabatan) {
             $from = GtkWorkUnit::query()
                 ->where('user_id', $userId)
                 ->where('work_unit_id', $fromId)
@@ -240,7 +242,7 @@ class GtkPlacementLifecycleService
         $placementId = $this->id($placement);
         $positionId = $this->id($position);
 
-        return DB::transaction(function () use ($placementId, $positionId, $jabatan) {
+        return TransaksiKunci::jalankan(function () use ($placementId, $positionId, $jabatan) {
             $row = GtkWorkUnit::whereKey($placementId)->lockForUpdate()->firstOrFail();
 
             $attributes = [];
@@ -280,7 +282,7 @@ class GtkPlacementLifecycleService
     {
         $placementId = $this->id($placement);
 
-        return DB::transaction(function () use ($placementId) {
+        return TransaksiKunci::jalankan(function () use ($placementId) {
             $row = GtkWorkUnit::whereKey($placementId)->lockForUpdate()->firstOrFail();
 
             GtkWorkUnit::where('user_id', $row->user_id)

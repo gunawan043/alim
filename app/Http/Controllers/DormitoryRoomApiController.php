@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Dormitory;
 use App\Models\DormitoryResident;
 use App\Models\DormitoryRoom;
@@ -159,7 +161,7 @@ class DormitoryRoomApiController extends Controller
 
         $placed = 0;
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($data, $room, $asramaUuid, $activeYearId, &$placed) {
+        TransaksiKunci::jalankan(function () use ($data, $room, $asramaUuid, $activeYearId, &$placed) {
             $nextBed = ((int) \App\Models\DormitoryResident::where('room_id', $room->id)->max('bed_number')) + 1;
 
             foreach ($data['student_ids'] as $studentId) {
@@ -297,7 +299,7 @@ class DormitoryRoomApiController extends Controller
         $message = '';
 
         // Deactivate previous room assignment and assign to this room in a transaction
-        DB::transaction(function () use ($resident, $roomUuid, $room, &$added, &$message) {
+        TransaksiKunci::jalankan(function () use ($resident, $roomUuid, $room, &$added, &$message) {
             // Check capacity inside transaction to prevent race condition
             $currentCount = DormitoryResident::where('room_id', $roomUuid)->where('is_active', true)->count();
             if ($currentCount >= $room->capacity) {
@@ -381,7 +383,7 @@ class DormitoryRoomApiController extends Controller
             $tryAdd = false;
 
             try {
-                DB::transaction(function () use ($student, $roomUuid, $room, $asramaUuid, $academicYearId, &$tryAdd) {
+                TransaksiKunci::jalankan(function () use ($student, $roomUuid, $room, $asramaUuid, $academicYearId, &$tryAdd) {
                     $currentCount = DormitoryResident::where('room_id', $roomUuid)->where('is_active', true)->count();
                     if ($currentCount >= $room->capacity) {
                         throw new \RuntimeException("Kamar {$room->code} sudah penuh ({$room->capacity} penghuni).");
@@ -709,7 +711,7 @@ class DormitoryRoomApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Mutasi tidak ditemukan / sudah diproses.'], 404);
         }
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($move) {
+        TransaksiKunci::jalankan(function () use ($move) {
             $resident = \App\Models\DormitoryResident::where('student_id', $move->student_id)
                 ->where('dormitory_id', $move->dormitory_id)
                 ->where('is_active', true)->first();

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Waka;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\GtkEmployment;
@@ -191,7 +193,7 @@ class SupervisiSkController extends Controller
             $this->ensureGtkBelongsToSchool($schoolId, $gtkId);
         }
 
-        DB::transaction(function () use ($sk, $rows) {
+        TransaksiKunci::jalankan(function () use ($sk, $rows) {
             $existing = SupervisiTimAnggota::where('supervisi_sk_id', $sk->id)
                 ->get()
                 ->keyBy('gtk_profile_id');

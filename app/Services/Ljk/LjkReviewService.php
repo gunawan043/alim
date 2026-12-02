@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Ljk;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\LjkAnswerCorrection;
 use App\Models\LjkParticipant;
 use App\Models\LjkScanAnswer;
@@ -65,7 +67,7 @@ class LjkReviewService
             $pointFinal = max(0.0, min((float) $bobot, (float) $pointFinal));
         }
 
-        DB::transaction(function () use ($answer, $status, $label, $pointFinal, $actor, $reason, $before) {
+        TransaksiKunci::jalankan(function () use ($answer, $status, $label, $pointFinal, $actor, $reason, $before) {
             $evidence = (array) $answer->evidence;
             $evidence['manual_point_final'] = $pointFinal !== null;
 

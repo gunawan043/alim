@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Dormitory;
 use App\Models\DormitoryResident;
 use App\Models\Permission;
@@ -51,7 +53,7 @@ class DormitoryStudentOperatorController extends Controller
         $username = trim((string) ($student->nis ?: $student->nisn));
         abort_if($username === '', 422, 'Santri belum memiliki NIS/NISN untuk login.');
 
-        $user = DB::transaction(function () use ($student, $dormitory, $request, $username, $validated) {
+        $user = TransaksiKunci::jalankan(function () use ($student, $dormitory, $request, $username, $validated) {
             $user = $student->user_id ? User::find($student->user_id) : null;
             if (! $user) {
                 $existing = User::where('username', $username)->first();

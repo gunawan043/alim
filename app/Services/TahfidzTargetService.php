@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Student;
 use App\Models\TahfidzGroup;
 use App\Models\TahfidzJuzProgress;
@@ -103,7 +105,7 @@ class TahfidzTargetService
 
         $written = 0;
 
-        DB::transaction(function () use ($group, $plan, $members, $userId, &$written) {
+        TransaksiKunci::jalankan(function () use ($group, $plan, $members, $userId, &$written) {
             foreach ($members as $member) {
                 $student = $member->student;
                 $direction = $this->directionFor($student, $group->school_id);

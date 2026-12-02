@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Asset;
 use App\Models\AssetAudit;
 use App\Models\AuditDiscrepancy;
@@ -22,7 +24,7 @@ class AuditorWorkspaceService
 
     public function startSession(User $auditor, array $payload): AuditSession
     {
-        return DB::transaction(function () use ($auditor, $payload) {
+        return TransaksiKunci::jalankan(function () use ($auditor, $payload) {
             return AuditSession::create([
                 'id' => (string) Str::uuid(),
                 'session_code' => $this->generateSessionCode(),
@@ -95,7 +97,7 @@ class AuditorWorkspaceService
 
     public function reportDiscrepancy(AuditSession $session, AssetAudit $audit, User $auditor, array $payload): AuditDiscrepancy
     {
-        return DB::transaction(function () use ($session, $audit, $auditor, $payload) {
+        return TransaksiKunci::jalankan(function () use ($session, $audit, $auditor, $payload) {
             $discrepancy = AuditDiscrepancy::create([
                 'id' => (string) Str::uuid(),
                 'audit_session_id' => $session->id,
@@ -125,7 +127,7 @@ class AuditorWorkspaceService
 
     public function completeSession(AuditSession $session, User $auditor, array $summary = []): AuditSession
     {
-        return DB::transaction(function () use ($session, $auditor, $summary) {
+        return TransaksiKunci::jalankan(function () use ($session, $auditor, $summary) {
             $assetsAudited = AssetAudit::where('audit_session_id', $session->id)->count();
             $discrepancies = AuditDiscrepancy::where('audit_session_id', $session->id)->count();
 

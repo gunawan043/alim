@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
@@ -70,7 +72,7 @@ class SarprasPurchaseOrderController extends Controller
             'items.*.warehouse_id' => 'nullable|integer|exists:warehouses,id',
         ]);
 
-        return DB::transaction(function () use ($validated) {
+        return TransaksiKunci::jalankan(function () use ($validated) {
             $subtotal = 0;
             $totalDiscount = 0;
             $totalTax = 0;
@@ -169,7 +171,7 @@ class SarprasPurchaseOrderController extends Controller
             'items.*.received_quantity' => 'required|numeric|min:0',
         ]);
 
-        return DB::transaction(function () use ($validated, $po) {
+        return TransaksiKunci::jalankan(function () use ($validated, $po) {
             $stockService = app(StockManagementService::class);
 
             foreach ($validated['items'] as $row) {

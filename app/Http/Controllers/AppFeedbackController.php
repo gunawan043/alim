@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AppFeedbackAttachment;
 use App\Models\AppFeedbackReport;
 use App\Models\AppFeedbackUpdate;
@@ -98,7 +100,7 @@ class AppFeedbackController extends Controller
             ?: $employment?->jabatan
             ?: $user?->roles?->pluck('name')->first();
 
-        $report = DB::transaction(function () use ($validated, $user, $schoolId, $workUnit, $division, $employment) {
+        $report = TransaksiKunci::jalankan(function () use ($validated, $user, $schoolId, $workUnit, $division, $employment) {
             $report = AppFeedbackReport::create([
                 'school_id' => $schoolId,
                 'work_unit_id' => $workUnit?->work_unit_id,
@@ -166,7 +168,7 @@ class AppFeedbackController extends Controller
 
         $previousStatus = $report->status;
 
-        DB::transaction(function () use ($report, $validated, $request, $previousStatus) {
+        TransaksiKunci::jalankan(function () use ($report, $validated, $request, $previousStatus) {
             $report->forceFill([
                 'status' => $validated['status'],
                 'assigned_to' => $report->assigned_to ?: $request->user()?->id,

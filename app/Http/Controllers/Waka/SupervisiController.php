@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Waka;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\GtkProfile;
@@ -355,7 +357,7 @@ class SupervisiController extends Controller
         $total = 0.0;
         $maks = 0.0;
 
-        DB::transaction(function () use ($supervisi, $instrumen, $items, $skorInput, $kondisiInput, $catatanInput, &$total, &$maks) {
+        TransaksiKunci::jalankan(function () use ($supervisi, $instrumen, $items, $skorInput, $kondisiInput, $catatanInput, &$total, &$maks) {
             foreach ($items as $item) {
                 $skor = $skorInput[$item->id] ?? null;
                 $kondisi = $kondisiInput[$item->id] ?? null;

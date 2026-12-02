@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\ChecklistInstance;
 use App\Models\TechnicianAvailability;
 use App\Models\User;
@@ -72,7 +74,7 @@ class TechnicianWorkspaceService
 
     public function startWork(WorkOrder $order, User $technician, array $payload = []): WorkOrder
     {
-        return DB::transaction(function () use ($order, $technician, $payload) {
+        return TransaksiKunci::jalankan(function () use ($order, $technician, $payload) {
             if (! in_array($order->status, ['draft', 'dispatched', 'in_progress', 'paused', 'waiting_parts'], true)) {
                 throw new \DomainException(
                     "Cannot start work on order in status: {$order->status}"
@@ -104,7 +106,7 @@ class TechnicianWorkspaceService
 
     public function pause(WorkOrder $order, User $technician, string $reasonCode, ?string $reasonText = null): WorkOrderPauseEvent
     {
-        return DB::transaction(function () use ($order, $technician, $reasonCode, $reasonText) {
+        return TransaksiKunci::jalankan(function () use ($order, $technician, $reasonCode, $reasonText) {
             $event = WorkOrderPauseEvent::create([
                 'work_order_id' => $order->id,
                 'user_id' => $technician->id,
@@ -125,7 +127,7 @@ class TechnicianWorkspaceService
 
     public function resume(WorkOrder $order, User $technician, ?string $notes = null): WorkOrder
     {
-        return DB::transaction(function () use ($order, $technician, $notes) {
+        return TransaksiKunci::jalankan(function () use ($order, $technician, $notes) {
             $lastPause = WorkOrderPauseEvent::where('work_order_id', $order->id)
                 ->whereNull('resumed_at')
                 ->latest('paused_at')
@@ -153,7 +155,7 @@ class TechnicianWorkspaceService
 
     public function complete(WorkOrder $order, User $technician, array $payload): WorkOrder
     {
-        return DB::transaction(function () use ($order, $technician, $payload) {
+        return TransaksiKunci::jalankan(function () use ($order, $technician, $payload) {
             $order->update([
                 'status' => 'completed',
                 'actual_end' => now(),

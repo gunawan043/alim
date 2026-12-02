@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Evaluasi;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Concerns\AuthorizesAcademicScope;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
@@ -248,7 +250,7 @@ class KisiKisiController extends Controller
         // Validasi backend: mapel harus dalam penugasan guru (kecuali tim kurikulum/TU/KSP/Waka).
         $this->assertSubjectAccess($request, $validated['subject_id']);
 
-        return DB::transaction(function () use ($validated, $userId, $request) {
+        return TransaksiKunci::jalankan(function () use ($validated, $userId, $request) {
             $schoolId = $request->attributes->get('schoolContextId');
 
             $kisi = new KisiKisiSoal;
@@ -362,7 +364,7 @@ class KisiKisiController extends Controller
 
         $this->assertSubjectAccess($request, $validated['subject_id']);
 
-        return DB::transaction(function () use ($validated, $id, $request) {
+        return TransaksiKunci::jalankan(function () use ($validated, $id, $request) {
             $kisi = KisiKisiSoal::findOrFail($id);
 
             $this->authorizeKisi($request, $kisi);

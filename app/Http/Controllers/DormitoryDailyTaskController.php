@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\Dormitory;
 use App\Models\DormitoryDailyTask;
@@ -226,7 +228,7 @@ class DormitoryDailyTaskController extends Controller
         $done = 0;
         $pending = 0;
 
-        DB::transaction(function () use ($request, $tasks, $asramaUuid, $activeYearId, $date, $shift, $data, &$done, &$pending) {
+        TransaksiKunci::jalankan(function () use ($request, $tasks, $asramaUuid, $activeYearId, $date, $shift, $data, &$done, &$pending) {
             foreach ($tasks as $task) {
                 $isDone = (bool) ($data['done'][$task->id] ?? false);
                 $isDone ? $done++ : $pending++;

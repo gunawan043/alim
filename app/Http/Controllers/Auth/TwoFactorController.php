@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\LoginOtp;
@@ -77,7 +79,7 @@ class TwoFactorController extends Controller
 
         RateLimiter::hit($throttleKey, 300);
 
-        $result = DB::transaction(function () use ($user, $validated) {
+        $result = TransaksiKunci::jalankan(function () use ($user, $validated) {
             $record = LoginOtp::where('user_id', $user->id)->lockForUpdate()->first();
 
             if (! $record || ! $record->isValid()) {

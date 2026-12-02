@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Authorization\Services\ApprovalRoleResolver;
 use App\Models\ApprovalAction;
 use App\Models\ApprovalFlow;
@@ -230,7 +232,7 @@ class ApprovalController extends Controller
 
     private function executeTransfer(ApprovalAction $action)
     {
-        DB::transaction(function () use ($action) {
+        TransaksiKunci::jalankan(function () use ($action) {
 
             $approval = $action->approvalRequest;
             $transfer = GtkTransferRequest::findOrFail($approval->reference_id);
@@ -254,7 +256,7 @@ class ApprovalController extends Controller
         ]);
 
         try {
-            DB::transaction(function () use ($approvalRequest, $request) {
+            TransaksiKunci::jalankan(function () use ($approvalRequest, $request) {
                 app(ApprovalService::class)
                     ->approve($approvalRequest, Auth::user(), $request->note);
             });
@@ -288,7 +290,7 @@ class ApprovalController extends Controller
         ]);
 
         try {
-            DB::transaction(function () use ($approvalRequest, $request) {
+            TransaksiKunci::jalankan(function () use ($approvalRequest, $request) {
                 app(ApprovalService::class)
                     ->reject($approvalRequest, Auth::user(), $request->note);
             });

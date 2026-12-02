@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AssetBuilding;
 use App\Models\CleaningArea;
 use App\Models\CleaningAssignment;
@@ -330,7 +332,7 @@ class SarprasCleaningController extends SarprasBaseController
             return back()->with('success', 'Area memiliki riwayat laporan, jadi dinonaktifkan agar histori tetap aman.');
         }
 
-        DB::transaction(function () use ($area) {
+        TransaksiKunci::jalankan(function () use ($area) {
             CleaningAssignment::where('area_id', $area->id)->delete();
             CleaningTask::where('area_id', $area->id)->delete();
             $area->delete();
@@ -873,7 +875,7 @@ class SarprasCleaningController extends SarprasBaseController
             $validated['officer_id'] = auth()->id();
         }
 
-        $report = DB::transaction(function () use ($validated, $area, $request) {
+        $report = TransaksiKunci::jalankan(function () use ($validated, $area, $request) {
             $report = CleaningReport::create([
                 'area_id' => $area->id,
                 'report_date' => $validated['report_date'],

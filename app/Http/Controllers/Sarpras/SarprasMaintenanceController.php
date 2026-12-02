@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Requests\Sarpras\MaintenanceLogStoreRequest;
 use App\Http\Requests\Sarpras\MaintenanceScheduleStoreRequest;
 use App\Http\Requests\Sarpras\MaintenanceScheduleUpdateRequest;
@@ -164,7 +166,7 @@ class SarprasMaintenanceController extends SarprasBaseController
 
         unset($validated['target_type']);
 
-        $schedule = DB::transaction(function () use ($validated) {
+        $schedule = TransaksiKunci::jalankan(function () use ($validated) {
             $schedule = AssetMaintenanceSchedule::create($validated);
 
             $targetAsset = ! empty($validated['asset_id']) ? Asset::find($validated['asset_id']) : null;
@@ -309,7 +311,7 @@ class SarprasMaintenanceController extends SarprasBaseController
             'estimated_cost' => 'nullable|numeric|min:0',
         ]);
 
-        $workOrder = DB::transaction(function () use ($schedule, $validated) {
+        $workOrder = TransaksiKunci::jalankan(function () use ($schedule, $validated) {
             $workOrder = WorkOrder::create([
                 'repair_request_id' => null,
                 'maintenance_schedule_id' => $schedule->id,
@@ -545,7 +547,7 @@ class SarprasMaintenanceController extends SarprasBaseController
         $validated['cost'] = $validated['actual_cost'] ?? 0;
         unset($validated['target_type']);
 
-        $log = DB::transaction(function () use ($validated) {
+        $log = TransaksiKunci::jalankan(function () use ($validated) {
             $nextDate = null;
 
             if (! empty($validated['schedule_id'])) {

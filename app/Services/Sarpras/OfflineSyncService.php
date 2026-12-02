@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Asset;
 use App\Models\AssetAudit;
 use App\Models\AssetMovement;
@@ -145,7 +147,7 @@ class OfflineSyncService
 
     public function batchUpload(array $items, int $uploaderId): array
     {
-        return DB::transaction(function () use ($items, $uploaderId) {
+        return TransaksiKunci::jalankan(function () use ($items, $uploaderId) {
             $accepted = 0;
             $rejected = [];
 

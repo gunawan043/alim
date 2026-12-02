@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Personalia;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\GtkProfile;
 use App\Models\KontrakKerja;
@@ -152,7 +154,7 @@ class KontrakController extends Controller
             'alasan' => 'required|string|max:500',
         ]);
 
-        DB::transaction(function () use ($kontrak, $validated) {
+        TransaksiKunci::jalankan(function () use ($kontrak, $validated) {
             $kontrak->update(['status' => 'selesai']);
             KontrakKerja::create([
                 'gtk_uuid' => $kontrak->gtk_uuid,

@@ -2,6 +2,8 @@
 
 namespace App\Imports;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\AdditionalTaskType;
 use App\Models\GtkCrossUnitAssignment;
@@ -253,7 +255,7 @@ class InstitutionDecreeImport
         $assignments = $hasMatrixSheet ? $this->buildAssignments($number, $matrixRows, $academicYear) : null;
         $tasks = $hasTaskSheet ? $this->buildTasks($number, $taskRows, $academicYear) : null;
 
-        DB::transaction(function () use ($existing, $payload, $assignments, $tasks) {
+        TransaksiKunci::jalankan(function () use ($existing, $payload, $assignments, $tasks) {
             if ($existing) {
                 $existing->update($payload);
                 $decree = $existing;

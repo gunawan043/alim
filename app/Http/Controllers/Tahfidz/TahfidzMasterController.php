@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Tahfidz;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\GradeLevel;
@@ -70,7 +72,7 @@ class TahfidzMasterController extends Controller
         $this->authorizeMuqorrorManage($request);
 
         $validated = $this->validateMuqorror($request);
-        $plan = DB::transaction(function () use ($validated, $request) {
+        $plan = TransaksiKunci::jalankan(function () use ($validated, $request) {
             $plan = TahfidzMuqorrorPlan::create($this->muqorrorHeader($validated, $request));
             $this->syncMonths($plan, $validated['months'] ?? []);
 
@@ -104,7 +106,7 @@ class TahfidzMasterController extends Controller
         $plan = TahfidzMuqorrorPlan::findOrFail($id);
         $validated = $this->validateMuqorror($request);
 
-        DB::transaction(function () use ($plan, $validated, $request) {
+        TransaksiKunci::jalankan(function () use ($plan, $validated, $request) {
             $plan->update($this->muqorrorHeader($validated, $request));
             $plan->months()->delete();
             $this->syncMonths($plan, $validated['months'] ?? []);
@@ -183,7 +185,7 @@ class TahfidzMasterController extends Controller
         $this->authorizeRppManage($request);
         $validated = $this->validateRpp($request);
 
-        $plan = DB::transaction(function () use ($validated, $request) {
+        $plan = TransaksiKunci::jalankan(function () use ($validated, $request) {
             $plan = TahfidzLessonPlan::create($this->rppHeader($validated, $request));
             $this->syncItems($plan, $validated['items'] ?? []);
 
@@ -217,7 +219,7 @@ class TahfidzMasterController extends Controller
         $plan = TahfidzLessonPlan::findOrFail($id);
         $validated = $this->validateRpp($request);
 
-        DB::transaction(function () use ($plan, $validated, $request) {
+        TransaksiKunci::jalankan(function () use ($plan, $validated, $request) {
             $plan->update($this->rppHeader($validated, $request));
             $plan->items()->delete();
             $this->syncItems($plan, $validated['items'] ?? []);

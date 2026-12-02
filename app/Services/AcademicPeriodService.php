@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\AuditLog;
 use App\Models\User;
@@ -139,7 +141,7 @@ class AcademicPeriodService
 
     public function lock(AcademicYear $academicYear, ?User $user, ?string $notes = null): void
     {
-        DB::transaction(function () use ($academicYear, $user, $notes) {
+        TransaksiKunci::jalankan(function () use ($academicYear, $user, $notes) {
             $academicYear->forceFill([
                 'locked_at' => now(),
                 'locked_by' => $user?->id,
@@ -152,7 +154,7 @@ class AcademicPeriodService
 
     public function unlock(AcademicYear $academicYear, ?User $user, ?string $notes = null): void
     {
-        DB::transaction(function () use ($academicYear, $user, $notes) {
+        TransaksiKunci::jalankan(function () use ($academicYear, $user, $notes) {
             $academicYear->forceFill([
                 'locked_at' => null,
                 'locked_by' => null,

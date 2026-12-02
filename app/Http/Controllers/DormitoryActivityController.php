@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\StudyGroup;
 use App\Models\StudentClassHistory;
@@ -297,7 +299,7 @@ class DormitoryActivityController extends Controller
         $updated = 0;
         $alpaStudentIds = [];
 
-        DB::transaction(function () use ($data, $activity, $residents, $request, &$created, &$updated, &$alpaStudentIds) {
+        TransaksiKunci::jalankan(function () use ($data, $activity, $residents, $request, &$created, &$updated, &$alpaStudentIds) {
             foreach ($data['attendances'] as $residentId => $item) {
                 if (empty($item['selected']) || empty($item['status'])) {
                     continue;

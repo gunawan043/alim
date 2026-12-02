@@ -2,6 +2,8 @@
 
 namespace App\Services\Tahfidz;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\GradeLevel;
 use App\Models\School;
 use App\Models\Student;
@@ -340,7 +342,7 @@ class HalaqahImportService
 
         foreach ($groups as $plan) {
             try {
-                $result = DB::transaction(function () use ($plan, $actorId) {
+                $result = TransaksiKunci::jalankan(function () use ($plan, $actorId) {
                     $group = $plan['action'] === 'update' && $plan['existing_id']
                         ? TahfidzGroup::find($plan['existing_id'])
                         : null;

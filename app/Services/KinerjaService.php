@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\KinerjaPenilaian;
 use App\Models\KinerjaPeriode;
 use App\Models\KinerjaSkor;
@@ -11,7 +13,7 @@ class KinerjaService
 {
     public function buatAtauUpdatePenilaian(string $userId, string $periodeId, array $skors, ?string $penilaiId = null): KinerjaPenilaian
     {
-        return DB::transaction(function () use ($userId, $periodeId, $skors, $penilaiId) {
+        return TransaksiKunci::jalankan(function () use ($userId, $periodeId, $skors, $penilaiId) {
             $penilaian = KinerjaPenilaian::updateOrCreate(
                 ['user_id' => $userId, 'kinerja_periode_id' => $periodeId],
                 [

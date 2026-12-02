@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Evaluasi;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Concerns\AuthorizesAcademicScope;
 use App\Http\Controllers\Controller;
 use App\Models\BankSoal;
@@ -157,7 +159,7 @@ class PaketSoalController extends Controller
             'is_acak_opsi' => 'nullable|boolean',
         ]);
 
-        return DB::transaction(function () use ($validated, $kisiKisiId, $request, $userId) {
+        return TransaksiKunci::jalankan(function () use ($validated, $kisiKisiId, $request, $userId) {
             $kisi = KisiKisiSoal::with('items')->findOrFail($kisiKisiId);
 
             $this->authorizePaketKisi($request, $kisi);
@@ -291,7 +293,7 @@ class PaketSoalController extends Controller
      */
     public function reroll(Request $request, string $userId, string $paketUuid)
     {
-        return DB::transaction(function () use ($paketUuid, $request) {
+        return TransaksiKunci::jalankan(function () use ($paketUuid, $request) {
             $paket = PaketSoal::with('kisiKisi.items')->findOrFail($paketUuid);
 
             $this->authorizePaket($request, $paket);
@@ -498,7 +500,7 @@ class PaketSoalController extends Controller
 
         $recipients = $this->resolveRecipients($paket);
 
-        DB::transaction(function () use ($paket, $recipients, $request) {
+        TransaksiKunci::jalankan(function () use ($paket, $recipients, $request) {
             PaketSoalDistribution::where('paket_soal_id', $paket->id)->delete();
 
             foreach ($recipients as $recipient) {

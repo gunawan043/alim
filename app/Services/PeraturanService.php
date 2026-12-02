@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\PelanggaranLog;
 use App\Models\PeraturanReadLog;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +20,7 @@ class PeraturanService
 
     public function catatPelanggaran(array $data): PelanggaranLog
     {
-        return DB::transaction(function () use ($data) {
+        return TransaksiKunci::jalankan(function () use ($data) {
             $log = PelanggaranLog::create($data);
 
             return $log;

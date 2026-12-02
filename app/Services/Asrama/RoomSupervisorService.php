@@ -2,6 +2,8 @@
 
 namespace App\Services\Asrama;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\DormitoryRoom;
 use App\Models\RoomSupervisor;
@@ -33,7 +35,7 @@ class RoomSupervisorService
         ?string $notes = null,
         ?string $actorId = null,
     ): RoomSupervisor {
-        return DB::transaction(function () use (
+        return TransaksiKunci::jalankan(function () use (
             $userId,
             $roomId,
             $academicYearId,
@@ -121,7 +123,7 @@ class RoomSupervisorService
         array $data,
         ?string $actorId = null,
     ): RoomSupervisor {
-        return DB::transaction(function () use ($supervisor, $data, $actorId) {
+        return TransaksiKunci::jalankan(function () use ($supervisor, $data, $actorId) {
             $roomChanged = ($data['room_id'] ?? $supervisor->room_id) !== $supervisor->room_id;
             $userChanged = ($data['user_id'] ?? $supervisor->user_id) !== $supervisor->user_id;
 

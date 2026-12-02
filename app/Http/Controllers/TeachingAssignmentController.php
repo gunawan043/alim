@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Facades\DB;
+
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\InstitutionDecree;
 use App\Models\School;
@@ -160,7 +164,7 @@ class TeachingAssignmentController extends Controller
                 );
             }
             $scopedTeacherIds = $scopedTeacherIds->merge(
-                \Illuminate\Support\Facades\DB::table('gtk_employments')->where('school_id', $scopeSchoolId)->pluck('user_id')
+                DB::table('gtk_employments')->where('school_id', $scopeSchoolId)->pluck('user_id')
             );
             $scopedTeacherIds = $scopedTeacherIds->unique()->values();
         }
@@ -274,7 +278,7 @@ class TeachingAssignmentController extends Controller
             $teacherOk = $teacherLinks->isEmpty()
                 ? true // data penautan tidak tersedia → jangan blokir
                 : $teacherLinks->contains($workUnitId)
-                    || \Illuminate\Support\Facades\DB::table('gtk_employments')
+                    || DB::table('gtk_employments')
                         ->where('user_id', $row['teacher_id'])->where('school_id', $school)->exists();
 
             if (! $subjectOk || ! $groupOk || ! $teacherOk) {
@@ -307,7 +311,7 @@ class TeachingAssignmentController extends Controller
         $skipped = 0; // duplikat persis / guru yang sama
         $blocked = 0; // mapel sudah diajar guru lain di rombel yang sama
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($data, $school, $decree, &$created, &$skipped, &$blocked) {
+        TransaksiKunci::jalankan(function () use ($data, $school, $decree, &$created, &$skipped, &$blocked) {
             $subjectModels = Subject::whereIn('id', collect($data['rows'])->pluck('subject_id')->unique())
                 ->get()
                 ->keyBy('id');

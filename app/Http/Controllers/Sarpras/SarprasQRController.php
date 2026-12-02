@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\Sarpras\AssetQrScanned;
 use App\Http\Requests\Sarpras\BulkAuditSubmitRequest;
 use App\Http\Requests\Sarpras\QrAuditSubmitRequest;
@@ -415,7 +417,7 @@ class SarprasQRController extends SarprasBaseController
         $validated = $request->validated();
         $count = 0;
 
-        DB::transaction(function () use ($validated, &$count) {
+        TransaksiKunci::jalankan(function () use ($validated, &$count) {
             foreach ($validated['audits'] as $audit) {
                 $asset = Asset::find($audit['asset_id']);
                 if ($asset) {

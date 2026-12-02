@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Student;
 use App\Models\StudentClassHistory;
 use App\Models\StudentLifecycleAudit;
@@ -176,7 +178,7 @@ class StudentMoveController extends Controller
         $notes = $validated['notes'] ?? 'Pindahan rombel tingkat sama';
         $actorId = $request->user()?->id;
 
-        DB::transaction(function () use ($sourceSg, $destSg, $ayId, $moveDate, $notes, $validHistories, $studentIds, $currentDestCount, $actorId) {
+        TransaksiKunci::jalankan(function () use ($sourceSg, $destSg, $ayId, $moveDate, $notes, $validHistories, $studentIds, $currentDestCount, $actorId) {
             $nextNumber = $currentDestCount;
 
             foreach ($studentIds as $studentId) {

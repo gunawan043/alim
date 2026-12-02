@@ -2,6 +2,8 @@
 
 namespace App\StateMachines;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\PoAccepted;
 use App\Events\PoDelivered;
 use App\Events\PoQcCompleted;
@@ -56,7 +58,7 @@ class PurchaseOrderStateMachine
     {
         $this->assertCanTransition($po, $toState);
 
-        return DB::transaction(function () use ($po, $toState, $payload, $actor) {
+        return TransaksiKunci::jalankan(function () use ($po, $toState, $payload, $actor) {
             $fromState = $po->status;
 
             switch ($toState) {

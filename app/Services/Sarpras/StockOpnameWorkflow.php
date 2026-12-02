@@ -2,6 +2,8 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\Sarpras\StockOpnameCompleted;
 use App\Events\Sarpras\StockOpnameStarted;
 use App\Models\Asset;
@@ -47,7 +49,7 @@ class StockOpnameWorkflow
         ?array $workUnitIds = null,
         ?array $assetIds = null
     ): StockOpnameSession {
-        return DB::transaction(function () use (
+        return TransaksiKunci::jalankan(function () use (
             $creator,
             $title,
             $description,
@@ -146,7 +148,7 @@ class StockOpnameWorkflow
         ?string $notes,
         User $recorder
     ): StockOpnameItem {
-        return DB::transaction(function () use (
+        return TransaksiKunci::jalankan(function () use (
             $item,
             $observedStatus,
             $conditionObserved,
@@ -190,7 +192,7 @@ class StockOpnameWorkflow
      */
     public function closeSession(StockOpnameSession $session, User $closer): StockOpnameSession
     {
-        return DB::transaction(function () use ($session, $closer) {
+        return TransaksiKunci::jalankan(function () use ($session, $closer) {
             $from = $session->status;
             $this->stateMachine->assert(self::SO_STATE, $from, 'closed');
 

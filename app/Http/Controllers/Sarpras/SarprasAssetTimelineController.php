@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Asset;
 use App\Models\MaintenanceHistory;
 use Illuminate\Http\Request;
@@ -70,7 +72,7 @@ class SarprasAssetTimelineController extends SarprasBaseController
         $saved = 0;
         $deleted = 0;
 
-        DB::transaction(function () use ($asset, $data, &$saved, &$deleted) {
+        TransaksiKunci::jalankan(function () use ($asset, $data, &$saved, &$deleted) {
             foreach ($data['rows'] ?? [] as $row) {
                 if (! empty($row['delete'])) {
                     if (! empty($row['id'])) {

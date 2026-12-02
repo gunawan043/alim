@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\Sarpras\RepairCostRecorded;
 use App\Events\Sarpras\WorkOrderCompleted;
 use App\Events\Sarpras\WorkOrderProgressAdded;
@@ -193,7 +195,7 @@ class WorkOrderController extends Controller
             );
         }
 
-        DB::transaction(function () use ($wo, $request) {
+        TransaksiKunci::jalankan(function () use ($wo, $request) {
             // Update status if requested
             if ($request->filled('status')) {
                 $wo->status = $request->status;
@@ -243,7 +245,7 @@ class WorkOrderController extends Controller
 
         $wo = WorkOrder::with('asset')->findOrFail($id);
 
-        $cost = DB::transaction(function () use ($wo, $request) {
+        $cost = TransaksiKunci::jalankan(function () use ($wo, $request) {
             $cost = RepairCostHistory::create([
                 'work_order_id' => $wo->id,
                 'asset_id' => $wo->asset_id,
@@ -298,7 +300,7 @@ class WorkOrderController extends Controller
 
         $wo = WorkOrder::findOrFail($id);
 
-        $usage = DB::transaction(function () use ($wo, $validated, $request) {
+        $usage = TransaksiKunci::jalankan(function () use ($wo, $validated, $request) {
             $usage = SparePartUsage::create([
                 'work_order_id' => $wo->id,
                 'spare_part_id' => $validated['spare_part_id'],
@@ -355,7 +357,7 @@ class WorkOrderController extends Controller
             $validated['to'],
         );
 
-        DB::transaction(function () use ($wo, $validated, $request) {
+        TransaksiKunci::jalankan(function () use ($wo, $validated, $request) {
             $wo->status = $validated['to'];
             if ($validated['to'] === 'working' && ! $wo->actual_start) {
                 $wo->actual_start = now();

@@ -2,6 +2,8 @@
 
 namespace App\Services\Evaluasi;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Soal;
 use App\Models\SoalSimilarity;
 use App\Models\Subject;
@@ -240,7 +242,7 @@ class SoalSimilarityService
      */
     private function persist(Soal $soal, Collection $results, string $context): array
     {
-        return DB::transaction(function () use ($soal, $results, $context) {
+        return TransaksiKunci::jalankan(function () use ($soal, $results, $context) {
             SoalSimilarity::query()
                 ->where('soal_id', $soal->id)
                 ->where('context', $context)

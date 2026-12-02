@@ -2,6 +2,8 @@
 
 namespace App\Services\Boarding;
 
+use App\Support\TransaksiKunci;
+
 use App\Domain\Services\BoardingRulesEngine;
 use App\Domain\Services\BoardingTimelineService;
 use App\Domain\Types\DefaultBoardingContext;
@@ -66,12 +68,12 @@ class HealthWorkflowService
         $data['created_by'] = Auth::id();
         $data['status'] = $data['status'] ?? 'pending';
 
-        return DB::transaction(fn () => StudentHealthPermit::create($data));
+        return TransaksiKunci::jalankan(fn () => StudentHealthPermit::create($data));
     }
 
     public function update(string $permitId, array $data): StudentHealthPermit
     {
-        return DB::transaction(function () use ($permitId, $data) {
+        return TransaksiKunci::jalankan(function () use ($permitId, $data) {
             $permit = StudentHealthPermit::findOrFail($permitId);
             $permit->update($data);
 
@@ -81,7 +83,7 @@ class HealthWorkflowService
 
     public function approve(string $permitId, ?string $note = null): StudentHealthPermit
     {
-        return DB::transaction(function () use ($permitId, $note) {
+        return TransaksiKunci::jalankan(function () use ($permitId, $note) {
             $permit = StudentHealthPermit::findOrFail($permitId);
 
             $permit->update([
@@ -131,7 +133,7 @@ class HealthWorkflowService
 
     public function reject(string $permitId, ?string $note = null): StudentHealthPermit
     {
-        return DB::transaction(function () use ($permitId, $note) {
+        return TransaksiKunci::jalankan(function () use ($permitId, $note) {
             $permit = StudentHealthPermit::findOrFail($permitId);
 
             $permit->update([
@@ -165,7 +167,7 @@ class HealthWorkflowService
 
     public function discharge(string $permitId, ?CarbonImmutable $dischargedAt = null): StudentHealthPermit
     {
-        return DB::transaction(function () use ($permitId, $dischargedAt) {
+        return TransaksiKunci::jalankan(function () use ($permitId, $dischargedAt) {
             $permit = StudentHealthPermit::findOrFail($permitId);
             $dischargedAt = $dischargedAt ?? CarbonImmutable::now();
 
@@ -209,7 +211,7 @@ class HealthWorkflowService
 
     public function notifyParent(string $permitId): StudentHealthPermit
     {
-        return DB::transaction(function () use ($permitId) {
+        return TransaksiKunci::jalankan(function () use ($permitId) {
             $permit = StudentHealthPermit::findOrFail($permitId);
             $permit->update([
                 'parent_notified' => true,

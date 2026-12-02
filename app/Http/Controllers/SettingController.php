@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\RecruitmentPipeline;
 use App\Models\RecruitmentPipelineStage;
 use Illuminate\Http\Request;
@@ -62,7 +64,7 @@ class SettingController extends Controller
             'stages.*.is_wajib' => 'nullable|boolean',
         ]);
 
-        DB::transaction(function () use ($validated) {
+        TransaksiKunci::jalankan(function () use ($validated) {
             foreach ($validated['stages'] as $data) {
                 RecruitmentPipelineStage::where('id', $data['id'])->update([
                     'urutan' => $data['urutan'],

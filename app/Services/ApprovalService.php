@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\ApprovalAction;
 use App\Models\ApprovalFlow;
 use App\Models\ApprovalRequest;
@@ -36,7 +38,7 @@ class ApprovalService
             throw new \RuntimeException("Flow [{$flowCode}] belum memiliki tahapan approval.");
         }
 
-        return DB::transaction(function () use ($model, $flow, $flowCode, $steps) {
+        return TransaksiKunci::jalankan(function () use ($model, $flow, $flowCode, $steps) {
             $request = ApprovalRequest::create([
                 'request_type'     => strtoupper($flowCode),
                 'reference_id'     => (string) $model->getKey(),
@@ -82,7 +84,7 @@ class ApprovalService
 
         abort_if($previous && $previous->action !== 'APPROVED', 403, 'Tahap sebelumnya belum disetujui.');
 
-        DB::transaction(function () use ($approvalRequest, $action, $user, $note) {
+        TransaksiKunci::jalankan(function () use ($approvalRequest, $action, $user, $note) {
             $action->update([
                 'approved_by' => $user->id,
                 'user_id'     => $user->id,
@@ -118,7 +120,7 @@ class ApprovalService
 
         $this->assertCanAct($action, $user);
 
-        DB::transaction(function () use ($approvalRequest, $action, $user, $note) {
+        TransaksiKunci::jalankan(function () use ($approvalRequest, $action, $user, $note) {
             $action->update([
                 'approved_by' => $user->id,
                 'user_id'     => $user->id,

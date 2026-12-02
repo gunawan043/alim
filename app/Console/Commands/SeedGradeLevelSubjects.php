@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\GradeLevel;
 use App\Models\GradeLevelSubject;
@@ -84,7 +86,7 @@ class SeedGradeLevelSubjects extends Command
                 $this->line("  → {$school->name} tingkat {$gradeLevel->level}: salin ".count($source)." mapel dari {$label}.");
 
                 if (! $dryRun) {
-                    DB::transaction(function () use ($source, $school, $gradeLevel, $target) {
+                    TransaksiKunci::jalankan(function () use ($source, $school, $gradeLevel, $target) {
                         foreach ($source as $item) {
                             $subject = $this->resolveSubject($school, $item['subject']);
 

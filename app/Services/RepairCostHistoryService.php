@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AuditTrail;
 use App\Models\RepairCostHistory;
 use App\Models\RepairRequest;
@@ -13,7 +15,7 @@ class RepairCostHistoryService
 
     public function record(RepairRequest $rr, float $amount, string $description, array $data = []): RepairCostHistory
     {
-        return DB::transaction(function () use ($rr, $amount, $description, $data) {
+        return TransaksiKunci::jalankan(function () use ($rr, $amount, $description, $data) {
             $entry = RepairCostHistory::create([
                 'asset_id' => $rr->asset_id,
                 'repair_request_id' => $rr->id,

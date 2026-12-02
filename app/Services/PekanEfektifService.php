@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\GradeLevelSubject;
 use App\Models\Kaldik;
@@ -370,7 +372,7 @@ class PekanEfektifService
         $computed = $this->computeWeeks($schoolId, $academicYearId, $semester);
         $rows = $computed['rows'];
 
-        DB::transaction(function () use ($schoolId, $academicYearId, $semester, $rows) {
+        TransaksiKunci::jalankan(function () use ($schoolId, $academicYearId, $semester, $rows) {
             PekanEfektif::withTrashed()
                 ->where('school_id', $schoolId)
                 ->where('academic_year_id', $academicYearId)

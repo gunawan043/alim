@@ -2,6 +2,8 @@
 
 namespace App\StateMachines;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\RfqPublished;
 use App\Exceptions\InvalidStateTransitionException;
 use App\Models\RfqRequest;
@@ -43,7 +45,7 @@ class RfqStateMachine
     {
         $this->assertCanTransition($rfq, $toState);
 
-        return DB::transaction(function () use ($rfq, $toState, $payload, $actor) {
+        return TransaksiKunci::jalankan(function () use ($rfq, $toState, $payload, $actor) {
             $fromState = $rfq->status;
 
             switch ($toState) {

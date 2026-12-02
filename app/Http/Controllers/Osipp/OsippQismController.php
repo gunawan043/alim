@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Osipp;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Osipp\OsippMember;
 use App\Models\Osipp\OsippQism;
 use Illuminate\Http\Request;
@@ -60,7 +62,7 @@ class OsippQismController extends OsippBaseController
 
         $data = $this->validated($request, $period->id);
 
-        DB::transaction(function () use ($data, $request, $period) {
+        TransaksiKunci::jalankan(function () use ($data, $request, $period) {
             $qism = OsippQism::create([
                 'period_id' => $period->id,
                 'name' => $data['name'],
@@ -86,7 +88,7 @@ class OsippQismController extends OsippBaseController
 
         $data = $this->validated($request, $period->id, $qism);
 
-        DB::transaction(function () use ($qism, $data, $request, $period) {
+        TransaksiKunci::jalankan(function () use ($qism, $data, $request, $period) {
             $qism->update([
                 'name' => $data['name'],
                 'code' => $data['code'] ?? null,
@@ -109,7 +111,7 @@ class OsippQismController extends OsippBaseController
         $period = $this->workspace->ensurePeriod($context);
         abort_unless((string) $qism->period_id === (string) $period->id, 404);
 
-        DB::transaction(function () use ($qism) {
+        TransaksiKunci::jalankan(function () use ($qism) {
             OsippMember::query()
                 ->where('qism_id', $qism->id)
                 ->get()

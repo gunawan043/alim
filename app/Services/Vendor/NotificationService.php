@@ -2,6 +2,8 @@
 
 namespace App\Services\Vendor;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\VendorNotificationDispatched;
 use App\Models\Vendor;
 use App\Models\VendorNotification;
@@ -13,7 +15,7 @@ class NotificationService
     {
         $vendorId = $vendor instanceof Vendor ? $vendor->id : $vendor;
 
-        $notification = DB::transaction(function () use ($vendorId, $title, $body, $data) {
+        $notification = TransaksiKunci::jalankan(function () use ($vendorId, $title, $body, $data) {
             return VendorNotification::create([
                 'vendor_id' => $vendorId,
                 'title' => $title,

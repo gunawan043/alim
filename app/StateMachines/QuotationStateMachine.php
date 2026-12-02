@@ -2,6 +2,8 @@
 
 namespace App\StateMachines;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\QuotationAccepted;
 use App\Events\QuotationSubmitted;
 use App\Exceptions\InvalidStateTransitionException;
@@ -46,7 +48,7 @@ class QuotationStateMachine
     {
         $this->assertCanTransition($quotation, $toState);
 
-        return DB::transaction(function () use ($quotation, $toState, $payload, $actor) {
+        return TransaksiKunci::jalankan(function () use ($quotation, $toState, $payload, $actor) {
             $fromState = $quotation->status;
 
             switch ($toState) {

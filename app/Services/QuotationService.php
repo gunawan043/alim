@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AuditTrail;
 use App\Models\Notification;
 use App\Models\Quotation;
@@ -38,7 +40,7 @@ class QuotationService
 
     public function create(RfqRequest $rfq, Vendor $vendor, int $userId, array $data = [], array $items = []): Quotation
     {
-        return DB::transaction(function () use ($rfq, $vendor, $userId, $data, $items) {
+        return TransaksiKunci::jalankan(function () use ($rfq, $vendor, $userId, $data, $items) {
             $quotation = Quotation::create([
                 'quotation_number' => (new Quotation)->generateNumber(),
                 'rfq_id' => $rfq->id,
@@ -74,7 +76,7 @@ class QuotationService
             throw new \InvalidArgumentException('Cannot edit quotation in current state.');
         }
 
-        return DB::transaction(function () use ($quotation, $data, $items) {
+        return TransaksiKunci::jalankan(function () use ($quotation, $data, $items) {
             $quotation->update(array_filter($data, fn ($v) => ! is_null($v)));
 
             if ($items) {

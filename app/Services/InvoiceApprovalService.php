@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AuditTrail;
 use App\Models\InvoiceApproval;
 use App\Models\InvoiceApprovalStep;
@@ -88,7 +90,7 @@ class InvoiceApprovalService
     {
         $this->machine->assert('invoice', $invoice->status, InvoiceApproval::STATUS_IN_REVIEW);
 
-        return DB::transaction(function () use ($invoice, $reviewers, $roleRequired) {
+        return TransaksiKunci::jalankan(function () use ($invoice, $reviewers, $roleRequired) {
             $invoice->update(['status' => InvoiceApproval::STATUS_IN_REVIEW]);
 
             $existingSteps = $invoice->steps()->count();
@@ -112,7 +114,7 @@ class InvoiceApprovalService
 
     public function approveStep(InvoiceApprovalStep $step, ?string $comments = null): InvoiceApprovalStep
     {
-        return DB::transaction(function () use ($step, $comments) {
+        return TransaksiKunci::jalankan(function () use ($step, $comments) {
             $step->update([
                 'status' => InvoiceApprovalStep::STATUS_APPROVED,
                 'approval_comments' => $comments,
@@ -129,7 +131,7 @@ class InvoiceApprovalService
 
     public function rejectStep(InvoiceApprovalStep $step, string $reason): InvoiceApprovalStep
     {
-        return DB::transaction(function () use ($step, $reason) {
+        return TransaksiKunci::jalankan(function () use ($step, $reason) {
             $step->update([
                 'status' => InvoiceApprovalStep::STATUS_REJECTED,
                 'rejection_reason' => $reason,

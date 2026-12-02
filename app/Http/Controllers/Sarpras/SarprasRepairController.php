@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Asset;
 use App\Models\RepairRequest;
 use App\Models\User;
@@ -93,7 +95,7 @@ class SarprasRepairController extends SarprasBaseController
             'estimated_cost' => 'nullable|numeric|min:0',
         ]);
 
-        $workOrder = DB::transaction(function () use ($repair, $validated) {
+        $workOrder = TransaksiKunci::jalankan(function () use ($repair, $validated) {
             $workOrder = WorkOrder::create([
                 'repair_request_id' => $repair->id,
                 'asset_id' => $repair->asset_id,

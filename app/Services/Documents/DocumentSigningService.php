@@ -2,6 +2,8 @@
 
 namespace App\Services\Documents;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\DocumentSignature;
 use App\Models\DocumentSignatureSigner;
 use App\Models\User;
@@ -50,7 +52,7 @@ class DocumentSigningService
         $payloadHash = hash('sha256', $canonical);
         $signature = $this->signPayload($canonical);
 
-        $document = DB::transaction(function () use ($data, $mode, $token, $issuedAt, $canonical, $payloadHash, $signature, $signerPayload) {
+        $document = TransaksiKunci::jalankan(function () use ($data, $mode, $token, $issuedAt, $canonical, $payloadHash, $signature, $signerPayload) {
             $document = DocumentSignature::create([
                 'document_type' => (string) $data['document_type'],
                 'document_number' => $data['document_number'] ?? null,

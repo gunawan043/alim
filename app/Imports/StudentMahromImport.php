@@ -2,6 +2,8 @@
 
 namespace App\Imports;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Student;
 use App\Models\StudentMahrom;
 use Illuminate\Support\Collection;
@@ -237,7 +239,7 @@ class StudentMahromImport implements ToCollection, WithHeadingRow
             }
         }
 
-        return DB::transaction(function () use (
+        return TransaksiKunci::jalankan(function () use (
             $student, $name, $relationship, $phone, $nik, $address, $notes,
             $isPrimary, $isActive, $maxMahrom
         ) {

@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\KisiKisiSoal;
 use App\Models\PaketSoal;
 use App\Models\PaketSoalItem;
@@ -40,7 +42,7 @@ class PaketSoalService
 
         $kisi = KisiKisiSoal::with('items')->findOrFail($data['kisi_kisi_soal_id']);
 
-        return DB::transaction(function () use ($data, $kisi) {
+        return TransaksiKunci::jalankan(function () use ($data, $kisi) {
             $paket = PaketSoal::create([
                 'kisi_kisi_soal_id' => $kisi->id,
                 'judul' => $data['judul'],
@@ -127,7 +129,7 @@ class PaketSoalService
     {
         $source = PaketSoal::with('items')->findOrFail($paketId);
 
-        return DB::transaction(function () use ($source, $newKode, $judul) {
+        return TransaksiKunci::jalankan(function () use ($source, $newKode, $judul) {
             $cloned = PaketSoal::create([
                 'kisi_kisi_soal_id' => $source->kisi_kisi_soal_id,
                 'judul' => $judul ?? ($source->judul.' (Versi Paralel)'),

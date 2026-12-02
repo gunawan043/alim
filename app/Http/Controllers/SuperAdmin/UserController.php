@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\SuperAdmin;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Mail\PasswordChangedMail;
 use App\Models\AuditLog;
@@ -190,7 +192,7 @@ class UserController extends Controller
             $plainPassword = (string) $validated['password'];
         }
 
-        DB::transaction(function () use ($target, $plainPassword) {
+        TransaksiKunci::jalankan(function () use ($target, $plainPassword) {
             $target->forceFill([
                 'password' => Hash::make($plainPassword),
                 'must_change_password' => true,

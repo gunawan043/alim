@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AssetMaintenanceLog;
 use App\Models\SarprasAssignmentReport;
 use App\Models\WorkOrder;
@@ -83,7 +85,7 @@ class SarprasAssignmentReportController extends SarprasBaseController
         }
 
         try {
-            $report = DB::transaction(function () use ($data, $order) {
+            $report = TransaksiKunci::jalankan(function () use ($data, $order) {
                 return SarprasAssignmentReport::create([
                     'work_order_id' => $order->id,
                     'repair_request_id' => $order->repair_request_id,

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Evaluasi;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\BankSoal;
@@ -264,7 +266,7 @@ class SoalSayaController extends Controller
             return back()->withInput()->with('error', 'Kunci jawaban tidak ada di opsi.');
         }
 
-        DB::transaction(function () use ($soal, $data, $options, $correct) {
+        TransaksiKunci::jalankan(function () use ($soal, $data, $options, $correct) {
             $soal->fill([
                 'pertanyaan' => $data['pertanyaan'],
                 'pembahasan' => $data['pembahasan'] ?? null,
@@ -395,7 +397,7 @@ class SoalSayaController extends Controller
                 ->with('warning', 'Tidak ada soal milik Anda yang dipilih.');
         }
 
-        DB::transaction(fn () => $soal->each->delete());
+        TransaksiKunci::jalankan(fn () => $soal->each->delete());
 
         return redirect()
             ->route('user.soal-saya.index', ['userId' => $userId])

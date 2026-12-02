@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AnnouncementAcknowledgement;
 use App\Models\Dormitory;
 use App\Models\DormitoryActivityTemplate;
@@ -97,7 +99,7 @@ class DormitoryPostController extends Controller
         $data = $validated;
         unset($data['banners'], $data['banner']);
 
-        DB::transaction(function () use ($request, $data, $files, $dormitory, $asramaUuid) {
+        TransaksiKunci::jalankan(function () use ($request, $data, $files, $dormitory, $asramaUuid) {
             $announcement = HumasAnnouncement::create($data + [
                 'school_id' => $dormitory->school_id,
                 'target_type' => 'dormitory',
@@ -167,7 +169,7 @@ class DormitoryPostController extends Controller
             return back()->withInput()->withErrors(['banners' => 'Maksimal 5 gambar carousel.']);
         }
 
-        DB::transaction(function () use ($announcement, $data, $removeIds, $newFiles) {
+        TransaksiKunci::jalankan(function () use ($announcement, $data, $removeIds, $newFiles) {
             $data['audience'] = 'wali';
             $data['recipient_group'] = 'wali';
             $announcement->update($data);

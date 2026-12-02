@@ -2,6 +2,8 @@
 
 namespace App\Imports;
 
+use App\Support\TransaksiKunci;
+
 use App\Events\StudentAssignedToRombel;
 use App\Models\AcademicYear;
 use App\Models\Student;
@@ -310,7 +312,7 @@ class StudentImport implements ToCollection
             try {
                 // Atomik per baris: siswa + riwayat rombel dibuat bersama,
                 // jika salah satu gagal tidak meninggalkan data parsial.
-                [$student, $history, $mahromCreated] = DB::transaction(function () use ($row, $sgId, $activeYearId, $rowNumber, $shiftFrom) {
+                [$student, $history, $mahromCreated] = TransaksiKunci::jalankan(function () use ($row, $sgId, $activeYearId, $rowNumber, $shiftFrom) {
                     $student = Student::create($this->parseRow($row, $shiftFrom));
 
                     // Import Excel = jalur masuk non-mutasi; catat sumbernya.
@@ -581,7 +583,7 @@ class StudentImport implements ToCollection
         }
 
         try {
-            $history = DB::transaction(fn () => StudentClassHistory::updateOrCreate(
+            $history = TransaksiKunci::jalankan(fn () => StudentClassHistory::updateOrCreate(
                 [
                     'student_id' => $student->id,
                     'academic_year_id' => $this->academicYearId,

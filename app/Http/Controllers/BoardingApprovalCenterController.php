@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Dormitory;
 use App\Services\Boarding\BoardingApprovalService;
 use App\Services\Boarding\HealthWorkflowService;
@@ -57,7 +59,7 @@ class BoardingApprovalCenterController extends Controller
         $note = $request->input('note');
 
         try {
-            DB::transaction(function () use ($type, $id, $note, $asramaUuid) {
+            TransaksiKunci::jalankan(function () use ($type, $id, $note, $asramaUuid) {
                 switch ($type) {
                     case 'leave':
                         $this->leave->approve($id, $asramaUuid, $note);
@@ -94,7 +96,7 @@ class BoardingApprovalCenterController extends Controller
         $reason = $request->input('reason');
 
         try {
-            DB::transaction(function () use ($type, $id, $reason, $asramaUuid) {
+            TransaksiKunci::jalankan(function () use ($type, $id, $reason, $asramaUuid) {
                 switch ($type) {
                     case 'leave':
                         $this->leave->reject($id, $asramaUuid, $reason);

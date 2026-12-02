@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Bahasa;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\Dormitory;
 use App\Models\LanguageCoaching;
@@ -189,7 +191,7 @@ class LanguageViolationController extends Controller
             'pledge_signed' => ['boolean'],
         ]);
 
-        DB::transaction(function () use ($record, $validated, $request) {
+        TransaksiKunci::jalankan(function () use ($record, $validated, $request) {
             LanguageCoaching::create([
                 ...$validated,
                 'violation_id' => $record->id,

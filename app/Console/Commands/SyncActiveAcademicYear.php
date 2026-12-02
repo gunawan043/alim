@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\GradeLevelSubject;
 use App\Models\StudentClassHistory;
@@ -75,7 +77,7 @@ class SyncActiveAcademicYear extends Command
         $this->info(($dryRun ? '[DRY-RUN] ' : '')."Target periode: {$target->name} {$target->semester} ({$target->id})");
 
         if (! $dryRun && ! $target->is_active) {
-            DB::transaction(function () use ($target) {
+            TransaksiKunci::jalankan(function () use ($target) {
                 AcademicYear::query()->where('is_active', true)->update(['is_active' => false]);
                 $target->forceFill(['is_active' => true])->save();
             });
@@ -144,7 +146,7 @@ class SyncActiveAcademicYear extends Command
                 continue;
             }
 
-            DB::transaction(function () use ($group, $target) {
+            TransaksiKunci::jalankan(function () use ($group, $target) {
                 $bookIds = TeacherAdminBook::query()
                     ->where('study_group_id', $group->id)
                     ->pluck('id')

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Security;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\Security\SecurityIncident;
 use App\Models\Security\SecurityIncidentAction;
@@ -149,7 +151,7 @@ class SecurityIncidentController extends Controller
             return back()->with('error', 'Insiden sudah ditutup.');
         }
 
-        DB::transaction(function () use ($data, $incident, $request) {
+        TransaksiKunci::jalankan(function () use ($data, $incident, $request) {
             SecurityIncidentAction::create([
                 'incident_id' => $incident->id,
                 'actor_id' => $request->user()->id,
@@ -185,7 +187,7 @@ class SecurityIncidentController extends Controller
             'resolution.required' => 'Uraian penyelesaian wajib diisi.',
         ]);
 
-        DB::transaction(function () use ($data, $incident, $request) {
+        TransaksiKunci::jalankan(function () use ($data, $incident, $request) {
             $incident->update([
                 'status' => SecurityIncident::STATUS_CLOSED,
                 'resolution' => $data['resolution'],

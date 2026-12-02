@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Perpustakaan;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Models\StudentClassHistory;
@@ -129,7 +131,7 @@ class LibraryMemberController extends Controller
             }
         }
 
-        $member = DB::transaction(function () use ($validated, $unit, $student, $request) {
+        $member = TransaksiKunci::jalankan(function () use ($validated, $unit, $student, $request) {
             $memberNumber = trim((string) ($validated['member_number'] ?? ''));
             if ($memberNumber === '') {
                 $identity = $student?->nis ?: $student?->nisn ?: Str::upper(Str::random(6));
@@ -181,7 +183,7 @@ class LibraryMemberController extends Controller
         abort_unless($this->access->canAccessUnit($request->user(), $member->unit), 403);
         $old = $member->cards()->where('status', LibraryMemberCard::STATUS_ACTIVE)->latest('issued_at')->first();
         $setting = LibrarySetting::where('library_unit_id', $member->library_unit_id)->latest()->first();
-        DB::transaction(function () use ($member, $old, $setting, $request) {
+        TransaksiKunci::jalankan(function () use ($member, $old, $setting, $request) {
             $old?->update(['status' => LibraryMemberCard::STATUS_LOST, 'revoked_at' => now(), 'revoked_by' => $request->user()->id]);
             $number = 'CARD-'.$member->member_number.'-'.now()->format('YmdHis');
             LibraryMemberCard::create([

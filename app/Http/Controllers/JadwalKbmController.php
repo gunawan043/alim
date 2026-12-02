@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Exports\JadwalKbmImportTemplateExport;
 use App\Exports\JadwalKbmMatrixExport;
 use App\Http\Requests\JadwalKbmGenerateRequest;
@@ -1054,7 +1056,7 @@ class JadwalKbmController extends Controller
         $generator = app(JadwalGeneratorService::class);
         $conflicts = [];
 
-        DB::transaction(function () use ($data, $studyGroup, $generator, &$conflicts) {
+        TransaksiKunci::jalankan(function () use ($data, $studyGroup, $generator, &$conflicts) {
             foreach ($data['entries'] as $entry) {
                 $jadwal = JadwalKbm::where('study_group_id', $studyGroup->id)
                     ->where('id', $entry['id'])

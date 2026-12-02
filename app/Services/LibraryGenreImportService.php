@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\LibraryGenre;
 use App\Models\LibraryUnit;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +48,7 @@ class LibraryGenreImportService
             }
             $result['total']++;
             try {
-                DB::transaction(function () use ($unit, $data) {
+                TransaksiKunci::jalankan(function () use ($unit, $data) {
                     $existing = LibraryGenre::where('school_id', $unit->school_id)
                         ->where('name', $data['nama'])->first();
                     if ($existing) {

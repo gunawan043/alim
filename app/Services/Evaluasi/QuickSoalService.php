@@ -2,6 +2,8 @@
 
 namespace App\Services\Evaluasi;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\BankSoal;
 use App\Models\GradeLevel;
@@ -106,7 +108,7 @@ class QuickSoalService
         $soal = null;
         $warning = null;
 
-        DB::transaction(function () use (&$soal, $user, $bank, $data, $tipe, $options, $correctLabel, $engine, $correctTexts, $school) {
+        TransaksiKunci::jalankan(function () use (&$soal, $user, $bank, $data, $tipe, $options, $correctLabel, $engine, $correctTexts, $school) {
             // Wacana bersama: dipakai ulang bila teksnya sama dalam paket ini.
             $wacanaId = $data['wacana_id'] ?? $this->resolveWacana($data, $school, $bank, $user);
 

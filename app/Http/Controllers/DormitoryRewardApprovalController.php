@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Dormitory;
 use App\Models\DormitoryPointCatalog;
 use App\Models\DormitoryReward;
@@ -120,7 +122,7 @@ class DormitoryRewardApprovalController extends Controller
             ->kind('reward')
             ->findOrFail($validated['point_catalog_id']);
 
-        $reward = DB::transaction(function () use ($rewardRequest, $catalog, $validated, $userId) {
+        $reward = TransaksiKunci::jalankan(function () use ($rewardRequest, $catalog, $validated, $userId) {
             $achievementExists = $rewardRequest->student_achievement_id
                 && StudentAchievement::query()->whereKey($rewardRequest->student_achievement_id)->exists();
 

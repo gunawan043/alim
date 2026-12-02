@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AdditionalTaskSubject;
 use App\Models\AdditionalTaskType;
 use App\Models\GtkAdditionalTask;
@@ -63,7 +65,7 @@ class GtkAdditionalTaskController extends Controller
         $data = $this->validated($request);
         $pendamping = $this->pendampingSetup($request, $data);
 
-        $task = DB::transaction(function () use ($data, $pendamping) {
+        $task = TransaksiKunci::jalankan(function () use ($data, $pendamping) {
             $task = GtkAdditionalTask::create($this->mergeHours($data, $pendamping));
 
             if ($pendamping) {
@@ -115,7 +117,7 @@ class GtkAdditionalTaskController extends Controller
         $data = $this->validated($request);
         $pendamping = $this->pendampingSetup($request, $data);
 
-        DB::transaction(function () use ($task, $data, $pendamping) {
+        TransaksiKunci::jalankan(function () use ($task, $data, $pendamping) {
             $task->update($this->mergeHours($data, $pendamping));
 
             // Ganti mapel tugas berarti kelas lamanya tidak lagi relevan.
@@ -301,7 +303,7 @@ class GtkAdditionalTaskController extends Controller
 
         // Mapel disimpan di master tipe tugas, bukan per GTK: seluruh guru
         // pendamping memakai daftar mapel yang sama.
-        DB::transaction(function () use ($type, $subjectIds) {
+        TransaksiKunci::jalankan(function () use ($type, $subjectIds) {
             $type->subjects()->delete();
 
             foreach ($subjectIds as $i => $subjectId) {

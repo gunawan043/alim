@@ -2,6 +2,8 @@
 
 namespace App\Services\Wali;
 
+use App\Support\TransaksiKunci;
+
 use App\Exceptions\ServiceErrorCode;
 use App\Models\AuditLog;
 use App\Models\Student;
@@ -154,7 +156,7 @@ class WaliLinkService
         $isParent = in_array($verification->relationship, self::AUTO_APPROVE_RELATIONSHIPS, true);
         $isActive = $isParent;
 
-        $link = DB::transaction(function () use ($verification, $student, $user, $isActive, $activeCount) {
+        $link = TransaksiKunci::jalankan(function () use ($verification, $student, $user, $isActive, $activeCount) {
             $link = WaliSantri::create([
                 'user_id' => $user->id,
                 'student_id' => $student->id,
@@ -385,7 +387,7 @@ class WaliLinkService
 
     public function approve(User $actor, string $linkId): WaliSantri
     {
-        return DB::transaction(function () use ($actor, $linkId) {
+        return TransaksiKunci::jalankan(function () use ($actor, $linkId) {
             $link = WaliSantri::where('status', WaliSantri::STATUS_PENDING)->findOrFail($linkId);
 
             $activeCount = $this->activeGuardianCount($link->student);

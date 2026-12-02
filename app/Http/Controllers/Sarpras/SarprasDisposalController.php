@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\Asset;
 use App\Services\Sarpras\AssetEventLogger;
 use Illuminate\Http\JsonResponse;
@@ -92,7 +94,7 @@ class SarprasDisposalController extends SarprasBaseController
             'notes' => 'nullable|string',
         ]);
 
-        DB::transaction(function () use ($asset, $data) {
+        TransaksiKunci::jalankan(function () use ($asset, $data) {
             $previousCondition = $asset->condition;
 
             $asset->update([
@@ -176,7 +178,7 @@ class SarprasDisposalController extends SarprasBaseController
             'receipt_no' => 'nullable|string|max:100',
         ]);
 
-        DB::transaction(function () use ($asset, $data) {
+        TransaksiKunci::jalankan(function () use ($asset, $data) {
             $asset->update([
                 'disposal_value' => $data['sale_price'],
                 'disposal_date' => $data['sale_date'],

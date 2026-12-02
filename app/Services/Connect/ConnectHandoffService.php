@@ -2,6 +2,8 @@
 
 namespace App\Services\Connect;
 
+use App\Support\TransaksiKunci;
+
 use App\Authorization\ValueObjects\OrganizationContext;
 use App\Exceptions\ConnectSsoException;
 use App\Models\AuditLog;
@@ -40,7 +42,7 @@ class ConnectHandoffService
         $code = $this->generateCode();
 
         try {
-            DB::transaction(function () use ($user, $code, $audience, $scope, $expiresAt, $context) {
+            TransaksiKunci::jalankan(function () use ($user, $code, $audience, $scope, $expiresAt, $context) {
                 $handoff = ConnectSsoHandoff::create([
                     'user_id' => $user->id,
                     'code_hash' => hash('sha256', $code),
@@ -115,7 +117,7 @@ class ConnectHandoffService
         $userIdForAudit = null;
 
         try {
-            return DB::transaction(function () use ($hash, $ip, $userAgent, &$userIdForAudit) {
+            return TransaksiKunci::jalankan(function () use ($hash, $ip, $userAgent, &$userIdForAudit) {
                 $handoff = ConnectSsoHandoff::query()
                     ->where('code_hash', $hash)
                     ->lockForUpdate()

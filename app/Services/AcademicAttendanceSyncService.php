@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AcademicYear;
 use App\Models\AdminPresensiHarian;
 use App\Models\AdminPresensiMapel;
@@ -48,7 +50,7 @@ class AcademicAttendanceSyncService
         $end = Carbon::parse($endDate)->startOfDay();
         $context = $this->contextFor($studentId);
 
-        DB::transaction(function () use ($studentId, $start, $end, $source, $sourceId, $status, $context) {
+        TransaksiKunci::jalankan(function () use ($studentId, $start, $end, $source, $sourceId, $status, $context) {
             $current = $start->copy();
 
             while ($current->lte($end)) {
@@ -73,7 +75,7 @@ class AcademicAttendanceSyncService
         $day = Carbon::parse($date)->startOfDay();
         $context = $this->contextFor($studentId);
 
-        DB::transaction(function () use ($studentId, $day, $source, $sourceId, $context) {
+        TransaksiKunci::jalankan(function () use ($studentId, $day, $source, $sourceId, $context) {
             $this->writeDaily($studentId, $day, 'hadir', $source, $sourceId, $context);
             $this->writeMapel($studentId, $day, 'hadir', $source, $sourceId, $context);
             $this->writeLegacy($studentId, $day, 'hadir', $source, $context);

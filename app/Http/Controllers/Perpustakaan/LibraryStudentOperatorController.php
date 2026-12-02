@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Perpustakaan;
 
+use App\Support\TransaksiKunci;
+
 use App\Http\Controllers\Controller;
 use App\Models\LibraryUnit;
 use App\Models\Student;
@@ -63,7 +65,7 @@ class LibraryStudentOperatorController extends Controller
         abort_if($username === '', 422, 'Santri belum memiliki NIS/NISN untuk login.');
         $initialPassword = $username;
 
-        $user = DB::transaction(function () use ($student, $unit, $request, $username, $initialPassword, $validated) {
+        $user = TransaksiKunci::jalankan(function () use ($student, $unit, $request, $username, $initialPassword, $validated) {
             $user = $student->user_id ? User::find($student->user_id) : null;
             if (! $user) {
                 $existing = User::where('username', $username)->first();

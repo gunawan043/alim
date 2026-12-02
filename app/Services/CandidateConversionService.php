@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\AuditLog;
 use App\Models\GtkAddress;
 use App\Models\GtkDocument;
@@ -31,7 +33,7 @@ class CandidateConversionService
             throw new \InvalidArgumentException('Hanya pelamar dengan status "diterima" yang dapat dikonversi.');
         }
 
-        return DB::transaction(function () use ($application, $gtkData) {
+        return TransaksiKunci::jalankan(function () use ($application, $gtkData) {
             $profile = $application->recruitmentProfile;
 
             // 1. Buat GtkProfile baru

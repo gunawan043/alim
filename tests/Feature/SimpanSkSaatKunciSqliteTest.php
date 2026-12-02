@@ -99,10 +99,6 @@ class SimpanSkSaatKunciSqliteTest extends TestCase
 
     public function test_gagal_karena_kunci_tetap_menampilkan_pesan_dan_mengembalikan_isian(): void
     {
-        $controller = new \App\Http\Controllers\InstitutionDecreeController;
-        $kunci = new \ReflectionMethod($controller, 'kunciDatabase');
-        $pesan = new \ReflectionMethod($controller, 'pesanGagalSimpan');
-
         $terkunci = new \Illuminate\Database\QueryException(
             'sqlite', 'SQLSTATE[HY000]: General error: 5 database is locked', [], new \PDOException('database is locked')
         );
@@ -110,13 +106,16 @@ class SimpanSkSaatKunciSqliteTest extends TestCase
             'sqlite', 'SQLSTATE[23000]: Integrity constraint violation: 19 NOT NULL', [], new \PDOException('NOT NULL')
         );
 
-        $this->assertTrue($kunci->invoke($controller, $terkunci));
-        $this->assertStringContainsString('Isian Anda masih ada', $pesan->invoke($controller, $terkunci, 'menyimpan'));
+        $this->assertTrue(\App\Support\TransaksiKunci::terkunci($terkunci));
+        $this->assertStringContainsString(
+            'Isian Anda masih ada',
+            \App\Support\TransaksiKunci::pesanGagal($terkunci, 'menyimpan')
+        );
 
-        $this->assertFalse($kunci->invoke($controller, $salah));
+        $this->assertFalse(\App\Support\TransaksiKunci::terkunci($salah));
         $this->assertStringContainsString(
             'Isian Anda tidak dikosongkan',
-            $pesan->invoke($controller, $salah, 'menyimpan')
+            \App\Support\TransaksiKunci::pesanGagal($salah, 'menyimpan')
         );
     }
 }

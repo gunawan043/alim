@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
+
 use App\Models\KisiKisiSoal;
 use App\Models\KisiKisiSoalItem;
 use App\Models\TujuanPembelajaran;
@@ -41,7 +43,7 @@ class KisiKisiService
 
         $validator->validate();
 
-        return DB::transaction(function () use ($data) {
+        return TransaksiKunci::jalankan(function () use ($data) {
             $kisi = KisiKisiSoal::create([
                 'subject_id' => $data['subject_id'],
                 'school_id' => $data['school_id'],

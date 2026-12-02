@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Sarpras;
 
+use App\Support\TransaksiKunci;
+
 use App\Exports\AssetTemplateExport;
 use App\Http\Requests\Sarpras\AsetStoreRequest;
 use App\Http\Requests\Sarpras\AsetUpdateRequest;
@@ -427,7 +429,7 @@ class SarprasAsetController extends SarprasBaseController
 
         $validated = $request->validated();
 
-        $photo = DB::transaction(function () use ($request, $aset) {
+        $photo = TransaksiKunci::jalankan(function () use ($request, $aset) {
             $path = $request->file('photo')->store('assets/photos', 'public');
 
             return AssetPhoto::create([
@@ -455,7 +457,7 @@ class SarprasAsetController extends SarprasBaseController
         $aset = Asset::findOrFail($id);
         $this->authorizeAssetAccess($aset, $request);
 
-        DB::transaction(function () use ($aset, $photoId) {
+        TransaksiKunci::jalankan(function () use ($aset, $photoId) {
             $photo = AssetPhoto::where('asset_id', $aset->id)->where('id', $photoId)->firstOrFail();
             \Storage::disk('public')->delete($photo->photo_path);
             $photo->delete();
