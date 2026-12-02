@@ -2702,6 +2702,11 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::post('/{asramaUuid}/kamar/{roomUuid}/penghuni-massal', [DormitoryRoomApiController::class, 'bulkAddResidents'])->name('api.rooms.bulk-add-residents');
                 Route::post('/{asramaUuid}/kamar/{roomUuid}/penghuni-keluar', [DormitoryRoomApiController::class, 'removeResident'])->name('api.rooms.remove-resident');
 
+                // Ketua kamar — boleh dari satuan pendidikan lain (wizard).
+                Route::get('/{asramaUuid}/kamar/{roomUuid}/ketua/cari', [DormitoryRoomApiController::class, 'searchRoomLeaderCandidates'])->name('api.rooms.leader-candidates');
+                Route::post('/{asramaUuid}/kamar/{roomUuid}/ketua', [DormitoryRoomApiController::class, 'assignRoomLeader'])->name('api.rooms.assign-leader');
+                Route::delete('/{asramaUuid}/kamar/{roomUuid}/ketua/{residentId}', [DormitoryRoomApiController::class, 'releaseRoomLeader'])->name('api.rooms.release-leader');
+
                 // API Helpers
                 Route::get('/api/wings', [DormitoryMasterController::class, 'apiWingsByDormitory'])->name('api.wings');
                 Route::get('/api/rooms', [DormitoryMasterController::class, 'apiRoomsByWing'])->name('api.rooms');

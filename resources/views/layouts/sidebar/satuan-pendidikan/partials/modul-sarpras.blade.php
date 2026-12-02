@@ -1,4 +1,7 @@
 {{-- Modul Sarpras — mode: full (KSP/Bendahara/Koor Sarpras) | aset (Kepala TU) --}}
+{{-- Alur Kerja URT, Penugasan & Area Kerja, dan Laporan Penugasan sengaja TIDAK
+     ada di sini: ketiganya hanya untuk satuan kerja Unit Rumah Tangga
+     (sidebar unit-rumah-tangga). Jangan ditambahkan kembali ke menu sekolah. --}}
 @php $sarprasMode = $sarprasMode ?? 'full'; @endphp
 
 <li class="nav-item">
@@ -16,27 +19,6 @@
 </li>
 
 @if($sarprasMode === 'full')
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['sarpras.workflow.index']) ? ' active' : '' }}"
-           href="{{ route('sarpras.workflow.index', ['userId' => $userId]) }}">
-            <i class="ri-flow-chart"></i><span>Alur Kerja URT</span>
-        </a>
-    </li>
-
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['sarpras.workflow.assignment']) ? ' active' : '' }}"
-           href="{{ route('sarpras.workflow.assignment', ['userId' => $userId]) }}">
-            <i class="ri-user-settings-line"></i><span>Penugasan &amp; Area Kerja</span>
-        </a>
-    </li>
-
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['sarpras.assignment-report.index', 'sarpras.assignment-report.show']) ? ' active' : '' }}"
-           href="{{ route('sarpras.assignment-report.index', ['userId' => $userId]) }}">
-            <i class="ri-file-list-3-line"></i><span>Laporan Penugasan</span>
-        </a>
-    </li>
-
     <li class="nav-item">
         <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['sarpras.user.kerusakan.']) ? ' active' : '' }}"
            href="{{ route('sarpras.user.kerusakan.index', ['userId' => $userId]) }}">

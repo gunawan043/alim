@@ -122,14 +122,13 @@ class SarprasWorkflowController extends SarprasBaseController
             && $user->hasAnyRole(['Koordinator Kebersihan', 'Admin Sarpras', 'Unit Rumah Tangga']);
     }
 
+    /**
+     * Halaman alur kerja hanya untuk satuan kerja Unit Rumah Tangga.
+     * Pengelola pusat (Unit Rumah Tangga / Admin Sarpras) tetap boleh.
+     */
     private function authorizeWorkflow(): void
     {
-        $user = auth()->user();
-        $allowed = $this->isCentralSarpras()
-            || $this->accessibleWorkUnitIds() !== []
-            || ($user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['Unit Rumah Tangga', 'Admin Sarpras']));
-
-        abort_unless($allowed, 403, 'Anda tidak memiliki akses ke alur kerja Unit Rumah Tangga.');
+        abort_unless($this->isCentralSarpras() || $this->isUrtLeadership(), 403, 'Anda tidak memiliki akses ke alur kerja Unit Rumah Tangga.');
     }
 
     /**

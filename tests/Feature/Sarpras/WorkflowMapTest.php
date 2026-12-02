@@ -6,6 +6,8 @@ use App\Models\CleaningArea;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 use Tests\Traits\CreatesSarprasFixtures;
 
@@ -157,6 +159,26 @@ class WorkflowMapTest extends TestCase
             ->get("/{$user->id}/sarpras/alur")
             ->assertOk()
             ->assertSee('Alur Kerja URT');
+    }
+
+    /** @test */
+    public function satuan_pendidikan_user_cannot_open_the_workflow_map()
+    {
+        $school = $this->createSchool();
+        $user = $this->createUser('');
+        DB::table('gtk_work_unit')->insert([
+            'id' => (string) Str::uuid(),
+            'user_id' => $user->id,
+            'work_unit_id' => $school->work_unit_id,
+        ]);
+
+        $this->actingAs($user)
+            ->get("/{$user->id}/sarpras/alur")
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->get("/{$user->id}/sarpras/alur/penugasan")
+            ->assertForbidden();
     }
 
     /** @test */
