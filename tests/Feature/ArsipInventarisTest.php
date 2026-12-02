@@ -13,6 +13,7 @@ use App\Models\AlurTujuanPembelajaran;
 use App\Models\ArchiveDocument;
 use App\Models\CapaianPembelajaran;
 use App\Models\GradeLevel;
+use App\Models\GradeLevelSubject;
 use App\Models\GtkProfile;
 use App\Models\NilaiSumatif;
 use App\Models\Permission;
@@ -153,6 +154,14 @@ class ArsipInventarisTest extends TestCase
             'teacher_id' => $this->guru->id, 'subject_id' => $this->subject->id,
             'study_group_id' => $this->activeRombel->id, 'school_id' => $this->school->id,
             'academic_year_id' => $this->activeAy->id, 'semester' => 'ganjil', 'is_active' => true,
+        ]);
+
+        // Peta Kurikulum tingkat ini: rapor hanya mencetak mapel yang punya baris
+        // Peta. Tanpa baris ini mapel dianggap belum diatur dan tidak tercetak.
+        GradeLevelSubject::create([
+            'grade_level_id' => $this->grade->id, 'subject_id' => $this->subject->id,
+            'academic_year_id' => $this->activeAy->id, 'allocation_hours' => 2,
+            'sort_order' => 1, 'is_active' => true,
         ]);
 
         NilaiSumatif::create([

@@ -245,6 +245,18 @@
         </div>
     </div> -->
 
+    @if(($mapelTanpaPeta ?? collect())->isNotEmpty())
+        <div class="alert alert-warning" role="alert">
+            <strong>Mapel aktif belum ada di Peta Kurikulum</strong> sehingga tidak tercetak di
+            rapor dan urutannya belum bisa diatur. Lengkapi barisnya di bawah ini.
+            <ul class="mb-0 mt-2 small">
+                @foreach($mapelTanpaPeta as $missing)
+                    <li><strong>{{ $missing['grade'] }}:</strong> {{ implode(', ', $missing['subjects']) }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     <div class="row">
         <div class="col-lg-12">
             <div class="card" id="kurikulumList">

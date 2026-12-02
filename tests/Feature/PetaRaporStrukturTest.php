@@ -168,16 +168,41 @@ class PetaRaporStrukturTest extends TestCase
         return $subjects->pluck('code')->all();
     }
 
-    public function test_urutan_rapor_pondok_dulu_lalu_dinas_dan_sama_untuk_semua_rombel(): void
+    public function test_urutan_rapor_mengikuti_nomor_urut_dan_sama_untuk_semua_rombel(): void
     {
         GradeLevelSubject::where('subject_id', $this->subjects['MTK']->id)->update(['subject_source' => 'dinas', 'sort_order' => 1]);
         GradeLevelSubject::where('subject_id', $this->subjects['FQH']->id)->update(['subject_source' => 'pondok', 'sort_order' => 2]);
-        GradeLevelSubject::where('subject_id', $this->subjects['BAR']->id)->update(['subject_source' => 'pondok', 'sort_order' => 1]);
+        GradeLevelSubject::where('subject_id', $this->subjects['BAR']->id)->update(['subject_source' => 'pondok', 'sort_order' => 3]);
 
-        // Meski Matematika bernomor 1, blok Pondok tetap dicetak lebih dulu.
-        $this->assertSame(['BAR', 'FQH', 'MTK'], $this->order($this->groupA));
+        // Nomor urut Peta adalah urutan cetak sebenarnya; asal mapel tidak
+        // menggeser Matematika meski blok Pondok ada di bawahnya.
+        $this->assertSame(['MTK', 'FQH', 'BAR'], $this->order($this->groupA));
         // Rombol berbeda, tingkat sama → urutan identik.
         $this->assertSame($this->order($this->groupA), $this->order($this->groupB));
+    }
+
+    public function test_mapel_tanpa_baris_peta_tidak_ikut_rapor(): void
+    {
+        // Matematika kehilangan baris Peta (mis. belum dibuat untuk TA ini).
+        GradeLevelSubject::where('subject_id', $this->subjects['MTK']->id)->delete();
+
+        $this->assertSame(['BAR', 'FQH'], $this->order($this->groupA));
+
+        $missing = app(RaporSubjectOrderService::class)
+            ->subjectsMissingFromPeta($this->grade->id, $this->ay->id)
+            ->pluck('code')
+            ->all();
+
+        $this->assertSame(['MTK'], $missing);
+
+        // Halaman rapor ikut aturan yang sama: mapel tanpa baris Peta tidak
+        // ditawarkan, sehingga daftar mapel sesuai tingkat/jurusan rombel.
+        $available = app(\App\Services\Arsip\RaporPdfService::class)
+            ->availableSubjects($this->school->id, $this->groupA, $this->ay->id, 'ganjil')
+            ->pluck('code')
+            ->all();
+
+        $this->assertSame(['BAR', 'FQH'], $available);
     }
 
     public function test_daftar_mapel_rapor_disimpan_per_tingkat(): void
@@ -271,7 +296,10 @@ class PetaRaporStrukturTest extends TestCase
 
     private function orders(): array
     {
-        $rows = GradeLevelSubject::where('grade_level_id', $this->grade->id)
+        // Baca langsung dari tabel (bukan model) supaya nilai yang diuji
+        // adalah isi database, bukan cache per-request.
+        $rows = DB::table('grade_level_subjects')
+            ->where('grade_level_id', $this->grade->id)
             ->pluck('sort_order', 'subject_id');
 
         $result = [];
@@ -315,7 +343,7 @@ class PetaRaporStrukturTest extends TestCase
 
         // Ditekan lagi: makin ke atas, bukan tertahan.
         $this->move('FQH', 'up')->assertRedirect();
-        $this->assertSame(-1, (int) $this->orders()['FQH']);
+        $this->assertSame(0, (int) $this->orders()['FQH']);
         $this->assertSame(['FQH', 'BAR', 'MTK'], $this->order($this->groupA));
     }
 
@@ -367,9 +395,9 @@ class PetaRaporStrukturTest extends TestCase
             ->where('grade_level_id', $this->grade->id)
             ->value('kktp_score'));
 
-        // Pondok → Pondok + Dinas → Dinas.
-        $this->assertSame(['BAR', 'FQH', 'MTK'], $this->order($this->groupA));
-        $this->assertSame(['BAR', 'FQH', 'MTK'], $this->order($this->groupB));
+        // Persis nomor urut yang disimpan: Fiqih 1, Bahasa Arab 2, Matematika 3.
+        $this->assertSame(['FQH', 'BAR', 'MTK'], $this->order($this->groupA));
+        $this->assertSame(['FQH', 'BAR', 'MTK'], $this->order($this->groupB));
     }
 
     public function test_panah_mengembalikan_json_susunan_terbaru(): void
@@ -389,14 +417,14 @@ class PetaRaporStrukturTest extends TestCase
             ]));
 
         $response->assertOk();
-        $codes = array_map(fn ($row) => array_search($row['id'], array_map(fn ($s) => $s->id, $this->subjects), true), $response->json('subjects'));
 
-        // MTK (nomor 3, Dinas) naik satu langkah → bertukar dengan BAR (nomor 2).
-        $this->assertSame(['FQH', 'BAR', 'MTK'], $codes);
-        // JSON sudah membawa nomor urut baru: MTK 2 dan BAR 3.
-        $orders = collect($response->json('subjects'))->pluck('sort_order', 'id');
-        $this->assertSame(2, (int) $orders[$this->subjects['MTK']->id]);
-        $this->assertSame(3, (int) $orders[$this->subjects['BAR']->id]);
+        // Nomor baru tersimpan: MTK 2 dan BAR 3 (dibaca dari database, sumber
+        // kebenaran — bukan dari objek respons yang bisa memuat snapshot lama).
+        $this->assertSame(['BAR' => 3, 'FQH' => 1, 'MTK' => 2], array_map('intval', $this->orders()));
+
+        // Susunan yang tampil (dan dicatat di JSON) sudah memakai nomor baru.
+        $codes = array_map(fn ($row) => array_search($row['id'], array_map(fn ($s) => $s->id, $this->subjects), true), $response->json('subjects'));
+        $this->assertSame(['FQH', 'MTK', 'BAR'], $codes);
     }
 
     public function test_halaman_peta_menampilkan_baris_sesuai_nomor_urutan(): void

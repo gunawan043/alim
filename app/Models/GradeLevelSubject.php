@@ -84,17 +84,6 @@ class GradeLevelSubject extends Model
         };
     }
 
-    /** Bobot urutan blok di rapor: pondok → pondok+dinas → dinas → belum ditandai. */
-    public static function sourceRank(?string $source): int
-    {
-        return match ($source) {
-            self::SOURCE_PONDOK => 0,
-            self::SOURCE_PONDOK_DINAS => 1,
-            self::SOURCE_DINAS => 2,
-            default => 3,
-        };
-    }
-
     public function academicYear(): BelongsTo
     {
         return $this->belongsTo(AcademicYear::class);

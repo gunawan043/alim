@@ -279,8 +279,8 @@ class KurikulumController extends Controller
             return $row;
         });
 
-        // Urutkan baris sesuai susunan rapor (blok Pondok → Pondok + Dinas →
-        // Dinas, lalu nomor urut), per tingkat — sama persis dengan cetakan.
+        // Urutkan baris sesuai susunan rapor (nomor urut Peta), per tingkat —
+        // sama persis dengan cetakan.
         $raporOrder = app(RaporSubjectOrderService::class);
         $rows = $rows
             ->groupBy('grade_level_id')
@@ -324,6 +324,17 @@ class KurikulumController extends Controller
             'total' => (float) ($jpTotals[$g->id] ?? 0),
         ])->values();
 
+        // Mapel aktif di rombel yang belum punya baris Peta: tidak tercetak di
+        // rapor dan tidak punya nomor urut. Ditampilkan sebagai peringatan agar
+        // barisnya dilengkapi di Peta.
+        $mapelTanpaPeta = $gradeLevelOptions
+            ->map(fn ($g) => [
+                'grade' => $g->name,
+                'subjects' => $raporOrder->subjectsMissingFromPeta($g->id, $academicYearId)->pluck('name')->all(),
+            ])
+            ->filter(fn ($row) => $row['subjects'] !== [])
+            ->values();
+
         // Izin menyiapkan Peta TA baru: editor kurikulum (tim/koordinator kurikulum, super admin).
         $canPrepare = $access->isKurikulumEditor($request->user());
         $canManageProfile = app(KurikulumAccess::class)->isKurikulumTeam($request->user());
@@ -359,7 +370,8 @@ class KurikulumController extends Controller
             'activeAcademicYearId',
             'jpSummary',
             'curriculumProfile',
-            'curriculumLabels'
+            'curriculumLabels',
+            'mapelTanpaPeta'
         ));
     }
 
@@ -1069,51 +1081,33 @@ class KurikulumController extends Controller
         $moving = $structuresBySubject->get($data['subject_id']);
         abort_if(! $moving, 404, 'Mapel ini tidak ada pada struktur tingkat tersebut.');
 
-        // Nomor urut dihitung dari posisi tampil supaya keadaan awal yang
-        // belum diatur (semua kosong) pun langsung menjadi daftar bernomor.
-        $positions = $sorted->values();
-        $currentOrder = fn (int $position, Subject $subject): int
-            => $structuresBySubject->get($subject->id)?->sort_order ?? $position + 1;
+        // Tukar posisi: daftar yang tampil (sudah urut nomor) dinomori ulang
+        // rapat 1..n menurut posisi setelah mapel digeser satu langkah.
+        // Menomori ulang seluruh daftar — bukan menukar nomor lama — membuat
+        // panah tetap bergerak tepat satu langkah walau ada nomor kembar atau
+        // kosong, dan nomor kembar ikut dirapikan sekaligus.
+        $reordered = $sorted->values()->all();
+        $start = 1;
 
-        $movingOrder = $currentOrder($index, $sorted->get($index));
-        $step = $data['direction'] === 'up' ? -1 : 1;
-        $newOrder = $movingOrder + $step;
+        if ($data['direction'] === 'up' && $index === 0) {
+            // Sudah teratas: tetap bergerak ke atas dengan menurunkan nomornya
+            // satu langkah (tidak ada mapel di atasnya untuk ditukar).
+            $start = 0;
+        } elseif ($data['direction'] === 'up') {
+            [$reordered[$index], $reordered[$index - 1]] = [$reordered[$index - 1], $reordered[$index]];
+        } elseif (isset($reordered[$index + 1])) {
+            [$reordered[$index], $reordered[$index + 1]] = [$reordered[$index + 1], $reordered[$index]];
+        }
 
-        // Simpan seluruh daftar supaya nomor unik dan berurutan menurut baru.
-        // Urutan rapor milik MAPEL, jadi semua baris jurusannya ikut bergeser.
-        GradeLevelSubject::query()
-            ->where('grade_level_id', $gradeLevel->id)
-            ->where('subject_id', $data['subject_id'])
-            ->forAcademicYear($data['academic_year_id'])
-            ->update(['sort_order' => $newOrder]);
+        foreach ($reordered as $position => $subject) {
+            $nomor = $position + $start;
 
-        foreach ($positions as $position => $subject) {
-            if ((string) $subject->id === (string) $data['subject_id']) {
-                continue;
-            }
-
-            $row = $structuresBySubject->get($subject->id);
-            if (! $row) {
-                continue;
-            }
-
-            $order = $currentOrder($position, $subject);
-
-            // Mapel yang dilewati bergeser satu langkah ke arah berlawanan.
-            if ($data['direction'] === 'up' && $order >= $newOrder && $order < $movingOrder) {
-                $row->sort_order = $order + 1;
-            } elseif ($data['direction'] === 'down' && $order > $movingOrder && $order <= $newOrder) {
-                $row->sort_order = $order - 1;
-            } else {
-                // Semua mapel yang belum bernomor diberi nomor menurut posisi tampil.
-                if ($row->sort_order === null) {
-                    $row->sort_order = $position + 1;
-                } elseif (! $row->isDirty()) {
-                    continue;
-                }
-            }
-
-            $row->save();
+            // Urutan rapor milik MAPEL, jadi semua baris jurusannya ikut bergeser.
+            GradeLevelSubject::query()
+                ->where('grade_level_id', $gradeLevel->id)
+                ->where('subject_id', $subject->id)
+                ->forAcademicYear($data['academic_year_id'])
+                ->update(['sort_order' => $nomor]);
         }
 
         // Bila daftar mapel rapor tingkat belum pernah diatur, tetapkan seluruh

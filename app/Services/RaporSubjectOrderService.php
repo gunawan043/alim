@@ -8,6 +8,7 @@ use App\Models\GradeLevel;
 use App\Models\GradeLevelSubject;
 use App\Models\RaporSubject;
 use App\Models\Subject;
+use App\Models\TeacherAdminBook;
 use App\Services\Academic\RombelSubjectProvisioner;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -18,8 +19,8 @@ use Illuminate\Support\Str;
  *
  * Aturan (disetujui): urutan, daftar mapel, dan KKTP ditetapkan SATU KALI per
  * TINGKAT di Peta Kurikulum. Rapor tidak boleh berbeda antar rombel pada
- * tingkat yang sama. Urutan cetak: blok Pondok lebih dulu, lalu blok Dinas,
- * masing-masing mengikuti nomor urut yang diatur di Peta Kurikulum.
+ * tingkat yang sama. Urutan cetak PERSIS mengikuti nomor urut yang diatur di
+ * Peta Kurikulum — asal mapel (Pondok/Dinas) tidak lagi menggeser urutan.
  */
 class RaporSubjectOrderService
 {
@@ -53,7 +54,7 @@ class RaporSubjectOrderService
             return $subjects;
         }
 
-        $meta = $this->structureMeta($gradeLevelId, $academicYearId, $subjects->pluck('id')->all(), $peminatan);
+        $meta = $this->structureMeta($gradeLevelId, $academicYearId, $subjects->pluck('id')->all());
 
         return $subjects
             ->filter(function (Subject $subject) use ($meta, $peminatan) {
@@ -82,7 +83,10 @@ class RaporSubjectOrderService
 
         $meta = $this->structureMeta($gradeLevelId, $academicYearId, $subjects->pluck('id')->all(), $peminatan);
 
+        // Mapel yang tidak punya baris di Peta tidak punya nomor urut dan tidak
+        // bisa diatur; ia bukan bagian susunan rapor tingkat ini.
         return $subjects
+            ->filter(fn (Subject $subject) => $meta->has($subject->id))
             ->sortBy(fn (Subject $subject) => $this->sortKey($subject, $meta->get($subject->id)))
             ->values();
     }
@@ -258,8 +262,7 @@ class RaporSubjectOrderService
      *
      * Baris versi TA terpilih diprioritaskan; baris tanpa TA (lama) menjadi
      * cadangan sehingga data lama tetap terbaca. Bila rombel berjurusan dan
-     * mapel punya baris khusus jurusan itu, baris tersebut yang dipakai
-     * agar urutan/sumber rapor rombel mengikuti penyusunan untuk jurusannya.
+     * mapel punya baris khusus jurusan itu, baris tersebut yang dipakai.
      *
      * @param  array<int, string>  $subjectIds
      * @return Collection<string, GradeLevelSubject>
@@ -293,8 +296,9 @@ class RaporSubjectOrderService
     }
 
     /**
-     * Kunci pengurutan: blok (Pondok → Dinas → belum ditandai), nomor urut,
-     * lalu nama mapel sebagai penstabil.
+     * Kunci pengurutan: nomor urut Peta Kurikulum, lalu nama mapel sebagai
+     * penstabil. Asal Pondok/Dinas sengaja tidak ikut: nomor urut yang diatur
+     * user harus jadi urutan cetak sebenarnya.
      */
     public function sortKey(Subject $subject, ?GradeLevelSubject $meta): string
     {
@@ -302,10 +306,50 @@ class RaporSubjectOrderService
         // membandingkan jumlah elemen lebih dulu dan berhenti di elemen yang
         // belum tentu sama panjang, sehingga urutan bisa salah.
         return sprintf(
-            '%d|%06d|%s',
-            GradeLevelSubject::sourceRank($meta?->subject_source),
+            '%06d|%s',
             $meta?->sort_order ?? 999999,
             mb_strtolower((string) $subject->name),
         );
+    }
+
+    /**
+     * Mapel yang aktif di rombel tingkat ini tetapi belum punya baris di Peta
+     * Kurikulum, sehingga tidak tercetak di rapor dan tidak bisa diatur
+     * urutannya. Dipakai halaman Peta untuk memberi peringatan.
+     *
+     * @return Collection<int, Subject>
+     */
+    public function subjectsMissingFromPeta(?string $gradeLevelId, ?string $academicYearId): Collection
+    {
+        if (! $gradeLevelId) {
+            return collect();
+        }
+
+        $booked = GradeLevelSubject::query()
+            ->where('grade_level_id', $gradeLevelId)
+            ->when($academicYearId, fn ($q) => $q->forAcademicYear($academicYearId))
+            ->orderByAcademicYearFirst()
+            ->pluck('subject_id')
+            ->unique()
+            ->all();
+
+        $activeBooked = TeacherAdminBook::query()
+            ->where('is_active', true)
+            ->whereHas('studyGroup', fn ($g) => $g->where('grade_level_id', $gradeLevelId))
+            ->when($academicYearId, fn ($b) => $b->where('academic_year_id', $academicYearId))
+            ->distinct()
+            ->pluck('subject_id')
+            ->all();
+
+        $orphans = array_values(array_diff($activeBooked, $booked));
+
+        if ($orphans === []) {
+            return collect();
+        }
+
+        return Subject::query()
+            ->whereIn('id', $orphans)
+            ->orderBy('name')
+            ->get();
     }
 }

@@ -51,7 +51,7 @@ class LegerPdfService
             ->values();
 
         // Urutan & daftar mapel mengikuti pengaturan TINGKAT di Peta Kurikulum
-        // (Pondok → Dinas → nomor urut), sama dengan rapor.
+        // (nomor urut), sama dengan rapor.
         $orderService = app(RaporSubjectOrderService::class);
 
         // Kelas 11 & 12: mapel jurusan lain tidak ikut tercetak.

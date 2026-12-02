@@ -149,10 +149,10 @@ class RaporPdfService
      * Mapel + buku yang dipakai rapor, sudah difilter dan diurutkan
      * berdasarkan pengaturan rapor TINGKAT (Peta Kurikulum).
      *
-     * Urutan cetak: blok Pondok → blok Dinas → belum ditandai, masing-masing
-     * mengikuti nomor urut Peta Kurikulum. Daftar mapel juga berasal dari
-     * tingkat, bukan dari rombel, sehingga semua rombel di tingkat yang sama
-     * mencetak susunan yang sama.
+     * Urutan cetak persis mengikuti nomor urut Peta Kurikulum. Mapel yang tidak
+     * punya baris di Peta tidak dicetak (tidak bisa diatur urutannya). Daftar
+     * mapel juga berasal dari tingkat, bukan dari rombel, sehingga semua rombel
+     * di tingkat yang sama mencetak susunan yang sama.
      *
      * @return array{0: Collection, 1: Collection}
      */
@@ -210,7 +210,12 @@ class RaporPdfService
     }
 
     /**
-     * Semua mapel yang tersedia untuk rombel/TA/semester ini.
+     * Mapel yang tercetak di rapor rombel ini.
+     *
+     * Hanya mapel milik TINGKAT/JURUSAN rombel yang ikut (punya baris di Peta
+     * Kurikulum). Buku aktif yang tidak punya baris Peta — mis. mapel tingkat
+     * lain yang belum dilepas, atau mapel yang belum disusun di Peta — tidak
+     * ditampilkan agar daftar tidak bercampur dengan mapel yang bukan miliknya.
      *
      * @return Collection
      */
@@ -238,6 +243,8 @@ class RaporPdfService
 
         $order = app(RaporSubjectOrderService::class);
 
+        // filterByTrack lalu sortSubjects: yang bertahan hanya mapel yang punya
+        // baris Peta dan sesuai jurusan rombel.
         $subjects = $order->filterByTrack($subjects, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
 
         return $order->sortSubjects($subjects, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);

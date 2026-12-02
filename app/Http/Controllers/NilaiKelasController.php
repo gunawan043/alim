@@ -188,7 +188,7 @@ class NilaiKelasController extends Controller
             ->values();
 
         // Susunan kolom mengikuti pengaturan TINGKAT di Peta Kurikulum:
-        // blok Pondok lebih dulu, lalu Dinas, sesuai nomor urut. Untuk Kelas
+        // persis nomor urut yang diatur. Untuk Kelas
         // 11 & 12, kolom dibatasi mapel jurusan rombel ini saja.
         $orderService = app(\App\Services\RaporSubjectOrderService::class);
         $subjectMap = $orderService->filterByTrack($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
@@ -1504,7 +1504,7 @@ class NilaiKelasController extends Controller
             ->values();
 
         // Susunan kolom mengikuti pengaturan TINGKAT di Peta Kurikulum:
-        // blok Pondok lebih dulu, lalu Dinas, sesuai nomor urut. Untuk Kelas
+        // persis nomor urut yang diatur. Untuk Kelas
         // 11 & 12, kolom dibatasi mapel jurusan rombel ini saja.
         $orderService = app(\App\Services\RaporSubjectOrderService::class);
         $subjectMap = $orderService->filterByTrack($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
@@ -1695,6 +1695,8 @@ class NilaiKelasController extends Controller
                 $studyGroup->grade_level_id, $studyGroup->id
             )
             : null;
+        // Belum diatur = semua mapel yang punya baris di Peta. Mapel tanpa baris
+        // Peta tidak ikut dicetak, jadi tidak boleh masuk daftar ini.
         $selectedSubjectIds = $raporSubjectIds === null
             ? $availableSubjects->pluck('id')->all()
             : array_values(array_intersect($availableSubjects->pluck('id')->all(), $raporSubjectIds));
