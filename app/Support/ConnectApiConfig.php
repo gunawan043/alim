@@ -3,7 +3,9 @@
 namespace App\Support;
 
 use App\Models\SystemSetting;
+use App\Services\Connect\ConnectWhatsAppClient;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Konfigurasi keluar (Core → ALIM Connect) untuk pengiriman pesan WhatsApp.
@@ -23,6 +25,20 @@ class ConnectApiConfig
 
     /** Header yang diminta Connect pada setiap request API. */
     public const KEY_HEADER = 'X-API-Key';
+
+    /** Cache nomor pengirim sesi Connect (lihat `senderNumber()`). */
+    private const SENDER_NUMBER_CACHE = 'connect_sender_number';
+
+    /**
+     * Penyimpanan kecil di sesi untuk nomor yang sudah pernah dipakai.
+     *
+     * Menu Service Center dirender di setiap halaman milik pengguna asrama,
+     * sehingga nilai kosong (Connect mati / belum diatur) tidak boleh
+     * disimpan 6 jam — user yang baru menyambungkan sesi tidak akan melihat
+     * nomornya sampai cache kedaluwarsa. Nomor yang sudah pernah terbaca
+     * dipakai sebagai cadangan bila pembacaan berikutnya gagal.
+     */
+    private const SENDER_NUMBER_SESSION = 'connect_sender_number';
 
     public static function baseUrl(): string
     {
@@ -160,5 +176,95 @@ class ConnectApiConfig
             ->first();
 
         return $row === null ? null : (string) $row->value;
+    }
+
+    /**
+     * Nomor WA sesi Connect yang dipakai server untuk mengirim pesan.
+     *
+     * Nomor ini bukan tujuan pesan, melainkan pengirim: pengguna asrama baru
+     * bisa membalas/menghubungi layanan bila nomornya diketahui. Sumbernya
+     * status sesi Connect (`/api/sessions/{id}`), bukan konfigurasi manual,
+     * supaya angkanya selalu sama dengan yang benar-benar dipakai.
+     *
+     * Cache hanya untuk hasil yang berhasil (6 jam) agar menu di sidebar tidak
+     * memanggil Connect di setiap halaman. Kegagalan tidak di-cache: nomor
+     * yang pernah terbaca di sesi ini dipakai sebagai cadangan, dan bila belum
+     * pernah ada menu cukup menampilkan petunjuk untuk menghubungi pengelola.
+     */
+    public static function senderNumber(): ?string
+    {
+        $cached = Cache::get(self::SENDER_NUMBER_CACHE);
+
+        if (is_string($cached) && $cached !== '') {
+            return $cached;
+        }
+
+        $known = self::knownSenderNumber();
+        $number = null;
+
+        try {
+            $status = app(ConnectWhatsAppClient::class)->sessionStatus();
+
+            if ($status['ok']) {
+                $number = self::normalizePhone($status['data']['phone'] ?? null);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Gagal membaca nomor pengirim WhatsApp Connect', ['error' => $e->getMessage()]);
+        }
+
+        if ($number !== null) {
+            Cache::put(self::SENDER_NUMBER_CACHE, $number, now()->addHours(6));
+            self::rememberSenderNumber($number);
+
+            return $number;
+        }
+
+        // Masih di sesi yang sama: cek ulang di request berikutnya, tapi jangan
+        // menahan request menu terlalu lama bila Connect tidak bisa dihubungi.
+        Cache::put(self::SENDER_NUMBER_CACHE, '', now()->addMinutes(2));
+
+        return $known;
+    }
+
+    /**
+     * Nomor yang sudah terbaca sebelumnya pada sesi pengguna (bila ada).
+     */
+    public static function knownSenderNumber(): ?string
+    {
+        if (! app()->bound('session') || ! app('session')->isStarted()) {
+            return null;
+        }
+
+        $value = app('session')->get(self::SENDER_NUMBER_SESSION);
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    public static function rememberSenderNumber(?string $number): void
+    {
+        if (! app()->bound('session')) {
+            return;
+        }
+
+        app('session')->put(self::SENDER_NUMBER_SESSION, $number);
+    }
+
+    /**
+     * Ubah nomor WhatsApp ke format internasional tanpa tanda plus.
+     * `08xx` dianggap nomor Indonesia dan diubah menjadi `628xx`.
+     */
+    public static function normalizePhone(mixed $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+
+        if ($digits === '') {
+            return null;
+        }
+
+        if (str_starts_with($digits, '0')) {
+            $digits = '62'.substr($digits, 1);
+        }
+
+        return $digits;
     }
 }

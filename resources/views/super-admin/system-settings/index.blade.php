@@ -86,6 +86,12 @@
                             </a>
                         </li>
                         <li class="nav-item">
+                            <a class="nav-link {{ $tab === 'service-center' ? 'active' : '' }}"
+                                href="{{ route('user.sa.system-settings.index', ['userId' => $userId, 'tab' => 'service-center']) }}">
+                                <i class="ri-customer-service-2-line me-1"></i> Service Center
+                            </a>
+                        </li>
+                        <li class="nav-item">
                             <a class="nav-link {{ $tab === 'cache' ? 'active' : '' }}"
                                 href="{{ route('user.sa.system-settings.index', ['userId' => $userId, 'tab' => 'cache']) }}">
                                 <i class="ri-database-2-line me-1"></i> Cache & Utils
@@ -2046,6 +2052,114 @@
                                                     </tbody>
                                                 </table>
                                             </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
+
+                        {{-- TAB: Service Center --}}
+                        @if($tab === 'service-center')
+                            @php
+                                $scPreviewContext = [
+                                    'nama' => auth()->user()?->name,
+                                    'jabatan' => auth()->user()?->employment?->jabatan,
+                                    'satuan_kerja' => 'Satuan Kerja',
+                                    'sekolah' => 'Nama Sekolah',
+                                    'tahun_ajaran' => '2026/2027',
+                                ];
+                                $scUrlPreview = $serviceCenter['number']
+                                    ? 'https://wa.me/'.$serviceCenter['number']
+                                    : null;
+                            @endphp
+
+                            <input type="hidden" name="service_center_settings" value="1">
+
+                            <div class="row g-4">
+                                <div class="col-lg-7">
+                                    <div class="card border mb-4">
+                                        <div class="card-header border-bottom-dashed">
+                                            <h6 class="mb-0"><i class="ri-customer-service-2-line me-1"></i>Nomor Service Center</h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div class="form-check form-switch mb-3">
+                                                <input class="form-check-input" type="checkbox" role="switch"
+                                                    name="service_center_enabled" id="service_center_enabled" value="1"
+                                                    {{ $serviceCenter['enabled'] ? 'checked' : '' }}>
+                                                <label class="form-check-label" for="service_center_enabled">
+                                                    Tampilkan menu Service Center di sidebar semua satuan kerja
+                                                </label>
+                                            </div>
+
+                                            <label class="form-label">Nomor WhatsApp tujuan laporan</label>
+                                            <input type="text" name="service_center_numbers" class="form-control @error('service_center_numbers') is-invalid @enderror"
+                                                value="{{ old('service_center_numbers', $serviceCenter['number']) }}"
+                                                placeholder="0812xxxxxxx" inputmode="tel" autocomplete="off">
+                                            @error('service_center_numbers')
+                                                <div class="invalid-feedback">{{ $message }}</div>
+                                            @enderror
+                                            <div class="form-text">
+                                                Boleh diawali <code>08</code> atau <code>62</code>; sistem menyimpannya sebagai
+                                                <code>62...</code>. Kosongkan hanya bila menunggu nomor resmi.
+                                            </div>
+
+                                            <div class="mt-3 small text-muted">
+                                                Nomor pengirim sesi WhatsApp gateway saat ini:
+                                                @if($serviceCenter['sender_number'])
+                                                    <strong>{{ $serviceCenter['sender_number'] }}</strong>.
+                                                    Bila laporan dikirim ke nomor pribadi pengelola, jelaskan di template bahwa
+                                                    balasan akan datang dari nomor ini.
+                                                @else
+                                                    <span class="badge bg-warning-subtle text-warning">belum terbaca</span> —
+                                                    periksa koneksi WhatsApp gateway.
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="card border">
+                                        <div class="card-header border-bottom-dashed d-flex justify-content-between align-items-center">
+                                            <h6 class="mb-0"><i class="ri-message-2-line me-1"></i>Template Pesan</h6>
+                                            <span class="badge bg-secondary-subtle text-secondary">Pakai penanda</span>
+                                        </div>
+                                        <div class="card-body">
+                                            <textarea name="service_center_template" rows="16" class="form-control font-monospace"
+                                                style="font-size:.85rem">{{ old('service_center_template', $serviceCenter['template']) }}</textarea>
+                                            <div class="form-text">
+                                                Teks ini yang muncul di WhatsApp. Penanda yang dikenali:
+                                                @foreach(['nama', 'jabatan', 'satuan_kerja', 'sekolah', 'tahun_ajaran'] as $scToken)
+                                                    <code>&#123;&#123;{{ $scToken }}&#125;&#125;</code>@if(! $loop->last), @endif
+                                                @endforeach.
+                                                Bagian dalam kurung siku sengaja dibiarkan agar pengguna mengisinya sendiri.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="col-lg-5">
+                                    <div class="card border h-100">
+                                        <div class="card-header border-bottom-dashed"><h6 class="mb-0">Pratinjau</h6></div>
+                                        <div class="card-body small">
+                                            <div class="mb-2 d-flex justify-content-between">
+                                                <span class="text-muted">Status menu</span>
+                                                @if($serviceCenter['enabled'] && $serviceCenter['number'])
+                                                    <span class="badge bg-success-subtle text-success">Tampil</span>
+                                                @elseif($serviceCenter['enabled'])
+                                                    <span class="badge bg-warning-subtle text-warning">Belum tampil — nomor kosong</span>
+                                                @else
+                                                    <span class="badge bg-secondary-subtle text-secondary">Disembunyikan</span>
+                                                @endif
+                                            </div>
+                                            <div class="mb-3">
+                                                <span class="text-muted">Tautan:</span><br>
+                                                @if($scUrlPreview)
+                                                    <a href="{{ $scUrlPreview }}" target="_blank" rel="noopener">{{ $scUrlPreview }}</a>
+                                                @else
+                                                    <span class="text-muted">—</span>
+                                                @endif
+                                            </div>
+                                            <div class="text-muted mb-1">Pesan yang terisi (dengan contoh isian penanda):</div>
+                                            <div class="border rounded p-2 bg-light" style="white-space:pre-wrap;font-size:.8rem">{{ \App\Support\ServiceCenter::render($scPreviewContext) }}</div>
                                         </div>
                                     </div>
                                 </div>

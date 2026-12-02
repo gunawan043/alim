@@ -831,12 +831,16 @@
      ═══════════════════════════════════════════════════════════════════════════ --}}
 <li class="menu-title"><span>Data Global</span></li>
 
+{{-- Disembunyikan dulu: fungsi menu belum maksimal, tampilkan kembali dengan
+     menghapus baris @if(false) dan @endif pasangannya. --}}
+@if(false)
 <li class="nav-item">
     <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.approvals.']) ? ' active' : '' }}"
        href="{{ route('user.approvals.index', ['userId' => $userId]) }}">
         <i class="ri-check-double-line"></i><span>Approval Center</span>
     @include('layouts.sidebar.partials.indicator-badge', ['key' => 'approvals', 'title' => 'Permintaan menunggu persetujuan'])</a>
 </li>
+@endif
 
 <li class="nav-item">
     <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['system.violations.']) ? ' active' : '' }}"

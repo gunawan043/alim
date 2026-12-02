@@ -111,19 +111,27 @@
     </a>
 </li>
 
+{{-- Disembunyikan dulu: fungsi menu belum maksimal, tampilkan kembali dengan
+     menghapus baris @if(false) dan @endif pasangannya. --}}
+@if(false)
 <li class="nav-item">
     <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.todos.']) ? ' active' : '' }}"
        href="{{ route('user.todos.index', ['userId' => $userId]) }}">
         <i class="ri-checkbox-multiple-line"></i><span>To-Do List</span>
     </a>
 </li>
+@endif
 
+{{-- Disembunyikan dulu: fungsi menu belum maksimal, tampilkan kembali dengan
+     menghapus baris @if(false) dan @endif pasangannya. --}}
+@if(false)
 <li class="nav-item">
     <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.approvals.']) ? ' active' : '' }}"
        href="{{ route('user.approvals.index', ['userId' => $userId]) }}">
         <i class="ri-check-double-line"></i><span>Approval Center</span>
     </a>
 </li>
+@endif
 
 {{-- ═══════════════════════════════════════════════════════════════════════════
      SECTION 2 — DASHBOARD  [AKTIF]

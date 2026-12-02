@@ -25,6 +25,7 @@ use App\Support\PosProcurementConfig;
 use App\Support\Qr\QrBranding;
 use App\Support\RecruitmentApiConfig;
 use App\Support\RecruitmentOutboundConfig;
+use App\Support\ServiceCenter;
 use App\Support\WebPushConfig;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -90,8 +91,15 @@ class SystemSettingController extends Controller
 
         $qrLogoUrl = QrBranding::logoUrl();
 
+        $serviceCenter = [
+            'enabled' => ServiceCenter::isEnabled(),
+            'number' => ServiceCenter::number(),
+            'template' => ServiceCenter::template(),
+            'sender_number' => ServiceCenter::senderNumber(),
+        ];
+
         return response()
-            ->view('super-admin.system-settings.index', compact('settings', 'tab', 'userId', 'waLogs', 'mailSettings', 'push', 'webPush', 'qrLogoUrl'))
+            ->view('super-admin.system-settings.index', compact('settings', 'tab', 'userId', 'waLogs', 'mailSettings', 'push', 'webPush', 'qrLogoUrl', 'serviceCenter'))
             ->header('Cache-Control', 'no-store, private')
             ->header('Pragma', 'no-cache');
     }
@@ -233,6 +241,8 @@ class SystemSettingController extends Controller
             'qr_logo_ratio' => 'nullable|numeric|min:0.12|max:0.28',
             'qr_logo' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:2048',
             'qr_logo_remove' => 'boolean',
+            'service_center_numbers' => 'nullable|string|max:60',
+            'service_center_template' => 'nullable|string|max:4000',
         ]);
 
         // Normalisasi: perbaiki typo umum domain Fonnte + trim token/URL.
@@ -413,6 +423,45 @@ class SystemSettingController extends Controller
             $validated['qr_logo_ratio'],
             $validated['qr_logo'],
             $validated['qr_logo_remove']
+        );
+
+        // ── Tab Service Center: nomor tujuan + template pesan WhatsApp ────
+        // Menu ini hanya menyusun tautan wa.me, jadi yang perlu benar hanya
+        // nomor dan template. Nomor disimpan terpisah dari nomor WA gateway
+        // (`wa_central_number`) karena tugasnya berbeda.
+        $serviceCenterFlash = null;
+
+        if ($request->boolean('service_center_settings')) {
+            $numberInput = trim((string) $request->input('service_center_numbers', ''));
+            $number = ConnectApiConfig::normalizePhone($numberInput);
+
+            if ($numberInput !== '' && $number === null) {
+                return redirect()->back()->withInput()->with(
+                    'error',
+                    'Nomor Service Center tidak valid. Isi angka seperti 0812xxxxxxx atau 62812xxxxxxx.'
+                );
+            }
+
+            $templateInput = trim((string) $request->input('service_center_template', ''));
+
+            ServiceCenter::storeEnabled($request->boolean('service_center_enabled'));
+            ServiceCenter::storeNumber($numberInput);
+            ServiceCenter::storeTemplate($templateInput !== '' ? $templateInput : ServiceCenter::DEFAULT_TEMPLATE);
+
+            $this->writeSettingsAudit($request, 'SERVICE_CENTER_SETTINGS_UPDATED');
+
+            $serviceCenterFlash = match (true) {
+                ! $request->boolean('service_center_enabled') => 'Pengaturan Service Center disimpan. Menu Service Center disembunyikan dari sidebar.',
+                $number === null => 'Pengaturan Service Center disimpan, tetapi menu belum muncul karena nomor tujuan belum diisi.',
+                default => 'Pengaturan Service Center disimpan. Menu di sidebar sudah mengarah ke nomor '.$number.'.',
+            };
+        }
+
+        unset(
+            $validated['service_center_settings'],
+            $validated['service_center_enabled'],
+            $validated['service_center_numbers'],
+            $validated['service_center_template']
         );
 
         foreach ($validated as $key => $value) {
@@ -986,7 +1035,7 @@ class SystemSettingController extends Controller
         }
 
         return $redirect
-            ->with('success', $posFlash ?? $recruitmentFlash ?? $connectSsoFlash ?? $connectOutboundFlash ?? $connectApprovalFlash ?? $pushFlash ?? $webPushFlash ?? 'Pengaturan berhasil disimpan.');
+            ->with('success', $serviceCenterFlash ?? $posFlash ?? $recruitmentFlash ?? $connectSsoFlash ?? $connectOutboundFlash ?? $connectApprovalFlash ?? $pushFlash ?? $webPushFlash ?? 'Pengaturan berhasil disimpan.');
     }
 
     /**

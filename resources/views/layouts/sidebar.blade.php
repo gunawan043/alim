@@ -737,6 +737,11 @@
                     @include('layouts.sidebar.partials.indicator-badge', ['key' => 'feedback_baru', 'title' => 'Laporan baru yang belum ditindaklanjuti'])</a>
                 </li>
 
+                {{-- Service Center: item terakhir di kelompok "Bantuan & Laporan"
+                     (tanpa judul baru), tampil untuk semua satuan kerja. Nomor &
+                     template diatur di Pengaturan Sistem → Service Center. --}}
+                @include('layouts.sidebar.partials.menu-service-center')
+
             </ul>
         </div>
     </div>

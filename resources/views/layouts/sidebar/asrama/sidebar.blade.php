@@ -786,6 +786,9 @@ $pendingRewardApprovals = ($canApproveRewards && $asramaUuid)
     </a>
 </li>
 
+{{-- Disembunyikan dulu: fungsi menu belum maksimal, tampilkan kembali dengan
+     menghapus baris @if(false) dan @endif pasangannya. --}}
+@if(false)
 <li class="nav-item">
     <a class="nav-link menu-link{{
         isActiveAsr($currentRoute, 'user.asrama.approval-center')
@@ -801,6 +804,7 @@ $pendingRewardApprovals = ($canApproveRewards && $asramaUuid)
         <span>Approval Center</span>
     </a>
 </li>
+@endif
 
 
 {{-- ================================================================
