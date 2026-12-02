@@ -348,6 +348,11 @@
                             <span class="badge bg-success-subtle text-success">{{ $sum['name'] }}: {{ rtrim(rtrim(number_format($sum['total'], 1, ',', '.'), '0'), ',') }} JP</span>
                         @endforeach
                     </div>
+                    <p class="text-muted mb-0 mt-1" style="font-size:0.8rem">
+                        Satu mapel bisa punya JP berbeda untuk tiap jurusan — ubah kotak JP pada baris jurusannya.
+                        Saat kolom Jurusan diisi, mapel ikut dipecah menjadi satu baris per jurusan;
+                        rombel <strong>tanpa jurusan</strong> menerima semua barisnya.
+                    </p>
                 </div>
 
                 {{-- Satu form untuk semua pengaturan Peta: JP, urutan, Pondok/Dinas,
