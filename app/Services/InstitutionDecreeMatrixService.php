@@ -24,6 +24,7 @@ use App\Models\User;
 use App\Services\DecreePositionOrdering;
 use App\Services\GuruPendampingHours;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -61,10 +62,54 @@ class InstitutionDecreeMatrixService
     /**
      * Susun snapshot dari data terkini, lalu simpan ke SK.
      */
+    /**
+     * Jumlah penugasan (guru × rombel × mapel) yang tercatat di snapshot.
+     * Dipakai untuk menilai apakah arsip baru layak menggantikan yang lama.
+     */
+    private function hitungPasanganSnapshot(array $snapshot): int
+    {
+        $jumlah = 0;
+
+        foreach (($snapshot['rows'] ?? []) as $row) {
+            foreach (($row['subjects'] ?? []) as $subject) {
+                foreach (($subject['hours'] ?? []) as $jam) {
+                    if ((float) $jam > 0) {
+                        $jumlah++;
+                    }
+                }
+            }
+        }
+
+        return $jumlah;
+    }
+
     public function refreshSnapshot(InstitutionDecree $decree, ?array $pendingTasks = null): array
     {
         $snapshot = $this->buildSnapshot($decree, $pendingTasks);
         $snapshot['captured_at'] = now()->toIso8601String();
+
+        // Snapshot adalah arsip resmi isi SK dan sumber tampilan halaman
+        // detail. Jangan pernah menimpanya dengan arsip yang jauh lebih
+        // sedikit penugasannya: pada 2026-12-03 snapshot 441 penugasan
+        // tertimpa arsip 2 penugasan sehingga halaman terlihat kosong walau
+        // tabel penugasan sudah dipulihkan.
+        $pasanganSnapshot = $this->hitungPasanganSnapshot($snapshot);
+        $adaPenugasan = TeachingAssignment::where('decree_id', $decree->id)
+            ->where('status', 'active')
+            ->count();
+
+        $lama = $this->decodeSnapshot($decree);
+        $pasanganLama = $lama ? $this->hitungPasanganSnapshot($lama) : 0;
+
+        if ($adaPenugasan > 0 && $pasanganSnapshot < $pasanganLama) {
+            Log::warning('Snapshot SK yang lebih sedikit tidak dibekukan', [
+                'decree_id' => $decree->id,
+                'pasangan_baru' => $pasanganSnapshot,
+                'pasangan_lama' => $pasanganLama,
+            ]);
+
+            return $lama;
+        }
 
         $decree->forceFill([
             'matrix_snapshot' => json_encode($snapshot, JSON_UNESCAPED_UNICODE),

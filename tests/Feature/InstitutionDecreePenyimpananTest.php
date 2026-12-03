@@ -319,6 +319,46 @@ class InstitutionDecreePenyimpananTest extends TestCase
         $this->assertSame(0, TeachingAssignment::where('decree_id', $this->decree->id)->whereNotNull('deleted_at')->count());
     }
 
+    /**
+     * Regresi 2026-12-03: snapshot SK tertimpa arsip kosong sehingga halaman
+     * detail tampak kosong walau tabel penugasan berisi. Snapshot adalah
+     * sumber tampilan (preferSnapshot), jadi ia tidak boleh dibekukan kosong
+     * selama SK masih punya penugasan aktif.
+     */
+    public function test_snapshot_tidak_ditimpa_arsip_kosong_selama_ada_penugasan(): void
+    {
+        $service = app(InstitutionDecreeMatrixService::class);
+
+        // Bekukan snapshot yang benar dari data nyata.
+        $awal = $service->refreshSnapshot(InstitutionDecree::find($this->decree->id));
+        $this->assertNotEmpty($awal['rows'] ?? [], 'Snapshot awal harus berisi baris.');
+
+        $panjangAwal = strlen((string) $this->decree->fresh()->matrix_snapshot);
+
+        // Arsip kosong terjadi bila buildSnapshot tidak menemukan baris.
+        // Tiru dengan tahun ajaran lain yang valid tetapi tidak punya
+        // penugasan: buildSnapshot mengembalikan rows kosong sementara
+        // penugasan aktif SK ini tetap ada di tabel.
+        $tahunLain = AcademicYear::create([
+            'name' => '2027/2028', 'semester' => 'ganjil', 'is_active' => false,
+            'start_date' => '2027-07-01', 'end_date' => '2028-06-30',
+        ]);
+
+        $kosong = InstitutionDecree::find($this->decree->id);
+        $kosong->academic_year_id = $tahunLain->id;
+        $kosong->save();
+
+        $segarkan = $service->refreshSnapshot(InstitutionDecree::find($this->decree->id));
+
+        // Snapshot lama dipertahankan, tidak diganti arsip kosong.
+        $this->assertNotEmpty($segarkan['rows'] ?? []);
+        $this->assertSame(
+            $panjangAwal,
+            strlen((string) $this->decree->fresh()->matrix_snapshot),
+            'Snapshot lama tidak boleh tertimpa arsip kosong.'
+        );
+    }
+
     private function makeUser(string $name, string $email): User
     {
         // Administrator sistem melewati validasi akses pegawai dan izin SK.
