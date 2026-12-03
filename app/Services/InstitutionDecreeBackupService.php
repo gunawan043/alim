@@ -153,8 +153,23 @@ class InstitutionDecreeBackupService
 
     public function latest(InstitutionDecree $decree): ?InstitutionDecreeBackup
     {
+        // created_at hanya presisi detik, sedangkan satu simpanan membuat dua
+        // cadangan ("sebelum-perubahan" lalu "setelah-perubahan") dalam detik
+        // yang sama. Urutan id tidak bisa dipakai (UUID acak), sehingga
+        // cadangan "sebelum" bisa terpilih sebagai terbaru dan pemulihan
+        // mengembalikan isi lama. Fase simpanan dijadikan penentu: cadangan
+        // sesudah perubahan selalu menang atas yang sebelumnya.
+        $fase = "CASE source
+            WHEN 'setelah-perubahan' THEN 3
+            WHEN 'simpan' THEN 2
+            WHEN 'simpan-awal' THEN 1
+            WHEN 'sebelum-perubahan' THEN 0
+            ELSE 1
+        END";
+
         return InstitutionDecreeBackup::where('decree_id', $decree->id)
             ->orderByDesc('created_at')
+            ->orderByRaw($fase.' DESC')
             ->orderByDesc('id')
             ->first();
     }

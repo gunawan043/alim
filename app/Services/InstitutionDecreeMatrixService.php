@@ -412,11 +412,11 @@ class InstitutionDecreeMatrixService
      */
     private function assertPayloadTidakMengosongkan(InstitutionDecree $decree, ?array $assignments): void
     {
-        $adaPenugasan = TeachingAssignment::where('decree_id', $decree->id)
+        $aktif = TeachingAssignment::where('decree_id', $decree->id)
             ->where('status', 'active')
-            ->exists();
+            ->count();
 
-        if (! $adaPenugasan) {
+        if ($aktif === 0) {
             return;
         }
 
@@ -427,6 +427,33 @@ class InstitutionDecreeMatrixService
                 'Data matriks yang dikirim kosong, padahal SK ini masih berisi penugasan mengajar. '
                 .'Penyimpanan dibatalkan agar data tidak terhapus. Muat ulang halaman lalu simpan '
                 .'kembali; untuk mengosongkan seluruh isi SK gunakan tombol Kosongkan.'
+            );
+        }
+
+        // Payload parsial juga berbahaya: bila editor gagal memuat sebagian
+        // baris (mis. mapel tertentu tidak termuat), syncAssignments melihat
+        // baris yang tidak dikirim sebagai "dicabut" lalu menghapusnya. Pada
+        // 2026-12-03 satu simpanan seperti ini mencabut 439 dari 441 baris.
+        // Penurunan isi yang wajar terjadi sedikit demi sedikit lewat editor,
+        // jadi tolak bila payload lebih kecil dari isi SK saat ini. Penurunan
+        // besar tetap bisa dilakukan lewat tombol Kosongkan (allow_empty).
+        $pasangan = 0;
+        foreach ((array) $assignments as $subjects) {
+            foreach ((array) $subjects as $groups) {
+                foreach ((array) $groups as $hours) {
+                    if ((float) $hours > 0) {
+                        $pasangan++;
+                    }
+                }
+            }
+        }
+
+        if ($pasangan < $aktif) {
+            throw new \DomainException(
+                'Data matriks yang dikirim hanya memuat '.$pasangan.' penugasan, padahal SK ini '
+                .'memiliki '.$aktif.' penugasan aktif. Penyimpanan dibatalkan agar data tidak '
+                .'terhapus. Muat ulang halaman lalu simpan kembali; bila memang ingin mengurangi '
+                .'isi SK secara besar-besaran, gunakan tombol Kosongkan lebih dulu.'
             );
         }
     }

@@ -125,6 +125,8 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event as EventDispatcher;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\View\View;
@@ -199,6 +201,23 @@ class AppServiceProvider extends ServiceProvider
         DormitoryResident::observe(DormitoryResidentObserver::class);
         StudentMahrom::observe(StudentMahromObserver::class);
         Schema::defaultStringLength(191);
+
+        // SQLite bawaan memakai journal_mode=DELETE: penulis memblokir semua
+        // pembaca, sehingga request yang berjalan bersamaan gagal dengan
+        // "database is locked" — di produksi tercatat 75 kejadian dan
+        // berujung simpanan SK yang tidak lengkap. Mode WAL memisahkan
+        // pembaca dari penulis sehingga hanya penulis yang saling menunggu.
+        // Dijalankan sekali per proses; PRAGMA ini tersimpan di berkas DB,
+        // jadi panggilan berikutnya murah (mengembalikan "wal").
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            try {
+                DB::statement('PRAGMA journal_mode=WAL');
+                DB::statement('PRAGMA synchronous=NORMAL');
+            } catch (\Throwable $e) {
+                // Berkas sementara/read-only (mis. saat test) tidak perlu WAL.
+                Log::debug('PRAGMA WAL dilewati: '.$e->getMessage());
+            }
+        }
 
         // Terapkan konfigurasi email dari database (dengan fallback .env).
         app(SystemMailSettingsService::class)->apply();

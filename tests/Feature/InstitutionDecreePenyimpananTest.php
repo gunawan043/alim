@@ -276,6 +276,49 @@ class InstitutionDecreePenyimpananTest extends TestCase
         $this->assertStringContainsString('allowEmpty: true', file_get_contents(app_path('Imports/InstitutionDecreeImport.php')));
     }
 
+    /**
+     * Regresi 2026-12-03: satu simpanan dengan payload yang hanya memuat
+     * sebagian kecil baris mencabut 439 dari 441 penugasan pada SK nyata.
+     * Editor mengirim daftar yang tidak lengkap, dan setiap baris yang tidak
+     * ikut dikirim dianggap dicabut lalu dihapus.
+     */
+    public function test_payload_parsial_yang_menghapus_mayoritas_ditolak(): void
+    {
+        // Tambah penugasan kedua supaya SK punya lebih dari satu baris.
+        $guru2 = $this->makeUser('Guru Kedua', 'guru2.simpan@test.local');
+        TeachingAssignment::create([
+            'decree_id' => $this->decree->id,
+            'teacher_id' => $guru2->id,
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'study_group_id' => $this->group->id,
+            'subject_id' => $this->math->id,
+            'weekly_hours' => 2,
+            'status' => 'active',
+            'role' => 'guru_mapel',
+        ]);
+
+        $this->assertSame(2, TeachingAssignment::where('decree_id', $this->decree->id)->where('status', 'active')->count());
+
+        // Payload hanya memuat satu guru; guru2 akan dianggap dicabut.
+        try {
+            app(InstitutionDecreeMatrixService::class)->sync(
+                $this->decree,
+                [$this->guru->id => [$this->math->id => [$this->group->id => 4]]],
+                [],
+                $this->school->id,
+                true
+            );
+            $this->fail('Payload parsial seharusnya ditolak.');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('Penyimpanan dibatalkan', $e->getMessage());
+        }
+
+        // Kedua penugasan tetap utuh.
+        $this->assertSame(2, TeachingAssignment::where('decree_id', $this->decree->id)->where('status', 'active')->count());
+        $this->assertSame(0, TeachingAssignment::where('decree_id', $this->decree->id)->whereNotNull('deleted_at')->count());
+    }
+
     private function makeUser(string $name, string $email): User
     {
         // Administrator sistem melewati validasi akses pegawai dan izin SK.
