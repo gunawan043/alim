@@ -292,22 +292,48 @@ class TahfidzLegerPageTest extends TestCase
         $response->assertOk();
         $response->assertSee('id="rekap-tahfidz"', false);
 
-        // Tujuh tabel rekap sesuai format: judul persis seperti yang diminta.
-        foreach ([
-            '1. Nilai Ziadah', '2. Nilai Rabt', '3. Nilai Tikrar',
-            '4. NPT STS', '5. Nilai Rapor STS', '6. NPT SAS', '7. Nilai Rapor SAS',
-        ] as $judul) {
+        // Tujuh tab rekap di halaman w3: judul persis seperti yang diminta.
+        foreach (['ziyadah', 'rabt', 'tikrar', 'npt-sts', 'rapor-sts', 'npt-sas', 'rapor-sas'] as $kode) {
+            $response->assertSee('tab='.$kode);
+        }
+        foreach (['Nilai Ziadah', 'Nilai Rabt', 'Nilai Tikrar', 'NPT STS', 'Rapor STS', 'NPT SAS', 'Rapor SAS'] as $judul) {
             $response->assertSee($judul);
         }
 
-        // Kolom rekap sesuai format — santri dari rombel yang sama dengan tabel isian.
-        foreach ([
-            'Pengampu', 'NRr', 'Kredit', 'PTS', 'NPT',
-            'Nilai Ziyadah Harian (NZH)', 'Nilai Rabth Pekanan (NRP)', 'Nilai Tikror (NTKR)',
-            'Total Pencapaian Target (TPT)', 'Nilai Rata-rata', 'Rapor', 'Total Hafalan', 'KKM',
-        ] as $kolom) {
-            $response->assertSee($kolom);
-        }
+        // Setiap tab membuka tabelnya sendiri.
+        $sas = $this->actingAs($this->user)->get(route('user.schools.guru-mapel.w3', [
+            'userId' => $this->user->id, 'adminBookId' => $book->id, 'tab' => 'rapor-sas',
+        ]));
+        $sas->assertOk()->assertSee('Nilai Ziyadah Harian (NZH)')->assertSee('Total Pencapaian Target (TPT)');
+        $sas->assertDontSee('Target Hafalan STS (Halaman)');
+
+        // Kolom rekap sesuai format per tab — santri dari rombel yang sama
+        // dengan tabel isian.
+        $this->actingAs($this->user)->get(route('user.schools.guru-mapel.w3', [
+            'userId' => $this->user->id, 'adminBookId' => $book->id, 'tab' => 'ziyadah',
+        ]))->assertOk()
+            ->assertSee('Pengampu')
+            ->assertSee('rekap-tabs', false)
+            ->assertSee('nav-link active', false)
+            // Tanpa setoran belum ada pekan, jadi tabel hanya memuat kolom dasar.
+            ->assertDontSee('Target Hafalan STS (Halaman)');
+
+        $this->actingAs($this->user)->get(route('user.schools.guru-mapel.w3', [
+            'userId' => $this->user->id, 'adminBookId' => $book->id, 'tab' => 'npt-sts',
+        ]))->assertOk()
+            ->assertSee('Target Hafalan STS (Halaman)')
+            ->assertSee('Kredit')->assertSee('PTS')->assertSee('NPT');
+
+        $this->actingAs($this->user)->get(route('user.schools.guru-mapel.w3', [
+            'userId' => $this->user->id, 'adminBookId' => $book->id, 'tab' => 'rapor-sas',
+        ]))->assertOk()
+            ->assertSee('Nilai Ziyadah Harian (NZH)')
+            ->assertSee('Nilai Rabth Pekanan (NRP)')
+            ->assertSee('Nilai Tikror (NTKR)')
+            ->assertSee('Total Pencapaian Target (TPT)')
+            ->assertSee('Nilai Rata-rata')->assertSee('Rapor')
+            ->assertSee('Total Hafalan')->assertSee('KKM');
+
         $response->assertSee('SANTRI HALAMAN');
         $response->assertSee('SANTRI NILAI ROMBEL');
 

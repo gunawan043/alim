@@ -31,14 +31,31 @@
     .rekap-tahfidz .month-head { background: #eef2f6 !important; color: #00416c; font-weight: 600; }
     .rekap-tahfidz .nrr-head { background: #fff8e6 !important; color: #7a5200; }
     .rekap-tahfidz .scroll { max-height: 70vh; overflow: auto; }
+    .rekap-tahfidz .rekap-tabs { overflow-x: auto; flex-wrap: nowrap; white-space: nowrap; }
+    .rekap-tahfidz .rekap-tabs .nav-link { font-size: 12px; color: #495057; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: .45rem .8rem; }
+    .rekap-tahfidz .rekap-tabs .nav-link.active { color: #00416c; border-bottom-color: #00416c; background: transparent; font-weight: 600; }
 </style>
 
+@php $tabAktif = array_key_exists((string) request('tab'), $tahfidzTabel) ? (string) request('tab') : 'ziyadah'; @endphp
+
 <div class="card mt-3 rekap-tahfidz" id="rekap-tahfidz">
-    <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between align-items-center gap-2">
+    {{-- Tab rekap — satu baris dengan tujuh tabel, gaya tab leger rombel --}}
+    <ul class="nav nav-tabs px-3 pt-2 rekap-tabs" role="tablist">
+        @foreach($tahfidzTabel as $kode => $meta)
+            <li class="nav-item">
+                <a class="nav-link {{ $tabAktif === $kode ? 'active' : '' }}"
+                   href="{{ route('user.schools.guru-mapel.w3', array_merge(request()->except('tab'), ['userId' => $userId, 'adminBookId' => $ab->id, 'tab' => $kode])) }}">
+                    {{ $meta['judul'] }}
+                </a>
+            </li>
+        @endforeach
+    </ul>
+
+    <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
         <div>
-            <h6 class="card-title mb-0"><i class="ri-table-line me-1 text-primary"></i>Rekap Nilai Tahfidz</h6>
+            <h6 class="card-title mb-0">{{ $tahfidzTabel[$tabAktif]['judul'] }}</h6>
             <div class="text-muted" style="font-size:12px;">
-                Rekap dari setoran guru tahfidz · {{ $rekap['period']['start']->translatedFormat('d M Y') }} – {{ $rekap['period']['end']->translatedFormat('d M Y') }}
+                {{ $tahfidzTabel[$tabAktif]['ket'] }} · {{ $rekap['period']['start']->translatedFormat('d M Y') }} – {{ $rekap['period']['end']->translatedFormat('d M Y') }}
                 · {{ $rows->count() }} santri
             </div>
         </div>
@@ -50,18 +67,13 @@
 
     <div class="card-body p-0">
         @foreach($tahfidzTabel as $kode => $meta)
+            @continue($kode !== $tabAktif)
             @php
                 $isPekan = in_array($kode, ['ziyadah', 'rabt', 'tikrar'], true);
                 $isNpt = in_array($kode, ['npt-sts', 'npt-sas'], true);
                 $kunci = str_ends_with($kode, 'sts') || $kode === 'npt-sts' ? 'sts' : 'sas';
                 $bulanPeriode = $kode === 'rapor-sts' ? $months->take(3) : ($kode === 'rapor-sas' ? $months : collect());
             @endphp
-            <div class="px-4 pt-3 pb-1 border-top-dashed {{ $loop->first ? 'border-top-0 pt-2' : '' }}">
-                <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
-                    <h6 class="mb-0" style="font-size:.85rem;color:#00416c;">{{ $loop->iteration }}. {{ $meta['judul'] }}</h6>
-                    <small class="text-muted">{{ $meta['ket'] }}</small>
-                </div>
-            </div>
             <div class="scroll px-3 pb-3">
                 <table class="table table-sm table-bordered align-middle mb-0">
                     <thead>
