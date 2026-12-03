@@ -12,7 +12,7 @@
             'Tercapai' => 'محقق',
             'Belum Tuntas' => 'غير مكتمل',
         ][$value] ?? $value)
-        : $value;
+        : mb_strtoupper((string) $value);
     $pred = fn (?string $value) => $isArabic
         ? ([
             "Mumtaz Murtafi'" => 'ممتاز مرتفع',
@@ -452,14 +452,6 @@
                ":" dan nilainya tidak tertimpa. */
             white-space: normal;
             text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
-        }
-        /* Rata-rata dihitung dari jumlah nilai dibagi jumlah mapel. */
-        table.nilai tr.summary td.summary-sub {
-            text-align: left;
-            padding-left: 4px;
-            font-weight: normal;
-            font-size: {{ max(6.0, (float) $layout['table_font_size'] - 2) }}pt;
-            white-space: nowrap;
         }
         /* ":" rata tengah di kolom KKTP, angka rata tengah di kolom BOBOT —
            begitu posisi ":" dan angka konsisten untuk kedua baris. Teks
@@ -958,10 +950,7 @@
                         </td>
                     </tr>
                     <tr class="summary">
-                        <td class="summary-label" colspan="2">
-                            {!! $text($label('rata_rata')) !!}
-                            <span class="summary-sub">({!! $text($label('jumlah_nilai')) !!} ÷ {!! $text($label('mapel')) !!})</span>
-                        </td>
+                        <td class="summary-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
                         <td class="summary-colon">:</td>
                         <td class="summary-val">{{ $num($data['Rata'] ?? '-') }}</td>
                     </tr>
