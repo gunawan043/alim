@@ -158,6 +158,43 @@ class TahfidzLegerRecap
         ?float $kkm,
         array $pengampu = [],
     ): array {
+        return $this->recapFor(
+            $year,
+            $semester,
+            $studentIds,
+            $students,
+            $scores,
+            $weights,
+            $kkm,
+            $pengampu,
+            $book->studyGroup?->name,
+        );
+    }
+
+    /**
+     * Rekap untuk satu set santri tanpa terikat buku halaqah.
+     *
+     * Dipakai leger rombel (w3 mapel tahfidz) yang nilai STS/SAS-nya ada di
+     * tabel rombel, bukan di buku halaqah. Hasilnya sama persis dengan
+     * recap() — hanya sumber baris nilainya yang berbeda.
+     *
+     * @param  array<int, string>  $studentIds
+     * @param  array<string, array{name?: string, nis?: ?string, class?: ?string}>  $students
+     * @param  array<string, array<string, mixed>>  $scores
+     * @param  array<string, float>  $weights
+     * @param  array<string, ?string>  $pengampu
+     */
+    public function recapFor(
+        AcademicYear $year,
+        string $semester,
+        array $studentIds,
+        array $students,
+        array $scores,
+        array $weights,
+        ?float $kkm,
+        array $pengampu = [],
+        ?string $defaultClass = null,
+    ): array {
         $setorans = $this->setoransFor($studentIds, $year, $semester);
         $weeks = $this->weeks($year, $semester, $studentIds, $setorans);
         $months = $this->months($year, $semester);
@@ -220,7 +257,7 @@ class TahfidzLegerRecap
                 'student_id' => $studentId,
                 'name' => $students[$studentId]['name'] ?? '—',
                 'nis' => $students[$studentId]['nis'] ?? null,
-                'class' => $students[$studentId]['class'] ?? ($book->studyGroup?->name ?? '—'),
+                'class' => $students[$studentId]['class'] ?? ($defaultClass ?? '—'),
                 'pengampu' => $pengampu[$studentId] ?? null,
                 'weeks' => $perWeek,
                 'nrr' => $nrr,

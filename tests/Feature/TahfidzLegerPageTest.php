@@ -256,6 +256,59 @@ class TahfidzLegerPageTest extends TestCase
         ]);
     }
 
+    public function test_leger_tahfidz_w3_memakai_santri_dan_kolom_leger_rombel(): void
+    {
+        $tahfidz = $this->makeSubject('THF', "Tahfidzul Qur'an", TahfidzSubjectResolver::FORMAT_TAHFIDZ);
+        $book = TeacherAdminBook::create([
+            'school_id' => $this->school->id, 'teacher_id' => $this->user->id,
+            'subject_id' => $tahfidz->id, 'study_group_id' => $this->class->id,
+            'academic_year_id' => $this->year->id, 'semester' => 'ganjil', 'is_active' => true,
+        ]);
+
+        $student = Student::where('nis', 'PG-1')->first();
+
+        // Santri kedua dengan nilai STS/SAS mentah di tabel rombel (w3).
+        $lain = Student::create([
+            'school_id' => $this->school->id, 'name' => 'Santri Nilai Rombel',
+            'nis' => 'PG-2', 'nisn' => 'PG-2', 'gender' => 'L', 'status' => 'active',
+        ]);
+        StudentClassHistory::create([
+            'student_id' => $lain->id, 'study_group_id' => $this->class->id,
+            'academic_year_id' => $this->year->id, 'is_active' => true,
+        ]);
+
+        $this->actingAs($this->user)->post(route('user.schools.guru-mapel.w3.store', [
+            'userId' => $this->user->id, 'adminBookId' => $book->id,
+        ]), [
+            'semester' => 'ganjil',
+            'scores' => [
+                $lain->id => ['npt' => 90, 'ziyadah' => 85, 'rabt' => 80, 'tikrar' => 88, 'sts' => 82, 'sas' => 86],
+            ],
+        ]);
+
+        // Leger dibuka DARI halaman w3 (tab di halaman yang sama).
+        $response = $this->actingAs($this->user)->get(route('user.schools.guru-mapel.w3.leger', [
+            'userId' => $this->user->id, 'adminBookId' => $book->id, 'step' => 'rapor-sas',
+        ]));
+
+        $response->assertOk();
+        // Santri dari rombel yang sama dengan tabel w3, termasuk yang punya nilai.
+        $response->assertSee('SANTRI HALAMAN');
+        $response->assertSee('SANTRI NILAI ROMBEL');
+        // Kolom leger rombel: NIS, pengampu, STS mentah, rapor, KKM, presensi.
+        foreach (['NIS', 'Pengampu', 'STS', 'SAS', 'Rapor', 'KKM'] as $label) {
+            $response->assertSee($label);
+        }
+        // Nilai STS/SAS mentah yang diisi di w3 terbawa ke leger.
+        $response->assertSee('82');
+        $response->assertSee('86');
+
+        // Tab tujuh tahap tahfidz ada di halaman yang sama.
+        foreach (['Nilai Ziadah', 'Nilai Rabt', 'Nilai Tikrar', 'NPT STS', 'Rapor STS', 'NPT SAS', 'Rapor SAS'] as $tab) {
+            $response->assertSee($tab);
+        }
+    }
+
     private function makeUser(string $name, string $email): User
     {
         $user = User::create([
