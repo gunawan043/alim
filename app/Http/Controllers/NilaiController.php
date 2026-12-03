@@ -85,6 +85,12 @@ class NilaiController extends Controller
         // Sidebar menampilkan "Nilai & Rapor" untuk tim kurikulum, koordinator
         // kesiswaan, dan koordinator mapel. Hak akses di controller harus
         // mengikuti menu yang tampil agar tidak berujung 403.
+        // Departemen Tahfidz mengawasi nilai tahfidz lintas sekolah, sama
+        // seperti koordinator guru tahfidz di tingkat satuan pendidikan.
+        if (str_contains(strtolower(implode(' ', UserJabatan::candidates($user))), 'departemen tahfidz')) {
+            return true;
+        }
+
         return UserJabatan::hasAnyLoose($user, [
             'tim kurikulum',
             'koordinator kesiswaan',

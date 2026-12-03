@@ -310,6 +310,13 @@ class TahfidzAccess
             return true;
         }
 
+        // Departemen Tahfidz mengisi nilai/absensi tahfidz lintas sekolah
+        // sebagai pengawas kurikulum. Sebelumnya hanya bisa melihat karena
+        // tidak pernah dianggap punya penugasan halaqah di sekolah mana pun.
+        if ($this->isDepartment($user)) {
+            return true;
+        }
+
         if ($this->isSchoolCoordinator($user, $group->school_id, $group->academic_year_id)) {
             return true;
         }

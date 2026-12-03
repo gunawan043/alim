@@ -9,6 +9,7 @@ use App\Models\TahfidzGradebook;
 use App\Models\TahfidzGradebookScore;
 use App\Models\TahfidzGroup;
 use App\Models\TahfidzGroupMember;
+use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
@@ -42,7 +43,32 @@ class TahfidzGradebookService
      */
     public function groupsForTeacher(string $teacherId, ?string $schoolId = null, ?string $academicYearId = null): Collection
     {
+        return $this->groupsFor($teacherId, $schoolId, $academicYearId);
+    }
+
+    /**
+     * Halaqah yang bukunya boleh dibuka pengguna ini.
+     *
+     * Departemen Tahfidz melihat seluruh halaqah; guru halaqah hanya yang
+     * ia ampu.
+     */
+    public function groupsFor(string $userId, ?string $schoolId = null, ?string $academicYearId = null): Collection
+    {
         $academicYearId ??= AcademicYear::where('is_active', true)->value('id');
+
+        $user = User::find($userId);
+        $access = app(TahfidzAccess::class);
+
+        if ($user && $access->isDepartment($user) && ! $access->isSuperAdmin($user)) {
+            return TahfidzGroup::query()
+                ->where('is_active', true)
+                ->when($academicYearId, fn ($q) => $q->where('academic_year_id', $academicYearId))
+                ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                ->orderBy('name')
+                ->get();
+        }
+
+        $teacherId = $userId;
 
         return TahfidzGroup::query()
             ->where('is_active', true)
@@ -70,7 +96,7 @@ class TahfidzGradebookService
      */
     public function bookRowsForTeacher(string $teacherId, ?string $schoolId = null, ?string $academicYearId = null): Collection
     {
-        $books = $this->booksForTeacher($teacherId, $schoolId, $academicYearId)->flatten();
+        $books = $this->booksFor($teacherId, $schoolId, $academicYearId)->flatten();
 
         if ($books->isEmpty()) {
             return collect();
@@ -115,13 +141,25 @@ class TahfidzGradebookService
      */
     public function booksForTeacher(string $teacherId, ?string $schoolId = null, ?string $academicYearId = null): Collection
     {
+        return $this->booksFor($teacherId, $schoolId, $academicYearId);
+    }
+
+    /**
+     * Buku halaqah untuk seorang pengguna — guru halaqah atau Departemen.
+     *
+     * Departemen Tahfidz mengawasi seluruh halaqah, sehingga daftarnya
+     * mencakup semua halaqah aktif (dibatasi satuan pendidikan bila ada
+     * konteks sekolah), bukan hanya yang ia ampu.
+     */
+    public function booksFor(string $userId, ?string $schoolId = null, ?string $academicYearId = null): Collection
+    {
         $academicYearId ??= AcademicYear::where('is_active', true)->value('id');
 
         if (! $academicYearId) {
             return collect();
         }
 
-        $groups = $this->groupsForTeacher($teacherId, $schoolId, $academicYearId);
+        $groups = $this->groupsFor($userId, $schoolId, $academicYearId);
 
         if ($groups->isEmpty()) {
             return collect();

@@ -162,7 +162,7 @@ class TahfidzFoundationTest extends TestCase
         $this->assertTrue($access->canViewGroup($teacher, $this->group));
     }
 
-    public function test_departemen_melihat_semua_tetapi_tidak_input_kecuali_ditugaskan(): void
+    public function test_departemen_melihat_semua_dan_boleh_mengisi_nilai(): void
     {
         $role = Role::firstOrCreate(['name' => 'Departemen Tahfidz', 'guard_name' => 'web']);
         $department = $this->user('Staf Departemen', 'departemen.tahfidz@test.local');
@@ -175,8 +175,10 @@ class TahfidzFoundationTest extends TestCase
         $this->assertTrue($access->canManageCurriculum($department));
         $this->assertTrue($access->canViewGroup($department, $this->group));
         $this->assertTrue($access->canVerifySetoran($department, $this->group));
+        // Departemen mengisi nilai/absensi tahfidz lintas sekolah, tetapi
+        // tidak mengelola halaqah (tugas satuan pendidikan).
         $this->assertFalse($access->canManageGroup($department, $this->group));
-        $this->assertFalse($access->canInputSetoran($department, $this->group));
+        $this->assertTrue($access->canInputSetoran($department, $this->group));
 
         TahfidzGroupTeacher::create([
             'tahfidz_group_id' => $this->group->id,

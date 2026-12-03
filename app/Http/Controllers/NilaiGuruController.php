@@ -2387,6 +2387,27 @@ class NilaiGuruController extends Controller
      *
      * Pimpinan TIDAK termasuk: mereka hanya membaca.
      */
+    /**
+     * Departemen Tahfidz boleh mengisi buku nilai tahfidz lintas sekolah.
+     *
+     * Dibatasi pada buku yang mapelnya bertanda tahfidz; buku mapel umum
+     * tetap hanya boleh diubah guru pengampunya.
+     */
+    private static function departmentTahfidzMayWrite(TeacherAdminBook $book, $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        $access = app(TahfidzAccess::class);
+
+        if (! $access->isDepartment($user) || $access->isSuperAdmin($user)) {
+            return false;
+        }
+
+        return app(TahfidzSubjectResolver::class)->isTahfidz($book->subject);
+    }
+
     private static function canManageBook(TeacherAdminBook $book, $user): bool
     {
         if (! $user) {
@@ -2478,7 +2499,9 @@ class NilaiGuruController extends Controller
 
         // Hak tulis: hanya pemilik buku / guru yang masih memegang konteks.
         // Pimpinan boleh membuka (karena scope di atas) tetapi tidak mengubah.
-        if ($forWrite && ! self::canManageBook($adminBook, auth()->user())) {
+        // Departemen Tahfidz dikecualikan untuk buku mapel tahfidz saja.
+        if ($forWrite && ! self::canManageBook($adminBook, auth()->user())
+            && ! self::departmentTahfidzMayWrite($adminBook, auth()->user())) {
             abort(403, 'Buku nilai ini hanya dapat diubah oleh guru pengampunya.');
         }
 
