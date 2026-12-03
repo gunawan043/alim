@@ -773,6 +773,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 });
                 Route::get('buku-kerja', [TahfidzWorkspaceController::class, 'index'])->name('workspace.index');
                 Route::get('input-hafalan', [TahfidzInputController::class, 'index'])->name('input.index');
+                Route::get('input-hafalan/pekan', [TahfidzInputController::class, 'pekan'])->name('pekan');
                 Route::get('attendance', [TahfidzAttendanceController::class, 'index'])->name('attendance.index');
                 Route::post('attendance', [TahfidzAttendanceController::class, 'store'])->name('attendance.store');
                 Route::get('progress', [TahfidzProgressController::class, 'index'])->name('progress.index');

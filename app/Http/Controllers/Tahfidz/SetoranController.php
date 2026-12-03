@@ -83,6 +83,13 @@ class SetoranController extends Controller
         // tahfidz_group_id kosong dan tetap terhitung di progres juz santri.
         $target = app(TahfidzSetoranTarget::class);
         $validated = $target->lengkapi($validated, $validated['student_id'], $academicYearId);
+        $validated['week_number'] = $target->pekanSetoranBaru(
+            $validated['student_id'],
+            $validated['tahfidz_group_id'],
+            $academicYearId,
+            Student::whereKey($validated['student_id'])->value('school_id'),
+            $validated['setoran_date'],
+        );
 
         $data = $this->payload($validated, $validated['tahfidz_group_id'] ? TahfidzGroup::find($validated['tahfidz_group_id']) : null, $request, $academicYearId);
         $autoVerify = (bool) config('tahfidz.auto_verify_setoran', true);

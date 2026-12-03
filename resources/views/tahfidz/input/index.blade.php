@@ -295,7 +295,9 @@
                                 <div class="row g-2 align-items-end">
                                     <div class="col-6 col-md-3">
                                         <label class="form-label small">Pekan</label>
-                                        <input type="number" name="week_number" min="1" max="6" class="form-control" value="{{ $val('week_number') }}">
+                                        @php $pekanAwalan = $val('week_number', $sedangEdit ? null : ($pekanOtomatis ?? null)); @endphp
+                                        <input type="number" name="week_number" min="1" max="20" class="form-control" value="{{ $pekanAwalan }}" readonly @if($sedangEdit) data-pekan-ubah="1" @endif>
+                                        <div class="form-text">Otomatis mengikuti pekan efektif; tidak melompat bila ada pekan terlewat.</div>
                                     </div>
                                     <div class="col-12 col-md-5">
                                         <label class="form-label small">Metode</label>
@@ -392,6 +394,7 @@
         }
 
         const nilaiSetoran = document.getElementById('smart_nilai_setoran');
+        const pekanField = document.querySelector('input[name="week_number"]');
 
         // Nilai akhir: 100 - (2 x Jali) - (1 x Khofi), minimal 0.
         function calculateScore() {
@@ -520,6 +523,22 @@
         ['smart_khofi', 'smart_jali'].forEach(id => document.getElementById(id)?.addEventListener('input', calculateScore));
         calculatePages();
         calculateScore();
+
+        // Pekan dihitung ulang saat tanggal setoran berubah (kecuali saat
+        // mengubah setoran lama, agar pekan aslinya tidak tertimpa).
+        @if($selected && $canInput)
+        const pekanUrl = @json(route('user.tahfidz.pekan', ['userId' => $userId]));
+        document.getElementById('smart_setoran_date')?.addEventListener('change', async function () {
+            if (! pekanField || pekanField.dataset.pekanUbah) return;
+            const url = new URL(pekanUrl, window.location.origin);
+            url.searchParams.set('tanggal', this.value);
+            try {
+                const response = await fetch(url, { headers: { Accept: 'application/json' } });
+                const data = await response.json();
+                if (data && data.pekan) pekanField.value = data.pekan;
+            } catch (e) {}
+        });
+        @endif
 
         document.getElementById('useLastPosition')?.addEventListener('click', function () {
             const data = JSON.parse(this.dataset.last || '{}');

@@ -14,6 +14,8 @@ use App\Models\TahfidzStudentTarget;
 use App\Models\TahfidzSurahMaster;
 use App\Services\TahfidzAccess;
 use App\Services\TahfidzPresenceService;
+use App\Services\TahfidzSetoranTarget;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class TahfidzInputController extends Controller
@@ -79,6 +81,7 @@ class TahfidzInputController extends Controller
         $recap = null;
         $canInput = false;
         $editSetoran = null;
+        $pekanOtomatis = null;
 
         if ($request->filled('student_id')) {
             $selected = Student::find($request->input('student_id'));
@@ -147,13 +150,51 @@ class TahfidzInputController extends Controller
                     $editSetoran = $ubah;
                 }
             }
+
+            // Pekan yang diusulkan untuk setoran baru: mengikuti pekan efektif
+            // sekolah, tanpa melompat melewati pekan yang terlewat.
+            if ($academicYear && $canInput) {
+                $pekanOtomatis = app(TahfidzSetoranTarget::class)->pekanSetoranBaru(
+                    $selected->id,
+                    $selectedGroup?->id,
+                    $academicYear->id,
+                    $selected->school_id ?? $schoolId,
+                    now(),
+                );
+            }
         }
 
         return view('tahfidz.input.index', compact(
             'userId', 'academicYear', 'ownGroups', 'schoolGroups', 'members', 'schoolStudents', 'studentClassMap', 'surahs',
             'selected', 'selectedMember', 'selectedGroup', 'isSubstitute', 'history',
-            'lastSetoran', 'target', 'progress', 'recap', 'canInput', 'presenceToday', 'editSetoran'
+            'lastSetoran', 'target', 'progress', 'recap', 'canInput', 'presenceToday', 'editSetoran', 'pekanOtomatis'
         ));
+    }
+
+    /**
+     * Pekan setoran untuk tanggal tertentu (dipakai form saat tanggal diubah).
+     */
+    public function pekan(Request $request, string $userId): JsonResponse
+    {
+        $this->authorizeView($request);
+
+        $academicYear = AcademicYear::where('is_active', true)->first()
+            ?? AcademicYear::orderByDesc('start_date')->first();
+        $student = $request->filled('student_id') ? Student::find($request->input('student_id')) : null;
+
+        if (! $academicYear) {
+            return response()->json(['pekan' => null]);
+        }
+
+        $pekan = app(TahfidzSetoranTarget::class)->pekanSetoranBaru(
+            $student?->id ?? '',
+            null,
+            $academicYear->id,
+            $request->attributes->get('schoolContextId') ?: $student?->school_id ?: $this->schoolId($request),
+            $request->input('tanggal'),
+        );
+
+        return response()->json(['pekan' => $pekan]);
     }
 
     private function schoolGroups(Request $request, ?string $academicYearId)

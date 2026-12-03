@@ -2,8 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\AcademicYear;
+use App\Models\PekanEfektif;
+use App\Models\Student;
 use App\Models\TahfidzGroupMember;
 use App\Models\TahfidzSetoran;
+use Carbon\Carbon;
 
 /**
  * Menentukan halaqah yang menaungi sebuah setoran.
@@ -71,5 +75,62 @@ class TahfidzSetoranTarget
             ->where('academic_year_id', $academicYearId)
             ->where('status', 'aktif')
             ->exists();
+    }
+
+    /**
+     * Pekan efektif yang sedang berjalan untuk sekolah pada tanggal ini.
+     *
+     * Bila tanggal jatuh di pekan yang tidak efektif (libur/ujian), dipakai
+     * pekan efektif terakhir sebelum tanggal. Null bila belum ada pekan
+     * efektif yang berjalan atau jadwal pekan belum disusun.
+     */
+    public function pekanEfektifBerjalan(?string $schoolId, string $academicYearId, Carbon|string|null $tanggal): ?int
+    {
+        $date = $tanggal ? Carbon::parse($tanggal)->startOfDay() : now()->startOfDay();
+
+        return PekanEfektif::query()
+            ->where('academic_year_id', $academicYearId)
+            ->when($schoolId, fn ($query) => $query->where('school_id', $schoolId))
+            ->whereIn('jenis', [PekanEfektif::JENIS_EFEKTIF, PekanEfektif::JENIS_UJIAN])
+            ->where('tanggal_mulai', '<=', $date->toDateString())
+            ->orderByDesc('tanggal_mulai')
+            ->orderByDesc('minggu_ke')
+            ->value('minggu_ke');
+    }
+
+    /**
+     * Pekan yang harus dipakai untuk setoran baru.
+     *
+     * Kunci: pekan tidak boleh loncat. Jika guru sudah mencatat setoran pada
+     * pekan tertentu untuk halaqah (atau santri tanpa halaqah), setoran
+     * berikutnya tetap di pekan itu sampai ada setoran pada pekan efektif
+     * berikutnya — pekan yang terlewat tetap dilalui satu per satu.
+     */
+    public function pekanSetoranBaru(
+        string $studentId,
+        ?string $groupId,
+        string $academicYearId,
+        ?string $schoolId,
+        Carbon|string|null $tanggal
+    ): int {
+        $target = $this->pekanEfektifBerjalan($schoolId, $academicYearId, $tanggal);
+
+        $terakhir = TahfidzSetoran::query()
+            ->where('academic_year_id', $academicYearId)
+            ->when($groupId, fn ($query) => $query->where('tahfidz_group_id', $groupId))
+            ->when(! $groupId, fn ($query) => $query->where('student_id', $studentId)->whereNull('tahfidz_group_id'))
+            ->whereIn('setoran_type', ['ziyadah', 'robet'])
+            ->whereNotNull('week_number')
+            ->orderByDesc('setoran_date')
+            ->orderByDesc('created_at')
+            ->value('week_number');
+
+        $terakhir = $terakhir !== null ? (int) $terakhir : null;
+
+        if ($target === null) {
+            return $terakhir ?? 1;
+        }
+
+        return (int) max($target, $terakhir ?? $target);
     }
 }
