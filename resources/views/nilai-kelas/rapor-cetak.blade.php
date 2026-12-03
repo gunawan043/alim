@@ -260,9 +260,27 @@
         .signature-stack .ttd-image {
             margin-top: 0;
         }
+        /* Garis tanda tangan dibuat dari batas bawah kotak berlebar tetap,
+           bukan deretan "_" yang lebarnya bergantung font. Dengan begitu
+           ketiga garis sama panjang, di tengah kolomnya, dan sejajar.
+           Tinggi kotak menjaga jarak antara garis dan nama/NUPY tetap. */
         .signature-line {
-            letter-spacing: 1px;
-            white-space: nowrap;
+            width: {{ $isArabic ? 34 : 40 }}mm;
+            margin: 0 auto;
+            border-bottom: 1px solid #000;
+            height: 0;
+            font-size: 0;
+            line-height: 0;
+            overflow: hidden;
+        }
+        .ttd-grid td .signature-line {
+            margin-top: 0;
+            margin-bottom: 0;
+        }
+        /* Nama ditarik menempel garis: margin atas negatif disetarakan
+           dengan tinggi barisnya sendiri agar ketiga kolom tetap rata. */
+        .ttd-grid td .ttd-name {
+            margin-top: -0.6mm;
         }
 
         /* ── Page wrapper per siswa ── */
@@ -295,20 +313,33 @@
             line-height: {{ $layout['ident_line_height'] ?? 1.05 }};
             vertical-align: middle;
         }
-        .info-grid td.lbl {
-            font-weight: bold;
-            width: 13%;
-            white-space: nowrap;
+        /* Identitas santri (naskah Indonesia): nama memakai 2/3 lebar kertas
+           karena nama santri bisa panjang, sedangkan nilai Semester/TA/Kelas
+           hanya butuh sepertiga. Rombel kolomnya:
+             Nama : <nama 2/3 lebar> | Semester : Ganjil
+             Kelas : <kelas>          | Tahun Ajaran : ...
+             NIS / NISN : <nis>       | (kosong)
+           Lebar di bawah hanya berlaku untuk versi Indonesia; versi Arab
+           tetap memakai lebar 13/2/35 di atas. */
+        body:not(.ar) .info-grid td.lbl {
+            width: 12%;
         }
-        .info-grid td.colon {
-            width: 2%;
-            font-weight: bold;
-            text-align: center;
+        body:not(.ar) .info-grid td.colon {
+            width: 1.5%;
         }
-        .info-grid td.val {
-            width: 35%;
-            font-weight: bold;
-            white-space: nowrap;
+        body:not(.ar) .info-grid td.val {
+            width: 36.5%;
+        }
+        body:not(.ar) .info-grid td.val-name {
+            width: 66.5%;
+            white-space: normal;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+        /* Sel pengisi baris ketiga (tanpa label) mengikuti lebar kolomnya
+           supaya "Semester : Ganjil" tetap sejajar antar baris. */
+        body:not(.ar) .info-grid td.val-empty {
+            width: 36.5%;
         }
 
         /* ── Tabel Nilai ── */
@@ -410,9 +441,10 @@
             text-align: center;
             padding: 2px 4px;
         }
-        /* Label naskah rapor memakai huruf kapital (JUMLAH NILAI, RATA-RATA,
-           PREDIKAT). Diterapkan per label, bukan pada td.summary, supaya
-           tidak menimpa ukuran font blok predikat; tidak untuk aksara Arab. */
+        /* Label naskah rapor memakai huruf kapital (JUMLAH NILAI, NILAI
+           RATA-RATA, PREDIKAT). Diterapkan per label, bukan pada td.summary,
+           supaya tidak menimpa ukuran font blok predikat; tidak untuk
+           aksara Arab. */
         table.nilai tr.summary td.summary-label {
             text-align: left;
             padding-left: 4px;
@@ -421,26 +453,46 @@
             white-space: normal;
             text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
         }
-        /* ":" rata kiri di kolom KKTP, nilainya rata kiri di kolom BOBOT —
-           begitu posisi ":" dan nilai konsisten untuk kedua baris. */
-        table.nilai tr.summary td.summary-colon {
+        /* Rata-rata dihitung dari jumlah nilai dibagi jumlah mapel. */
+        table.nilai tr.summary td.summary-sub {
             text-align: left;
-            padding-left: 3px;
+            padding-left: 4px;
+            font-weight: normal;
+            font-size: {{ max(6.0, (float) $layout['table_font_size'] - 2) }}pt;
+            white-space: nowrap;
+        }
+        /* ":" rata tengah di kolom KKTP, angka rata tengah di kolom BOBOT —
+           begitu posisi ":" dan angka konsisten untuk kedua baris. Teks
+           label tetap rata kiri. */
+        table.nilai tr.summary td.summary-colon {
+            text-align: center;
+            padding-left: 0;
             white-space: nowrap;
         }
         table.nilai tr.summary td.summary-val {
-            text-align: left;
-            padding-left: 3px;
+            text-align: center;
+            padding-left: 0;
             white-space: nowrap;
         }
-        /* Blok predikat (merge kolom NILAI..KETERANGAN): label "PREDIKAT:"
-           di kiri sel, nilai predikat menyusul. SELURUH blok — label dan
-           nilai — memakai ukuran +2pt dari ukuran font tabel. */
+        /* Blok PREDIKAT: label "PREDIKAT :" rata kiri, nilai predikat di
+           tengah sisa sel. Kedua bagian diberi lebar eksplisit (di luar
+           versi Arab) agar posisi ":" dan nilai konsisten antar baris.
+           SELURUH blok memakai ukuran +2pt dari ukuran font tabel. */
         table.nilai tr.summary td.summary-pred {
             text-align: left;
             vertical-align: middle;
             padding-left: 6px;
             font-size: {{ (float) $layout['table_font_size'] + 2 }}pt;
+        }
+        body:not(.ar) table.nilai tr.summary td.summary-pred .pred-label {
+            display: inline-block;
+            width: 26%;
+            text-align: left;
+        }
+        body:not(.ar) table.nilai tr.summary td.summary-pred .pred-value {
+            display: inline-block;
+            width: 62%;
+            text-align: center;
         }
         table.nilai tr.summary td.summary-pred .pred-label {
             text-align: left;
@@ -542,10 +594,20 @@
             text-align: left;
             vertical-align: top;
         }
+        /* Judul "CATATAN KEHADIRAN" tetap rata TENGAH selebar kolomnya. */
+        .catatan-box td.hdr.lbl-col {
+            text-align: center;
+        }
         /* Tabel kehadiran mengikuti lebar sel (width: 0 membuat Dompdf
            menghitungnya 0 sehingga baris 2-3 hilang); kolom ":" dan nilai
-           memakai lebar kecil agar ":" semua baris sejajar. */
+           memakai lebar kecil agar ":" semua baris sejajar. Lebar dibuat
+           penuh agar angka & "Hari" terdorong ke kanan sel yang lebar. */
+        /* Dua kolom saja: label (lebar tetap) dan nilai. Tabel bersarang
+           di Dompdf mengabaikan table-layout fixed, jadi lebar label
+           dikunci eksplisit; kolom nilai memenuhi sisa lebar sel sehingga
+           ": 0 Hari" terdorong ke kanan. */
         .kehadiran {
+            width: 100%;
             border-collapse: collapse;
             margin: 0;
         }
@@ -558,8 +620,20 @@
             white-space: nowrap;
             vertical-align: top;
         }
-        .kehadiran td.k-colon {
-            padding: 0 4px;
+        .kehadiran td.k-lbl {
+            width: 34mm;
+            text-align: left;
+            padding: 0;
+        }
+        .kehadiran td.k-val {
+            text-align: left;
+            padding: 0;
+        }
+        /* Tanda ":" ditempatkan sebagai kotak berlebar tetap di kiri nilai
+           supaya posisinya sama di ketiga baris. */
+        .kehadiran .k-colon {
+            display: inline-block;
+            width: 20mm;
             text-align: center;
         }
         .catatan-box .catatan-umum {
@@ -663,6 +737,9 @@
             display: flex;
             align-items: flex-end;
             justify-content: center;
+            /* Ruang kosong tanda tangan (tinggi dikunci dari PHP) harus tetap
+               terhitung di Dompdf, jadi ditulis sebagai tinggi eksplisit. */
+            overflow: hidden;
         }
         /* Perataan tengah di dalam sel: Dompdf mengabaikan margin/justify pada
            flex, jadi gambar dan garis ditengahkan dengan text-align induk. */
@@ -684,6 +761,7 @@
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
             line-height: 1.15;
             margin-top: 0;
+            white-space: nowrap;
         }
         .ttd-name + .ttd-nip {
             margin-top: -0.5mm;
@@ -772,7 +850,10 @@
             <tr>
                 <td class="lbl">{!! $text($label('nis_nisn')) !!}</td>
                 <td class="colon">:</td>
-                <td class="val" colspan="4">{{ $data['NIS'] ?? '-' }} / {{ $data['NISN'] ?? '-' }}</td>
+                <td class="val">{!! $data['NIS'] ?? '-' !!} / {{ $data['NISN'] ?? '-' }}</td>
+                <td class="val-empty"></td>
+                <td class="val-empty"></td>
+                <td class="val-empty"></td>
             </tr>
         @endif
     </table>
@@ -863,17 +944,24 @@
                         <td class="summary-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
                     </tr>
                 @else
+                    {{-- Naskah Indonesia: jumlah nilai dan rata-rata memakai
+                         kolom NO + MATA PELAJARAN (lebar 36.7%) untuk label,
+                         ":" di kolom KKTP, dan angka di kolom BOBOT. Label
+                         rata kiri, ":" + angka rata tengah. --}}
                     <tr class="summary">
                         <td class="summary-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
                         <td class="summary-colon">:</td>
                         <td class="summary-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
                         <td class="summary-pred" rowspan="2" colspan="3">
-                            <span class="pred-label">{!! $text($label('predikat')) !!}:</span>
+                            <span class="pred-label">{!! $text($label('predikat')) !!} :</span>
                             <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
                         </td>
                     </tr>
                     <tr class="summary">
-                        <td class="summary-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
+                        <td class="summary-label" colspan="2">
+                            {!! $text($label('rata_rata')) !!}
+                            <span class="summary-sub">({!! $text($label('jumlah_nilai')) !!} ÷ {!! $text($label('mapel')) !!})</span>
+                        </td>
                         <td class="summary-colon">:</td>
                         <td class="summary-val">{{ $num($data['Rata'] ?? '-') }}</td>
                     </tr>
@@ -933,18 +1021,15 @@
                     <table class="kehadiran" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
                         <tr>
                             <td class="k-lbl">{!! $num(1) !!}. {!! $text($label('sakit')) !!}</td>
-                            <td class="k-colon">:</td>
-                            <td class="k-val">{{ $num($data['Sakit'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                            <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Sakit'] ?? '-') }} {!! $text($label('hari')) !!}</td>
                         </tr>
                         <tr>
                             <td class="k-lbl">{!! $num(2) !!}. {!! $text($label('izin')) !!}</td>
-                            <td class="k-colon">:</td>
-                            <td class="k-val">{{ $num($data['Izin'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                            <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Izin'] ?? '-') }} {!! $text($label('hari')) !!}</td>
                         </tr>
                         <tr>
                             <td class="k-lbl">{!! $num(3) !!}. {!! $text($label('alpa')) !!}</td>
-                            <td class="k-colon">:</td>
-                            <td class="k-val">{{ $num($data['Alpa'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                            <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Alpa'] ?? '-') }} {!! $text($label('hari')) !!}</td>
                         </tr>
                     </table>
                 </td>
@@ -961,18 +1046,15 @@
                     <table class="kehadiran" dir="ltr">
                         <tr>
                             <td class="k-lbl">1. {!! $text($label('sakit')) !!}</td>
-                            <td class="k-colon">:</td>
-                            <td class="k-val">{{ $num($data['Sakit'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                            <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Sakit'] ?? '-') }} {!! $text($label('hari')) !!}</td>
                         </tr>
                         <tr>
                             <td class="k-lbl">2. {!! $text($label('izin')) !!}</td>
-                            <td class="k-colon">:</td>
-                            <td class="k-val">{{ $num($data['Izin'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                            <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Izin'] ?? '-') }} {!! $text($label('hari')) !!}</td>
                         </tr>
                         <tr>
                             <td class="k-lbl">3. {!! $text($label('alpa')) !!}</td>
-                            <td class="k-colon">:</td>
-                            <td class="k-val">{{ $num($data['Alpa'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                            <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Alpa'] ?? '-') }} {!! $text($label('hari')) !!}</td>
                         </tr>
                     </table>
                 </td>
@@ -1088,7 +1170,7 @@
         <tr>
             <td class="ttd-col">
                 <div class="ttd-sig-area" style="height: {{ $sigAreaHeight }}mm;"></div>
-                <div class="signature-line">____________________</div>
+                <div class="signature-line">&nbsp;</div>
                 <div class="ttd-name">&nbsp;</div>
                 <div class="ttd-nip">&nbsp;</div>
             </td>
@@ -1100,7 +1182,7 @@
                              alt="TTD Wali Kelas">
                     @endif
                 </div>
-                <div class="signature-line">____________________</div>
+                <div class="signature-line">&nbsp;</div>
                 <div class="ttd-name"><strong>{!! $text(($isArabic && ! empty($waliNameAr)) ? $waliNameAr : ($waliName ?? '................................')) !!}</strong></div>
                 <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($waliNupy ?? '...................') }}</div>
             </td>
@@ -1120,7 +1202,7 @@
                         @endif
                     </div>
                 </div>
-                <div class="signature-line" style="{{ $isArabic ? '' : 'text-align:left;' }}">____________________</div>
+                <div class="signature-line">&nbsp;</div>
                 <div class="ttd-name"><strong>{!! $text(($isArabic && ! empty($kspNameAr)) ? $kspNameAr : ($principal['display_name'] ?? $studyGroup->school?->principal_full_name ?? '................................')) !!}</strong></div>
                 <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($principal['nupy'] ?? $studyGroup->school?->principal_nupy_display ?? '...................') }}</div>
             </td>
