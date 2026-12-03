@@ -10,7 +10,7 @@
 @section('content')
     @component('components.breadcrumb')
         @slot('li_1') <a href="{{ route('user.laporan.index', ['userId' => $userId]) }}">Laporan</a> @endslot
-        @slot('li_2') Akademik @endslot
+        @slot('li_2') <a href="{{ route('user.laporan.gtk', ['userId' => $userId]) }}">GTK</a> @endslot
         @slot('title') Analisis beban kerja @endslot
     @endcomponent
 
@@ -24,7 +24,7 @@
                 </p>
             </div>
             <div class="lap-head-actions">
-                <form method="POST" action="{{ route('user.laporan.akademik.beban-kerja.jalankan', ['userId' => $userId]) }}">
+                <form method="POST" action="{{ route('user.laporan.gtk.beban-kerja.jalankan', ['userId' => $userId]) }}">
                     @csrf
                     <input type="hidden" name="academic_year_id" value="{{ $academicYear->id ?? '' }}">
                     <button type="submit" class="lap-btn lap-btn-primary" id="btnJalankan">
@@ -34,7 +34,12 @@
             </div>
         </div>
 
-        @include('user.laporan.partials.academic-tabs')
+        @include('user.laporan.partials.tabs', [
+            'tabs' => [
+                ['route' => 'user.laporan.gtk', 'label' => 'Data GTK'],
+                ['route' => 'user.laporan.gtk.beban-kerja', 'label' => 'Beban kerja'],
+            ],
+        ])
 
         @if (session('error'))
             <div class="alert alert-danger">{{ session('error') }}</div>
@@ -45,7 +50,7 @@
 
         <div class="card">
             <div class="card-body">
-                <form method="GET" action="{{ route('user.laporan.akademik.beban-kerja', ['userId' => $userId]) }}" class="lap-filters">
+                <form method="GET" action="{{ route('user.laporan.gtk.beban-kerja', ['userId' => $userId]) }}" class="lap-filters">
                     <div class="lap-field">
                         <label class="form-label" for="lap-ay">Tahun ajaran</label>
                         <select id="lap-ay" name="academic_year_id" class="form-select">

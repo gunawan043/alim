@@ -25,10 +25,10 @@ class AnalisisGtkController extends Controller
      */
     public function bebanKerja(Request $request, string $userId)
     {
-        // Alamat lama (menu Personalia) dialihkan ke halaman laporan agar
+        // Alamat lama (menu Personalia) dialihkan ke tab Laporan GTK agar
         // hanya ada satu tempat dan tab laporan tetap konsisten.
         if ($request->route()?->defaults['legacy_redirect'] ?? false) {
-            return redirect()->route('user.laporan.akademik.beban-kerja', [
+            return redirect()->route('user.laporan.gtk.beban-kerja', [
                 'userId' => $userId,
             ] + $request->query());
         }
@@ -61,7 +61,7 @@ class AnalisisGtkController extends Controller
             $hitungStatus = fn (string $status) => $perMapel->where('status', $status)->count();
         }
 
-        return view('user.laporan.akademik-beban-kerja', [
+        return view('user.laporan.gtk-beban-kerja', [
             'userId' => $userId,
             'run' => $run,
             'academicYear' => $academicYear,
@@ -85,7 +85,7 @@ class AnalisisGtkController extends Controller
 
         // Alamat lama (menu Personalia) dialihkan ke halaman laporan, jadi
         // tujuan setelah menjalankan analisis selalu halaman laporan.
-        $tujuan = 'user.laporan.akademik.beban-kerja';
+        $tujuan = 'user.laporan.gtk.beban-kerja';
 
         if (! $schoolId) {
             return redirect()->route($tujuan, ['userId' => $userId])

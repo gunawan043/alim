@@ -47,3 +47,10 @@
         <i class="ri-team-line"></i><span>Laporan GTK</span>
     </a>
 </li>
+
+<li class="nav-item">
+    <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.laporan.gtk.beban-kerja']) ? ' active' : '' }}"
+       href="{{ route('user.laporan.gtk.beban-kerja', ['userId' => $userId]) }}">
+        <i class="ri-bar-chart-grouped-line"></i><span>Beban Kerja GTK</span>
+    </a>
+</li>

@@ -3507,7 +3507,12 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
 
             // ── ANALISIS GTK ──────────────────────────────────────────
             Route::prefix('analisis-gtk')->name('analisis-gtk.')->group(function () {
-                Route::get('/beban-kerja', [AnalisisGtkController::class, 'bebanKerja'])->name('beban-kerja');
+                Route::get('/beban-kerja', [AnalisisGtkController::class, 'bebanKerja'])
+                    ->name('beban-kerja')
+                    ->defaults('legacy_redirect', true);
+                Route::post('/beban-kerja/jalankan', [AnalisisGtkController::class, 'jalankanAnalisis'])
+                    ->name('beban-kerja.jalankan')
+                    ->defaults('legacy_redirect', true);
                 Route::get('/rasio-ideal', [AnalisisGtkController::class, 'rasioIdeal'])->name('rasio-ideal');
                 Route::get('/proyeksi', [AnalisisGtkController::class, 'proyeksi'])->name('proyeksi');
                 Route::get('/gap', [AnalisisGtkController::class, 'gap'])->name('gap');
@@ -3569,6 +3574,9 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
             Route::get('/laporan/presensi', [UserLaporanController::class, 'presensi'])->name('laporan.presensi');
             Route::get('/laporan/santri', [UserLaporanController::class, 'santri'])->name('laporan.santri');
             Route::get('/laporan/gtk', [UserLaporanController::class, 'gtk'])->name('laporan.gtk');
+            // Analisis beban kerja: tab pada Laporan GTK.
+            Route::get('/laporan/gtk/beban-kerja', [AnalisisGtkController::class, 'bebanKerja'])->name('laporan.gtk.beban-kerja');
+            Route::post('/laporan/gtk/beban-kerja/jalankan', [AnalisisGtkController::class, 'jalankanAnalisis'])->name('laporan.gtk.beban-kerja.jalankan');
             Route::get('/laporan/keuangan', [UserLaporanController::class, 'keuangan'])->name('laporan.keuangan');
             Route::get('/laporan/asrama', [UserLaporanController::class, 'asrama'])->name('laporan.asrama');
             Route::get('/laporan/akademik', [AcademicReportController::class, 'index'])->name('laporan.akademik');

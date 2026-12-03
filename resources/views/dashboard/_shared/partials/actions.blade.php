@@ -33,6 +33,7 @@
         ],
         'personalia' => [
             ['route' => 'user.laporan.gtk', 'label' => 'Laporan GTK', 'icon' => 'ri-team-line'],
+            ['route' => 'user.laporan.gtk.beban-kerja', 'label' => 'Beban kerja GTK', 'icon' => 'ri-bar-chart-grouped-line'],
             ['route' => 'user.humas.announcements.index', 'label' => 'Kelola pengumuman', 'icon' => 'ri-megaphone-line'],
             ['route' => 'user.humas.complaints.index', 'label' => 'Aduan', 'icon' => 'ri-customer-service-2-line'],
         ],

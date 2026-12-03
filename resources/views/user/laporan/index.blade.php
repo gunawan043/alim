@@ -49,6 +49,7 @@
                         ['route' => 'user.laporan.presensi', 'label' => 'Presensi GTK', 'desc' => 'Hadir, terlambat, izin, sakit, dan alpa.'],
                         ['route' => 'user.laporan.santri', 'label' => 'Data santri', 'desc' => 'Daftar santri per rombel dan status.'],
                         ['route' => 'user.laporan.gtk', 'label' => 'Data GTK', 'desc' => 'Nama, jabatan, jenis GTK, dan status kepegawaian.'],
+                        ['route' => 'user.laporan.gtk.beban-kerja', 'label' => 'Beban kerja GTK', 'desc' => 'Jam kebutuhan dibanding jam tersedia per mapel, guru, dan rombel.'],
                         ['route' => 'user.laporan.asrama', 'label' => 'Asrama', 'desc' => 'Penghuni aktif, kapasitas, dan kamar.'],
                     ];
                 @endphp

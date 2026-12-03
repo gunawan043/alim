@@ -68,7 +68,7 @@ class AnalisisBebanKerjaPageTest extends TestCase
     {
         $response = $this->actingAs($this->admin)
             ->withSession(['sa_school_id' => $this->school->id])
-            ->get(route('user.laporan.akademik.beban-kerja', ['userId' => $this->admin->id]));
+            ->get(route('user.laporan.gtk.beban-kerja', ['userId' => $this->admin->id]));
 
         $response->assertOk();
         $response->assertSee('Belum ada hasil analisis');
@@ -79,7 +79,7 @@ class AnalisisBebanKerjaPageTest extends TestCase
     {
         $this->actingAs($this->admin)
             ->withSession(['sa_school_id' => $this->school->id])
-            ->get(route('user.laporan.akademik.beban-kerja', ['userId' => $this->admin->id]))
+            ->get(route('user.laporan.gtk.beban-kerja', ['userId' => $this->admin->id]))
             ->assertOk();
 
         $this->assertSame(0, GtkAnalysisRun::count(), 'Membuka halaman tidak boleh memicu analisis.');
@@ -99,7 +99,7 @@ class AnalisisBebanKerjaPageTest extends TestCase
 
         $response = $this->actingAs($this->admin)
             ->withSession(['sa_school_id' => $this->school->id])
-            ->get(route('user.laporan.akademik.beban-kerja', ['userId' => $this->admin->id]));
+            ->get(route('user.laporan.gtk.beban-kerja', ['userId' => $this->admin->id]));
 
         $response->assertOk();
         $response->assertSee('Matematika');
@@ -115,7 +115,7 @@ class AnalisisBebanKerjaPageTest extends TestCase
 
         $this->actingAs($this->admin)
             ->withSession(['sa_school_id' => $this->school->id])
-            ->get(route('user.laporan.akademik.beban-kerja', ['userId' => $this->admin->id]))
+            ->get(route('user.laporan.gtk.beban-kerja', ['userId' => $this->admin->id]))
             ->assertOk()
             ->assertSee('Belum ada hasil analisis');
     }
@@ -124,11 +124,11 @@ class AnalisisBebanKerjaPageTest extends TestCase
     {
         $response = $this->actingAs($this->admin)
             ->withSession(['sa_school_id' => $this->school->id])
-            ->post(route('user.laporan.akademik.beban-kerja.jalankan', ['userId' => $this->admin->id]), [
+            ->post(route('user.laporan.gtk.beban-kerja.jalankan', ['userId' => $this->admin->id]), [
                 'academic_year_id' => $this->year->id,
             ]);
 
-        $response->assertRedirect(route('user.laporan.akademik.beban-kerja', ['userId' => $this->admin->id, 'academic_year_id' => $this->year->id]));
+        $response->assertRedirect(route('user.laporan.gtk.beban-kerja', ['userId' => $this->admin->id, 'academic_year_id' => $this->year->id]));
 
         $run = GtkAnalysisRun::where('school_id', $this->school->id)->latest('created_at')->first();
         $this->assertNotNull($run, 'Analisis harus berjalan saat tombol ditekan.');
@@ -136,19 +136,31 @@ class AnalisisBebanKerjaPageTest extends TestCase
         $this->assertSame($this->year->id, $run->academic_year_id);
     }
 
-    public function test_tab_beban_kerja_tampil_di_laporan_akademik(): void
+    public function test_tab_beban_kerja_tampil_di_laporan_gtk(): void
     {
         $this->buatRun('completed', [], now());
 
         $response = $this->actingAs($this->admin)
             ->withSession(['sa_school_id' => $this->school->id])
-            ->get(route('user.laporan.akademik.beban-kerja', ['userId' => $this->admin->id]));
+            ->get(route('user.laporan.gtk.beban-kerja', ['userId' => $this->admin->id]));
 
         $response->assertOk();
-        // Tab laporan akademik tetap tampil, termasuk tab beban kerja yang aktif.
-        $response->assertSee('Analisis STS/SAS');
+        // Halaman ini bagian dari Laporan GTK, bukan Analisis Akademik.
+        $response->assertSee('Data GTK');
         $response->assertSee('Beban kerja');
-        $response->assertSee(route('user.laporan.akademik.beban-kerja', ['userId' => $this->admin->id]), false);
+        $response->assertDontSee('Analisis STS/SAS');
+        $response->assertSee(route('user.laporan.gtk.beban-kerja', ['userId' => $this->admin->id]), false);
+    }
+
+    public function test_halaman_data_gtk_punya_tab_beban_kerja(): void
+    {
+        $response = $this->actingAs($this->admin)
+            ->withSession(['sa_school_id' => $this->school->id])
+            ->get(route('user.laporan.gtk', ['userId' => $this->admin->id]));
+
+        $response->assertOk();
+        $response->assertSee('Data GTK');
+        $response->assertSee(route('user.laporan.gtk.beban-kerja', ['userId' => $this->admin->id]), false);
     }
 
     public function test_alamat_lama_mengalihkan_ke_halaman_laporan(): void
@@ -156,7 +168,7 @@ class AnalisisBebanKerjaPageTest extends TestCase
         $this->actingAs($this->admin)
             ->withSession(['sa_school_id' => $this->school->id])
             ->get(route('user.analisis-gtk.beban-kerja', ['userId' => $this->admin->id]))
-            ->assertRedirect(route('user.laporan.akademik.beban-kerja', ['userId' => $this->admin->id]));
+            ->assertRedirect(route('user.laporan.gtk.beban-kerja', ['userId' => $this->admin->id]));
     }
 
     public function test_run_kosong_terbaru_tidak_menutupi_run_yang_punya_hasil(): void
@@ -177,7 +189,7 @@ class AnalisisBebanKerjaPageTest extends TestCase
 
         $response = $this->actingAs($this->admin)
             ->withSession(['sa_school_id' => $this->school->id])
-            ->get(route('user.laporan.akademik.beban-kerja', ['userId' => $this->admin->id]));
+            ->get(route('user.laporan.gtk.beban-kerja', ['userId' => $this->admin->id]));
 
         $response->assertOk();
         $response->assertSee('Matematika');

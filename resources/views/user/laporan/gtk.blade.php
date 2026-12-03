@@ -28,6 +28,13 @@
             </div>
         </div>
 
+        @include('user.laporan.partials.tabs', [
+            'tabs' => [
+                ['route' => 'user.laporan.gtk', 'label' => 'Data GTK'],
+                ['route' => 'user.laporan.gtk.beban-kerja', 'label' => 'Beban kerja'],
+            ],
+        ])
+
         <div class="card">
             <div class="card-body">
                 <form method="GET" action="{{ route('user.laporan.gtk', ['userId' => $userId]) }}" class="lap-filters">
