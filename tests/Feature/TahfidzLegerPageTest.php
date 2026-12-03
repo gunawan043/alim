@@ -334,8 +334,15 @@ class TahfidzLegerPageTest extends TestCase
             ->assertSee('Nilai Rata-rata')->assertSee('Rapor')
             ->assertSee('Total Hafalan')->assertSee('KKM');
 
-        $response->assertSee('SANTRI HALAMAN');
-        $response->assertSee('SANTRI NILAI ROMBEL');
+        // Default halaman w3 = tab Rekap Nilai: tabel isian ada DI DALAM kartu
+        // rekap (satu kartu), bukan tabel terpisah di atasnya.
+        $response->assertSee('id="form-nilai"', false);
+        $response->assertSee('id="tahfidz-table"', false);
+        $this->assertLessThan(
+            strpos($response->getContent(), 'id="form-nilai"'),
+            strpos($response->getContent(), 'id="rekap-tahfidz"'),
+            'Tabel isian harus berada di dalam kartu rekap.',
+        );
 
         // Nilai STS/SAS mentah dari tabel isian terbawa ke rekap.
         $response->assertSee('82');

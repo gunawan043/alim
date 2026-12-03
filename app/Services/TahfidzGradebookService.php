@@ -321,7 +321,6 @@ class TahfidzGradebookService
     {
         $calculator = app(TahfidzGradebookCalculator::class);
         $memberMap = $members->keyBy('student_id');
-        $weights = $book->weights();
         $kkm = $book->kkmScore();
         $saved = 0;
 
@@ -367,10 +366,7 @@ class TahfidzGradebookService
 
             // Angka rapor & status KKM disimpan bersama nilai agar rapor tidak
             // perlu menghitung ulang saat bobot departemen berubah.
-            $score->rapor_sts = $calculator->raporSts($values, $weights);
-            $score->rapor_sas = $calculator->raporSas($values, $weights);
             $score->kkm = $kkm;
-            $score->status_lulus = $calculator->statusFor($score->rapor_sts, $kkm);
 
             $hafalan = $row['total_hafalan'] ?? null;
             if ($hafalan !== null && $hafalan !== '' && is_numeric($hafalan)) {

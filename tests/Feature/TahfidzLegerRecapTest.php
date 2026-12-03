@@ -220,6 +220,82 @@ class TahfidzLegerRecapTest extends TestCase
     }
 
     /**
+     * Hafalan tahfidz berlanjut sampai santri lulus: capaian semester genap
+     * ditambahkan ke halaman yang sudah lulus pada semester ganjil.
+     */
+    public function test_capaian_semester_sebelumnya_dibawa_ke_semester_berikutnya(): void
+    {
+        // Semester genap tahun ajaran yang SAMA (satu baris per semester).
+        $genap = AcademicYear::create([
+            'name' => '2026/2027', 'semester' => 'genap', 'is_active' => false,
+            'start_date' => '2027-01-04', 'end_date' => '2027-06-25',
+        ]);
+
+        // Ganjil: 300 baris = 20 halaman. Genap: 150 baris = 10 halaman.
+        $this->setoran('2026-09-07', ['jumlah_baris' => 300, 'academic_year_id' => $genap->id]);
+        $this->setoran('2027-02-08', ['jumlah_baris' => 150, 'academic_year_id' => $genap->id]);
+
+        $rekap = $this->recap->recapFor(
+            $genap,
+            'genap',
+            [$this->studentId],
+            [$this->studentId => ['name' => 'Santri Leger']],
+            [],
+            ['npt' => 25, 'ziyadah' => 10, 'rabt' => 10, 'tikrar' => 10, 'sts' => 20, 'sas' => 25],
+            null,
+        );
+
+        $row = $rekap['rows'][$this->studentId];
+
+        $this->assertSame(20.0, $row['carried']['pages']);
+        // Capaian = 20 (dibawa) + 10 (semester ini) = 30 halaman.
+        $this->assertSame(30.0, $row['sas']['pages']);
+        $this->assertSame(30.0, $row['sts']['pages']);
+    }
+
+    public function test_target_semester_sebelumnya_ikut_dibawa_untuk_npt(): void
+    {
+        // Semester genap tahun ajaran yang SAMA (satu baris per semester).
+        $genap = AcademicYear::create([
+            'name' => '2026/2027', 'semester' => 'genap', 'is_active' => false,
+            'start_date' => '2027-01-04', 'end_date' => '2027-06-25',
+        ]);
+
+        // Target semester ganjil (Juli–Desember) dan target semester genap.
+        foreach (['ganjil' => [$this->year->id, 60], 'genap' => [$genap->id, 60]] as $semester => [$yearId, $halaman]) {
+            TahfidzStudentTarget::create([
+                'student_id' => $this->studentId,
+                'tahfidz_group_id' => $this->group->id,
+                'academic_year_id' => $yearId,
+                'semester' => $semester,
+                'target_bulan' => 1,
+                'target_halaman' => $halaman,
+                'assigned_by' => $this->group->teacher_id,
+            ]);
+        }
+
+        $this->setoran('2026-09-07', ['jumlah_baris' => 600, 'academic_year_id' => $genap->id]); // 40 halaman
+        $this->setoran('2027-02-08', ['jumlah_baris' => 300, 'academic_year_id' => $genap->id]); // 20
+
+        $rekap = $this->recap->recapFor(
+            $genap,
+            'genap',
+            [$this->studentId],
+            [$this->studentId => ['name' => 'Santri Leger']],
+            [],
+            ['npt' => 25, 'ziyadah' => 10, 'rabt' => 10, 'tikrar' => 10, 'sts' => 20, 'sas' => 25],
+            null,
+        );
+
+        $row = $rekap['rows'][$this->studentId];
+
+        // Target kumulatif 60 + 60 = 120 halaman; capaian 40 + 20 = 60 halaman.
+        $this->assertSame(60.0, $row['carried']['target_pages']);
+        $this->assertSame(60.0, $row['sas']['pages']);
+        $this->assertSame(50.0, $row['sas']['npt']);
+    }
+
+    /**
      * @param  array<string, mixed>  $attributes
      */
     private function setoran(string $date, array $attributes): TahfidzSetoran

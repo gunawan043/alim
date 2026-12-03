@@ -15,28 +15,39 @@ use App\Models\TahfidzGradebookScore;
  * terhadap komponen yang sudah terisi. Alasannya, Ziyadah dan Rabt diisi
  * berkelanjutan sepanjang semester — menuntut keempat kolom terisi
  * sekaligus akan membuat nilai tidak pernah muncul sampai akhir periode.
+ *
+ * Nilai ujian STS/SAS boleh kosong lebih lama lagi: guru sudah mengisi
+ * Ziyadah/Rabt/Tikrar sejak pekan pertama, sedangkan ujian baru ada di
+ * tengah dan akhir semester. Karena itu STS/SAS bersifat opsional — bobotnya
+ * hanya dihitung bila nilainya ada, sehingga nilai berjalan tetap muncul.
  */
 class TahfidzGradebookCalculator
 {
     /** Kolom nilai format tahfidz, dalam urutan tampil. */
     public const KEYS = ['npt', 'ziyadah', 'rabt', 'tikrar', 'sts', 'sas'];
 
+    /** Kolom ujian: boleh kosong sampai ujiannya berlangsung. */
+    public const OPTIONAL_KEYS = ['sts', 'sas'];
+
     /**
      * Terapkan nr_final ke baris nilai (tanpa menyimpan).
      */
     public function apply(TahfidzGradebookScore $score, TahfidzGradebook $book): void
     {
-        $score->nr_final = $this->calculate(
-            [
-                'npt' => $score->npt,
-                'ziyadah' => $score->ziyadah,
-                'rabt' => $score->rabt,
-                'tikrar' => $score->tikrar,
-                'sts' => $score->sts,
-                'sas' => $score->sas,
-            ],
-            $book->weights(),
-        );
+        $values = [
+            'npt' => $score->npt,
+            'ziyadah' => $score->ziyadah,
+            'rabt' => $score->rabt,
+            'tikrar' => $score->tikrar,
+            'sts' => $score->sts,
+            'sas' => $score->sas,
+        ];
+        $weights = $book->weights();
+
+        $score->nr_final = $this->calculate($values, $weights);
+        $score->rapor_sts = $this->raporSts($values, $weights);
+        $score->rapor_sas = $this->raporSas($values, $weights);
+        $score->status_lulus = $this->statusFor($score->rapor_sts, $book->kkmScore());
     }
 
     /**
@@ -104,6 +115,11 @@ class TahfidzGradebookCalculator
             }
 
             if ($weight <= 0) {
+                continue;
+            }
+
+            // Bobot STS/SAS hanya berlaku bila ujiannya sudah dinilai.
+            if (in_array($key, self::OPTIONAL_KEYS, true) && $weightSum <= 0) {
                 continue;
             }
 

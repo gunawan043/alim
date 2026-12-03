@@ -1294,11 +1294,10 @@ class NilaiGuruController extends Controller
     {
         $calculator = app(\App\Services\TahfidzGradebookCalculator::class);
         $template = (new TahfidzGradebook)->forceFill($this->tahfidzRosterWeights($book));
-        $weights = $template->weights();
         $kkm = $this->tahfidzKkmFor($book);
         $saved = 0;
 
-        DB::transaction(function () use ($rows, $roster, $book, $weights, $kkm, $calculator, &$saved) {
+        DB::transaction(function () use ($rows, $roster, $book, $template, $kkm, $calculator, &$saved) {
             foreach ($rows as $studentId => $row) {
                 // Siswa di luar rombel buku ini diabaikan, bukan ditolak massal.
                 if (! $roster->has($studentId)) {
@@ -1335,14 +1334,10 @@ class NilaiGuruController extends Controller
                 $score->fill($values);
                 $score->study_group_id = $book->study_group_id;
                 $score->academic_year_id = $book->academic_year_id;
-                $score->nr_final = $calculator->calculate($values, $weights);
-                // Angka rapor (STS tanpa SAS, SAS saja) dan status KKM ikut
-                // disimpan agar rapor & leger membaca angka yang sama tanpa
-                // menghitung ulang dengan bobot yang mungkin sudah berubah.
-                $score->rapor_sts = $calculator->raporSts($values, $weights);
-                $score->rapor_sas = $calculator->raporSas($values, $weights);
                 $score->kkm = $kkm;
-                $score->status_lulus = $calculator->statusFor($score->rapor_sts, $kkm);
+                // nr_final, rapor STS/SAS, dan status KKM dihitung oleh
+                // kalkulator yang sama dengan buku halaqah.
+                $calculator->apply($score, $template);
 
                 // Total hafalan (halaman ziyadah) boleh diisi guru; bila
                 // dikosongkan, angka yang ada dipertahankan.

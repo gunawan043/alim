@@ -57,6 +57,9 @@ class TahfidzLegerRecap
     /** @var array<string, array<string, mixed>> */
     private array $targetCache = [];
 
+    /** @var array<string, float> */
+    private array $carryCache = [];
+
     public function __construct(
         private readonly QuranPositionService $positions,
         private readonly TahfidzGradebookCalculator $calculator,
@@ -94,8 +97,21 @@ class TahfidzLegerRecap
             ? Carbon::parse($year->end_date)->endOfMonth()
             : $start->copy()->addMonths(11)->endOfMonth();
 
+        // Tahun ajaran yang tercatat hanya setengah tahun (Juli–Desember atau
+        // Januari–Juni) adalah satu semester; genap tidak boleh jatuh ke
+        // tanggal 31 karena tidak ada bulan ke-7 di dalamnya.
+        $spansHalfYear = $start->copy()->addMonths(5)->startOfMonth()->format('Y-m') === $end->copy()->startOfMonth()->format('Y-m');
+
         if ($semester === 'genap') {
+            if ($spansHalfYear) {
+                return [$start, $end];
+            }
+
             return [$start->copy()->addMonths(6)->startOfMonth()->min($end), $end];
+        }
+
+        if ($spansHalfYear) {
+            return [$start, $end];
         }
 
         return [$start, $start->copy()->addMonths(self::SAS_LAST_MONTH_INDEX)->endOfMonth()->min($end)];
@@ -220,8 +236,19 @@ class TahfidzLegerRecap
             $stsAchieved = $this->achievedPages($stsSetorans);
             $sasAchieved = $this->achievedPages($sasSetorans);
 
-            $nptSts = $this->npt($stsAchieved, $target['pages']);
-            $nptSas = $this->npt($sasAchieved, $target['pages']);
+            // Hafalan tahfidz berlanjut sampai santri lulus: capaian semester
+            // ini ditambahkan ke halaman yang sudah lulus di semester-semester
+            // sebelumnya pada tahun ajaran yang sama.
+            $carried = $this->carriedPages($studentId, $year, $semester);
+            $stsTotal = $carried + $stsAchieved;
+            $sasTotal = $carried + $sasAchieved;
+
+            // Target semester berlanjut: bila semester sebelumnya punya target,
+            // NPT membandingkan capaian kumulatif dengan target kumulatif juga.
+            $targetTotal = $target['pages'] + $this->carriedTarget($studentId, $year, $semester);
+
+            $nptSts = $this->npt($stsTotal, $targetTotal);
+            $nptSas = $this->npt($sasTotal, $targetTotal);
 
             $monthlySts = $this->monthlyScore($nrr, $months, self::STS_LAST_MONTH_INDEX);
             $monthlySas = $this->monthlyScore($nrr, $months, self::SAS_LAST_MONTH_INDEX);
@@ -262,9 +289,14 @@ class TahfidzLegerRecap
                 'weeks' => $perWeek,
                 'nrr' => $nrr,
                 'target' => $target,
+                'carried' => [
+                    'pages' => round($carried, 2),
+                    'juz' => $this->pagesToJuz($carried),
+                    'target_pages' => round($this->carriedTarget($studentId, $year, $semester), 2),
+                ],
                 'sts' => [
-                    'pages' => round($stsAchieved, 2),
-                    'juz' => $this->pagesToJuz($stsAchieved),
+                    'pages' => round($stsTotal, 2),
+                    'juz' => $this->pagesToJuz($stsTotal),
                     'npt' => $nptSts,
                     'ziyadah' => $monthlySts['ziyadah'],
                     'rabt' => $monthlySts['rabt'],
@@ -273,8 +305,8 @@ class TahfidzLegerRecap
                     'rapor' => $raporSts,
                 ],
                 'sas' => [
-                    'pages' => round($sasAchieved, 2),
-                    'juz' => $this->pagesToJuz($sasAchieved),
+                    'pages' => round($sasTotal, 2),
+                    'juz' => $this->pagesToJuz($sasTotal),
                     'npt' => $nptSas,
                     'ziyadah' => $monthlySas['ziyadah'],
                     'rabt' => $monthlySas['rabt'],
@@ -441,6 +473,74 @@ class TahfidzLegerRecap
         }
 
         return round(min(100, ($achievedPages / $targetPages) * 100), 2);
+    }
+
+    /**
+     * Halaman ziyadah yang lulus pada semester-semester SEBELUM semester ini
+     * di tahun ajaran yang sama — hafalan tahfidz tidak reset per semester.
+     */
+    public function carriedPages(string $studentId, AcademicYear $year, string $semester): float
+    {
+        $key = 'pages|'.$studentId.'|'.$year->id.'|'.$semester;
+
+        if (array_key_exists($key, $this->carryCache)) {
+            return $this->carryCache[$key];
+        }
+
+        [$start] = $this->periodRange($year, $semester);
+
+        // Setoran sebelum awal periode semester ini (tetap dalam tahun ajaran).
+        $before = TahfidzSetoran::query()
+            ->where('student_id', $studentId)
+            ->where('academic_year_id', $year->id)
+            ->where('setoran_type', 'ziyadah')
+            ->where('status', 'lulus')
+            ->where('setoran_date', '<', $start->toDateString())
+            ->get();
+
+        return $this->carryCache[$key] = $this->achievedPages($before);
+    }
+
+    /**
+     * Target halaman semester-semester sebelumnya pada tahun ajaran yang sama.
+     */
+    public function carriedTarget(string $studentId, AcademicYear $year, string $semester): float
+    {
+        $key = 'target|'.$studentId.'|'.$year->id.'|'.$semester;
+
+        if (array_key_exists($key, $this->carryCache)) {
+            return $this->carryCache[$key];
+        }
+
+        // Semester sebelumnya: ganjil → genap, genap → ganjil. Tahun ajaran
+        // yang tercatat setengah tahun memakai baris yang sama untuk keduanya.
+        $previous = $semester === 'genap' ? ['ganjil'] : ['genap'];
+
+        $pages = (float) TahfidzStudentTarget::query()
+            ->where('student_id', $studentId)
+            ->whereIn('academic_year_id', $this->siblingYearIds($year))
+            ->whereIn('semester', $previous)
+            ->sum('target_halaman');
+
+        return $this->carryCache[$key] = round($pages, 2);
+    }
+
+    /**
+     * Baris tahun ajaran lain dengan nama yang sama — sistem mencatat satu
+     * baris per semester, sehingga "semester sebelumnya" bisa berada di baris
+     * tahun ajaran berbeda (2026/2027 ganjil vs 2026/2027 genap).
+     *
+     * @return array<int, string>
+     */
+    private function siblingYearIds(AcademicYear $year): array
+    {
+        return AcademicYear::query()
+            ->where('name', $year->name)
+            ->pluck('id')
+            ->push($year->id)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
