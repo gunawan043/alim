@@ -15,6 +15,7 @@ use App\Models\Subject;
 use App\Models\SubjectGroup;
 use App\Models\TeachingAssignment;
 use App\Models\User;
+use App\Support\PenugasanMassal;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -79,6 +80,16 @@ final class PermissionRebuildObserver
         };
 
         foreach ($userIds as $userId) {
+            // Penyimpanan penugasan massal (simpan SK, impor) menyentuh
+            // ratusan baris. Rebuild per baris membangun ulang snapshot izin
+            // guru yang sama puluhan kali; tampung dulu, kirim sekali per guru
+            // setelah blok selesai.
+            if (PenugasanMassal::aktif()) {
+                PenugasanMassal::tandaiSnapshotIzin($userId);
+
+                continue;
+            }
+
             BuildSnapshotJob::dispatch($userId)
                 ->onQueue(config('authorization.rebuild_queue.name', 'authorization-rebuild'))
                 ->afterCommit();

@@ -9,7 +9,6 @@ use App\Events\Boarding\LeaveApproved;
 use App\Events\Boarding\LeaveReturned;
 use App\Events\Boarding\RoomDamageReported;
 use App\Events\GoodsReceived;
-use App\Events\GtkProfileUpdated;
 use App\Events\InvoiceApproved;
 use App\Events\PoAccepted;
 use App\Events\PoDelivered;
@@ -51,7 +50,6 @@ use App\Events\StudentMutatedIn;
 use App\Events\StudentMutatedOut;
 use App\Events\StudentPromoted;
 use App\Events\StudentStatusChanged;
-use App\Events\StudyGroupSubjectChanged;
 use App\Events\SubjectAssignedToStudyGroup;
 use App\Events\TeachingAssignmentChanged;
 use App\Events\VendorRated;
@@ -98,7 +96,6 @@ use App\Listeners\Sarpras\NotifyWorkOrderLifecycle;
 use App\Listeners\Sarpras\PersistVendorEvaluationSnapshot;
 use App\Listeners\Sarpras\RecordAssetScanAnalytics;
 use App\Listeners\SyncStudentRombelAfterLifecycle;
-use App\Listeners\TriggerGtkWorkloadRecalculation;
 use App\Listeners\TriggerMaintenanceAutomation;
 use App\Listeners\NotifyOnCriticalAssetEvents;
 use App\Listeners\UpdateAssetCondition;
@@ -124,17 +121,12 @@ class EventServiceProvider extends ServiceProvider
             ProvisionStudentAcademicDataListener::class,
         ],
 
-        GtkProfileUpdated::class => [
-            [TriggerGtkWorkloadRecalculation::class, 'handleGtkProfileUpdated'],
-        ],
-
-        TeachingAssignmentChanged::class => [
-            [TriggerGtkWorkloadRecalculation::class, 'handleTeachingAssignmentChanged'],
-        ],
-
-        StudyGroupSubjectChanged::class => [
-            [TriggerGtkWorkloadRecalculation::class, 'handleStudyGroupSubjectChanged'],
-        ],
+        // Analisis beban kerja TIDAK lagi dipicu otomatis oleh perubahan
+        // guru, penugasan, atau mapel-rombel. Analisis bersifat laporan dan
+        // berat; dulu setiap simpanan SK menjalankannya ratusan kali
+        // sehingga server jenuh. Analisis kini hanya berjalan atas
+        // permintaan dari halaman Analisis Beban Kerja
+        // (lihat App\Http\Controllers\Personalia\AnalisisGtkController).
 
         SubjectAssignedToStudyGroup::class => [
             ProvisionStudyGroupSubjectAcademicStructure::class,
