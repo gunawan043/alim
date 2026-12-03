@@ -43,7 +43,7 @@
         $addLink(true, 'user.jadwal-kbm.for-teacher', 'Jadwal Mengajar', 'ri-time-line', 'warning', ['teacherId' => $userId]);
         $addLink(! $isTahfidzDashboard && $canOpenJurnal, 'user.kurikulum.realisasi.index', 'Jurnal Pembelajaran', 'ri-article-line', 'secondary');
         $addLink(! $isTahfidzDashboard, 'user.bank-soal.index', 'Bank Soal', 'ri-file-edit-line', 'purple');
-        $addLink($isTahfidzDashboard, 'user.tahfidz.setoran.create', 'Input Setoran', 'ri-add-box-line', 'success');
+        $addLink($isTahfidzDashboard, 'user.tahfidz.input.index', 'Input Setoran', 'ri-add-box-line', 'success');
         $addLink($isTahfidzDashboard, 'user.tahfidz.monitoring.index', 'Monitoring Tahfidz', 'ri-line-chart-line', 'warning');
         $addLink($isWaliDashboard, 'user.absensi.harian.index', 'Absensi Kelas', 'ri-calendar-check-line', 'secondary');
         $addLink($isWaliDashboard, 'user.students.index', 'Data Santri Kelas', 'ri-group-line', 'info');

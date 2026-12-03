@@ -7,61 +7,121 @@
 
     @if($errors->any())<div class="alert alert-danger"><strong>Periksa data tindak lanjut.</strong><ul class="mb-0 mt-1">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
-    <div class="card">
-        <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between gap-2">
-            <div>
-                <h5 class="card-title mb-1">{{ $student->name }}</h5>
-                <div class="text-muted small">{{ $student->nis }} · {{ $student->currentClassHistory?->studyGroup?->name ?? $member->group?->studyGroup?->name ?? '—' }} · {{ $student->school?->name }}</div>
-                <div class="small mt-1">Halaqah: <strong>{{ $member->group?->name }}</strong> · Guru: {{ $member->group?->teacher?->name ?? '—' }}</div>
-            </div>
-            <div class="d-flex gap-2">
-                <a href="{{ route('user.tahfidz.input.index', ['userId'=>$userId,'student_id'=>$student->id]) }}" class="btn btn-success"><i class="ri-add-line me-1"></i>Input Hafalan</a>
-                <a href="{{ url()->previous() }}" class="btn btn-light">Kembali</a>
+    @php
+        $kelas = $student->currentClassHistory?->studyGroup?->name ?? $member->group?->studyGroup?->name ?? '—';
+        $inisial = collect(explode(' ', trim($student->name)))->filter()->take(2)
+            ->map(fn ($kata) => mb_strtoupper(mb_substr($kata, 0, 1)))->implode('');
+        // Ambang sama dengan layanan analisis: >=60 kritis, >=35 waspada, sisanya aman.
+        $skorRisiko = (int) $analysis['risk_score'];
+        $risikoWarna = $skorRisiko >= 60 ? 'danger' : ($skorRisiko >= 35 ? 'warning' : 'success');
+        $risiko = $analysis['risk_label'];
+    @endphp
+
+    <style>
+        .santri-hero { border: 1px solid #e3e6ea; border-radius: .5rem; background: #fff; overflow: hidden; }
+        .santri-hero__bar { height: 3px; background: var(--alim-navy, #00416c); }
+        .santri-hero__avatar { width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #00416c; color: #fff; font-size: 1.05rem; font-weight: 600; letter-spacing: .02em; flex-shrink: 0; }
+        .santri-hero__meta { display: flex; flex-wrap: wrap; gap: .35rem 1rem; font-size: .8125rem; color: #6b7280; }
+        .santri-hero__meta span { display: inline-flex; align-items: center; gap: .3rem; }
+        .santri-stat { border: 1px solid #e3e6ea; border-radius: .5rem; background: #fff; padding: 1rem 1.1rem; height: 100%; }
+        .santri-stat__label { font-size: .6875rem; letter-spacing: .06em; text-transform: uppercase; color: #8a94a6; margin-bottom: .25rem; }
+        .santri-stat__value { font-size: 1.5rem; font-weight: 600; color: #1f2a44; line-height: 1.2; }
+        .santri-stat__note { font-size: .75rem; color: #8a94a6; margin-top: .15rem; }
+        .santri-section { border: 1px solid #e3e6ea; border-radius: .5rem; background: #fff; }
+        .santri-section__head { padding: .85rem 1.1rem; border-bottom: 1px solid #eef0f3; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+        .santri-section__title { font-size: .9375rem; font-weight: 600; color: #1f2a44; margin: 0; }
+        .santri-section__desc { font-size: .75rem; color: #8a94a6; margin: .1rem 0 0; }
+        .santri-find { font-size: .8125rem; color: #5b6472; display: flex; gap: .45rem; align-items: flex-start; margin-bottom: .35rem; }
+        .santri-find::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--alim-gold, #ffae01); margin-top: .45rem; flex-shrink: 0; }
+        .santri-find--kosong::before { background: #16a34a; }
+        .santri-juz { display: flex; flex-wrap: wrap; gap: .4rem; }
+        .santri-juz__item { border: 1px solid #e3e6ea; border-radius: .375rem; padding: .3rem .55rem; font-size: .75rem; color: #5b6472; }
+        .santri-juz__item--tuntas { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
+        .santri-kosong { padding: 2rem 1rem; text-align: center; color: #8a94a6; font-size: .8125rem; }
+        @media (max-width: 575.98px) {
+            .santri-hero__actions .btn { flex: 1 1 auto; }
+        }
+    </style>
+
+    <div class="santri-hero mb-3">
+        <div class="santri-hero__bar"></div>
+        <div class="p-3 p-md-4">
+            <div class="d-flex flex-wrap align-items-start gap-3">
+                <div class="santri-hero__avatar">{{ $inisial ?: 'S' }}</div>
+                <div class="flex-grow-1 min-w-0">
+                    <h5 class="mb-1 fw-semibold" style="color:#1f2a44;">{{ $student->name }}</h5>
+                    <div class="santri-hero__meta">
+                        <span><i class="ri-hashtag"></i>{{ $student->nis ?? '—' }}</span>
+                        <span><i class="ri-graduation-cap-line"></i>{{ $kelas }}</span>
+                        <span><i class="ri-building-line"></i>{{ $student->school?->name ?? '—' }}</span>
+                        <span><i class="ri-team-line"></i>Halaqah {{ $member->group?->name ?? '—' }}</span>
+                        <span><i class="ri-user-line"></i>{{ $member->group?->teacher?->name ?? 'Belum ada guru' }}</span>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2 santri-hero__actions">
+                    <a href="{{ route('user.tahfidz.input.index', ['userId'=>$userId,'student_id'=>$student->id]) }}" class="btn btn-primary"><i class="ri-add-line me-1"></i>Input Hafalan</a>
+                    <a href="{{ url()->previous() }}" class="btn btn-light border">Kembali</a>
+                </div>
             </div>
         </div>
     </div>
 
-    <div class="row tahfidz-stat mt-1">
+    <div class="row g-3 mb-3">
         @foreach([
-            ['Setoran', $stats['setoran'], 'ri-file-list-3-line', 'primary', $stats['verified'].' terverifikasi'],
-            ['Juz Selesai', $stats['juz'], 'ri-check-double-line', 'success', 'Ziyadah + tasmi'],
-            ['Rata Nilai', $stats['average'] !== null ? number_format((float) $stats['average'], 2) : '—', 'ri-bar-chart-line', 'info', 'Setoran terverifikasi'],
-            ['Capaian Target', $stats['target'] !== null ? number_format((float) $stats['target'], 1).'%' : '—', 'ri-focus-3-line', 'warning', $stats['certificates'].' syahadah'],
-        ] as [$label, $value, $icon, $color, $note])
-            <div class="col-xl-3 col-md-6"><div class="card card-animate"><div class="card-body py-3">
-                <div class="d-flex align-items-center gap-2 mb-2">
-                    <div class="avatar-sm flex-shrink-0"><span class="avatar-title bg-{{ $color }}-subtle rounded fs-2"><i class="{{ $icon }} text-{{ $color }}"></i></span></div>
-                    <div class="flex-grow-1"><p class="text-uppercase fw-medium text-muted mb-0 stat-label">{{ $label }}</p><h3 class="fw-bold ff-secondary mb-0">{{ $value }}</h3></div>
+            ['Setoran', $stats['setoran'], $stats['verified'].' terverifikasi'],
+            ['Juz selesai', $stats['juz'], 'Ziyadah dan tasmi’'],
+            ['Rata nilai', $stats['average'] !== null ? number_format((float) $stats['average'], 2) : '—', 'Setoran terverifikasi'],
+            ['Capaian target', $stats['target'] !== null ? number_format((float) $stats['target'], 1).'%' : '—', $stats['certificates'].' syahadah'],
+        ] as [$label, $nilai, $catatan])
+            <div class="col-xl-3 col-md-6">
+                <div class="santri-stat">
+                    <div class="santri-stat__label">{{ $label }}</div>
+                    <div class="santri-stat__value">{{ $nilai }}</div>
+                    <div class="santri-stat__note">{{ $catatan }}</div>
                 </div>
-                <p class="text-muted mb-0 stat-label">{{ $note }}</p>
-            </div></div></div>
+            </div>
         @endforeach
     </div>
 
-    <div class="card mt-3">
-        <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div><h5 class="card-title mb-0"><i class="ri-pulse-line text-primary me-1"></i>Analisis Risiko Hafalan</h5><p class="text-muted mb-0 small">Dihitung dari frekuensi setoran, tren nilai, target, dan mutaba’ah.</p></div>
+    <div class="santri-section mb-3">
+        <div class="santri-section__head">
+            <div>
+                <h6 class="santri-section__title">Analisis risiko hafalan</h6>
+                <p class="santri-section__desc">Dihitung dari frekuensi setoran, tren nilai, target, dan mutaba’ah.</p>
+            </div>
             <div class="d-flex align-items-center gap-2">
-                <span class="badge bg-{{ $analysis['risk_color'] }}-subtle text-{{ $analysis['risk_color'] }} fs-13">{{ $analysis['risk_label'] }} · {{ $analysis['risk_score'] }}/100</span>
-                <button type="button" class="btn btn-primary btn-sm" onclick="openInterventionModal()"><i class="ri-add-line me-1"></i>Buat Tindak Lanjut</button>
+                <span class="badge bg-{{ $risikoWarna }}-subtle text-{{ $risikoWarna }}">{{ $risiko }} · {{ $analysis['risk_score'] }}/100</span>
+                <button type="button" class="btn btn-primary btn-sm" onclick="openInterventionModal()"><i class="ri-add-line me-1"></i>Buat tindak lanjut</button>
             </div>
         </div>
-        <div class="card-body">
+        <div class="p-3">
             <div class="row g-3">
-                <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="text-muted small">Setoran 7 / 30 Hari</div><div class="fw-bold fs-5">{{ $analysis['count_7'] }} / {{ $analysis['count_30'] }}</div><div class="text-muted small">Terakhir {{ $analysis['days_since_last'] !== null ? $analysis['days_since_last'].' hari lalu' : 'belum ada' }}</div></div></div>
-                <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="text-muted small">Rata-rata Nilai</div><div class="fw-bold fs-5">{{ $analysis['average'] !== null ? number_format($analysis['average'], 2) : '—' }}</div><div class="text-muted small">{{ $analysis['low_scores'] }} nilai &lt; 70 · {{ $analysis['repeat_count'] }} ulang</div></div></div>
-                <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="text-muted small">Capaian Target</div><div class="fw-bold fs-5">{{ $analysis['target_percent'] !== null ? number_format($analysis['target_percent'], 1).'%' : '—' }}</div><div class="text-muted small">{{ $analysis['juz_completed'] }} juz selesai</div></div></div>
-                <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="text-muted small">Mutaba’ah</div><div class="fw-bold fs-5">{{ $analysis['last_mutabaah'] ? \Carbon\Carbon::parse($analysis['last_mutabaah'])->format('d/m/Y') : '—' }}</div><div class="text-muted small">{{ $analysis['mutabaah_days'] !== null ? $analysis['mutabaah_days'].' hari lalu' : 'belum ada' }}</div></div></div>
+                <div class="col-6 col-md-3"><div class="santri-stat"><div class="santri-stat__label">Setoran 7 / 30 hari</div><div class="santri-stat__value">{{ $analysis['count_7'] }} / {{ $analysis['count_30'] }}</div><div class="santri-stat__note">Terakhir {{ $analysis['days_since_last'] !== null ? $analysis['days_since_last'].' hari lalu' : 'belum ada' }}</div></div></div>
+                <div class="col-6 col-md-3"><div class="santri-stat"><div class="santri-stat__label">Rata-rata nilai</div><div class="santri-stat__value">{{ $analysis['average'] !== null ? number_format($analysis['average'], 2) : '—' }}</div><div class="santri-stat__note">{{ $analysis['low_scores'] }} nilai &lt; 70 · {{ $analysis['repeat_count'] }} ulang</div></div></div>
+                <div class="col-6 col-md-3"><div class="santri-stat"><div class="santri-stat__label">Capaian target</div><div class="santri-stat__value">{{ $analysis['target_percent'] !== null ? number_format($analysis['target_percent'], 1).'%' : '—' }}</div><div class="santri-stat__note">{{ $analysis['juz_completed'] }} juz selesai</div></div></div>
+                <div class="col-6 col-md-3"><div class="santri-stat"><div class="santri-stat__label">Mutaba’ah</div><div class="santri-stat__value">{{ $analysis['last_mutabaah'] ? \Carbon\Carbon::parse($analysis['last_mutabaah'])->format('d/m/Y') : '—' }}</div><div class="santri-stat__note">{{ $analysis['mutabaah_days'] !== null ? $analysis['mutabaah_days'].' hari lalu' : 'belum ada' }}</div></div></div>
             </div>
-            <div class="row g-3 mt-1">
-                <div class="col-lg-6"><div class="fw-semibold mb-2"><i class="ri-error-warning-line text-warning me-1"></i>Temuan</div>@forelse($analysis['reasons'] as $reason)<div class="small mb-1">• {{ $reason }}</div>@empty<div class="small text-success">Tidak ada temuan risiko.</div>@endforelse</div>
-                <div class="col-lg-6"><div class="fw-semibold mb-2"><i class="ri-lightbulb-line text-success me-1"></i>Saran Tindakan</div>@foreach($analysis['recommendations'] as $recommendation)<div class="small mb-1">• {{ $recommendation }}</div>@endforeach</div>
+            <div class="row g-3 mt-2">
+                <div class="col-lg-6">
+                    <div class="fw-semibold small mb-2" style="color:#1f2a44;">Temuan</div>
+                    @forelse($analysis['reasons'] as $reason)
+                        <div class="santri-find">{{ $reason }}</div>
+                    @empty
+                        <div class="santri-find santri-find--kosong">Tidak ada temuan risiko.</div>
+                    @endforelse
+                </div>
+                <div class="col-lg-6">
+                    <div class="fw-semibold small mb-2" style="color:#1f2a44;">Saran tindakan</div>
+                    @foreach($analysis['recommendations'] as $recommendation)
+                        <div class="santri-find">{{ $recommendation }}</div>
+                    @endforeach
+                </div>
             </div>
         </div>
     </div>
 
-    <div class="card mt-3">
-        <div class="card-header border-bottom-dashed d-flex justify-content-between align-items-center"><h5 class="card-title mb-0"><i class="ri-task-line text-primary me-1"></i>Tindak Lanjut</h5><span class="badge bg-primary-subtle text-primary">{{ $interventions->where('status','open')->count() }} berjalan</span></div>
+    <div class="santri-section mb-3">
+        <div class="santri-section__head"><h6 class="santri-section__title">Tindak lanjut</h6><span class="badge bg-primary-subtle text-primary">{{ $interventions->where('status','open')->count() }} berjalan</span></div>
         <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead class="table-light"><tr><th>Jenis</th><th>Catatan</th><th>Batas</th><th>Status</th><th class="text-end">Aksi</th></tr></thead><tbody>
             @forelse($interventions as $intervention)
                 <tr><td>{{ $intervention->type_label }}<div class="text-muted small">{{ $intervention->assignedTo?->name }}</div></td><td class="small">{{ \Illuminate\Support\Str::limit($intervention->notes, 90) }}</td><td>{{ $intervention->due_date?->format('d/m/Y') ?? '—' }}</td><td><span class="badge {{ $intervention->status==='open' ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' }}">{{ $intervention->status_label }}</span></td><td class="text-end">@if($intervention->status==='open')<form method="POST" action="{{ route('user.tahfidz.interventions.complete', ['userId'=>$userId,'interventionId'=>$intervention->id]) }}">@csrf<button class="btn btn-sm btn-outline-success" title="Tandai selesai"><i class="ri-check-line"></i></button></form>@endif</td></tr>
@@ -69,26 +129,26 @@
         </tbody></table></div>
     </div>
 
-    <div class="row g-3 mt-1">
+    <div class="row g-3 mb-3">
         <div class="col-lg-7">
-            <div class="card h-100">
-                <div class="card-header border-bottom-dashed"><h5 class="card-title mb-0"><i class="ri-line-chart-line text-primary me-1"></i>Progres Juz</h5></div>
+            <div class="santri-section h-100">
+                <div class="santri-section__head"><h6 class="santri-section__title">Progres juz</h6></div>
                 <div class="card-body">
                     @if($progress->isNotEmpty())
-                        <div class="d-flex flex-wrap gap-2">
+                        <div class="santri-juz">
                             @foreach($progress as $row)
-                                <span class="badge {{ in_array($row->status, ['selesai_ziyadah','sudah_tasmi'], true) ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' }}" title="{{ $row->halaman_completed }}/{{ $row->total_halaman_juz }} halaman">J{{ $row->juz_number }} · {{ number_format((float) $row->percentage, 0) }}%</span>
+                                <span class="santri-juz__item {{ in_array($row->status, ['selesai_ziyadah','sudah_tasmi'], true) ? 'santri-juz__item--tuntas' : '' }}" title="{{ $row->halaman_completed }}/{{ $row->total_halaman_juz }} halaman">Juz {{ $row->juz_number }} · {{ number_format((float) $row->percentage, 0) }}%</span>
                             @endforeach
                         </div>
                     @else
-                        <p class="text-muted mb-0">Belum ada progres juz.</p>
+                        <div class="santri-kosong">Belum ada progres juz.</div>
                     @endif
                 </div>
             </div>
         </div>
         <div class="col-lg-5">
-            <div class="card h-100">
-                <div class="card-header border-bottom-dashed"><h5 class="card-title mb-0"><i class="ri-focus-3-line text-primary me-1"></i>Target Terakhir</h5></div>
+            <div class="santri-section h-100">
+                <div class="santri-section__head"><h6 class="santri-section__title">Target terakhir</h6></div>
                 <div class="card-body">
                     @if($targets->isNotEmpty())
                         @php $target = $targets->last(); @endphp
@@ -99,15 +159,15 @@
                             <div class="col-6"><div class="text-muted small">Hadits</div><div class="fw-semibold">{{ $target->target_hadits ?? 0 }}</div></div>
                         </div>
                     @else
-                        <p class="text-muted mb-0">Target belum diatur.</p>
+                        <div class="santri-kosong">Target belum diatur.</div>
                     @endif
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="card mt-3">
-        <div class="card-header border-bottom-dashed d-flex justify-content-between align-items-center"><h5 class="card-title mb-0"><i class="ri-history-line text-primary me-1"></i>Riwayat Setoran</h5><span class="badge bg-primary-subtle text-primary">{{ $history->count() }}</span></div>
+    <div class="santri-section mb-3">
+        <div class="santri-section__head"><h6 class="santri-section__title">Riwayat setoran</h6><span class="badge bg-primary-subtle text-primary">{{ $history->count() }}</span></div>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0 tahfidz-table">
                 <thead class="table-light"><tr><th>Tanggal</th><th>Jenis</th><th>Materi</th><th class="text-center">Halaman</th><th class="text-center">Nilai</th><th>Status</th><th>Verifikasi</th><th>Guru</th><th class="text-end">Aksi</th></tr></thead>
@@ -124,7 +184,7 @@
                             <td class="small">{{ $setoran->teacher?->name }}</td>
                             <td class="text-end">
                                 @if($setoran->verification_status !== 'verified' || $setoran->verification_notes === 'auto-verified')
-                                    <a href="{{ route('user.tahfidz.setoran.edit', ['userId'=>$userId,'id'=>$setoran->id,'return_to'=>'detail']) }}" class="btn btn-sm btn-outline-warning" title="Edit setoran"><i class="ri-edit-line"></i></a>
+                                    <a href="{{ route('user.tahfidz.input.index', ['userId'=>$userId,'student_id'=>$setoran->student_id ?? $selected->id ?? '', 'edit'=>$setoran->id]) }}" class="btn btn-sm btn-outline-warning" title="Edit setoran"><i class="ri-edit-line"></i></a>
                                 @else
                                     <span class="text-muted small">Terkunci</span>
                                 @endif
@@ -138,10 +198,10 @@
         </div>
     </div>
 
-    <div class="row g-3 mt-1">
+    <div class="row g-3">
         <div class="col-lg-6">
-            <div class="card h-100">
-                <div class="card-header border-bottom-dashed"><h5 class="card-title mb-0"><i class="ri-calendar-check-line text-primary me-1"></i>Mutaba’ah Terakhir</h5></div>
+            <div class="santri-section h-100">
+                <div class="santri-section__head"><h6 class="santri-section__title">Mutaba’ah terakhir</h6></div>
                 <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead class="table-light"><tr><th>Tanggal</th><th class="text-center">Tilawah</th><th class="text-center">Tikror</th><th>Catatan</th></tr></thead><tbody>
                     @forelse($mutabaah as $record)
                         <tr><td>{{ $record->record_date?->format('d/m/Y') }}</td><td class="text-center">{{ $record->tilawah_halaman }}</td><td class="text-center">{{ $record->tikror_mandiri_halaman }}</td><td class="small text-muted">{{ \Illuminate\Support\Str::limit($record->catatan_musyrif, 60) }}</td></tr>
@@ -150,8 +210,8 @@
             </div>
         </div>
         <div class="col-lg-6">
-            <div class="card h-100">
-                <div class="card-header border-bottom-dashed"><h5 class="card-title mb-0"><i class="ri-award-line text-primary me-1"></i>Tasmi’ & Syahadah</h5></div>
+            <div class="santri-section h-100">
+                <div class="santri-section__head"><h6 class="santri-section__title">Tasmi’ dan syahadah</h6></div>
                 <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead class="table-light"><tr><th>Sesi</th><th class="text-center">Nilai</th><th>Predikat</th><th>Syahadah</th></tr></thead><tbody>
                     @forelse($tasmi as $participant)
                         <tr><td>{{ $participant->session?->session_name }}</td><td class="text-center">{{ $participant->score?->nilai_akhir !== null ? number_format((float) $participant->score->nilai_akhir, 2) : '—' }}</td><td>{{ $participant->score?->predikat_label ?? '—' }}</td><td>@if($participant->certificate)<a href="{{ route('user.tahfidz.tasmi.certificate.print', ['userId'=>$userId,'certificateId'=>$participant->certificate->id]) }}" target="_blank" class="small">{{ $participant->certificate->certificate_number }}</a>@else<span class="text-muted small">Belum</span>@endif</td></tr>

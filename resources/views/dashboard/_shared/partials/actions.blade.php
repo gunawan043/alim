@@ -24,7 +24,7 @@
             ['route' => 'user.uks.health-metrics.dashboard', 'label' => 'Metrik kesehatan', 'icon' => 'ri-bar-chart-line'],
         ],
         'tahfidz' => [
-            ['route' => 'user.tahfidz.setoran.create', 'label' => 'Input setoran', 'icon' => 'ri-add-box-line'],
+            ['route' => 'user.tahfidz.input.index', 'label' => 'Input setoran', 'icon' => 'ri-add-box-line'],
             ['route' => 'user.tahfidz.setoran.index', 'label' => 'Riwayat setoran', 'icon' => 'ri-book-2-line'],
         ],
         'keuangan' => [

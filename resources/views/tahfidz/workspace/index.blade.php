@@ -99,7 +99,7 @@
                             <td class="text-end">
                                 <div class="btn-group btn-group-sm">
                                     <a href="{{ route('user.tahfidz.attendance.index', ['userId' => $userId, 'group_id' => $group->id, 'tab' => 'input']) }}" class="btn btn-primary" title="Absensi"><i class="ri-calendar-check-line"></i><span class="d-none d-xl-inline ms-1">Absensi</span></a>
-                                    <a href="{{ route('user.tahfidz.setoran.create', ['userId' => $userId, 'group_id' => $group->id]) }}" class="btn btn-outline-primary" title="Input Setoran"><i class="ri-add-line"></i></a>
+                                    <a href="{{ route('user.tahfidz.input.index', ['userId' => $userId, 'group_id' => $group->id]) }}" class="btn btn-outline-primary" title="Input Setoran"><i class="ri-add-line"></i></a>
                                     <a href="{{ route('user.tahfidz.mutabaah.index', ['userId' => $userId, 'group_id' => $group->id]) }}" class="btn btn-outline-primary" title="Mutaba’ah"><i class="ri-calendar-todo-line"></i></a>
                                     <a href="{{ route('user.tahfidz.halaqah.show', ['userId' => $userId, 'id' => $group->id]) }}" class="btn btn-outline-secondary" title="Detail Halaqah"><i class="ri-eye-line"></i></a>
                                 </div>

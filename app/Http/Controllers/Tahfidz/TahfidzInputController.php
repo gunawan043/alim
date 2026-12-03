@@ -40,9 +40,15 @@ class TahfidzInputController extends Controller
                 $member->student_id => $member->group?->studyGroup?->name ?? $member->group?->name ?? '—',
             ]);
 
-        // Tabel utama hanya menampilkan santri di halaqah guru yang sedang login.
+        // Tabel utama menampilkan santri halaqah guru. Bila halaman dibuka
+        // dari sebuah halaqah tertentu (group_id), tabel dibatasi halaqah itu.
+        $selectedGroupId = $request->input('group_id');
+        $tabelGroupIds = $selectedGroupId && $ownGroupIds->contains($selectedGroupId)
+            ? collect([$selectedGroupId])
+            : $ownGroupIds;
+
         $members = TahfidzGroupMember::with(['student:id,name,nis,school_id', 'group:id,name,school_id'])
-            ->whereIn('tahfidz_group_id', $ownGroupIds)
+            ->whereIn('tahfidz_group_id', $tabelGroupIds)
             ->when($academicYear, fn ($query) => $query->where('academic_year_id', $academicYear->id))
             ->where('status', 'aktif')
             ->get()
@@ -72,6 +78,7 @@ class TahfidzInputController extends Controller
         $progress = collect();
         $recap = null;
         $canInput = false;
+        $editSetoran = null;
 
         if ($request->filled('student_id')) {
             $selected = Student::find($request->input('student_id'));
@@ -88,15 +95,23 @@ class TahfidzInputController extends Controller
                 ->when($academicYear, fn ($query) => $query->where('academic_year_id', $academicYear->id))
                 ->first();
 
-            if (! $selectedMember) {
+            // Guru pengganti: santri boleh berasal dari halaqah lain, dan
+            // santri yang belum punya halaqah pun tetap bisa diinput. Setoran
+            // seperti itu tersimpan dengan halaqah kosong.
+            $isSubstitute = $selectedMember === null
+                || ! $ownGroupIds->contains($selectedMember->tahfidz_group_id);
+
+            if ($selectedMember && ! $this->access->canViewGroup($request->user(), $selectedMember->group)
+                && ! $this->bolehGuruPengganti($request, $selected)) {
                 return redirect()
                     ->route('user.tahfidz.input.index', ['userId' => $userId])
                     ->with('error', 'Santri belum terdaftar dalam halaqah pada satuan pendidikan ini.');
             }
 
-            $selectedGroup = $selectedMember->group;
-            $isSubstitute = ! $ownGroupIds->contains($selectedGroup->id);
-            $canInput = $this->access->canInputSetoran($request->user(), $selectedGroup);
+            $selectedGroup = $selectedMember?->group;
+            $canInput = $selectedGroup
+                ? $this->access->canInputSetoran($request->user(), $selectedGroup)
+                : $this->bolehGuruPengganti($request, $selected);
 
             $history = TahfidzSetoran::with(['teacher:id,name', 'verifier:id,name'])
                 ->where('student_id', $selected->id)
@@ -107,7 +122,7 @@ class TahfidzInputController extends Controller
                 ->get();
             $lastSetoran = $history->first();
             $target = TahfidzStudentTarget::where('student_id', $selected->id)
-                ->where('tahfidz_group_id', $selectedGroup->id)
+                ->when($selectedGroup, fn ($query) => $query->where('tahfidz_group_id', $selectedGroup->id))
                 ->when($academicYear, fn ($query) => $query->where('academic_year_id', $academicYear->id))
                 ->orderByDesc('target_bulan')
                 ->first();
@@ -119,12 +134,25 @@ class TahfidzInputController extends Controller
                 ->when($academicYear, fn ($query) => $query->where('academic_year_id', $academicYear->id))
                 ->orderByDesc('semester')
                 ->first();
+
+            // Mode ubah: setoran yang belum terkunci dibuka di form yang sama,
+            // bukan di halaman form terpisah.
+            if ($request->filled('edit') && $canInput) {
+                $ubah = TahfidzSetoran::where('student_id', $selected->id)
+                    ->whereKey($request->input('edit'))
+                    ->first();
+
+                // Hanya setoran yang boleh diubah (bukan hasil verifikasi manual).
+                if ($ubah && ($ubah->verification_status !== 'verified' || $ubah->verification_notes === 'auto-verified')) {
+                    $editSetoran = $ubah;
+                }
+            }
         }
 
         return view('tahfidz.input.index', compact(
             'userId', 'academicYear', 'ownGroups', 'schoolGroups', 'members', 'schoolStudents', 'studentClassMap', 'surahs',
             'selected', 'selectedMember', 'selectedGroup', 'isSubstitute', 'history',
-            'lastSetoran', 'target', 'progress', 'recap', 'canInput', 'presenceToday'
+            'lastSetoran', 'target', 'progress', 'recap', 'canInput', 'presenceToday', 'editSetoran'
         ));
     }
 
@@ -180,6 +208,34 @@ class TahfidzInputController extends Controller
             403,
             'Anda tidak berwenang menginput hafalan tahfidz.'
         );
+    }
+
+    /**
+     * Apakah guru ini boleh mencatat setoran santri di luar halaqahnya.
+     *
+     * Aturannya mengikuti kewenangan guru pengganti yang sudah dipakai pada
+     * setoran per halaqah: guru Tahfidz, koordinator, dan pimpinan sekolah —
+     * semuanya dibatasi pada santri dari satuan pendidikan yang sama.
+     */
+    private function bolehGuruPengganti(Request $request, Student $student): bool
+    {
+        $user = $request->user();
+
+        if ($this->access->canViewAllSchools($user)) {
+            return true;
+        }
+
+        $bolehPeran = $this->access->isTahfidzTeacher($user)
+            || $this->access->isSchoolCoordinator($user, $this->schoolId($request))
+            || $this->access->isSchoolLeader($user);
+
+        if (! $bolehPeran) {
+            return false;
+        }
+
+        $sekolahGuru = $this->access->schoolIdFor($user);
+
+        return $sekolahGuru !== null && (string) $student->school_id === (string) $sekolahGuru;
     }
 
     private function schoolId(Request $request): ?string

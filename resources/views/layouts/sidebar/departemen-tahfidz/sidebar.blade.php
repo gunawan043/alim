@@ -354,30 +354,6 @@
         </a>
     </li>
 
-    {{-- ✅ AKTIF: Halaqoh (pakai study-groups sebagai referensi) --}}
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.study-groups.index']) ? ' active' : '' }}"
-           href="{{ $tahfidzUrl('user.study-groups.index') }}">
-            <i class="ri-group-2-line"></i><span>Halaqoh / Rombel</span>
-        </a>
-    </li>
-
-    {{-- ✅ AKTIF: Mata Pelajaran (untuk referensi Tahfidz sebagai mapel) --}}
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.subjects.index']) ? ' active' : '' }}"
-           href="{{ $tahfidzUrl('user.subjects.index') }}">
-            <i class="ri-book-2-line"></i><span>Mata Pelajaran</span>
-        </a>
-    </li>
-
-    {{-- ✅ AKTIF: SK & Keputusan --}}
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.institution-decrees.']) ? ' active' : '' }}"
-           href="{{ $tahfidzUrl('user.institution-decrees.index') }}">
-            <i class="ri-file-paper-2-line"></i><span>SK & Keputusan</span>
-        </a>
-    </li>
-
     {{-- ✅ AKTIF: Dokumen Mutu (untuk SOP QC) --}}
     <li class="nav-item">
         <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.dokumen-iso.']) ? ' active' : '' }}"

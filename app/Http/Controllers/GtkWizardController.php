@@ -59,6 +59,8 @@ class GtkWizardController extends Controller
                 $query->whereIn('users.id', SchoolGroupService::gtkUserIdsForSchool($schoolId));
             }
 
+            $this->limitForDepartmentTahfidz($query, $request->user());
+
             if ($request->filled('search')) {
                 $s = $request->search;
                 $query->where(function ($q) use ($s) {
@@ -303,6 +305,8 @@ class GtkWizardController extends Controller
         if ($schoolId) {
             $query->whereIn('users.id', SchoolGroupService::gtkUserIdsForSchool($schoolId));
         }
+
+        $this->limitForDepartmentTahfidz($query, $request->user());
 
         $orderBy = $request->get('order_by', 'created_at');
         $orderDir = $request->get('order_dir', 'desc');
@@ -1073,6 +1077,24 @@ class GtkWizardController extends Controller
         }
     }
 
+    /**
+     * Akun Departemen Tahfidz hanya melihat guru tahfidz (pengajar halaqah),
+     * bukan seluruh GTK satuan pendidikan.
+     */
+    private function limitForDepartmentTahfidz($query, ?User $user): void
+    {
+        if (! $user) {
+            return;
+        }
+
+        $access = app(\App\Services\TahfidzAccess::class);
+        if (! $access->isDepartment($user) || $access->isSuperAdmin($user)) {
+            return;
+        }
+
+        $query->whereIn('users.id', $access->tahfidzTeacherIds() ?: ['__none__']);
+    }
+
     private function applyFilters($query, Request $request): void
     {
         // Scoped filter: only GTK belonging to the user's school context
@@ -1219,6 +1241,8 @@ class GtkWizardController extends Controller
                     $query->whereIn('users.id', SchoolGroupService::gtkUserIdsForSchool($scopedSchoolId));
                 }
             }
+
+            $this->limitForDepartmentTahfidz($query, Auth::user());
 
             return $query;
         };

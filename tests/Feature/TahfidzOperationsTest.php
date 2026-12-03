@@ -252,7 +252,12 @@ class TahfidzOperationsTest extends TestCase
             ->assertSee('Santri Tahfidz');
     }
 
-    public function test_setoran_menolak_santri_bukan_anggota_halaqah(): void
+    /**
+     * Guru pengganti boleh mencatat santri di luar halaqahnya, tetapi
+     * halaqah yang dikirim tidak boleh dipakai bila santri bukan anggotanya
+     * — setoran disimpan tanpa halaqah.
+     */
+    public function test_setoran_santri_bukan_anggota_halaqah_disimpan_tanpa_halaqah(): void
     {
         $package = TahfidzPackage::firstOrFail();
         $group = TahfidzGroup::create([
@@ -275,8 +280,9 @@ class TahfidzOperationsTest extends TestCase
                 'setoran_type' => 'ziyadah',
                 'status' => 'lulus',
             ])
-            ->assertStatus(422);
+            ->assertStatus(302);
 
-        $this->assertSame(0, TahfidzSetoran::count());
+        $setoran = TahfidzSetoran::firstOrFail();
+        $this->assertNull($setoran->tahfidz_group_id, 'Halaqah yang dikirim bukan halaqah santri.');
     }
 }

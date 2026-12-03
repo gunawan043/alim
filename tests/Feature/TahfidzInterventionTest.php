@@ -43,9 +43,9 @@ class TahfidzInterventionTest extends TestCase
         $this->actingAs($admin)->withSession(['sa_school_id' => $school->id])
             ->get("/{$admin->id}/tahfidz/santri/{$student->id}")
             ->assertOk()
-            ->assertSee('Analisis Risiko Hafalan')
+            ->assertSee('Analisis risiko hafalan')
             ->assertSee('Kritis')
-            ->assertSee('Tindak Lanjut');
+            ->assertSee('Tindak lanjut');
 
         $this->actingAs($admin)->withSession(['sa_school_id' => $school->id])
             ->post("/{$admin->id}/tahfidz/santri/{$student->id}/interventions", [

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tahfidz;
 
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
+use App\Models\Student;
 use App\Models\TahfidzGroup;
 use App\Models\TahfidzGroupMember;
 use App\Models\TahfidzSetoran;
@@ -11,6 +12,7 @@ use App\Models\TahfidzSurahMaster;
 use App\Services\QuranPositionService;
 use App\Services\TahfidzAccess;
 use App\Services\TahfidzProgressService;
+use App\Services\TahfidzSetoranTarget;
 use Illuminate\Http\Request;
 
 class SetoranController extends Controller
@@ -47,65 +49,42 @@ class SetoranController extends Controller
             ->paginate(30)
             ->withQueryString();
 
-        $memberRows = TahfidzGroupMember::with('student:id,name,nis')
-            ->whereIn('tahfidz_group_id', $groupIds)
-            ->where('status', 'aktif')
-            ->get();
-        $memberStudentIds = $memberRows->pluck('student_id')->unique();
-        $lastPositions = TahfidzSetoran::whereIn('student_id', $memberStudentIds)
-            ->orderByDesc('setoran_date')
-            ->orderByDesc('created_at')
-            ->get()
-            ->unique('student_id')
-            ->mapWithKeys(fn ($last) => [$last->student_id => [
-                'juz' => $last->juz,
-                'surah_start_name' => $last->surah_end_name ?: $last->surah_start_name,
-                'ayat_start' => $last->ayat_end ? ((int) $last->ayat_end + 1) : $last->ayat_start,
-                'halaman_start' => $last->halaman_end ? ((float) $last->halaman_end + 1) : $last->halaman_start,
-            ]]);
-
-        $membersByGroup = $memberRows
-            ->groupBy('tahfidz_group_id')
-            ->map(fn ($members) => $members->map(fn ($member) => [
-                'id' => $member->student?->id,
-                'name' => $member->student?->name,
-                'nis' => $member->student?->nis,
-                'last' => $lastPositions[$member->student_id] ?? null,
-            ])->filter(fn ($student) => $student['id'])->values());
-
-        $surahs = TahfidzSurahMaster::orderBy('number')->get(['number', 'name_latin', 'name_arabic']);
         $canVerify = $this->access->isSuperAdmin($request->user())
             || $this->access->isDepartment($request->user())
             || $this->access->isSchoolCoordinator($request->user(), $this->schoolId($request));
 
-        return view('tahfidz.setoran.index', compact('userId', 'setorans', 'groups', 'academicYears', 'canVerify', 'stats', 'membersByGroup', 'surahs'));
+        return view('tahfidz.setoran.index', compact('userId', 'setorans', 'groups', 'academicYears', 'canVerify', 'stats'));
     }
 
+    /**
+     * Satu-satunya halaman input setoran adalah Input Hafalan Santri.
+     *
+     * Halaman ini sebelumnya menampilkan form kedua yang isinya sama; kini
+     * hanya mengarahkan ke form tunggal itu. Santri yang halaqahnya sudah
+     * diketahui langsung dibuka; bila belum, guru memilih santri di sana
+     * (termasuk santri tanpa halaqah).
+     */
     public function create(Request $request, string $userId)
     {
-        $groups = $this->accessibleGroups($request);
-        if ($groups->isEmpty()) {
-            return redirect()
-                ->route('user.tahfidz.setoran.index', ['userId' => $userId])
-                ->with('error', 'Belum ada halaqah yang dapat Anda input. Hubungi koordinator Tahfidz sekolah.');
-        }
-
-        $groupId = $request->input('group_id', $groups->first()->id);
-        $group = $groups->firstWhere('id', $groupId) ?? $groups->first();
-        $students = $this->members($group);
-        $surahs = TahfidzSurahMaster::orderBy('number')->get(['number', 'name_latin', 'name_arabic']);
-
-        return view('tahfidz.setoran.form', compact('userId', 'groups', 'group', 'students', 'surahs'));
+        return redirect()->route('user.tahfidz.input.index', array_filter([
+            'userId' => $userId,
+            'group_id' => $request->input('group_id'),
+        ]));
     }
 
     public function store(Request $request, string $userId)
     {
         $validated = $this->validateSetoran($request);
-        $group = TahfidzGroup::findOrFail($validated['tahfidz_group_id']);
-        $this->authorizeInput($request, $group);
-        $this->assertMember($group, $validated['student_id']);
+        $academicYearId = $this->academicYearFor($validated['tahfidz_group_id'] ?? null);
+        $this->authorizeSantri($request, $validated['student_id'], $academicYearId);
 
-        $data = $this->payload($validated, $group, $request);
+        // Guru pengganti boleh mencatat santri yang bukan anggota halaqahnya,
+        // termasuk santri tanpa halaqah. Setoran seperti itu disimpan dengan
+        // tahfidz_group_id kosong dan tetap terhitung di progres juz santri.
+        $target = app(TahfidzSetoranTarget::class);
+        $validated = $target->lengkapi($validated, $validated['student_id'], $academicYearId);
+
+        $data = $this->payload($validated, $validated['tahfidz_group_id'] ? TahfidzGroup::find($validated['tahfidz_group_id']) : null, $request, $academicYearId);
         $autoVerify = (bool) config('tahfidz.auto_verify_setoran', true);
         $data['verification_status'] = $autoVerify ? 'verified' : 'pending';
 
@@ -118,7 +97,7 @@ class SetoranController extends Controller
         $setoran = TahfidzSetoran::create($data);
 
         if ($autoVerify) {
-            $this->progress->recalculateForSetoran($setoran);
+            $this->progress->recalculateForSetoran($setoran, $this->halaqahUntukProgres($validated, $academicYearId));
         }
 
         $message = $autoVerify
@@ -131,39 +110,44 @@ class SetoranController extends Controller
                 ->with('success', $message);
         }
 
-        return redirect()->route('user.tahfidz.setoran.index', ['userId' => $userId, 'group_id' => $group->id])
+        return redirect()->route('user.tahfidz.setoran.index', ['userId' => $userId, 'group_id' => $validated['tahfidz_group_id']])
             ->with('success', $message);
     }
 
+    /**
+     * Ubah setoran di halaman Input Hafalan Santri, form yang sama dengan
+     * pencatatan baru — bukan form kedua yang tampilannya berbeda.
+     */
     public function edit(Request $request, string $userId, string $id)
     {
         $setoran = TahfidzSetoran::findOrFail($id);
-        $this->authorizeInput($request, $setoran->group);
+        $this->authorizeSetoran($request, $setoran);
         abort_if($setoran->verification_status === 'verified', 403, 'Setoran yang sudah diverifikasi tidak dapat diedit.');
 
-        $groups = $this->accessibleGroups($request);
-        $group = $setoran->group;
-        $students = $this->members($group);
-        $surahs = TahfidzSurahMaster::orderBy('number')->get(['number', 'name_latin', 'name_arabic']);
-
-        return view('tahfidz.setoran.form', compact('userId', 'groups', 'group', 'students', 'setoran', 'surahs'));
+        return redirect()->route('user.tahfidz.input.index', [
+            'userId' => $userId,
+            'student_id' => $setoran->student_id,
+            'edit' => $setoran->id,
+        ]);
     }
 
     public function update(Request $request, string $userId, string $id)
     {
         $setoran = TahfidzSetoran::findOrFail($id);
-        $this->authorizeInput($request, $setoran->group);
+        $this->authorizeSetoran($request, $setoran);
         abort_if($this->isLocked($setoran), 403, 'Setoran yang sudah diverifikasi manual tidak dapat diedit.');
 
         $validated = $this->validateSetoran($request);
-        $group = TahfidzGroup::findOrFail($validated['tahfidz_group_id']);
-        $this->authorizeInput($request, $group);
-        $this->assertMember($group, $validated['student_id']);
+        $academicYearId = $this->academicYearFor($validated['tahfidz_group_id'] ?? null);
+        $this->authorizeSantri($request, $validated['student_id'], $academicYearId);
 
-        $setoran->update($this->payload($validated, $group, $request));
+        $target = app(TahfidzSetoranTarget::class);
+        $validated = $target->lengkapi($validated, $validated['student_id'], $academicYearId);
+
+        $setoran->update($this->payload($validated, $validated['tahfidz_group_id'] ? TahfidzGroup::find($validated['tahfidz_group_id']) : null, $request, $academicYearId));
 
         if ($setoran->verification_status === 'verified') {
-            $this->progress->recalculateForSetoran($setoran);
+            $this->progress->recalculateForSetoran($setoran, $this->halaqahUntukProgres($validated, $academicYearId));
         }
 
         if ($request->input('return_to') === 'input') {
@@ -178,7 +162,7 @@ class SetoranController extends Controller
                 ->with('success', 'Setoran hafalan diperbarui.');
         }
 
-        return redirect()->route('user.tahfidz.setoran.index', ['userId' => $userId, 'group_id' => $group->id])
+        return redirect()->route('user.tahfidz.setoran.index', ['userId' => $userId, 'group_id' => $validated['tahfidz_group_id']])
             ->with('success', 'Setoran diperbarui.');
     }
 
@@ -196,14 +180,13 @@ class SetoranController extends Controller
         ])->save();
 
         $this->progress->recalculateForSetoran($setoran);
-
         return back()->with('success', 'Setoran diverifikasi dan progres juz diperbarui.');
     }
 
     public function destroy(Request $request, string $userId, string $id)
     {
         $setoran = TahfidzSetoran::findOrFail($id);
-        $this->authorizeInput($request, $setoran->group);
+        $this->authorizeSetoran($request, $setoran);
         abort_if($this->isLocked($setoran), 403, 'Setoran yang sudah diverifikasi manual tidak dapat dihapus.');
         $studentId = $setoran->student_id;
         $academicYearId = $setoran->academic_year_id;
@@ -256,7 +239,9 @@ class SetoranController extends Controller
     private function validateSetoran(Request $request): array
     {
         return $request->validate([
-            'tahfidz_group_id' => 'required|exists:tahfidz_groups,id',
+            // Halaqah boleh kosong: guru pengganti mencatat santri yang belum
+            // atau bukan anggotanya. Halaqah diisi otomatis bila santri punya.
+            'tahfidz_group_id' => 'nullable|exists:tahfidz_groups,id',
             'student_id' => 'required|exists:students,id',
             'setoran_date' => 'required|date',
             'week_number' => 'nullable|integer|min:1|max:6',
@@ -292,7 +277,7 @@ class SetoranController extends Controller
         ]);
     }
 
-    private function payload(array $validated, TahfidzGroup $group, Request $request): array
+    private function payload(array $validated, ?TahfidzGroup $group, Request $request, string $academicYearId): array
     {
         $scores = collect([$validated['hasil_hafalan'] ?? null, $validated['khofi'] ?? null, $validated['jali'] ?? null])->filter(fn ($v) => $v !== null && $v !== '');
         $nilai = $validated['nilai_setoran'] ?? ($scores->isNotEmpty() ? round((float) $scores->avg(), 2) : null);
@@ -310,7 +295,7 @@ class SetoranController extends Controller
 
         return array_merge($validated, [
             'teacher_id' => $request->user()?->id,
-            'academic_year_id' => $group->academic_year_id,
+            'academic_year_id' => $group?->academic_year_id ?? $academicYearId,
             'halaman_start' => $halamanStart,
             'baris_start' => $barisStart,
             'halaman_end' => $halamanEnd,
@@ -368,9 +353,134 @@ class SetoranController extends Controller
         );
     }
 
-    private function authorizeInput(Request $request, TahfidzGroup $group): void
+    /**
+     * Halaqah yang dipakai menghitung ulang progres juz.
+     *
+     * Setoran tanpa halaqah tetap harus memperbarui progres santri. Dipakai
+     * halaqah pada setoran bila ada, lalu halaqah tempat santri menjadi
+     * anggota yang terakhir menerima setorannya pada tahun ajaran ini.
+     */
+    private function halaqahUntukProgres(array $validated, string $academicYearId): ?string
     {
+        if (! blank($validated['tahfidz_group_id'] ?? null)) {
+            return (string) $validated['tahfidz_group_id'];
+        }
+
+        $groupIds = TahfidzGroupMember::query()
+            ->where('student_id', $validated['student_id'])
+            ->where('academic_year_id', $academicYearId)
+            ->where('status', 'aktif')
+            ->pluck('tahfidz_group_id');
+
+        if ($groupIds->isEmpty()) {
+            return null;
+        }
+
+        return TahfidzSetoran::query()
+            ->where('student_id', $validated['student_id'])
+            ->where('academic_year_id', $academicYearId)
+            ->whereIn('tahfidz_group_id', $groupIds)
+            ->orderByDesc('setoran_date')
+            ->value('tahfidz_group_id');
+    }
+
+    /**
+     * Tahun ajaran yang dipakai setoran: milik halaqah bila dipilih, jika
+     * tidak memakai tahun ajaran aktif.
+     */
+    private function academicYearFor(?string $groupId): string
+    {
+        $dariHalaqah = $groupId ? TahfidzGroup::whereKey($groupId)->value('academic_year_id') : null;
+
+        $tahun = $dariHalaqah
+            ?: AcademicYear::where('is_active', true)->value('id')
+            ?: AcademicYear::orderByDesc('start_date')->value('id');
+
+        abort_unless($tahun, 422, 'Tahun ajaran belum diatur. Hubungi admin.');
+
+        return (string) $tahun;
+    }
+
+    /**
+     * Kewenangan mencatat setoran bukan anggota halaqah.
+     *
+     * Guru pengganti (guru Tahfidz di satuan pendidikan yang sama), koordinator,
+     * dan pimpinan sekolah boleh mencatat santri mana pun di sekolahnya.
+     * Selain itu hanya bila santri memang anggota halaqah yang dipilih.
+     */
+    private function authorizeSantri(Request $request, string $studentId, string $academicYearId): void
+    {
+        $user = $request->user();
+
+        if ($this->access->isSuperAdmin($user) || $this->access->isDepartment($user)) {
+            return;
+        }
+
+        if ($this->isGuruPengganti($request)) {
+            abort_unless($this->santriDiSekolah($user, $studentId), 403, 'Santri tersebut bukan dari satuan pendidikan Anda.');
+
+            return;
+        }
+
+        abort_unless(
+            app(TahfidzSetoranTarget::class)->halaqahSantri($studentId, $academicYearId) !== null,
+            403,
+            'Anda hanya dapat mencatat setoran santri di halaqah Anda.'
+        );
+    }
+
+    private function isGuruPengganti(Request $request): bool
+    {
+        $user = $request->user();
+
+        return $this->access->isTahfidzTeacher($user)
+            || $this->access->isSchoolCoordinator($user, $this->schoolId($request))
+            || $this->access->isSchoolLeader($user);
+    }
+
+    private function santriDiSekolah($user, string $studentId): bool
+    {
+        $schoolUser = $this->access->schoolIdFor($user);
+
+        return $schoolUser !== null
+            && Student::whereKey($studentId)->where('school_id', $schoolUser)->exists();
+    }
+
+    private function authorizeInput(Request $request, ?TahfidzGroup $group): void
+    {
+        if (! $group) {
+            // Setoran tanpa halaqah tidak punya halaqah untuk diperiksa;
+            // kewenangannya dinilai dari sekolah guru (lihat authorizeSantri).
+            return;
+        }
+
         abort_unless($this->access->canInputSetoran($request->user(), $group), 403, 'Anda tidak berwenang mencatat setoran halaqah ini.');
+    }
+
+    /**
+     * Kewenangan menyentuh setoran yang sudah ada.
+     *
+     * Setoran tanpa halaqah hanya boleh disentuh guru yang mencatatnya,
+     * koordinator/pimpinan sekolah, atau admin — tidak oleh guru lain yang
+     * kebetulan satu sekolah.
+     */
+    private function authorizeSetoran(Request $request, TahfidzSetoran $setoran): void
+    {
+        $user = $request->user();
+
+        if ($setoran->group) {
+            $this->authorizeInput($request, $setoran->group);
+
+            return;
+        }
+
+        $boleh = $this->access->isSuperAdmin($user)
+            || $this->access->isDepartment($user)
+            || (string) $setoran->teacher_id === (string) $user?->id
+            || ($this->access->isSchoolCoordinator($user, $this->schoolId($request))
+                && $this->santriDiSekolah($user, $setoran->student_id));
+
+        abort_unless($boleh, 403, 'Anda tidak berwenang mengubah setoran ini.');
     }
 
     private function schoolId(Request $request): ?string

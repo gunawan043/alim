@@ -146,7 +146,8 @@ class TahfidzSetoranBulkTest extends TestCase
                 'userId' => $this->teacher->id, 'student_id' => $this->santriA->id,
             ]));
 
-        // Santri di luar halaqah tidak boleh dibuka lewat URL langsung.
+        // Guru pengganti boleh membuka santri di luar halaqahnya lewat URL
+        // langsung — form input-hafalan meminta halaqah sendiri bila perlu.
         $outside = Student::create([
             'school_id' => $this->school->id, 'name' => 'Santri Luar', 'nis' => 'OUT-9',
             'gender' => 'putra', 'status' => 'active',
@@ -156,6 +157,16 @@ class TahfidzSetoranBulkTest extends TestCase
             ->get(route('user.tahfidz.setoran-bulk.entry', [
                 'userId' => $this->teacher->id, 'studentId' => $outside->id,
                 'group_id' => $this->group->id, 'jenis' => 'ziyadah',
+            ]))
+            ->assertRedirect(route('user.tahfidz.input.index', [
+                'userId' => $this->teacher->id, 'student_id' => $outside->id,
+            ]));
+
+        // Santri yang benar-benar tidak ada tetap ditolak.
+        $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id])
+            ->get(route('user.tahfidz.setoran-bulk.entry', [
+                'userId' => $this->teacher->id, 'studentId' => (string) \Illuminate\Support\Str::uuid(),
+                'group_id' => $this->group->id,
             ]))
             ->assertNotFound();
     }
@@ -317,7 +328,7 @@ class TahfidzSetoranBulkTest extends TestCase
         $this->assertSame(0, \App\Models\TahfidzJuzProgress::count(), 'Rabt tidak menambah halaman progres juz.');
     }
 
-    public function test_guru_tidak_boleh_menyimpan_ke_halaqah_lain(): void
+    public function test_santri_di_luar_halaqah_disimpan_tanpa_halaqah_bukan_ke_halaqah_lain(): void
     {
         $teacherLain = User::create(['name' => 'Guru Lain', 'email' => 'guru.lain.bulk@test.local', 'password' => bcrypt('password'), 'is_active' => true]);
         $groupLain = TahfidzGroup::create([
@@ -340,7 +351,15 @@ class TahfidzSetoranBulkTest extends TestCase
             ]
         );
 
-        $this->assertSame(0, TahfidzSetoran::count(), 'Santri di luar halaqah tidak boleh dicatat.');
+        // Guru pengganti tetap boleh mencatat, tetapi setoran tidak boleh
+        // disandarkan ke halaqah yang bukan halaqah santri tersebut.
+        $setoran = TahfidzSetoran::where('student_id', $this->santriA->id)->firstOrFail();
+
+        $this->assertNotSame(
+            $groupLain->id,
+            $setoran->tahfidz_group_id,
+            'Santri di luar halaqah tidak boleh dimasukkan ke halaqah lain.'
+        );
     }
 
     public function test_halaman_sts_sas_membaca_buku_nilai_mapel_tahfidz(): void

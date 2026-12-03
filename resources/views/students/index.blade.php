@@ -426,7 +426,7 @@
                                     </button>
                                 @endif
 
-                                @unless($isDormitoryUser ?? false)
+                                @unless(($isDormitoryUser ?? false) || ($readOnlySumberDaya ?? false))
                                     <a href="{{ route('user.students.create', ['userId' => $userId]) }}"
                                         class="btn btn-success">
                                         <i class="ri-add-line align-bottom me-1"></i> Tambah Santri
@@ -1040,7 +1040,7 @@
                                 <x-empty-state colspan="{{ 10 + (($showSchoolColumn ?? false) ? 1 : 0) }}"
                                     title="{{ request('arsip') ? 'Tidak ada data di arsip' : 'Belum ada data santri' }}"
                                     message="{{ request('arsip') ? 'Data santri yang diarsipkan akan tampil di sini dan dapat dipulihkan.' : 'Data santri yang ditambahkan akan tampil di sini.' }}">
-                                    @unless(($isDormitoryUser ?? false) || request('arsip'))
+                                    @unless(($isDormitoryUser ?? false) || ($readOnlySumberDaya ?? false) || request('arsip'))
                                         <a href="{{ route('user.students.create', ['userId' => $userId]) }}" class="btn btn-success mt-3">
                                             <i class="ri-add-line me-1"></i>Tambah Santri
                                         </a>

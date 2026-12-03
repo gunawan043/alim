@@ -159,6 +159,22 @@ class TahfidzAccess
         return $this->isSuperAdmin($user) || $this->isDepartment($user);
     }
 
+    /**
+     * Batas akses departemen terhadap data induk lintas satuan pendidikan.
+     *
+     * Departemen Tahfidz memang melihat data seluruh sekolah, tetapi hanya
+     * sebagai referensi. Mengubah, mengimpor, atau menghapus data induk
+     * (santri, GTK, rombel, mapel, SK) tetap wewenang satuan pendidikan
+     * masing-masing. Super admin dikecualikan.
+     *
+     * Dipakai oleh controller dan tombol di layar supaya keduanya sejalan:
+     * yang tidak boleh ditulis tidak ditampilkan tombolnya.
+     */
+    public function isReadOnlyDepartement(User $user): bool
+    {
+        return ! $this->isSuperAdmin($user) && $this->isDepartment($user);
+    }
+
     public function canManageCurriculum(User $user): bool
     {
         return $this->isSuperAdmin($user) || $this->isDepartment($user);
@@ -228,6 +244,51 @@ class TahfidzAccess
                 ->where('user_id', $user->id)
                 ->where('is_active', true)
                 ->exists();
+    }
+
+    /**
+     * ID pengguna yang tercatat sebagai guru tahfidz: pengampu/koordinator
+     * halaqah, pengajar tambahan, atau jabatan/tugas lain bernama tahfidz.
+     *
+     * @return array<int, string>
+     */
+    public function tahfidzTeacherIds(): array
+    {
+        $ids = collect();
+
+        if (Schema::hasTable('tahfidz_groups')) {
+            $ids = $ids
+                ->merge(TahfidzGroup::query()->whereNotNull('teacher_id')->pluck('teacher_id'))
+                ->merge(TahfidzGroup::query()->whereNotNull('coordinator_id')->pluck('coordinator_id'));
+        }
+
+        if (Schema::hasTable('tahfidz_group_teachers')) {
+            $ids = $ids->merge(
+                TahfidzGroupTeacher::query()->where('is_active', true)->pluck('user_id')
+            );
+        }
+
+        if (Schema::hasColumn('gtk_employments', 'user_id')) {
+            $ids = $ids->merge(
+                GtkEmployment::query()
+                    ->where(function ($q) {
+                        $q->where('jabatan', 'like', '%tahfi%')
+                            ->orWhere('jenis_gtk', 'like', '%tahfi%');
+                    })
+                    ->pluck('user_id')
+            );
+        }
+
+        if (Schema::hasTable('other_teacher_tasks')) {
+            $ids = $ids->merge(
+                OtherTeacherTask::query()
+                    ->where('is_active', true)
+                    ->where('task_name', 'like', '%tahfi%')
+                    ->pluck('teacher_id')
+            );
+        }
+
+        return $ids->filter()->unique()->map(fn ($id) => (string) $id)->values()->all();
     }
 
     private function hasTahfidzTaskInOtherTasks(User $user): bool

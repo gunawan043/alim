@@ -81,6 +81,11 @@ class StudentPhotoController extends Controller
             return $student;
         }
 
+        // Departemen Tahfidz melihat data santri sebagai referensi saja.
+        if (app(\App\Services\TahfidzAccess::class)->isReadOnlyDepartement($user)) {
+            abort(403, 'Departemen Tahfidz hanya dapat melihat data santri. Perubahan foto dilakukan oleh satuan pendidikan masing-masing.');
+        }
+
         $userSchoolId = $request->attributes->get('schoolContextId') ?? $user->school_id;
         if (! $userSchoolId) {
             abort(403, 'Akun Anda tidak terikat pada sekolah.');

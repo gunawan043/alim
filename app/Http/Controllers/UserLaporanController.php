@@ -42,7 +42,9 @@ class UserLaporanController extends Controller
             ->limit(5)
             ->get();
 
-        return view('user.laporan.index', compact('userId', 'stats', 'recentStudents', 'recentGtk', 'scope'));
+        $isDepartmentTahfidz = $this->departmentTahfidzStaffIds() !== null;
+
+        return view('user.laporan.index', compact('userId', 'stats', 'recentStudents', 'recentGtk', 'scope', 'isDepartmentTahfidz'));
     }
 
     /**
@@ -397,7 +399,31 @@ class UserLaporanController extends Controller
                 fn ($e) => $e->where('jenis_gtk', $request->input('jenis'))
             ))
             ->when($request->input('kategori') === GtkKategori::GURU, fn ($x) => $x->whereIn('id', GtkKategori::guruIds()))
-            ->when($request->input('kategori') === GtkKategori::TENDIK, fn ($x) => $x->whereNotIn('id', GtkKategori::guruIds()));
+            ->when($request->input('kategori') === GtkKategori::TENDIK, fn ($x) => $x->whereNotIn('id', GtkKategori::guruIds()))
+            ->when(($ids = $this->departmentTahfidzStaffIds()) !== null, fn ($x) => $x->whereIn('id', $ids ?: ['__none__']));
+    }
+
+    /**
+     * Akun Departemen Tahfidz hanya boleh melihat laporan guru tahfidz.
+     * null = tanpa batasan (bukan departemen).
+     *
+     * @return array<int, string>|null
+     */
+    private function departmentTahfidzStaffIds(): ?array
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            return null;
+        }
+
+        $access = app(\App\Services\TahfidzAccess::class);
+
+        if (! $access->isDepartment($user) || $access->isSuperAdmin($user)) {
+            return null;
+        }
+
+        return $access->tahfidzTeacherIds();
     }
 
     private function presensiQuery(Request $request, ReportScope $scope)

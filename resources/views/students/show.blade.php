@@ -22,7 +22,7 @@
 
 @section('content')
     @php $missingProfile = $student->missingProfileFields(); @endphp
-    @if($missingProfile && !($isDormitoryUser ?? false))
+    @if($missingProfile && !($isDormitoryUser ?? false) && !($readOnlySumberDaya ?? false))
         <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div>
                 <i class="ri-error-warning-line me-1"></i>
@@ -169,7 +169,7 @@
             {{-- Tombol: rata kanan --}}
             <div class="col-auto d-flex align-items-center">
                 <div class="d-flex gap-2">
-                    @unless($isDormitoryUser ?? false)
+                    @unless(($isDormitoryUser ?? false) || ($readOnlySumberDaya ?? false))
                         <a href="{{ route('user.students.edit', ['userId' => $userId, 'santriUuid' => $student->id]) }}" class="btn btn-success">
                             <i class="ri-edit-box-line align-middle me-1"></i> Edit Data
                         </a>

@@ -129,9 +129,11 @@ class TahfidzInputTest extends TestCase
         $pending = TahfidzSetoran::where('verification_status', 'pending')->latest()->firstOrFail();
         $this->actingAs($admin)->withSession(['sa_school_id' => $school->id])
             ->get("/{$admin->id}/tahfidz/setoran/{$pending->id}/edit?return_to=input")
-            ->assertOk()
-            ->assertSee('Edit Setoran')
-            ->assertSee('Al-Fatihah');
+            ->assertRedirect(route('user.tahfidz.input.index', [
+                'userId' => $admin->id,
+                'student_id' => $pending->student_id,
+                'edit' => $pending->id,
+            ]));
 
         $this->actingAs($admin)->withSession(['sa_school_id' => $school->id])
             ->put("/{$admin->id}/tahfidz/setoran/{$pending->id}", [
@@ -154,8 +156,8 @@ class TahfidzInputTest extends TestCase
         $this->actingAs($admin)->withSession(['sa_school_id' => $school->id])
             ->get("/{$admin->id}/tahfidz/santri/{$student->id}")
             ->assertOk()
-            ->assertSee('Progres Juz')
-            ->assertSee('Riwayat Setoran')
+            ->assertSee('Progres juz')
+            ->assertSee('Riwayat setoran')
             ->assertSee('Santri Input');
         $this->assertTrue(app(TahfidzAccess::class)->isTahfidzTeacher($teacher));
         $this->assertTrue(app(TahfidzAccess::class)->canSubstituteSetoran($teacher, $otherGroup));

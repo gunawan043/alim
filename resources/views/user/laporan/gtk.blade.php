@@ -15,8 +15,11 @@
     <div class="laporan-page">
         <div class="lap-head">
             <div>
-                <h1 class="lap-head-title">Data GTK</h1>
-                <p class="lap-head-desc">Nama, jabatan, jenis GTK, dan status kepegawaian. Saringan yang aktif ikut terbawa ke berkas ekspor.</p>
+                @php $isDeptTahfidz = app(\App\Services\TahfidzAccess::class)->isReadOnlyDepartement(auth()->user()); @endphp
+                <h1 class="lap-head-title">{{ $isDeptTahfidz ? 'Data guru tahfidz' : 'Data GTK' }}</h1>
+                <p class="lap-head-desc">{{ $isDeptTahfidz
+                    ? 'Daftar guru tahfidz beserta jabatan dan status kepegawaian. Saringan yang aktif ikut terbawa ke berkas ekspor.'
+                    : 'Nama, jabatan, jenis GTK, dan status kepegawaian. Saringan yang aktif ikut terbawa ke berkas ekspor.' }}</p>
             </div>
             <div class="lap-head-actions">
                 <a href="{{ route('user.laporan.export', array_merge(['userId' => $userId, 'type' => 'gtk'], request()->query())) }}" class="lap-btn">
@@ -28,12 +31,14 @@
             </div>
         </div>
 
-        @include('user.laporan.partials.tabs', [
-            'tabs' => [
-                ['route' => 'user.laporan.gtk', 'label' => 'Data GTK'],
-                ['route' => 'user.laporan.gtk.beban-kerja', 'label' => 'Beban kerja'],
-            ],
-        ])
+        @unless ($isDeptTahfidz)
+            @include('user.laporan.partials.tabs', [
+                'tabs' => [
+                    ['route' => 'user.laporan.gtk', 'label' => 'Data GTK'],
+                    ['route' => 'user.laporan.gtk.beban-kerja', 'label' => 'Beban kerja'],
+                ],
+            ])
+        @endunless
 
         <div class="card">
             <div class="card-body">
@@ -45,9 +50,13 @@
                     <div class="lap-field">
                         <label class="form-label" for="lap-kategori">Kategori</label>
                         <select id="lap-kategori" name="kategori" class="form-select">
-                            <option value="">Guru &amp; tendik</option>
-                            <option value="guru" {{ request('kategori') === 'guru' ? 'selected' : '' }}>Guru</option>
-                            <option value="tendik" {{ request('kategori') === 'tendik' ? 'selected' : '' }}>Tenaga kependidikan</option>
+                            @if ($isDeptTahfidz)
+                                <option value="">Guru tahfidz</option>
+                            @else
+                                <option value="">Guru &amp; tendik</option>
+                                <option value="guru" {{ request('kategori') === 'guru' ? 'selected' : '' }}>Guru</option>
+                                <option value="tendik" {{ request('kategori') === 'tendik' ? 'selected' : '' }}>Tenaga kependidikan</option>
+                            @endif
                         </select>
                     </div>
                     <div class="lap-field">

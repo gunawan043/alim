@@ -6,6 +6,7 @@ use App\Support\TransaksiKunci;
 
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
+use App\Models\Student;
 use App\Models\TahfidzGroup;
 use App\Models\TahfidzGroupMember;
 use App\Models\TahfidzMutabaah;
@@ -14,6 +15,7 @@ use App\Models\TahfidzSurahMaster;
 use App\Services\QuranPositionService;
 use App\Services\TahfidzAccess;
 use App\Services\TahfidzProgressService;
+use App\Services\TahfidzSetoranTarget;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -95,18 +97,14 @@ class TahfidzSetoranBulkController extends Controller
      */
     public function entry(Request $request, string $userId, string $studentId)
     {
-        $groups = $this->accessibleGroups($request);
-        $groupId = $request->input('group_id', $groups->first()?->id);
-        $group = $groups->firstWhere('id', $groupId) ?? $groups->first();
-        abort_unless($group, 404, 'Halaqah tidak ditemukan.');
-
-        $isMember = TahfidzGroupMember::query()
-            ->where('tahfidz_group_id', $group->id)
-            ->where('student_id', $studentId)
-            ->where('status', 'aktif')
-            ->exists();
-
-        abort_unless($isMember, 404, 'Santri bukan anggota aktif halaqah ini.');
+        // Halaqah tidak lagi disyaratkan: guru pengganti dapat membuka form
+        // input untuk santri tanpa halaqah. Bila halaqah tidak dipilih, form
+        // memakai halaqah yang menaungi santri (lihat input-hafalan).
+        abort_unless(
+            Student::whereKey($studentId)->exists(),
+            404,
+            'Santri tidak ditemukan.'
+        );
 
         $jenis = $request->input('jenis') === 'robet' ? 'robet' : 'ziyadah';
 
@@ -221,16 +219,6 @@ class TahfidzSetoranBulkController extends Controller
             foreach ($entries as $entry) {
                 $studentId = $entry['student_id'];
 
-                $isMember = TahfidzGroupMember::query()
-                    ->where('tahfidz_group_id', $group->id)
-                    ->where('student_id', $studentId)
-                    ->where('status', 'aktif')
-                    ->exists();
-
-                if (! $isMember) {
-                    abort(422, 'Santri bukan anggota aktif halaqah ini.');
-                }
-
                 foreach (self::KEGIATAN as $type => $__label) {
                     $row = $entry[$type] ?? null;
 
@@ -248,13 +236,27 @@ class TahfidzSetoranBulkController extends Controller
                         continue;
                     }
 
+                    // Halaqah hasil: milik santri bila ia anggotanya. Santri
+                    // dari halaqah lain disimpan tanpa halaqah, tidak
+                    // dimasukkan ke halaqah tempat grid ini dibuka.
+                    $target = app(TahfidzSetoranTarget::class)->lengkapi(
+                        ['tahfidz_group_id' => $group->id],
+                        $studentId,
+                        $group->academic_year_id,
+                    );
+                    $groupEfektif = $target['tahfidz_group_id'];
+
                     $payload = $this->buildPayload($row, $type, $group, $setoranDate, $request);
 
                     $existing = TahfidzSetoran::query()
                         ->where('student_id', $studentId)
-                        ->where('tahfidz_group_id', $group->id)
                         ->where('setoran_type', $type)
                         ->whereDate('setoran_date', $setoranDate)
+                        ->when(
+                            $groupEfektif,
+                            fn ($q) => $q->where('tahfidz_group_id', $groupEfektif),
+                            fn ($q) => $q->whereNull('tahfidz_group_id'),
+                        )
                         ->first();
 
                     if ($existing) {
@@ -266,12 +268,12 @@ class TahfidzSetoranBulkController extends Controller
                     } else {
                         $setoran = TahfidzSetoran::create(array_merge($payload, [
                             'student_id' => $studentId,
-                            'tahfidz_group_id' => $group->id,
+                            'tahfidz_group_id' => $groupEfektif,
                         ]));
                     }
 
                     if ($autoVerify) {
-                        $this->progress->recalculateForSetoran($setoran);
+                        $this->progress->recalculateForSetoran($setoran, $groupEfektif ? null : $group->id);
                     }
 
                     $touchedStudents[$studentId] = true;

@@ -323,7 +323,12 @@ class StudentController extends Controller
             'gradeLevels', 'mutationInCount', 'mutationOutCount',
             'academicYears', 'selectedAcademicYearId', 'rombelDisplayAyId', 'activeAcademicYearId', 'isArchiveAy',
             'showArchived', 'studentOrder', 'canManageStudentOrder',
-        ))->with('isDormitoryUser', optional($request->user())->isDormitoryUser() && ! optional($request->user())->isHomeroomTeacher());
+        ))->with([
+            'isDormitoryUser' => optional($request->user())->isDormitoryUser() && ! optional($request->user())->isHomeroomTeacher(),
+            // Departemen divalidasi hanya-baca: tombol tambah/impor/ubah
+            // tidak ditampilkan, dan server tetap menolak bila dipaksa.
+            'readOnlySumberDaya' => $user ? app(\App\Services\TahfidzAccess::class)->isReadOnlyDepartement($user) : false,
+        ]);
     }
 
     /**
@@ -528,9 +533,11 @@ class StudentController extends Controller
         // authorizeStudentAccess(); seluruh santri sekolahnya boleh dibuka.
 
         $isDormitoryUser = optional($user)->isDormitoryUser() && ! optional($user)->isHomeroomTeacher();
+        $readOnlySumberDaya = $user ? app(\App\Services\TahfidzAccess::class)->isReadOnlyDepartement($user) : false;
 
         return view('students.show', compact('student', 'userId'))
-            ->with('isDormitoryUser', $isDormitoryUser);
+            ->with('isDormitoryUser', $isDormitoryUser)
+            ->with('readOnlySumberDaya', $readOnlySumberDaya);
     }
 
     public function edit(Request $request, string $userId, string $santriUuid)
@@ -1037,6 +1044,12 @@ class StudentController extends Controller
     private function abortIfDormitoryUser(Request $request): void
     {
         $user = $request->user();
+
+        // Departemen Tahfidz melihat data santri seluruh satuan pendidikan
+        // sebagai referensi saja; mengubah/mengimpor tetap wewenang sekolah.
+        if ($user && app(\App\Services\TahfidzAccess::class)->isReadOnlyDepartement($user)) {
+            abort(403, 'Departemen Tahfidz hanya dapat melihat data santri. Perubahan data dilakukan oleh satuan pendidikan masing-masing.');
+        }
 
         // Wali kelas yang juga memegang role asrama tetap boleh mengelola
         // data santri di kelasnya (scope ditegakkan di authorizeStudentAccess).

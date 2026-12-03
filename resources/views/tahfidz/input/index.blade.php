@@ -43,7 +43,7 @@
             <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between gap-2">
                 <div>
                     <h5 class="card-title mb-1">{{ $selected->name }} @if(($presenceToday[$selected->id] ?? null))<span class="badge bg-{{ $presenceToday[$selected->id]['color'] }}-subtle text-{{ $presenceToday[$selected->id]['color'] }} ms-1">{{ $presenceToday[$selected->id]['label'] }}</span>@endif</h5>
-                    <div class="text-muted small">{{ $selected->nis }} · {{ $selectedGroup?->name }} · {{ $selectedGroup?->school?->name }}</div>
+                    <div class="text-muted small">{{ $selected->nis }} · {{ $selectedGroup?->name ?? 'Tanpa halaqah' }} · {{ $selectedGroup?->school?->name }}</div>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
                     <a href="{{ route('user.tahfidz.santri.show', ['userId'=>$userId,'studentId'=>$selected->id]) }}" class="btn btn-outline-primary"><i class="ri-profile-line me-1"></i>Detail Tahfidz</a>
@@ -61,9 +61,11 @@
                         <button type="button" class="btn btn-primary" onclick="openHafalanModal('robet')">
                             <i class="ri-link me-1"></i>Input Rabt
                         </button>
-                        <a href="{{ route('user.tahfidz.penilaian.index', ['userId'=>$userId, 'group_id'=>$selectedGroup?->id]) }}" class="btn btn-outline-secondary">
+                        @if($selectedGroup)
+                        <a href="{{ route('user.tahfidz.penilaian.index', ['userId'=>$userId, 'group_id'=>$selectedGroup->id]) }}" class="btn btn-outline-secondary">
                             <i class="ri-file-list-3-line me-1"></i>Input STS &amp; SAS
                         </a>
+                        @endif
                     </div>
                     <div class="form-text mt-1">
                         Nilai STS/SAS diisi per halaqah di Buku Nilai Tahfidz, bukan per santri, agar sejajar dengan santri lain.
@@ -72,7 +74,11 @@
             @endif
             <div class="card-body">
                 @if($isSubstitute)
-                    <div class="alert alert-info mb-3"><i class="ri-user-shared-line me-1"></i>Mode guru pengganti: Anda menginput untuk halaqah <strong>{{ $selectedGroup?->name }}</strong>, bukan halaqah utama Anda.</div>
+                    @if($selectedGroup)
+                    <div class="alert alert-info mb-3"><i class="ri-user-shared-line me-1"></i>Mode guru pengganti: Anda menginput untuk halaqah <strong>{{ $selectedGroup->name }}</strong>, bukan halaqah utama Anda.</div>
+                @else
+                    <div class="alert alert-info mb-3"><i class="ri-user-shared-line me-1"></i>Santri ini <strong>belum terdaftar di halaqah mana pun</strong>. Setoran akan dicatat atas namanya tanpa halaqah dan tetap menambah progres juz-nya.</div>
+                @endif
                 @endif
                 @unless($canInput)
                     <div class="alert alert-warning mb-3"><i class="ri-lock-line me-1"></i>Anda hanya dapat melihat riwayat santri ini. Input setoran memerlukan penugasan halaqah.</div>
@@ -112,7 +118,7 @@
                                 <td class="small">{{ $setoran->teacher?->name }}</td>
                                 <td class="text-end">
                                     @if($setoran->verification_status !== 'verified' || $setoran->verification_notes === 'auto-verified')
-                                        <a href="{{ route('user.tahfidz.setoran.edit', ['userId'=>$userId,'id'=>$setoran->id,'return_to'=>'input']) }}" class="btn btn-sm btn-outline-warning" title="Edit setoran"><i class="ri-edit-line"></i></a>
+                                        <a href="{{ route('user.tahfidz.input.index', ['userId'=>$userId,'student_id'=>$selected->id,'edit'=>$setoran->id]) }}" class="btn btn-sm btn-outline-warning" title="Edit setoran"><i class="ri-edit-line"></i></a>
                                     @else
                                         <span class="text-muted small">Terkunci</span>
                                     @endif
@@ -152,12 +158,19 @@
         <div class="modal fade hafalan-modal" id="hafalanModal" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content">
-                    <form method="POST" action="{{ route('user.tahfidz.setoran.store', ['userId'=>$userId]) }}">
+                    @php
+                        $editSetoran = $editSetoran ?? null;
+                        $sedangEdit = $editSetoran !== null;
+                        $val = fn ($field, $default = null) => old($field, $sedangEdit ? ($editSetoran->{$field} ?? $default) : $default);
+                    @endphp
+                    <form method="POST" id="hafalanForm"
+                          action="{{ $sedangEdit ? route('user.tahfidz.setoran.update', ['userId'=>$userId,'id'=>$editSetoran->id]) : route('user.tahfidz.setoran.store', ['userId'=>$userId]) }}">
                         @csrf
+                        @if($sedangEdit) @method('PUT') @endif
                         <input type="hidden" name="return_to" value="input">
-                        <input type="hidden" name="tahfidz_group_id" value="{{ $selectedGroup?->id }}">
+                        <input type="hidden" name="tahfidz_group_id" value="{{ $selectedGroup?->id ?? '' }}">
                         <input type="hidden" name="student_id" value="{{ $selected->id }}">
-                        <div class="modal-header bg-primary-subtle"><h5 class="modal-title"><i class="ri-add-line me-1"></i>Tambah Setoran — {{ $selected->name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                        <div class="modal-header bg-primary-subtle"><h5 class="modal-title" id="hafalanModalTitle"><i class="{{ $sedangEdit ? 'ri-edit-line' : 'ri-add-line' }} me-1"></i>{{ $sedangEdit ? 'Ubah Setoran' : 'Tambah Setoran' }} — {{ $selected->name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
                         <div class="modal-body">
                         <div class="alert alert-warning d-none" id="draftBar">
                             <div class="form-check">
@@ -180,8 +193,8 @@
 
                         <div class="alert alert-light border small mb-3"><i class="ri-lightbulb-line text-warning me-1"></i>Juz, surah, dan ayat awal otomatis melanjutkan setoran terakhir. Ubah jika tidak sesuai; nilai akhir dan jumlah halaman dihitung otomatis.</div>
                         <div class="row g-3">
-                            <div class="col-md-3"><label class="form-label">Tanggal <span class="text-danger">*</span></label><input type="date" name="setoran_date" id="smart_setoran_date" class="form-control" value="{{ old('setoran_date', now()->toDateString()) }}" required></div>
-                            @php $oldJenis = old('setoran_type', session('input_jenis', 'ziyadah')); @endphp
+                            <div class="col-md-3"><label class="form-label">Tanggal <span class="text-danger">*</span></label><input type="date" name="setoran_date" id="smart_setoran_date" class="form-control" value="{{ old('setoran_date', $sedangEdit ? $editSetoran->setoran_date?->toDateString() : now()->toDateString()) }}" required></div>
+                            @php $oldJenis = old('setoran_type', $sedangEdit ? $editSetoran->setoran_type : session('input_jenis', 'ziyadah')); @endphp
                             <div class="col-md-4">
                                 <label class="form-label d-block">Jenis Setoran <span class="text-danger">*</span></label>
                                 <div class="btn-group w-100" role="group" aria-label="Jenis setoran">
@@ -193,17 +206,17 @@
                                 </div>
                                 <div class="form-text">Ziyadah = hafalan baru. Rabt = mengikat hafalan lama agar tetap terjaga.</div>
                             </div>
-                            <div class="col-md-2"><label class="form-label">Juz</label><input type="number" name="juz" id="smart_juz" min="1" max="30" class="form-control" value="{{ old('juz', $target?->juz_start ?? $lastSetoran?->juz) }}" placeholder="Otomatis"></div>
-                            <div class="col-md-3"><label class="form-label" id="smart_hasil_label">Nilai Hafalan</label><input type="number" step="0.01" min="0" max="100" name="hasil_hafalan" id="smart_hasil" class="form-control" value="{{ old('hasil_hafalan') }}" placeholder="0–100"></div>
-                            <div class="col-md-3"><label class="form-label">Nilai Tikrar</label><input type="number" step="0.01" min="0" max="100" name="nilai_tikrar" id="smart_nilai_tikrar" class="form-control" value="{{ old('nilai_tikrar') }}" placeholder="0–100"><div class="form-text">Dipakai bersama oleh Ziyadah dan Rabt.</div></div>
-                            <div class="col-md-2"><label class="form-label">Status <span class="text-danger">*</span></label><select name="status" class="form-select" required><option value="lulus" @selected(old('status','lulus')==='lulus')>Lulus</option><option value="ulang" @selected(old('status')==='ulang')>Ulang</option><option value="ditunda" @selected(old('status')==='ditunda')>Ditunda</option></select></div>
+                            <div class="col-md-2"><label class="form-label">Juz</label><input type="number" name="juz" id="smart_juz" min="1" max="30" class="form-control" value="{{ $val('juz', $target?->juz_start ?? $lastSetoran?->juz) }}" placeholder="Otomatis"></div>
+                            <div class="col-md-3"><label class="form-label" id="smart_hasil_label">Nilai Hafalan</label><input type="number" step="0.01" min="0" max="100" name="hasil_hafalan" id="smart_hasil" class="form-control" value="{{ $val('hasil_hafalan') }}" placeholder="0–100"></div>
+                            <div class="col-md-3"><label class="form-label">Nilai Tikrar</label><input type="number" step="0.01" min="0" max="100" name="nilai_tikrar" id="smart_nilai_tikrar" class="form-control" value="{{ $val('nilai_tikrar') }}" placeholder="0–100"><div class="form-text">Dipakai bersama oleh Ziyadah dan Rabt.</div></div>
+                            <div class="col-md-2"><label class="form-label">Status <span class="text-danger">*</span></label><select name="status" class="form-select" required><option value="lulus" @selected($val('status','lulus')==='lulus')>Lulus</option><option value="ulang" @selected($val('status')==='ulang')>Ulang</option><option value="ditunda" @selected($val('status')==='ditunda')>Ditunda</option></select></div>
                             <div class="col-12 d-flex flex-wrap gap-2 align-items-center">
                                 @if($lastPosition)
                                     <button type="button" class="btn btn-outline-primary btn-sm" id="useLastPosition" data-last="{{ json_encode($lastPosition, JSON_HEX_APOS | JSON_HEX_QUOT) }}"><i class="ri-history-line me-1"></i>Ambil Posisi Terakhir</button>
                                 @endif
                                 <span class="badge bg-primary-subtle text-primary ms-auto" id="scorePreview">Nilai akhir: otomatis</span>
                             </div>
-                            <div class="col-12"><label class="form-label">Catatan Guru <span class="text-muted small">(opsional)</span></label><textarea name="catatan_guru" rows="2" class="form-control" placeholder="Catatan singkat...">{{ old('catatan_guru') }}</textarea></div>
+                            <div class="col-12"><label class="form-label">Catatan Guru <span class="text-muted small">(opsional)</span></label><textarea name="catatan_guru" rows="2" class="form-control" placeholder="Catatan singkat...">{{ $val('catatan_guru') }}</textarea></div>
                         </div>
 
                         <div class="mt-3" id="setoranDetail">
@@ -217,23 +230,23 @@
                                 <div class="row g-2 align-items-end">
                                     <div class="col-md-5">
                                         <label class="form-label small">Surah awal</label>
-                                        <select name="surah_start_name" id="smart_surah_start" class="form-select surah-picker" data-placeholder="Cari nama surah..."><option value="">— Pilih Surah —</option>@foreach($surahs as $surah)<option value="{{ $surah->name_latin }}" data-number="{{ $surah->number }}" @selected(old('surah_start_name', $lastPosition['surah_start_name'] ?? null)===$surah->name_latin)>{{ $surah->number }}. {{ $surah->name_latin }} — {{ $surah->name_arabic }}</option>@endforeach
-@if(old('surah_start_name') && ! $surahs->contains('name_latin', old('surah_start_name')))<option value="{{ old('surah_start_name') }}" selected>{{ old('surah_start_name') }}</option>@endif
+                                        <select name="surah_start_name" id="smart_surah_start" class="form-select surah-picker" data-placeholder="Cari nama surah..."><option value="">— Pilih Surah —</option>@foreach($surahs as $surah)<option value="{{ $surah->name_latin }}" data-number="{{ $surah->number }}" @selected($val('surah_start_name', $sedangEdit ? null : ($lastPosition['surah_start_name'] ?? null))===$surah->name_latin)>{{ $surah->number }}. {{ $surah->name_latin }} — {{ $surah->name_arabic }}</option>@endforeach
+@if($val('surah_start_name') && ! $surahs->contains('name_latin', $val('surah_start_name')))<option value="{{ $val('surah_start_name') }}" selected>{{ $val('surah_start_name') }}</option>@endif
 </select>
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label small">Ayat awal</label>
-                                        <input type="number" min="1" name="ayat_start" id="smart_ayat_start" class="form-control" value="{{ old('ayat_start', $lastPosition['ayat_start'] ?? null) }}">
+                                        <input type="number" min="1" name="ayat_start" id="smart_ayat_start" class="form-control" value="{{ $val('ayat_start', $sedangEdit ? null : ($lastPosition['ayat_start'] ?? null)) }}">
                                     </div>
                                     <div class="col-md-5">
                                         <label class="form-label small">Surah akhir <span class="fw-normal text-muted">(kosongkan bila sama)</span></label>
-                                        <select name="surah_end_name" id="surahEndPicker" class="form-select surah-picker" data-placeholder="Cari nama surah..."><option value="">— Sama dengan surah awal —</option>@foreach($surahs as $surah)<option value="{{ $surah->name_latin }}" data-number="{{ $surah->number }}" @selected(old('surah_end_name')===$surah->name_latin)>{{ $surah->number }}. {{ $surah->name_latin }} — {{ $surah->name_arabic }}</option>@endforeach
-@if(old('surah_end_name') && ! $surahs->contains('name_latin', old('surah_end_name')))<option value="{{ old('surah_end_name') }}" selected>{{ old('surah_end_name') }}</option>@endif
+                                        <select name="surah_end_name" id="surahEndPicker" class="form-select surah-picker" data-placeholder="Cari nama surah..."><option value="">— Sama dengan surah awal —</option>@foreach($surahs as $surah)<option value="{{ $surah->name_latin }}" data-number="{{ $surah->number }}" @selected($val('surah_end_name')===$surah->name_latin)>{{ $surah->number }}. {{ $surah->name_latin }} — {{ $surah->name_arabic }}</option>@endforeach
+@if($val('surah_end_name') && ! $surahs->contains('name_latin', $val('surah_end_name')))<option value="{{ $val('surah_end_name') }}" selected>{{ $val('surah_end_name') }}</option>@endif
 </select>
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label small">Ayat akhir</label>
-                                        <input type="number" min="1" name="ayat_end" id="smart_ayat_end" class="form-control" value="{{ old('ayat_end') }}">
+                                        <input type="number" min="1" name="ayat_end" id="smart_ayat_end" class="form-control" value="{{ $val('ayat_end') }}">
                                     </div>
                                 </div>
 
@@ -249,27 +262,27 @@
                                 <div class="row g-2 align-items-end">
                                     <div class="col-6 col-md-2">
                                         <label class="form-label small">Halaman awal</label>
-                                        <input type="number" step="1" min="1" max="604" name="halaman_start" id="smart_halaman_start" class="form-control" value="{{ old('halaman_start', $lastPosition['halaman_start'] ?? null) }}">
+                                        <input type="number" step="1" min="1" max="604" name="halaman_start" id="smart_halaman_start" class="form-control" value="{{ $val('halaman_start', $sedangEdit ? null : ($lastPosition['halaman_start'] ?? null)) }}">
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label small">Baris awal</label>
-                                        <input type="number" min="1" max="15" name="baris_start" id="smart_baris_start" class="form-control" value="{{ old('baris_start', $lastPosition['baris_start'] ?? null) }}">
+                                        <input type="number" min="1" max="15" name="baris_start" id="smart_baris_start" class="form-control" value="{{ $val('baris_start') }}">
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label small">Halaman akhir</label>
-                                        <input type="number" step="1" min="1" max="604" name="halaman_end" id="smart_halaman_end" class="form-control" value="{{ old('halaman_end') }}">
+                                        <input type="number" step="1" min="1" max="604" name="halaman_end" id="smart_halaman_end" class="form-control" value="{{ $val('halaman_end') }}">
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label small">Baris akhir</label>
-                                        <input type="number" min="1" max="15" name="baris_end" id="smart_baris_end" class="form-control" value="{{ old('baris_end') }}">
+                                        <input type="number" min="1" max="15" name="baris_end" id="smart_baris_end" class="form-control" value="{{ $val('baris_end') }}">
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label small">Jml halaman</label>
-                                        <input type="number" step="1" min="0" name="jumlah_halaman" id="smart_jumlah_halaman" class="form-control" value="{{ old('jumlah_halaman') }}" placeholder="Otomatis">
+                                        <input type="number" step="1" min="0" name="jumlah_halaman" id="smart_jumlah_halaman" class="form-control" value="{{ $val('jumlah_halaman') }}" placeholder="Otomatis">
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label small">Jml baris</label>
-                                        <input type="number" min="0" name="jumlah_baris" id="smart_jumlah_baris" class="form-control" value="{{ old('jumlah_baris') }}" placeholder="Otomatis">
+                                        <input type="number" min="0" name="jumlah_baris" id="smart_jumlah_baris" class="form-control" value="{{ $val('jumlah_baris') }}" placeholder="Otomatis">
                                     </div>
                                 </div>
                                 <div class="form-text mt-1">
@@ -282,28 +295,28 @@
                                 <div class="row g-2 align-items-end">
                                     <div class="col-6 col-md-3">
                                         <label class="form-label small">Pekan</label>
-                                        <input type="number" name="week_number" min="1" max="6" class="form-control" value="{{ old('week_number') }}">
+                                        <input type="number" name="week_number" min="1" max="6" class="form-control" value="{{ $val('week_number') }}">
                                     </div>
                                     <div class="col-12 col-md-5">
                                         <label class="form-label small">Metode</label>
-                                        <input name="metode_pembelajaran" class="form-control" value="{{ old('metode_pembelajaran') }}" placeholder="Talaqqi/Tasmi/Mandiri">
+                                        <input name="metode_pembelajaran" class="form-control" value="{{ $val('metode_pembelajaran') }}" placeholder="Talaqqi/Tasmi/Mandiri">
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label small">Khofi</label>
-                                        <input type="number" step="0.01" min="0" max="100" name="khofi" id="smart_khofi" class="form-control" value="{{ old('khofi') }}">
+                                        <input type="number" step="0.01" min="0" max="100" name="khofi" id="smart_khofi" class="form-control" value="{{ $val('khofi') }}">
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label small">Jali</label>
-                                        <input type="number" step="0.01" min="0" max="100" name="jali" id="smart_jali" class="form-control" value="{{ old('jali') }}">
+                                        <input type="number" step="0.01" min="0" max="100" name="jali" id="smart_jali" class="form-control" value="{{ $val('jali') }}">
                                     </div>
                                     <div class="col-6 col-md-3">
                                         <label class="form-label small">Nilai akhir</label>
-                                        <input type="number" step="0.01" min="0" max="100" name="nilai_setoran" id="smart_nilai_setoran" class="form-control" value="{{ old('nilai_setoran') }}" placeholder="Otomatis">
+                                        <input type="number" step="0.01" min="0" max="100" name="nilai_setoran" id="smart_nilai_setoran" class="form-control" value="{{ $val('nilai_setoran') }}" placeholder="Otomatis">
                                     </div>
                                 </div>
                             </div>
                         </div>
-                    </div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary"><i class="ri-save-line me-1"></i>Simpan Setoran</button></div>
+                    </div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary"><i class="ri-save-line me-1"></i>{{ $sedangEdit ? 'Simpan Perubahan' : 'Simpan Setoran' }}</button></div>
                     </form>
                 </div>
             </div>

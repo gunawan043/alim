@@ -15,8 +15,11 @@
     <div class="laporan-page">
         <div class="lap-head">
             <div>
-                <h1 class="lap-head-title">Laporan pondok</h1>
-                <p class="lap-head-desc">Rekap akademik, populasi santri, presensi, kepegawaian, dan mutu pendidikan dalam satu tempat.</p>
+                @php $isDeptTahfidz = $isDepartmentTahfidz ?? false; @endphp
+                <h1 class="lap-head-title">{{ $isDeptTahfidz ? 'Laporan tahfidz' : 'Laporan pondok' }}</h1>
+                <p class="lap-head-desc">{{ $isDeptTahfidz
+                    ? 'Rekap data santri dan guru tahfidz untuk pemantauan departemen.'
+                    : 'Rekap akademik, populasi santri, presensi, kepegawaian, dan mutu pendidikan dalam satu tempat.' }}</p>
             </div>
         </div>
 
@@ -34,7 +37,7 @@
         <div class="card">
             <div class="card-header">
                 <h2 class="card-title"><i class="ri-file-list-3-line"></i>Jenis laporan</h2>
-                <span class="lap-meta">11 laporan</span>
+                <span class="lap-meta">{{ $isDeptTahfidz ? '2 laporan' : '12 laporan' }}</span>
             </div>
             <div class="lap-links">
                 @php
@@ -52,6 +55,9 @@
                         ['route' => 'user.laporan.gtk.beban-kerja', 'label' => 'Beban kerja GTK', 'desc' => 'Jam kebutuhan dibanding jam tersedia per mapel, guru, dan rombel.'],
                         ['route' => 'user.laporan.asrama', 'label' => 'Asrama', 'desc' => 'Penghuni aktif, kapasitas, dan kamar.'],
                     ];
+                    $links = $isDeptTahfidz
+                        ? array_values(array_filter($links, fn ($l) => in_array($l['route'], ['user.laporan.santri', 'user.laporan.gtk'], true)))
+                        : $links;
                 @endphp
                 @foreach ($links as $link)
                     <a href="{{ route($link['route'], ['userId' => $userId]) }}" class="lap-link">

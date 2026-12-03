@@ -18,14 +18,21 @@ use App\Models\TahfidzStudentTarget;
  */
 class TahfidzProgressService
 {
-    public function recalculateForSetoran(TahfidzSetoran $setoran): void
+    /**
+     * Hitung ulang progres santri setelah setoran tersimpan atau terverifikasi.
+     *
+     * $groupIdCadangan dipakai bila setoran tidak menempel ke halaqah —
+     * misalnya setoran yang dicatat guru pengganti untuk santri tanpa
+     * halaqah. Tanpa cadangan, progres santri tersebut tidak diperbarui.
+     */
+    public function recalculateForSetoran(TahfidzSetoran $setoran, ?string $groupIdCadangan = null): void
     {
         $setoran->loadMissing('group:id,academic_year_id');
 
         $this->recalculateStudent(
             $setoran->student_id,
             $setoran->academic_year_id,
-            $setoran->tahfidz_group_id,
+            $setoran->tahfidz_group_id ?: $groupIdCadangan,
         );
     }
 

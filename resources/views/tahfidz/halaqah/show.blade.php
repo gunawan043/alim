@@ -61,7 +61,7 @@
                     @endif
                 </div>
                 <div class="hq-toolbar align-self-start">
-                    <a href="{{ route('user.tahfidz.setoran.create', ['userId'=>$userId,'group_id'=>$group->id]) }}" class="btn btn-primary"><i class="ri-add-line me-1"></i>Input Setoran</a>
+                    <a href="{{ route('user.tahfidz.input.index', ['userId'=>$userId,'group_id'=>$group->id]) }}" class="btn btn-primary"><i class="ri-add-line me-1"></i>Input Setoran</a>
                     <a href="{{ route('user.tahfidz.progress.index', ['userId'=>$userId,'group_id'=>$group->id]) }}" class="btn btn-outline-primary"><i class="ri-line-chart-line me-1"></i>Progres &amp; Rekap</a>
                     <a href="{{ route('user.tahfidz.targets.index', ['userId'=>$userId,'group_id'=>$group->id]) }}" class="btn btn-outline-secondary"><i class="ri-focus-3-line me-1"></i>Target Hafalan</a>
                     @if($canTarget)
