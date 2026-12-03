@@ -308,7 +308,7 @@
                                         <input type="number" step="1" min="0" name="khofi" id="smart_khofi" class="form-control" value="{{ $val('khofi') }}" placeholder="0">
                                     </div>
                                     <div class="col-6 col-md-2">
-                                        <label class="form-label small">Jali <span class="fw-normal text-muted">(kali)</span></label>
+                                        <label class="form-label small">Jali <span class="fw-normal text-muted">(kali, −2 poin)</span></label>
                                         <input type="number" step="1" min="0" name="jali" id="smart_jali" class="form-control" value="{{ $val('jali') }}" placeholder="0">
                                     </div>
                                     <div class="col-6 col-md-3">
@@ -398,12 +398,13 @@
 
         // Nilai akhir: 100 - (2 x Jali) - (1 x Khofi), minimal 0.
         function calculateScore() {
-            if (! scorePreview) return;
             const jali = parseFloat(document.getElementById('smart_jali')?.value) || 0;
             const khofi = parseFloat(document.getElementById('smart_khofi')?.value) || 0;
-            const score = Math.max(0, 100 - (2 * jali) - khofi);
-            scorePreview.textContent = 'Nilai akhir: ' + score.toFixed(2).replace(/\.00$/, '');
-            if (nilaiSetoran) nilaiSetoran.value = score.toFixed(2);
+            // Jali lebih berat: 2 poin per kesalahan.
+            const score = Math.max(0, 100 - (jali * 2) - khofi);
+            const teks = String(Number(score.toFixed(2)));
+            if (scorePreview) scorePreview.textContent = 'Nilai akhir: ' + teks;
+            if (nilaiSetoran) nilaiSetoran.value = teks;
         }
 
         [pageStart, pageEnd].forEach(input => input?.addEventListener('input', calculatePages));
