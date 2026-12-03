@@ -43,6 +43,14 @@
                         <input type="text" id="lap-q" name="q" class="form-control" value="{{ request('q') }}" placeholder="Nama atau email">
                     </div>
                     <div class="lap-field">
+                        <label class="form-label" for="lap-kategori">Kategori</label>
+                        <select id="lap-kategori" name="kategori" class="form-select">
+                            <option value="">Guru &amp; tendik</option>
+                            <option value="guru" {{ request('kategori') === 'guru' ? 'selected' : '' }}>Guru</option>
+                            <option value="tendik" {{ request('kategori') === 'tendik' ? 'selected' : '' }}>Tenaga kependidikan</option>
+                        </select>
+                    </div>
+                    <div class="lap-field">
                         <label class="form-label" for="lap-jenis">Jenis GTK</label>
                         <select id="lap-jenis" name="jenis" class="form-select">
                             <option value="">Semua jenis</option>
@@ -74,8 +82,9 @@
 
         @include('user.laporan.partials.kpi', ['items' => [
             ['label' => 'Total GTK', 'value' => $summary['total'], 'note' => 'seluruh status akun'],
+            ['label' => 'Guru', 'value' => $summary['guru'], 'note' => 'jabatan mengajar'],
+            ['label' => 'Tenaga kependidikan', 'value' => $summary['tendik'], 'note' => 'non-pengajar'],
             ['label' => 'Akun aktif', 'value' => $summary['aktif'], 'note' => 'dapat masuk aplikasi'],
-            ['label' => 'Akun nonaktif', 'value' => $summary['nonaktif'], 'note' => 'akses ditutup'],
         ]])
 
         <div class="card">
@@ -90,30 +99,41 @@
                             <tr>
                                 <th style="width:56px">No</th>
                                 <th>Nama</th>
+                                <th style="width:130px">Kategori</th>
                                 <th>Jabatan</th>
-                                <th>Jenis GTK</th>
+                                <th>Unit / jenis</th>
                                 <th>Status kepegawaian</th>
                                 <th style="width:110px">Status akun</th>
                             </tr>
                         </thead>
                         <tbody>
                             @forelse ($gtk as $i => $person)
+                                @php
+                                    $jabatan = $person->employment?->jabatan;
+                                    $kategori = \App\Support\Reports\GtkKategori::dariJabatan($jabatan);
+                                    $isGuru = $kategori === \App\Support\Reports\GtkKategori::GURU;
+                                @endphp
                                 <tr>
                                     <td class="muted">{{ $gtk->firstItem() + $i }}</td>
                                     <td>
                                         <div class="lap-table-name">{{ $person->name }}</div>
                                         <div class="lap-table-sub">{{ $person->email }}</div>
                                     </td>
-                                    <td>{{ $person->employment?->jabatan ?: '—' }}</td>
-                                    <td>{{ $person->employment?->jenis_gtk ? ucwords(str_replace('_', ' ', $person->employment->jenis_gtk)) : '—' }}</td>
+                                    <td>
+                                        <span class="lap-tag {{ $isGuru ? 'is-guru' : 'is-tendik' }}">{{ \App\Support\Reports\GtkKategori::singkat($kategori) }}</span>
+                                    </td>
+                                    <td>{{ $jabatan ?: '—' }}</td>
+                                    <td class="muted">
+                                        {{ $person->employment?->jenis_gtk ? ucwords(str_replace('_', ' ', $person->employment->jenis_gtk)) : ($person->employment?->satuan_kerja ?: '—') }}
+                                    </td>
                                     <td>{{ $person->employment?->status_kepegawaian ? ucwords(str_replace('_', ' ', $person->employment->status_kepegawaian)) : '—' }}</td>
                                     <td>
-                                        <span class="badge bg-{{ $person->is_active ? 'success' : 'secondary' }}-subtle">{{ $person->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                                        <span class="lap-tag {{ $person->is_active ? 'is-ok' : 'is-off' }}">{{ $person->is_active ? 'Aktif' : 'Nonaktif' }}</span>
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="6">
+                                    <td colspan="7">
                                         @include('user.laporan.partials.empty', [
                                             'title' => 'Tidak ada GTK yang cocok',
                                             'desc' => 'Ubah atau atur ulang saringan untuk melihat data lain.',

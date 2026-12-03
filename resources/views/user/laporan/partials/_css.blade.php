@@ -1058,6 +1058,51 @@
         }
     }
 
+    /* ---------- TAG KECIL (kategori, status) ---------- */
+    .laporan-page .lap-tag {
+        display: inline-flex;
+        align-items: center;
+        height: 22px;
+        padding: 0 8px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: .01em;
+        border-radius: 999px;
+        white-space: nowrap;
+        background: var(--lap-surface-3);
+        color: var(--lap-ink-2);
+    }
+
+    .laporan-page .lap-tag.is-guru {
+        background: var(--lap-navy-soft);
+        color: var(--lap-navy);
+    }
+
+    .laporan-page .lap-tag.is-tendik {
+        background: var(--lap-surface-3);
+        color: var(--lap-ink-2);
+    }
+
+    .laporan-page .lap-tag.is-ok {
+        background: rgba(47, 125, 79, .10);
+        color: var(--lap-ok);
+    }
+
+    .laporan-page .lap-tag.is-off {
+        background: var(--lap-surface-3);
+        color: var(--lap-ink-3);
+    }
+
+    .laporan-page .lap-tag.is-warn {
+        background: rgba(154, 106, 0, .10);
+        color: var(--lap-warn);
+    }
+
+    .laporan-page .lap-tag.is-bad {
+        background: rgba(164, 70, 47, .10);
+        color: var(--lap-bad);
+    }
+
     /* ---------- GERAK ---------- */
     .laporan-page .lap-reveal {
         opacity: 0;

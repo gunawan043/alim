@@ -70,9 +70,20 @@ class LaporanPondokTest extends TestCase
 
         $profile = GtkProfile::create(['user_id' => $this->guru->id]);
 
+        // Penempatan GTK pada satuan pendidikan dibaca dari unit kerja, bukan
+        // gtk_employments.school_id (kolom itu kosong di data produksi).
+        DB::table('gtk_work_unit')->insert([
+            'id' => (string) Str::uuid(),
+            'user_id' => $this->guru->id,
+            'work_unit_id' => $this->workUnitId,
+            'jabatan' => 'Guru Matematika',
+            'is_primary' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         GtkEmployment::create([
             'user_id' => $this->guru->id,
-            'school_id' => $this->school->id,
             'jenis_gtk' => 'guru',
             'jabatan' => 'Guru Matematika',
             'status_kepegawaian' => 'tetap',
@@ -162,6 +173,56 @@ class LaporanPondokTest extends TestCase
         $this->assertStringContainsString('5 menit', $presensi);
         $this->assertStringContainsString('presensiTrend', $presensi);
         $this->assertNotEmpty($presensiView->getData()['trend']);
+    }
+
+    public function test_laporan_gtk_memisahkan_guru_dan_tendik(): void
+    {
+        $tendik = User::create([
+            'name' => 'Tendik Laporan',
+            'email' => 'tendik.laporan@test.local',
+            'password' => bcrypt('password'),
+            'is_active' => true,
+        ]);
+
+        DB::table('gtk_work_unit')->insert([
+            'id' => (string) Str::uuid(),
+            'user_id' => $tendik->id,
+            'work_unit_id' => $this->workUnitId,
+            'jabatan' => 'Staf Tata Usaha',
+            'is_primary' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        GtkEmployment::create([
+            'user_id' => $tendik->id,
+            'jenis_gtk' => 'tenaga_kependidikan',
+            'jabatan' => 'Staf Tata Usaha',
+            'status_kepegawaian' => 'tetap',
+        ]);
+
+        \App\Support\Reports\GtkKategori::reset();
+
+        $view = app(UserLaporanController::class)->gtk($this->request(), $this->viewer->id);
+        $data = $view->getData();
+        $html = $view->render();
+
+        // Keduanya masuk cakupan sekolah lewat unit kerja.
+        $this->assertSame(2, $data['summary']['total']);
+        $this->assertSame(1, $data['summary']['guru']);
+        $this->assertSame(1, $data['summary']['tendik']);
+
+        $this->assertStringContainsString('Guru Laporan', $html);
+        $this->assertStringContainsString('Tendik Laporan', $html);
+        $this->assertStringContainsString('Guru Matematika', $html);
+        $this->assertStringContainsString('Staf Tata Usaha', $html);
+
+        // Saringan kategori hanya menyisakan satu kelompok.
+        $hanyaGuru = app(UserLaporanController::class)
+            ->gtk($this->request(['kategori' => 'guru']), $this->viewer->id)
+            ->render();
+        $this->assertStringContainsString('Guru Laporan', $hanyaGuru);
+        $this->assertStringNotContainsString('Tendik Laporan', $hanyaGuru);
     }
 
     public function test_cetak_pdf_laporan(): void

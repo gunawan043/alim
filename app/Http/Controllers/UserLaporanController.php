@@ -13,6 +13,7 @@ use App\Models\School;
 use App\Models\Student;
 use App\Models\StudyGroup;
 use App\Models\User;
+use App\Support\Reports\GtkKategori;
 use App\Support\Reports\ReportScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -145,10 +146,14 @@ class UserLaporanController extends Controller
 
         $base = $this->gtkQuery($request, $scope);
 
+        $guruIds = GtkKategori::guruIds();
+
         $summary = [
             'total' => (clone $base)->count(),
             'aktif' => (clone $base)->where('is_active', true)->count(),
             'nonaktif' => (clone $base)->where('is_active', false)->count(),
+            'guru' => (clone $base)->whereIn('id', $guruIds)->count(),
+            'tendik' => (clone $base)->whereNotIn('id', $guruIds)->count(),
         ];
 
         $gtk = (clone $base)
@@ -390,7 +395,9 @@ class UserLaporanController extends Controller
             ->when($request->filled('jenis'), fn ($x) => $x->whereHas(
                 'employment',
                 fn ($e) => $e->where('jenis_gtk', $request->input('jenis'))
-            ));
+            ))
+            ->when($request->input('kategori') === GtkKategori::GURU, fn ($x) => $x->whereIn('id', GtkKategori::guruIds()))
+            ->when($request->input('kategori') === GtkKategori::TENDIK, fn ($x) => $x->whereNotIn('id', GtkKategori::guruIds()));
     }
 
     private function presensiQuery(Request $request, ReportScope $scope)

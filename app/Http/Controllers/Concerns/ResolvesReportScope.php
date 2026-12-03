@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Concerns;
 
 use App\Models\DormitoryResident;
 use App\Models\DormitoryStaffAssignment;
+use App\Models\School;
 use App\Support\Reports\ReportScope;
 use App\Support\Reports\ReportScopeResolver;
 use Illuminate\Http\Request;
@@ -101,11 +102,25 @@ trait ResolvesReportScope
 
     /**
      * Filter siap pakai untuk query pengguna GTK.
+     *
+     * Penempatan GTK pada satuan pendidikan tidak dibaca dari
+     * gtk_employments.school_id — kolom itu kosong pada seluruh data
+     * produksi sehingga laporan tampil kosong. Sumber yang dipakai adalah
+     * unit kerja: sekolah menunjuk satu unit kerja (schools.work_unit_id),
+     * dan GTK tercatat pada unit kerja tersebut lewat gtk_work_unit.
      */
     protected function applyGtkScope($query, ReportScope $scope)
     {
         if ($scope->isSchool()) {
-            return $query->whereHas('employment', fn ($e) => $e->where('school_id', $scope->schoolId));
+            $workUnitId = School::whereKey($scope->schoolId)->value('work_unit_id');
+
+            if (! $workUnitId) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query->whereIn('id', function ($sub) use ($workUnitId) {
+                $sub->select('user_id')->from('gtk_work_unit')->where('work_unit_id', $workUnitId);
+            });
         }
 
         if ($scope->isDormitory()) {
