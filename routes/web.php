@@ -4199,6 +4199,11 @@ Route::prefix('{userId}/waka')
         // ── EKSTRAKURIKULER ──────────────────────────────────────
         Route::middleware('satuan.feature:ekstrakurikuler')->group(function () {
             Route::resource('ekstrakurikuler', EkstrakurikulerController::class);
+            // Modal "Tarik Santri": daftar santri tersedia + simpan massal.
+            Route::get('ekstrakurikuler/{ekstrakurikuler}/anggota/tersedia', [EkstrakurikulerAnggotaController::class, 'tersedia'])
+                ->name('ekstrakurikuler.anggota.tersedia');
+            Route::post('ekstrakurikuler/{ekstrakurikuler}/anggota/massal', [EkstrakurikulerAnggotaController::class, 'storeMassal'])
+                ->name('ekstrakurikuler.anggota.massal');
             Route::post('ekstrakurikuler/{ekstrakurikuler}/anggota', [EkstrakurikulerAnggotaController::class, 'store'])
                 ->name('ekstrakurikuler.anggota.store');
             Route::put('ekstrakurikuler/{ekstrakurikuler}/anggota/{id}', [EkstrakurikulerAnggotaController::class, 'update'])

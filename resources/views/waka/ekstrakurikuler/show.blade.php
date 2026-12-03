@@ -58,8 +58,8 @@
             <div class="card">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <h5 class="card-title mb-0">Anggota ({{ $anggota->count() }})</h5>
-                    <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addAnggotaModal">
-                        <i class="ri-add-line"></i> Tambah Anggota
+                    <button type="button" class="btn btn-sm btn-primary" onclick="openTarikModal()">
+                        <i class="ri-user-add-line"></i> Tambah Anggota
                     </button>
                 </div>
                 <div class="card-body">
@@ -111,48 +111,74 @@
         </div>
     </div>
 
-    {{-- Add anggota modal --}}
-    <div class="modal fade" id="addAnggotaModal" tabindex="-1">
-        <div class="modal-dialog">
-            <form action="{{ route('waka.ekstrakurikuler.anggota.store', [auth()->user()->id, $ekskul->id]) }}" method="POST" autocomplete="off">
-                @csrf
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title">Tambah Anggota</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    {{-- Modal Tarik Santri: cari lalu pilih beberapa santri sekaligus --}}
+    <div class="modal fade" id="tarikAnggotaModal" tabindex="-1" aria-labelledby="tarikAnggotaLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="tarikAnggotaLabel">
+                        <i class="ri-user-add-line me-1"></i> Tarik Santri ke {{ $ekskul->nama }}
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-0">
+                    <div class="px-3 pt-3 pb-2 border-bottom bg-light-subtle">
+                        <div class="row align-items-center g-2">
+                            <div class="col-md-6">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text"><i class="ri-search-line"></i></span>
+                                    <input type="text" id="tarikSearchInput" class="form-control"
+                                           placeholder="Cari nama atau NISN..." autocomplete="off">
+                                </div>
+                            </div>
+                            <div class="col-md-6 text-end">
+                                <div class="form-check form-check-inline mb-0">
+                                    <input class="form-check-input" type="checkbox" id="tarikSelectAll" onchange="tarikToggleAll(this)">
+                                    <label class="form-check-label fw-semibold" for="tarikSelectAll">Pilih Semua</label>
+                                </div>
+                                <span id="tarikCountBadge" class="badge bg-success ms-1" style="display:none"></span>
+                            </div>
+                        </div>
+                        <div class="row g-2 mt-1">
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1">Tanggal Bergabung</label>
+                                <input type="date" id="tarikTanggal" class="form-control form-control-sm" value="{{ date('Y-m-d') }}">
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label small mb-1">Keterangan (opsional)</label>
+                                <input type="text" id="tarikKeterangan" class="form-control form-control-sm" placeholder="Mis. seleksi awal">
+                            </div>
+                        </div>
                     </div>
-                    <div class="modal-body">
-                        <div class="mb-3">
-                            <label class="form-label">Santri <span class="text-danger">*</span></label>
-                            <input type="text" name="student_search" id="student_search" class="form-control" placeholder="Ketik nama / NISN..." autocomplete="off" required>
-                            <input type="hidden" name="student_id" id="student_id" required>
-                            <div id="student_results" class="list-group mt-1" style="max-height:200px;overflow:auto"></div>
-                            @error('student_id')<span class="text-danger">{{ $message }}</span>@enderror
-                            @error('student_id')<span class="text-danger">{{ session('errors')->first('student_id') }}</span>@enderror
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Tanggal Bergabung</label>
-                            <input type="date" name="tanggal_bergabung" class="form-control" value="{{ date('Y-m-d') }}">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Status <span class="text-danger">*</span></label>
-                            <select name="status" class="form-select" required>
-                                <option value="aktif" selected>Aktif</option>
-                                <option value="keluar">Keluar</option>
-                                <option value="lulus">Lulus</option>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Keterangan</label>
-                            <textarea name="keterangan" class="form-control" rows="2"></textarea>
-                        </div>
+
+                    <div id="tarikList" class="list-group list-group-flush" style="max-height:380px;overflow-y:auto;"></div>
+
+                    <div class="text-center text-muted py-5" id="tarikLoading">
+                        <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+                        <div class="mt-2">Memuat data...</div>
                     </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                        <button type="submit" class="btn btn-primary"><i class="ri-save-line"></i> Simpan</button>
+
+                    <div id="tarikEmpty" class="text-center text-muted py-5" style="display:none">
+                        <i class="ri-user-follow-line fs-1 d-block mb-2"></i>
+                        <p id="tarikEmptyMessage" class="mb-0">Tidak ada santri yang bisa ditarik.</p>
+                    </div>
+
+                    <div id="tarikError" class="text-center py-4" style="display:none">
+                        <i class="ri-error-warning-line fs-1 text-danger d-block mb-2"></i>
+                        <p class="text-danger mb-2" id="tarikErrorMessage">Gagal memuat data.</p>
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="tarikLoad()">
+                            <i class="ri-refresh-line me-1"></i> Coba Lagi
+                        </button>
                     </div>
                 </div>
-            </form>
+                <div class="modal-footer">
+                    <span id="tarikInfo" class="me-auto text-muted small"></span>
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-primary" id="tarikSubmitBtn" disabled onclick="tarikSubmit()">
+                        <i class="ri-add-line me-1"></i> Tambahkan
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -220,43 +246,184 @@
             new bootstrap.Modal(document.getElementById('editAnggotaModal')).show();
         }
 
-        // student search (lightweight: hits an AJAX endpoint if exists)
-        const sb = document.getElementById('student_search');
-        const sh = document.getElementById('student_id');
-        const list = document.getElementById('student_results');
-        let searchTimer = null;
+        /* ─── Tarik Santri ───────────────────────────────────────────
+           Daftar dimuat sekali, pencarian dilakukan di browser sehingga
+           memilih beberapa santri tidak memuat ulang tiap ketikan. */
+        const TARIK_URL_LIST = "{{ route('waka.ekstrakurikuler.anggota.tersedia', [auth()->user()->id, $ekskul->id]) }}";
+        const TARIK_URL_SAVE = "{{ route('waka.ekstrakurikuler.anggota.massal', [auth()->user()->id, $ekskul->id]) }}";
+        const TARIK_CSRF = document.querySelector('meta[name="csrf-token"]')?.content || '';
 
-        sb && sb.addEventListener('input', () => {
-            clearTimeout(searchTimer);
-            const q = sb.value.trim();
-            if (q.length < 2) { list.innerHTML = ''; return; }
-            searchTimer = setTimeout(async () => {
-                try {
-                    const url = "{{ url('/api/students/search') }}?q=" + encodeURIComponent(q);
-                    const r = await fetch(url, { headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' } });
-                    if (!r.ok) { list.innerHTML = '<div class="list-group-item text-muted small">Tidak ada hasil.</div>'; return; }
-                    const data = await r.json();
-                    if (!data.length) { list.innerHTML = '<div class="list-group-item text-muted small">Tidak ada hasil.</div>'; return; }
-                    list.innerHTML = data.map(s => `
-                        <a href="#" class="list-group-item list-group-item-action" data-id="${s.id}">
-                            <strong>${s.name}</strong> ${s.nisn ? `<small class="text-muted">— ${s.nisn}</small>` : ''}
-                        </a>`).join('');
-                    list.querySelectorAll('a').forEach(a => {
-                        a.addEventListener('click', e => {
-                            e.preventDefault();
-                            sh.value = a.dataset.id;
-                            sb.value = a.querySelector('strong').textContent;
-                            list.innerHTML = '';
-                        });
-                    });
-                } catch (err) {
-                    list.innerHTML = '<div class="list-group-item text-danger small">Gagal memuat data.</div>';
+        let tarikAll = [];
+        let tarikShown = [];
+        let tarikSelected = new Set();
+        let tarikTimer = null;
+
+        function tarikEsc(v) {
+            return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+
+        function openTarikModal() {
+            tarikAll = [];
+            tarikShown = [];
+            tarikSelected = new Set();
+            document.getElementById('tarikSearchInput').value = '';
+            document.getElementById('tarikSelectAll').checked = false;
+            document.getElementById('tarikKeterangan').value = '';
+            document.getElementById('tarikTanggal').value = '{{ date('Y-m-d') }}';
+            tarikState('loading');
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('tarikAnggotaModal')).show();
+            tarikLoad();
+        }
+
+        function tarikState(state) {
+            document.getElementById('tarikList').style.display    = state === 'list'    ? '' : 'none';
+            document.getElementById('tarikLoading').style.display = state === 'loading' ? '' : 'none';
+            document.getElementById('tarikEmpty').style.display   = state === 'empty'   ? '' : 'none';
+            document.getElementById('tarikError').style.display   = state === 'error'   ? '' : 'none';
+        }
+
+        async function tarikLoad() {
+            tarikState('loading');
+            try {
+                const res = await fetch(TARIK_URL_LIST, {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                if (!res.ok) throw new Error('Server error: ' + res.status);
+                const json = await res.json();
+                tarikAll = json.data || [];
+                tarikShown = [...tarikAll];
+                tarikRender();
+            } catch (err) {
+                document.getElementById('tarikErrorMessage').textContent = 'Gagal memuat data: ' + err.message;
+                tarikState('error');
+            }
+        }
+
+        function tarikRender() {
+            if (!tarikShown.length) {
+                document.getElementById('tarikEmptyMessage').textContent = tarikAll.length === 0
+                    ? 'Semua santri satuan pendidikan ini sudah menjadi anggota aktif.'
+                    : 'Tidak ada hasil pencarian.';
+                tarikState('empty');
+                tarikUpdateUi();
+                return;
+            }
+            tarikState('list');
+
+            document.getElementById('tarikList').innerHTML = tarikShown.map(r => {
+                const g = (r.gender === 'P')
+                    ? '<span class="badge bg-danger-subtle text-danger">P</span>'
+                    : '<span class="badge bg-primary-subtle text-primary">L</span>';
+                return `<div class="list-group-item d-flex align-items-center gap-2 py-2">
+                    <input class="form-check-input tarik-cb flex-shrink-0" type="checkbox" value="${r.id}"
+                           id="tarik-cb-${r.id}" ${tarikSelected.has(r.id) ? 'checked' : ''}
+                           onchange="tarikToggle('${r.id}', this.checked)">
+                    <label class="form-check-label flex-grow-1" for="tarik-cb-${r.id}" style="cursor:pointer">
+                        <strong>${tarikEsc(r.student_name)}</strong>
+                        <span class="text-muted ms-2">${tarikEsc(r.class_name)} · NISN: ${tarikEsc(r.nisn)}</span>
+                    </label>
+                    ${g}
+                </div>`;
+            }).join('');
+
+            tarikUpdateUi();
+        }
+
+        function tarikToggle(id, checked) {
+            if (checked) { tarikSelected.add(id); } else { tarikSelected.delete(id); }
+            if (!checked) document.getElementById('tarikSelectAll').checked = false;
+            tarikUpdateUi();
+        }
+
+        function tarikToggleAll(el) {
+            // Hanya baris yang sedang tampil (hasil pencarian) yang diikutkan.
+            tarikShown.forEach(r => el.checked ? tarikSelected.add(r.id) : tarikSelected.delete(r.id));
+            document.querySelectorAll('.tarik-cb').forEach(cb => { cb.checked = el.checked; });
+            tarikUpdateUi();
+        }
+
+        function tarikUpdateUi() {
+            const n = tarikSelected.size;
+            const btn = document.getElementById('tarikSubmitBtn');
+            const badge = document.getElementById('tarikCountBadge');
+            const info = document.getElementById('tarikInfo');
+
+            btn.disabled = n === 0;
+            btn.innerHTML = n > 0
+                ? `<i class="ri-add-line me-1"></i> Tambahkan ${n} Santri`
+                : '<i class="ri-add-line me-1"></i> Tambahkan';
+            badge.style.display = n > 0 ? '' : 'none';
+            badge.textContent = n > 0 ? n : '';
+            info.textContent = n > 0
+                ? `${n} santri dipilih dari ${tarikShown.length} yang ditampilkan`
+                : '';
+        }
+
+        async function tarikSubmit() {
+            if (tarikSelected.size === 0) return;
+            const btn = document.getElementById('tarikSubmitBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Menyimpan...';
+
+            try {
+                const res = await fetch(TARIK_URL_SAVE, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': TARIK_CSRF,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({
+                        student_ids: Array.from(tarikSelected),
+                        tanggal_bergabung: document.getElementById('tarikTanggal').value || null,
+                        keterangan: document.getElementById('tarikKeterangan').value || null,
+                    }),
+                });
+                const json = await res.json();
+
+                if (res.ok && json.success) {
+                    bootstrap.Modal.getInstance(document.getElementById('tarikAnggotaModal'))?.hide();
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({ icon: 'success', title: 'Berhasil', text: json.message, timer: 1800, showConfirmButton: false });
+                    }
+                    setTimeout(() => location.reload(), 900);
+                } else {
+                    const msg = json.message || Object.values(json.errors || {}).flat().join(' ') || 'Gagal menambahkan anggota.';
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({ icon: 'error', title: 'Gagal', text: msg });
+                    } else {
+                        alert(msg);
+                    }
+                    btn.disabled = false;
+                    tarikUpdateUi();
                 }
-            }, 250);
-        });
+            } catch (err) {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({ icon: 'error', title: 'Error', text: 'Terjadi kesalahan: ' + err.message });
+                } else {
+                    alert('Terjadi kesalahan: ' + err.message);
+                }
+                btn.disabled = false;
+                tarikUpdateUi();
+            }
+        }
 
-        @if($errors->any())
-            new bootstrap.Modal(document.getElementById('addAnggotaModal')).show();
-        @endif
+        document.getElementById('tarikSearchInput')?.addEventListener('input', function () {
+            clearTimeout(tarikTimer);
+            const q = this.value.trim().toLowerCase();
+            tarikTimer = setTimeout(() => {
+                tarikShown = q === ''
+                    ? [...tarikAll]
+                    : tarikAll.filter(r =>
+                        String(r.student_name || '').toLowerCase().includes(q) ||
+                        String(r.nisn || '').toLowerCase().includes(q) ||
+                        String(r.nis || '').toLowerCase().includes(q) ||
+                        String(r.class_name || '').toLowerCase().includes(q));
+                tarikRender();
+            }, 180);
+        });
     </script>
 @endsection

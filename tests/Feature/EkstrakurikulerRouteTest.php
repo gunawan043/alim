@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\AcademicYear;
 use App\Models\Ekstrakurikuler;
+use App\Models\EkstrakurikulerAnggota;
 use App\Models\GtkEmployment;
 use App\Models\GtkProfile;
 use App\Models\OtherTeacherTask;
 use App\Models\School;
+use App\Models\Student;
 use App\Models\User;
 use App\Models\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -185,4 +187,125 @@ class EkstrakurikulerRouteTest extends TestCase
         $this->assertSame('Tahfizh Al-Qur\'an', $ekskul->fresh()->nama);
     }
 
+    public function test_daftar_tersedia_hanya_santri_sekolah_ini_yang_belum_jadi_anggota(): void
+    {
+        $ekskul = Ekstrakurikuler::create([
+            'school_id' => $this->school->id,
+            'nama' => 'Pramuka',
+            'status' => Ekstrakurikuler::STATUS_AKTIF,
+        ]);
+
+        $anggota = $this->student('Santri Anggota');
+        $tersedia = $this->student('Santri Tersedia');
+        $this->student('Santri Nonaktif', 'inactive');
+        $this->student('Santri Sekolah Lain', 'active', $this->otherSchool());
+
+        EkstrakurikulerAnggota::create([
+            'ekstrakurikuler_id' => $ekskul->id,
+            'student_id' => $anggota->id,
+            'tanggal_bergabung' => now()->toDateString(),
+            'status' => EkstrakurikulerAnggota::STATUS_AKTIF,
+        ]);
+
+        $response = $this->actingAs($this->waka)->getJson(
+            route('waka.ekstrakurikuler.anggota.tersedia', [$this->waka->id, $ekskul->id])
+        );
+
+        $response->assertOk()->assertJsonPath('success', true);
+        $ids = collect($response->json('data'))->pluck('id');
+
+        $this->assertTrue($ids->contains($tersedia->id));
+        $this->assertFalse($ids->contains($anggota->id), 'Anggota aktif tidak boleh muncul lagi.');
+        $this->assertCount(1, $ids, 'Santri nonaktif / sekolah lain / anggota aktif harus tersaring.');
+    }
+
+    public function test_tambah_anggota_massal_menyimpan_beberapa_santri_dan_melewati_duplikat(): void
+    {
+        $ekskul = Ekstrakurikuler::create([
+            'school_id' => $this->school->id,
+            'nama' => 'Pramuka',
+            'status' => Ekstrakurikuler::STATUS_AKTIF,
+        ]);
+
+        $a = $this->student('Ahmad');
+        $b = $this->student('Bilal');
+        $sudah = $this->student('Sudah Ada');
+
+        EkstrakurikulerAnggota::create([
+            'ekstrakurikuler_id' => $ekskul->id,
+            'student_id' => $sudah->id,
+            'tanggal_bergabung' => now()->toDateString(),
+            'status' => EkstrakurikulerAnggota::STATUS_AKTIF,
+        ]);
+
+        $response = $this->actingAs($this->waka)->postJson(
+            route('waka.ekstrakurikuler.anggota.massal', [$this->waka->id, $ekskul->id]),
+            [
+                'student_ids' => [$a->id, $b->id, $sudah->id],
+                'tanggal_bergabung' => '2026-08-01',
+                'keterangan' => 'Seleksi awal',
+            ]
+        );
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('ditambahkan', 2)
+            ->assertJsonPath('dilewati', 1);
+
+        $this->assertDatabaseHas('ekstrakurikuler_anggota', [
+            'ekstrakurikuler_id' => $ekskul->id,
+            'student_id' => $a->id,
+            'status' => EkstrakurikulerAnggota::STATUS_AKTIF,
+            'keterangan' => 'Seleksi awal',
+        ]);
+        $this->assertDatabaseHas('ekstrakurikuler_anggota', [
+            'ekstrakurikuler_id' => $ekskul->id,
+            'student_id' => $b->id,
+        ]);
+        $this->assertSame(3, EkstrakurikulerAnggota::where('ekstrakurikuler_id', $ekskul->id)->count());
+    }
+
+    public function test_halaman_detail_memuat_modal_tarik_santri(): void
+    {
+        $ekskul = Ekstrakurikuler::create([
+            'school_id' => $this->school->id,
+            'nama' => 'Pramuka',
+            'status' => Ekstrakurikuler::STATUS_AKTIF,
+        ]);
+
+        $this->actingAs($this->waka)
+            ->get(route('waka.ekstrakurikuler.show', [$this->waka->id, $ekskul->id]))
+            ->assertOk()
+            ->assertSee('id="tarikAnggotaModal"', false)
+            ->assertSee('openTarikModal()', false)
+            ->assertSee(
+                route('waka.ekstrakurikuler.anggota.tersedia', [$this->waka->id, $ekskul->id]),
+                false
+            );
+    }
+
+    private function student(string $name, string $status = 'active', ?School $school = null): Student
+    {
+        return Student::create([
+            'school_id' => ($school ?? $this->school)->id,
+            'name' => $name,
+            'gender' => 'L',
+            'status' => $status,
+        ]);
+    }
+
+    private function otherSchool(): School
+    {
+        $workUnitId = (string) Str::uuid();
+        DB::table('work_units')->insert([
+            'id' => $workUnitId, 'name' => 'Unit Lain', 'code' => 'ULN',
+            'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return School::create([
+            'work_unit_id' => $workUnitId,
+            'npsn' => '11223344',
+            'name' => 'Sekolah Lain',
+        ]);
+    }
 }
