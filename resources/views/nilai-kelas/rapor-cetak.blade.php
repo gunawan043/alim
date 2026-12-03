@@ -12,7 +12,7 @@
             'Tercapai' => 'محقق',
             'Belum Tuntas' => 'غير مكتمل',
         ][$value] ?? $value)
-        : mb_strtoupper((string) $value);
+        : $value;
     $pred = fn (?string $value) => $isArabic
         ? ([
             "Mumtaz Murtafi'" => 'ممتاز مرتفع',
@@ -22,7 +22,7 @@
             'Maqbul' => 'مقبول',
             'Roosib' => 'راسب',
         ][$value] ?? $value)
-        : $value;
+        : mb_strtoupper((string) $value);
     // Angka (nilai, KKTP, rata-rata, tanggal, dsb.) otomatis jadi angka Arab-Indik.
     $num = fn ($value) => $isArabic ? \App\Support\ArabicText::digits((string) $value) : (string) $value;
     $semesterText = fn (?string $value) => $isArabic
