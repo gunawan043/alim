@@ -18,7 +18,43 @@ class TeacherAdminBook extends Model
     protected static function boot()
     {
         parent::boot();
-        static::creating(fn ($m) => $m->id = $m->id ?: (string) Str::uuid());
+        static::creating(function ($m) {
+            $m->id = $m->id ?: (string) Str::uuid();
+            $m->context_key ??= self::contextKeyFor(
+                $m->subject_id,
+                $m->study_group_id,
+                $m->academic_year_id,
+                $m->semester,
+            );
+        });
+        static::updating(function ($m) {
+            // Konteks buku tidak boleh berubah tanpa memperbarui kuncinya;
+            // bila berubah, kunci ikut dihitung ulang agar pencarian konteks
+            // berikutnya tidak membuat buku kedua.
+            if ($m->isDirty(['subject_id', 'study_group_id', 'academic_year_id', 'semester'])) {
+                $m->context_key = self::contextKeyFor(
+                    $m->subject_id,
+                    $m->study_group_id,
+                    $m->academic_year_id,
+                    $m->semester,
+                );
+            }
+        });
+    }
+
+    /**
+     * Kunci satu konteks buku nilai: mapel + rombel + tahun ajaran + semester.
+     *
+     * Satu konteks = satu buku. Pergantian guru di SK memindahkan kepemilikan
+     * buku yang sudah ada, bukan membuat buku baru.
+     */
+    public static function contextKeyFor(?string $subjectId, ?string $studyGroupId, ?string $academicYearId, ?string $semester): ?string
+    {
+        if (! $subjectId || ! $studyGroupId || ! $academicYearId || ! $semester) {
+            return null;
+        }
+
+        return $subjectId.'|'.$studyGroupId.'|'.$academicYearId.'|'.$semester;
     }
 
     protected $fillable = [
@@ -30,6 +66,7 @@ class TeacherAdminBook extends Model
         'academic_year_id',
         'decree_id',
         'semester',
+        'context_key',
         'teaching_id',
         'kktp_id',
         'is_active',

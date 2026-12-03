@@ -178,7 +178,6 @@ class NilaiKelasController extends Controller
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
             ->where('semester', $selectedSemester)
-            ->where('is_active', true)
             ->get()
             ->groupBy('subject_id')
             ->map(fn ($books, $subjectId) => $books->first())
@@ -227,7 +226,6 @@ class NilaiKelasController extends Controller
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
             ->where('semester', $selectedSemester)
-            ->where('is_active', true)
             ->orderBy(function ($q) {
                 $q->select('name')
                     ->from('subjects')
@@ -272,7 +270,6 @@ class NilaiKelasController extends Controller
                     ->where('study_group_id', $studyGroupId)
                     ->where('academic_year_id', $selectedAyId)
                     ->where('semester', $selectedSemester)
-                    ->where('is_active', true)
                     ->pluck('id')
             )
                 ->whereIn('student_id', $studentIds)
@@ -311,7 +308,6 @@ class NilaiKelasController extends Controller
                 ->where('study_group_id', $studyGroupId)
                 ->where('academic_year_id', $selectedAyId)
                 ->where('semester', $selectedSemester)
-                ->where('is_active', true)
                 ->first(),
         ]);
 
@@ -1143,7 +1139,6 @@ class NilaiKelasController extends Controller
                 ->where('study_group_id', $studyGroupId)
                 ->where('academic_year_id', $selectedAyId)
                 ->where('semester', $selectedSem)
-                ->where('is_active', true)
                 ->get()
                 ->keyBy('id');
 
@@ -1494,7 +1489,6 @@ class NilaiKelasController extends Controller
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
             ->where('semester', $selectedSem)
-            ->where('is_active', true)
             ->get()
             ->groupBy('subject_id')
             ->map(fn ($books, $subjectId) => $books->first())
@@ -1517,7 +1511,7 @@ class NilaiKelasController extends Controller
                 ->where('study_group_id', $studyGroupId)
                 ->where('academic_year_id', $selectedAyId)
                 ->where('semester', $selectedSem)
-                ->where('is_active', true)->first(),
+                ->first(),
         ]);
 
         $students = StudentClassHistory::with('student')
@@ -2039,7 +2033,6 @@ class NilaiKelasController extends Controller
             ->where('study_group_id', $studyGroup->id)
             ->where('academic_year_id', $academicYearId)
             ->where('semester', $semester)
-            ->where('is_active', true)
             ->when($onlyBook, fn ($query) => $query->whereKey($onlyBook->id))
             ->get();
 
@@ -2855,7 +2848,10 @@ class NilaiKelasController extends Controller
             return 0;
         }
 
-        $sources = (clone $base)->where('semester', '!=', $semester)->where('is_active', true)->get();
+        // Salin dari buku semester lain pada rombel yang sama. Buku tanpa SK
+        // (is_active=false) juga sah menjadi sumber: nilainya tetap milik
+        // guru yang sama dan tidak boleh hilang hanya karena mapel dilepas.
+        $sources = (clone $base)->where('semester', '!=', $semester)->get();
         if ($sources->isEmpty()) {
             return 0;
         }

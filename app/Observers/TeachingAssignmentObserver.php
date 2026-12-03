@@ -8,6 +8,7 @@ use App\Models\StudyGroup;
 use App\Models\TeacherAdminBook;
 use App\Models\TeachingAssignment;
 use App\Services\NotificationUniversalService;
+use App\Support\PenugasanMassal;
 use Illuminate\Support\Facades\Log;
 
 class TeachingAssignmentObserver
@@ -20,15 +21,7 @@ class TeachingAssignmentObserver
 
     public function created(TeachingAssignment $assignment): void
     {
-        TeachingAssignmentChanged::dispatch(
-            $assignment,
-            'created',
-            $assignment->school_id,
-            $assignment->academic_year_id,
-            $assignment->teacher_id,
-            $assignment->subject_id,
-            $assignment->study_group_id,
-        );
+        $this->dispatchChanged($assignment, 'created');
 
         if (self::$provision) {
             $this->dispatchSubjectAssigned($assignment, 'created');
@@ -40,15 +33,7 @@ class TeachingAssignmentObserver
 
     public function updated(TeachingAssignment $assignment): void
     {
-        TeachingAssignmentChanged::dispatch(
-            $assignment,
-            'updated',
-            $assignment->school_id,
-            $assignment->academic_year_id,
-            $assignment->teacher_id,
-            $assignment->subject_id,
-            $assignment->study_group_id,
-        );
+        $this->dispatchChanged($assignment, 'updated');
 
         if (self::$provision) {
             $this->dispatchSubjectAssigned($assignment, 'updated');
@@ -65,21 +50,40 @@ class TeachingAssignmentObserver
     public function deleted(TeachingAssignment $assignment): void
     {
         // Kirim null — SerializesModels tidak dapat fetch ulang model yang sudah terhapus.
-        TeachingAssignmentChanged::dispatch(
-            null,
-            'deleted',
-            $assignment->school_id,
-            $assignment->academic_year_id,
-            $assignment->teacher_id,
-            $assignment->subject_id,
-            $assignment->study_group_id,
-        );
+        $this->dispatchChanged($assignment, 'deleted');
 
         if (self::$provision) {
             $this->dispatchSubjectAssigned($assignment, 'deleted');
         }
 
         $this->transferBooksAfterRemoval($assignment);
+    }
+
+    /**
+     * Kirim pemicu perubahan penugasan, kecuali saat penyimpanan massal.
+     *
+     * Simpanan SK menyentuh ratusan baris sekaligus; pemicu per baris
+     * menjalankan analisis beban kerja seluruh sekolah dan membuat server
+     * jenuh. Dalam mode massal analisis dijalankan sekali di akhir
+     * (lihat App\Support\PenugasanMassal).
+     */
+    private function dispatchChanged(TeachingAssignment $assignment, string $changeType): void
+    {
+        if (PenugasanMassal::aktif()) {
+            PenugasanMassal::catatPerubahan($assignment);
+
+            return;
+        }
+
+        TeachingAssignmentChanged::dispatch(
+            $changeType === 'deleted' ? null : $assignment,
+            $changeType,
+            $assignment->school_id,
+            $assignment->academic_year_id,
+            $assignment->teacher_id,
+            $assignment->subject_id,
+            $assignment->study_group_id,
+        );
     }
 
     /**
@@ -261,6 +265,26 @@ class TeachingAssignmentObserver
      */
     private function dispatchSubjectAssigned(TeachingAssignment $assignment, string $changeType): void
     {
+        $gradeLevelId = $this->resolveGradeLevelId($assignment);
+
+        // Penyimpanan massal: provisioning per baris membaca ratusan baris
+        // nilai placeholder berulang untuk konteks yang sama. Tampung per
+        // konteks (mapel + rombel + TA) dan jalankan sekali setelah blok.
+        if (PenugasanMassal::aktif()) {
+            PenugasanMassal::tandaiProvision(
+                $assignment->id,
+                (string) $assignment->study_group_id,
+                (string) $assignment->subject_id,
+                $assignment->teacher_id,
+                $assignment->school_id,
+                $assignment->academic_year_id,
+                $gradeLevelId,
+                $changeType,
+            );
+
+            return;
+        }
+
         SubjectAssignedToStudyGroup::dispatch(
             $assignment->id,
             $assignment->study_group_id,
@@ -268,7 +292,7 @@ class TeachingAssignmentObserver
             $assignment->teacher_id,
             $assignment->school_id,
             $assignment->academic_year_id,
-            $this->resolveGradeLevelId($assignment),
+            $gradeLevelId,
             $changeType,
         );
     }

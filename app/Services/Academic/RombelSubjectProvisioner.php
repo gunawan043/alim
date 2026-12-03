@@ -168,7 +168,9 @@ class RombelSubjectProvisioner
         }
 
         // Mapel yang tidak lagi menjadi bagian rombel ini (mis. rombel
-        // berganti jurusan) dinonaktifkan — nilai & riwayat tetap tersimpan.
+        // berganti jurusan) dilepas dari jadwal. Buku nilainya TIDAK
+        // disembunyikan: nilai yang sudah diisi guru harus tetap dapat dibuka
+        // pemiliknya (dan dilihat pimpinan) walau mapel keluar dari Peta.
         $subjectIds = $rows->pluck('subject_id')->all();
 
         $dilepas = StudyGroupSubject::query()
@@ -179,10 +181,11 @@ class RombelSubjectProvisioner
             ->update(['is_active' => false]);
 
         if ($dilepas > 0) {
+            // Tandai buku sebagai "lepas kurikulum" tanpa menghilangkannya.
+            // is_active=false TIDAK lagi dipakai untuk menyembunyikan buku.
             TeacherAdminBook::query()
                 ->where('study_group_id', $group->id)
                 ->where('academic_year_id', $academicYear->id)
-                ->where('is_active', true)
                 ->whereNotIn('subject_id', $subjectIds)
                 ->update(['is_active' => false]);
         }

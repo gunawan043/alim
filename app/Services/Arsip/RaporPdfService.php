@@ -170,7 +170,6 @@ class RaporPdfService
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
             ->where('semester', $selectedSem)
-            ->where('is_active', true)
             ->get()
             ->groupBy('subject_id')
             ->map(fn ($books, $subjectId) => $books->first())
@@ -203,7 +202,7 @@ class RaporPdfService
                 ->where('study_group_id', $studyGroupId)
                 ->where('academic_year_id', $selectedAyId)
                 ->where('semester', $selectedSem)
-                ->where('is_active', true)->first(),
+                ->first(),
         ]);
 
         return [$subjectMap, $bookMap];
@@ -232,7 +231,6 @@ class RaporPdfService
             ->where('study_group_id', $studyGroup->id)
             ->where('academic_year_id', $selectedAyId)
             ->where('semester', $selectedSem)
-            ->where('is_active', true)
             ->get()
             ->groupBy('subject_id')
             ->map(fn ($books) => $books->first())

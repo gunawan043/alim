@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\TransaksiKunci;
+use App\Support\PenugasanMassal;
 
 use App\Models\AcademicYear;
 use App\Models\AdditionalTaskType;
@@ -418,30 +419,37 @@ class InstitutionDecreeMatrixService
             $this->assertPayloadTidakMengosongkan($decree, $assignments);
         }
 
-        return TransaksiKunci::jalankan(function () use ($decree, $assignments, $tasks, $schoolId, $replaceTasks) {
-            $result = $assignments === null
-                ? [
-                    'assignments_created' => 0,
-                    'assignments_updated' => 0,
-                    'assignments_deleted' => 0,
-                    'assignments_skipped' => 0,
-                    'books_created' => 0,
-                    'messages' => [],
-                ]
-                : $this->syncAssignments($decree, $assignments, $schoolId);
+        // Seluruh isi SK diganti sekaligus: jalankan dalam mode massal agar
+        // pemicu analisis beban kerja per baris tidak dijalankan ratusan kali
+        // (satu simpanan 441 baris sebelumnya memicu 503 analisis penuh).
+        // Analisis tetap dijalankan sekali setelah blok ini selesai.
+        return PenugasanMassal::jalankan(
+            fn () => TransaksiKunci::jalankan(function () use ($decree, $assignments, $tasks, $schoolId, $replaceTasks) {
+                $result = $assignments === null
+                    ? [
+                        'assignments_created' => 0,
+                        'assignments_updated' => 0,
+                        'assignments_deleted' => 0,
+                        'assignments_skipped' => 0,
+                        'books_created' => 0,
+                        'messages' => [],
+                    ]
+                    : $this->syncAssignments($decree, $assignments, $schoolId);
 
-            $taskResult = $tasks === null
-                ? [
-                    'tasks_created' => 0,
-                    'tasks_updated' => 0,
-                    'tasks_deleted' => 0,
-                    'tasks_skipped' => 0,
-                    'messages' => [],
-                ]
-                : $this->syncTasks($decree, $tasks, $schoolId, $replaceTasks);
+                $taskResult = $tasks === null
+                    ? [
+                        'tasks_created' => 0,
+                        'tasks_updated' => 0,
+                        'tasks_deleted' => 0,
+                        'tasks_skipped' => 0,
+                        'messages' => [],
+                    ]
+                    : $this->syncTasks($decree, $tasks, $schoolId, $replaceTasks);
 
-            return array_merge($result, $taskResult);
-        });
+                return array_merge($result, $taskResult);
+            }),
+            'InstitutionDecreeSync',
+        );
     }
 
     /**

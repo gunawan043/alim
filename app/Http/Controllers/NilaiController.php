@@ -37,7 +37,11 @@ class NilaiController extends Controller
      * Kewenangan penuh Data Nilai: KSP, Waka, Kurikulum, TU (atau permission/super admin).
      * Guru mapel & wali kelas tetap dibatasi pada penugasannya.
      */
-    protected function isNilaiPrivileged(?User $user): bool
+    /**
+     * Pimpinan/koordinator yang boleh MELIHAT nilai lintas guru.
+     * Dipakai juga oleh NilaiGuruController (baca-saja buku guru lain).
+     */
+    public static function isNilaiPrivileged(?User $user): bool
     {
         if (! $user) {
             return false;

@@ -223,7 +223,11 @@ class SubjectDeduplicator
         }
 
         // 4. Buku nilai guru. Buku duplikat yang bentrok dengan buku induk
-        //    dinonaktifkan agar tidak ada buku ganda.
+        //    TIDAK disembunyikan: nilai yang sudah diisi harus tetap dapat
+        //    dibuka pemiliknya. Buku tetap ada dan tetap terhubung ke mapel
+        //    asalnya; hanya mapel asal yang dinonaktifkan (lihat langkah 5).
+        //    Buku yang belum terikat ke mapel induk dipindahkan, tanpa
+        //    mengubah isi nilai.
         foreach (DB::table('teacher_admin_books')->where('subject_id', $dari->id)
             ->get(['id', 'teacher_id', 'study_group_id', 'academic_year_id', 'semester']) as $book) {
             $bentrok = DB::table('teacher_admin_books')
@@ -235,8 +239,6 @@ class SubjectDeduplicator
                 ->exists();
 
             if ($bentrok) {
-                DB::table('teacher_admin_books')->where('id', $book->id)->update(['is_active' => false]);
-
                 continue;
             }
 

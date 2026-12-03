@@ -206,6 +206,14 @@
                                             @if($book->subject->code)
                                                 <span class="text-muted ms-1">{{ $book->subject->code }}</span>
                                             @endif
+                                            @if(! $book->is_active)
+                                                {{-- Buku tidak lagi terikat SK/Peta, tetapi nilainya
+                                                     tetap dapat dibuka dan dibetulkan. --}}
+                                                <span class="badge bg-secondary-subtle text-secondary ms-1"
+                                                      title="Mapel sudah tidak ada di SK/Peta Kurikulum. Nilai tetap tersimpan.">
+                                                    Tanpa SK / mapel dilepas
+                                                </span>
+                                            @endif
                                         </td>
                                         <td>
                                             <span class="badge bg-primary-subtle text-primary">

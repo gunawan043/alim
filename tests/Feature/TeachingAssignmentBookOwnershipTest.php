@@ -61,14 +61,13 @@ class TeachingAssignmentBookOwnershipTest extends TestCase
         ]);
     }
 
-    public function test_pemindahan_buku_tidak_tabrakan_saat_guru_baru_sudah_punya_buku(): void
+    public function test_kepemilikan_buku_berpindah_tanpa_membuat_buku_kedua(): void
     {
         $guruLama = $this->makeTeacher('Guru Lama', 'guru.lama@test.local');
         $guruBaru = $this->makeTeacher('Guru Baru', 'guru.baru@test.local');
 
-        // Konteks mapel + rombel + TA + semester yang sama.
-        $bukuLama = $this->makeBook($guruLama);
-        $bukuBaru = $this->makeBook($guruBaru);
+        // Satu konteks hanya punya satu buku (aturan baru).
+        $buku = $this->makeBook($guruLama);
 
         // Guru lama dinonaktifkan penugasannya; guru baru mengambil konteks ini.
         $decree = $this->makeDecree();
@@ -102,15 +101,19 @@ class TeachingAssignmentBookOwnershipTest extends TestCase
             'Guru baru hanya boleh punya satu buku pada satu konteks.'
         );
 
-        // Buku lama tetap ada demi riwayat nilai, tetapi tidak aktif.
+        // Buku yang sama berpindah kepemilikan dan tetap aktif — nilai tidak
+        // hilang dan tidak ada buku kedua yang disembunyikan.
         $this->assertDatabaseHas('teacher_admin_books', [
-            'id' => $bukuLama->id,
-            'is_active' => false,
-        ]);
-        $this->assertDatabaseHas('teacher_admin_books', [
-            'id' => $bukuBaru->id,
+            'id' => $buku->id,
+            'teacher_id' => $guruBaru->id,
             'is_active' => true,
         ]);
+        $this->assertSame(1, TeacherAdminBook::query()
+            ->where('subject_id', $this->subject->id)
+            ->where('study_group_id', $this->group->id)
+            ->where('academic_year_id', $this->year->id)
+            ->where('semester', 'ganjil')
+            ->count());
     }
 
     public function test_pemindahan_buku_tetap_berjalan_bila_guru_baru_belum_punya_buku(): void
@@ -166,8 +169,25 @@ class TeachingAssignmentBookOwnershipTest extends TestCase
         ]);
     }
 
+    /**
+     * Satu konteks = satu buku. Buku yang sudah ada diambil dan pemiliknya
+     * diganti, bukan dibuatkan buku kedua.
+     */
     private function makeBook(User $teacher): TeacherAdminBook
     {
+        $book = TeacherAdminBook::query()
+            ->where('subject_id', $this->subject->id)
+            ->where('study_group_id', $this->group->id)
+            ->where('academic_year_id', $this->year->id)
+            ->where('semester', 'ganjil')
+            ->first();
+
+        if ($book) {
+            $book->forceFill(['teacher_id' => $teacher->id, 'is_active' => true])->save();
+
+            return $book;
+        }
+
         return TeacherAdminBook::create([
             'teacher_id' => $teacher->id,
             'subject_id' => $this->subject->id,

@@ -59,7 +59,6 @@ class NilaiGuruController extends Controller
         $baseQuery = $this->applyTeacherBookScope(
             TeacherAdminBook::with(['subject', 'studyGroup', 'studyGroup.gradeLevel'])
                 ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-                ->where('is_active', true)
                 ->orderBy('semester')
         );
 
@@ -89,7 +88,6 @@ class NilaiGuruController extends Controller
                 $this->applyTeacherBookScope(
                     TeacherAdminBook::with(['subject', 'studyGroup'])
                         ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-                        ->where('is_active', true)
                 )->orderBy('semester')->get()
             )->first();
 
@@ -126,7 +124,6 @@ class NilaiGuruController extends Controller
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
                     ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-                    ->where('is_active', true),
             )->orderBy('semester')->get()
         );
 
@@ -284,7 +281,6 @@ class NilaiGuruController extends Controller
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
                     ->when($request->attributes->get('schoolContextId'), fn ($q, $sid) => $q->where('school_id', $sid))
-                    ->where('is_active', true),
             )->orderBy('semester')->get()
         );
 
@@ -447,7 +443,6 @@ class NilaiGuruController extends Controller
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
                     ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-                    ->where('is_active', true),
             )->orderBy('semester')->get()
         );
 
@@ -757,7 +752,6 @@ class NilaiGuruController extends Controller
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
                     ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-                    ->where('is_active', true),
             )->orderBy('semester')->get()
         );
 
@@ -850,7 +844,6 @@ class NilaiGuruController extends Controller
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
                     ->when($request->attributes->get('schoolContextId'), fn ($q, $sid) => $q->where('school_id', $sid))
-                    ->where('is_active', true),
             )->orderBy('semester')->get()
         );
 
@@ -1637,7 +1630,6 @@ class NilaiGuruController extends Controller
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
                     ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-                    ->where('is_active', true),
             )->orderBy('semester')->get()
         );
 
@@ -1830,7 +1822,6 @@ class NilaiGuruController extends Controller
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
                     ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-                    ->where('is_active', true),
             )->orderBy('semester')->get()
         );
 
@@ -1908,7 +1899,6 @@ class NilaiGuruController extends Controller
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
                     ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-                    ->where('is_active', true),
             )->orderBy('semester')->get()
         );
 
@@ -2273,7 +2263,14 @@ class NilaiGuruController extends Controller
      */
     private function applyTeacherBookScope($query, bool $includeArchive = false)
     {
-        $query = $query->forTeacherWorkspace(auth()->id());
+        $user = auth()->user();
+
+        // Pimpinan (KSP/Waka/TU/Koordinator Kurikulum) boleh MEMBUKA buku guru
+        // lain untuk melihat nilainya, tetapi tidak menulis di sana. Hak tulis
+        // tetap diperiksa terpisah oleh canManageBook().
+        if (! self::canViewAnyBook($user)) {
+            $query = $query->forTeacherWorkspace(auth()->id());
+        }
 
         // Menu Guru hanya menampilkan buku periode aktif. Tanpa filter ini,
         // buku TA/semester lampau (mis. Genap 2025/2026) ikut tampil dan
@@ -2283,6 +2280,38 @@ class NilaiGuruController extends Controller
         }
 
         return $query;
+    }
+
+    /** Pimpinan/koordinator dengan akses baca lintas guru. */
+    private static function canViewAnyBook($user): bool
+    {
+        return \App\Http\Controllers\NilaiController::isNilaiPrivileged($user);
+    }
+
+    /**
+     * Siapa yang boleh MENGUBAH isi buku:
+     *  - guru yang tercatat sebagai pemilik buku (`teacher_id`), atau
+     *  - guru yang masih punya penugasan mengajar aktif pada konteks buku.
+     *
+     * Pimpinan TIDAK termasuk: mereka hanya membaca.
+     */
+    private static function canManageBook(TeacherAdminBook $book, $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if ((string) $book->teacher_id === (string) $user->id) {
+            return true;
+        }
+
+        return \App\Models\TeachingAssignment::query()
+            ->where('teacher_id', $user->id)
+            ->where('subject_id', $book->subject_id)
+            ->where('study_group_id', $book->study_group_id)
+            ->where('academic_year_id', $book->academic_year_id)
+            ->where('status', 'active')
+            ->exists();
     }
 
     /** Satu konteks = satu buku (dedupe tampilan bila data lama duplikat). */
@@ -2354,6 +2383,12 @@ class NilaiGuruController extends Controller
         )
             ->where('id', $bookId)
             ->firstOrFail();
+
+        // Hak tulis: hanya pemilik buku / guru yang masih memegang konteks.
+        // Pimpinan boleh membuka (karena scope di atas) tetapi tidak mengubah.
+        if ($forWrite && ! self::canManageBook($adminBook, auth()->user())) {
+            abort(403, 'Buku nilai ini hanya dapat diubah oleh guru pengampunya.');
+        }
 
         if ($forWrite && $adminBook->isLocked()) {
             abort(403, 'Buku nilai sudah dikunci final — hubungi tim kurikulum untuk membuka.');

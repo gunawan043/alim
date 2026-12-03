@@ -319,7 +319,12 @@ class RaporPublishTest extends TestCase
         );
     }
 
-    public function test_publish_ditolak_jika_tidak_ada_buku_mapel_aktif(): void
+    /**
+     * Buku yang ditandai lepas-kurikulum (is_active=false) TETAP dihitung
+     * sebagai buku mapel: nilainya tidak boleh dianggap hilang, sehingga
+     * rapor rombel itu tetap dapat dipublikasikan.
+     */
+    public function test_publish_tetap_berjalan_untuk_buku_yang_dilepas_dari_kurikulum(): void
     {
         $this->book->update(['is_active' => false]);
 
@@ -331,11 +336,10 @@ class RaporPublishTest extends TestCase
 
         $controller->raporPublish($request, $this->admin->id, $this->group->id);
 
-        $this->assertFalse(
-            RaportRegistration::where('student_id', $this->student->id)->where('is_published', true)->exists()
+        $this->assertTrue(
+            RaportRegistration::where('student_id', $this->student->id)->where('is_published', true)->exists(),
+            'Buku yang dilepas dari kurikulum tidak boleh membuat mapel dianggap tidak ada.'
         );
-        $this->assertTrue(session()->has('error'));
-        $this->assertStringContainsString('belum ada mapel', (string) session('error'));
     }
 
     public function test_publish_mapel_ditolak_jika_tidak_ada_santri_aktif(): void

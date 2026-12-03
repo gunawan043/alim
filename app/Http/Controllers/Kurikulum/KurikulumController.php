@@ -1003,10 +1003,11 @@ class KurikulumController extends Controller
 
             if ($subject && $subject->is_active) {
                 $subject->forceFill(['is_active' => false])->save();
+                // Buku nilai TIDAK disembunyikan: guru tetap dapat membuka
+                // nilainya walau mapel keluar dari Peta/jadwal rombel.
                 \App\Models\TeacherAdminBook::query()
                     ->where('study_group_id', $group->id)
                     ->where('subject_id', $row->subject_id)
-                    ->where('is_active', true)
                     ->update(['is_active' => false]);
                 $dilepas++;
             }
