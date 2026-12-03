@@ -293,10 +293,10 @@ class TahfidzLegerPageTest extends TestCase
         $response->assertSee('id="rekap-tahfidz"', false);
 
         // Tujuh tab rekap di halaman w3: judul persis seperti yang diminta.
-        foreach (['ziyadah', 'rabt', 'tikrar', 'npt-sts', 'rapor-sts', 'npt-sas', 'rapor-sas'] as $kode) {
+        foreach (['ziyadah', 'rabt', 'tikrar', 'npt-sts', 'rapor-sts', 'npt-sas', 'rapor-sas', 'rekap'] as $kode) {
             $response->assertSee('tab='.$kode);
         }
-        foreach (['Nilai Ziadah', 'Nilai Rabt', 'Nilai Tikrar', 'NPT STS', 'Rapor STS', 'NPT SAS', 'Rapor SAS'] as $judul) {
+        foreach (['Nilai Ziadah', 'Nilai Rabt', 'Nilai Tikrar', 'NPT STS', 'Nilai Rapor STS', 'NPT SAS', 'Nilai Rapor SAS', 'Rekap Nilai'] as $judul) {
             $response->assertSee($judul);
         }
 

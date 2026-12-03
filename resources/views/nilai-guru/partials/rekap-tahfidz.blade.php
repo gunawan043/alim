@@ -36,7 +36,10 @@
     .rekap-tahfidz .rekap-tabs .nav-link.active { color: #00416c; border-bottom-color: #00416c; background: transparent; font-weight: 600; }
 </style>
 
-@php $tabAktif = array_key_exists((string) request('tab'), $tahfidzTabel) ? (string) request('tab') : 'ziyadah'; @endphp
+@php
+    // "rekap" = tabel nilai yang tampil sekarang (isian NPT…SAS).
+    $tabAktif = array_key_exists((string) request('tab'), $tahfidzTabel) ? (string) request('tab') : 'rekap';
+@endphp
 
 <div class="card mt-3 rekap-tahfidz" id="rekap-tahfidz">
     {{-- Tab rekap — satu baris dengan tujuh tabel, gaya tab leger rombel --}}
@@ -49,13 +52,24 @@
                 </a>
             </li>
         @endforeach
+        <li class="nav-item">
+            <a class="nav-link {{ $tabAktif === 'rekap' ? 'active' : '' }}"
+               href="{{ route('user.schools.guru-mapel.w3', array_merge(request()->except('tab'), ['userId' => $userId, 'adminBookId' => $ab->id, 'tab' => 'rekap'])) }}">
+                Rekap Nilai
+            </a>
+        </li>
     </ul>
 
     <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
         <div>
-            <h6 class="card-title mb-0">{{ $tahfidzTabel[$tabAktif]['judul'] }}</h6>
+            <h6 class="card-title mb-0">{{ $tabAktif === 'rekap' ? 'Rekap Nilai' : $tahfidzTabel[$tabAktif]['judul'] }}</h6>
             <div class="text-muted" style="font-size:12px;">
-                {{ $tahfidzTabel[$tabAktif]['ket'] }} · {{ $rekap['period']['start']->translatedFormat('d M Y') }} – {{ $rekap['period']['end']->translatedFormat('d M Y') }}
+                @if($tabAktif === 'rekap')
+                    Nilai tahfidz seluruh santri rombel (NPT · Ziyadah · Rabt · Tikrar · STS · SAS).
+                @else
+                    {{ $tahfidzTabel[$tabAktif]['ket'] }}
+                @endif
+                · {{ $rekap['period']['start']->translatedFormat('d M Y') }} – {{ $rekap['period']['end']->translatedFormat('d M Y') }}
                 · {{ $rows->count() }} santri
             </div>
         </div>
@@ -66,6 +80,14 @@
     </div>
 
     <div class="card-body p-0">
+        @if($tabAktif === 'rekap')
+            <div class="alert alert-light border mx-3 mt-3 mb-0 small">
+                <i class="ri-information-line me-1 text-primary"></i>
+                Tabel isian nilai (NPT · Ziyadah · Rabt · Tikrar · STS · SAS) ada di bagian atas halaman ini —
+                <a href="#form-nilai" class="fw-semibold">buka tabel isian</a>.
+                Pilih tab lain untuk rekap pekan dan capaian.
+            </div>
+        @endif
         @foreach($tahfidzTabel as $kode => $meta)
             @continue($kode !== $tabAktif)
             @php
