@@ -76,7 +76,11 @@ class GtkAnalysisEngine
                     'subject_rows' => count($perSubject),
                     'teacher_rows' => count($perTeacher),
                     'group_rows' => count($perGroup),
-                    'total_guru' => $this->countActiveGuru($schoolId),
+                    // Jumlah guru yang benar-benar dianalisis. Sebelumnya
+                    // dihitung dari snapshot izin (usersHavingPermission)
+                    // sehingga bisa 0 walau baris guru ada, bila snapshot
+                    // belum dibangun ulang.
+                    'total_guru' => count($perTeacher),
                     'total_kebutuhan' => array_sum(array_column($perSubject, 'hours_needed')),
                     'total_tersedia' => array_sum(array_column($perSubject, 'hours_available')),
                     'total_gap' => array_sum(array_column($perSubject, 'hours_gap')),
@@ -395,20 +399,6 @@ class GtkAnalysisEngine
         return GtkGapSummary::STATUS_BALANCED;
     }
 
-    protected function countActiveGuru(?string $schoolId): int
-    {
-        $teacherIds = usersHavingPermission('general_teacher.readable');
-        $query = User::query()
-            ->where('is_active', true)
-            ->whereIn('id', $teacherIds);
-
-        if ($schoolId) {
-            $query->whereHas('employments', fn ($q) => $q->where('school_id', $schoolId));
-        }
-
-        return $query->count();
-    }
-
     protected function resolveActiveAcademicYearId(): ?string
     {
         $ay = AcademicYear::query()
@@ -420,7 +410,7 @@ class GtkAnalysisEngine
     }
 
     /**
-     * Hapus hasil analisis sebelumnya untuk cakupan yang sama.
+     * Hapus hasil analisis sebelumnya untuk cakupan yang sama (sekolah + TA).
      *
      * Run baru selalu punya id baru, sehingga menghapus berdasarkan
      * analysis_run_id tidak pernah mengenai baris lama: tiap run justru
@@ -428,6 +418,9 @@ class GtkAnalysisEngine
      * 1,2 juta baris (767 MB) karena hal ini. Yang benar adalah menghapus
      * per cakupan (sekolah + tahun ajaran), sama seperti
      * RecalculateTeacherWorkloadJob.
+     *
+     * Penghapusan wajib dibatasi pada sekolah yang sedang dianalisis —
+     * jangan sampai sekolah lain ikut kehilangan hasilnya.
      */
     protected function purgeSummaries(GtkAnalysisRun $run): void
     {

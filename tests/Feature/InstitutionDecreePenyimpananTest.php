@@ -125,6 +125,81 @@ class InstitutionDecreePenyimpananTest extends TestCase
         $this->assertSame(0, TeachingAssignment::where('decree_id', $this->decree->id)->where('status', 'active')->count());
     }
 
+    public function test_simpan_matriks_besar_tidak_menjalankan_pekerjaan_berat_per_baris(): void
+    {
+        // 12 rombel x 1 mapel x 1 guru = 12 penugasan dalam satu simpanan.
+        // Sebelumnya setiap baris memicu analisis beban kerja sekolah dan
+        // rebuild snapshot izin, sehingga biaya simpanan tumbuh berlipat
+        // mengikuti jumlah baris (server jenuh pada SK ratusan baris).
+        $groups = [];
+        foreach (range(1, 12) as $i) {
+            $groups[] = StudyGroup::create([
+                'school_id' => $this->school->id,
+                'academic_year_id' => $this->year->id,
+                'grade_level_id' => $this->group->grade_level_id,
+                'name' => "8{$i}",
+                'code' => "8{$i}",
+                'is_active' => true,
+            ]);
+        }
+
+        $payload = [
+            $this->guru->id => [
+                $this->math->id => collect($groups)
+                    ->mapWithKeys(fn (StudyGroup $g) => [$g->id => 4])
+                    ->all(),
+            ],
+        ];
+
+        $jumlahQuery = 0;
+        DB::listen(function () use (&$jumlahQuery) {
+            $jumlahQuery++;
+        });
+
+        app(InstitutionDecreeMatrixService::class)->sync(
+            $this->decree, $payload, [], $this->school->id, true, allowEmpty: true,
+        );
+
+        // Satu baris pertama adalah baseline biaya konteks (baca master,
+        // cek KKTP, upsert buku, placeholder nilai). Baris berikutnya pada
+        // rombel berbeda harus jauh lebih murah karena pekerjaan berat
+        // (analisis beban kerja & snapshot izin) hanya dijalankan sekali.
+        $this->assertSame(
+            12,
+            TeachingAssignment::where('decree_id', $this->decree->id)->where('status', 'active')->count(),
+            'Semua baris matriks harus tersimpan.',
+        );
+        // Dengan mode massal: ±700 query. Tanpa mode massal: ±1.250 query
+        // untuk 12 baris (pekerjaan berat per baris), dan meledak pada SK
+        // ratusan baris.
+        $this->assertLessThan(
+            1000,
+            $jumlahQuery,
+            "Simpanan 12 baris memicu {$jumlahQuery} query — pekerjaan berat masih berjalan per baris.",
+        );
+    }
+
+    public function test_simpan_sk_tidak_menjalankan_analisis_beban_kerja(): void
+    {
+        // Analisis beban kerja adalah laporan berat (±300 query) dan dulu
+        // dipicu per baris oleh setiap simpanan SK. Kini hanya berjalan bila
+        // diminta dari halaman Analisis Beban Kerja.
+        app(InstitutionDecreeMatrixService::class)->sync(
+            $this->decree,
+            [$this->guru->id => [$this->math->id => [$this->group->id => 6]]],
+            [],
+            $this->school->id,
+            true,
+            allowEmpty: true,
+        );
+
+        $this->assertSame(
+            0,
+            \App\Models\GtkAnalysisRun::where('school_id', $this->school->id)->count(),
+            'Simpan SK tidak boleh memicu analisis beban kerja.',
+        );
+    }
+
     public function test_simpan_lewat_http_menulis_data_utama_dan_cadangan(): void
     {
         $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id]);

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Events\GtkProfileUpdated;
 use App\Events\StudyGroupSubjectChanged;
 use App\Events\TeachingAssignmentChanged;
-use App\Listeners\TriggerGtkWorkloadRecalculation;
 use App\Models\AcademicYear;
 use App\Models\GradeLevel;
 use App\Models\GtkAnalysisRun;
@@ -425,29 +424,79 @@ class GtkRecalculationPipelineTest extends TestCase
         $this->assertGreaterThan(0, $setelahSatu);
     }
 
-    /* ------------------------------------------------------------------
-     *  Listener → Job dispatch — guard prevents dispatch when school_id null
-     * ------------------------------------------------------------------ */
-
-    /** @test */
-    public function listener_skips_dispatch_when_school_id_is_null(): void
+    /**
+     * @test
+     */
+    public function analisis_satu_sekolah_tidak_menghapus_hasil_sekolah_lain(): void
     {
-        // The guard in TriggerGtkWorkloadRecalculation::handleGtkProfileUpdated
-        // prevents dispatch when schoolId is null (no event data, no GtkEmployment)
-        $listener = new TriggerGtkWorkloadRecalculation;
+        $ay = $this->createAcademicYear();
 
-        $user = $this->createUser();
-        $profile = GtkProfile::create([
-            'id' => (string) Str::uuid(),
-            'user_id' => $user->id,
-        ]);
+        $sekolahA = $this->createSchool();
+        $sekolahB = $this->createSchool();
 
-        // No assertion needed — the guard simply returns early without error
-        $listener->handleGtkProfileUpdated(
-            new GtkProfileUpdated($profile, 'created', null, null)
+        foreach ([$sekolahA, $sekolahB] as $sekolah) {
+            $this->buatPenugasanSederhana($sekolah, $ay);
+        }
+
+        $engine = app(GtkAnalysisEngine::class);
+        $args = ['academic_year_id' => $ay->id, 'scope' => 'school'];
+
+        $engine->run(['school_id' => $sekolahA->id] + $args + ['trigger_source' => 'uji_a']);
+        $engine->run(['school_id' => $sekolahB->id] + $args + ['trigger_source' => 'uji_b']);
+
+        $this->assertGreaterThan(
+            0,
+            \App\Models\GtkGapSummary::where('school_id', $sekolahA->id)->count(),
+            'Analisis sekolah B tidak boleh menghapus hasil sekolah A.',
         );
 
-        $this->assertTrue(true, 'Listener handled null school_id without dispatching');
+        // Sekolah A dianalisis ulang: hasilnya sendiri diganti, bukan ditambah.
+        $sebelum = \App\Models\GtkGapSummary::where('school_id', $sekolahA->id)->count();
+        $engine->run(['school_id' => $sekolahA->id] + $args + ['trigger_source' => 'uji_a_ulang']);
+
+        $this->assertSame($sebelum, \App\Models\GtkGapSummary::where('school_id', $sekolahA->id)->count());
+        $this->assertGreaterThan(0, \App\Models\GtkGapSummary::where('school_id', $sekolahB->id)->count());
+    }
+
+    private function buatPenugasanSederhana(School $school, AcademicYear $ay): void
+    {
+        $teacher = $this->createUser();
+        $math = $this->createSubject('Matematika '.Str::random(4), $school->id);
+        $sg = $this->createStudyGroup($school->id, $ay->id, 'X '.Str::random(4));
+
+        $decreeId = (string) Str::uuid();
+        DB::table('institution_decrees')->insert([
+            'id' => $decreeId,
+            'decree_number' => 'SK/'.strtoupper(Str::random(8)),
+            'decree_type' => 'pengangkatan',
+            'title' => 'Penetapan GTK',
+            'academic_year_id' => $ay->id,
+            'issued_date' => now(),
+            'effective_date' => now(),
+            'status' => 'active',
+        ]);
+
+        TeachingAssignment::create([
+            'id' => (string) Str::uuid(),
+            'decree_id' => $decreeId,
+            'teacher_id' => $teacher->id,
+            'school_id' => $school->id,
+            'academic_year_id' => $ay->id,
+            'study_group_id' => $sg->id,
+            'subject_id' => $math->id,
+            'status' => 'active',
+            'weekly_hours' => 4,
+        ]);
+
+        StudyGroupSubject::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $school->id,
+            'academic_year_id' => $ay->id,
+            'study_group_id' => $sg->id,
+            'subject_id' => $math->id,
+            'hours_per_week' => 4,
+            'is_active' => true,
+        ]);
     }
 
     /* ------------------------------------------------------------------

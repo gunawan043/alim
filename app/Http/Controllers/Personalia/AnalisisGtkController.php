@@ -3,22 +3,154 @@
 namespace App\Http\Controllers\Personalia;
 
 use App\Http\Controllers\Controller;
+use App\Models\AcademicYear;
+use App\Models\GtkAnalysisRun;
 use App\Models\GtkEmployment;
+use App\Models\GtkGapSummary;
 use App\Models\JadwalKbm;
 use App\Models\StudyGroup;
 use App\Models\User;
+use App\Services\GtkAnalysisEngine;
 use Illuminate\Http\Request;
 
 class AnalisisGtkController extends Controller
 {
+    /**
+     * Analisis beban kerja dari hasil tersimpan.
+     *
+     * Analisis TIDAK berjalan saat halaman dibuka. Hasil hanya dihitung saat
+     * pengguna menekan tombol "Jalankan Analisis" — analisis berat (±300
+     * query) dan hanya dipakai sebagai laporan, sehingga tidak boleh
+     * dijalankan otomatis oleh penyimpanan data.
+     */
     public function bebanKerja(Request $request, string $userId)
     {
-        $data = $this->workload($request);
-        $bebanPerGuru = $data['items'];
-        $totalGtk = count($bebanPerGuru);
-        $totalJamMengajar = array_sum(array_column($bebanPerGuru, 'hours'));
+        // Alamat lama (menu Personalia) dialihkan ke halaman laporan agar
+        // hanya ada satu tempat dan tab laporan tetap konsisten.
+        if ($request->route()?->defaults['legacy_redirect'] ?? false) {
+            return redirect()->route('user.laporan.akademik.beban-kerja', [
+                'userId' => $userId,
+            ] + $request->query());
+        }
 
-        return view('personalia.analisis-gtk.beban-kerja', compact('userId', 'bebanPerGuru', 'totalGtk', 'totalJamMengajar'));
+        $schoolId = $request->attributes->get('schoolContextId');
+
+        $academicYear = $this->resolveAcademicYear($request);
+        $run = $this->latestRun($schoolId, $academicYear?->id);
+
+        $ringkasan = [];
+        $perMapel = collect();
+        $perGuru = collect();
+        $perRombel = collect();
+        $hitungStatus = fn (string $status) => 0;
+
+        if ($run) {
+            $ringkasan = $run->summary ?? [];
+
+            $rows = GtkGapSummary::query()
+                ->where('analysis_run_id', $run->id)
+                ->with(['subject:id,name', 'studyGroup:id,name'])
+                ->get();
+
+            $perMapel = $rows->where('dimension', GtkGapSummary::DIMENSION_SUBJECT)->sortBy('hours_gap')->values();
+            $perGuru = $rows->where('dimension', GtkGapSummary::DIMENSION_TEACHER)
+                ->sortByDesc('hours_available')->values();
+            $perRombel = $rows->where('dimension', GtkGapSummary::DIMENSION_STUDY_GROUP)
+                ->sortBy('hours_gap')->values();
+
+            $hitungStatus = fn (string $status) => $perMapel->where('status', $status)->count();
+        }
+
+        return view('user.laporan.akademik-beban-kerja', [
+            'userId' => $userId,
+            'run' => $run,
+            'academicYear' => $academicYear,
+            'ringkasan' => $ringkasan,
+            'perMapel' => $perMapel,
+            'perGuru' => $perGuru,
+            'perRombel' => $perRombel,
+            'jumlahDefisit' => $hitungStatus(GtkGapSummary::STATUS_DEFICIT),
+            'jumlahSurplus' => $hitungStatus(GtkGapSummary::STATUS_SURPLUS),
+            'jumlahTakTercakup' => $hitungStatus(GtkGapSummary::STATUS_UNCOVERED),
+        ]);
+    }
+
+    /**
+     * Jalankan analisis atas permintaan pengguna, lalu kembali ke halaman.
+     */
+    public function jalankanAnalisis(Request $request, string $userId)
+    {
+        $schoolId = $request->attributes->get('schoolContextId');
+        $academicYear = $this->resolveAcademicYear($request);
+
+        // Alamat lama (menu Personalia) dialihkan ke halaman laporan, jadi
+        // tujuan setelah menjalankan analisis selalu halaman laporan.
+        $tujuan = 'user.laporan.akademik.beban-kerja';
+
+        if (! $schoolId) {
+            return redirect()->route($tujuan, ['userId' => $userId])
+                ->with('error', 'Satuan pendidikan belum dipilih, analisis tidak dapat dijalankan.');
+        }
+
+        try {
+            app(GtkAnalysisEngine::class)->run([
+                'school_id' => $schoolId,
+                'academic_year_id' => $academicYear?->id,
+                'scope' => GtkAnalysisRun::SCOPE_SCHOOL,
+                'trigger_source' => 'halaman-analisis',
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect()->route($tujuan, ['userId' => $userId])
+                ->with('error', 'Analisis beban kerja gagal dijalankan. Silakan coba lagi.');
+        }
+
+        return redirect()
+            ->route($tujuan, array_filter([
+                'userId' => $userId,
+                'academic_year_id' => $academicYear?->id,
+            ]))
+            ->with('success', 'Analisis beban kerja selesai diperbarui.');
+    }
+
+    private function resolveAcademicYear(Request $request): ?AcademicYear
+    {
+        $id = $request->query('academic_year_id');
+
+        if ($id) {
+            $found = AcademicYear::find($id);
+            if ($found) {
+                return $found;
+            }
+        }
+
+        return AcademicYear::where('is_active', true)->first();
+    }
+
+    /**
+     * Run terakhir yang selesai DAN punya ringkasan pada lingkup sekolah + TA.
+     *
+     * Banyak run lama bisa berbagi `finished_at` yang sama (presisi detik),
+     * dan sebagian run tidak menghasilkan ringkasan sama sekali. Tanpa
+     * syarat "punya ringkasan", halaman bisa memilih run kosong padahal
+     * hasil lengkap tersedia pada run lain.
+     */
+    private function latestRun(?string $schoolId, ?string $academicYearId): ?GtkAnalysisRun
+    {
+        if (! $schoolId) {
+            return null;
+        }
+
+        return GtkAnalysisRun::query()
+            ->where('school_id', $schoolId)
+            ->where('status', GtkAnalysisRun::STATUS_COMPLETED)
+            ->when($academicYearId, fn ($q) => $q->where('academic_year_id', $academicYearId))
+            ->whereHas('summaries')
+            ->latest('finished_at')
+            ->latest('created_at')
+            ->latest('id')
+            ->first();
     }
 
     public function rasioIdeal(Request $request, string $userId)
