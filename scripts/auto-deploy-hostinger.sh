@@ -176,11 +176,14 @@ if [ "${SSH_EXIT}" -eq 0 ]; then
     # migrasi pernah "Ran" padahal tabel belum ada, dan kolom baru yang
     # hilang membuat endpoint balas 500 tanpa ketahuan dari health check.
     log "Memverifikasi skema integrasi ALIM Connect di server..."
-    if ${SSH_CMD} "${REMOTE_ALIAS}" "cd ${REMOTE_APP} && /usr/bin/php artisan alim:verify-connect-schema" >>"${LOG_FILE}" 2>&1; then
+    # PHP CLI bawaan server 8.3 dengan proc_open dimatikan; pakai 8.4 yang
+    # sama dengan yang dipakai web dan alim-deploy-live.sh.
+    REMOTE_PHP="/opt/alt/php84/usr/bin/php"
+    if ${SSH_CMD} "${REMOTE_ALIAS}" "cd ${REMOTE_APP} && ${REMOTE_PHP} artisan alim:verify-connect-schema" >>"${LOG_FILE}" 2>&1; then
         log "Skema integrasi ALIM Connect lengkap."
     else
         log "PERINGATAN: skema integrasi ALIM Connect BELUM lengkap (lihat log di atas)."
-        log "Jalankan: ssh ${REMOTE_ALIAS} \"cd ${REMOTE_APP} && /usr/bin/php artisan migrate --force\""
+        log "Jalankan: ssh ${REMOTE_ALIAS} \"cd ${REMOTE_APP} && ${REMOTE_PHP} artisan migrate --force\""
         SCHEMA_WARN=1
     fi
 
