@@ -265,7 +265,10 @@ class InstitutionDecreeImport
                 $this->created++;
             }
 
-            $result = $this->matrix->sync($decree, $assignments, $tasks, $this->school->id, true);
+            // Lembar yang ada tetapi kosong berarti pengguna memang ingin
+            // mengosongkan bagian itu (perilaku impor yang sudah disepakati),
+            // jadi penjaga anti-kosong editor dilewati di jalur ini.
+            $result = $this->matrix->sync($decree, $assignments, $tasks, $this->school->id, true, allowEmpty: true);
             $this->assignmentCount += $result['assignments_created'] + $result['assignments_updated'];
             $this->taskCount += $result['tasks_created'] + $result['tasks_updated'];
 

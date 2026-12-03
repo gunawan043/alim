@@ -61,9 +61,9 @@ class InstitutionDecreeMatrixService
     /**
      * Susun snapshot dari data terkini, lalu simpan ke SK.
      */
-    public function refreshSnapshot(InstitutionDecree $decree): array
+    public function refreshSnapshot(InstitutionDecree $decree, ?array $pendingTasks = null): array
     {
-        $snapshot = $this->buildSnapshot($decree);
+        $snapshot = $this->buildSnapshot($decree, $pendingTasks);
         $snapshot['captured_at'] = now()->toIso8601String();
 
         $decree->forceFill([
@@ -92,8 +92,12 @@ class InstitutionDecreeMatrixService
 
     /**
      * Bangun snapshot matriks dari kondisi database saat ini.
+     *
+     * @param  array|null  $pendingTasks  tugas tambahan dari payload editor yang
+     *                                    belum tersimpan; dipakai agar GTK-nya
+     *                                    ikut tampil pada snapshot.
      */
-    public function buildSnapshot(InstitutionDecree $decree): array
+    public function buildSnapshot(InstitutionDecree $decree, ?array $pendingTasks = null): array
     {
         $decree->loadMissing(['academicYear', 'school', 'signer', 'teachingAssignments']);
 
@@ -161,10 +165,27 @@ class InstitutionDecreeMatrixService
             ->unique()
             ->values();
 
+        // Tugas tambahan yang belum tersimpan (payload editor) juga menentukan
+        // siapa yang harus tampil. Tanpa ini, GTK baru yang hanya memegang
+        // tugas pada SK tidak muncul dan isiannya hilang saat simpan.
+        if (is_array($pendingTasks)) {
+            $teacherIds = $teacherIds
+                ->merge(collect($pendingTasks)->pluck('teacher_id')->filter())
+                ->unique()
+                ->values();
+        }
+
         $nonTeachingIds = usersHavingPermission('general_staff.ineligible');
 
+        // GTK yang sudah terikat penugasan/tugas SK ini TIDAK boleh disaring
+        // keluar: ia masih bagian SK, jadi barisnya harus tetap ada agar
+        // matriks dan editornya sama-sama menampilkannya.
         $teachers = User::query()
-            ->when(! empty($nonTeachingIds), fn ($q) => $q->whereNotIn('users.id', $nonTeachingIds))
+            ->when(! empty($nonTeachingIds), fn ($q) => $q->where(fn ($w) => $w
+                ->whereNotIn('users.id', $nonTeachingIds)
+                ->orWhereIn('users.id', $teacherIds->filter(fn ($id) => $assignedTeacherIds->contains($id)
+                    || $tasks->pluck('teacher_id')->contains($id)
+                    || collect($pendingTasks ?? [])->pluck('teacher_id')->contains($id)))))
             ->whereIn('users.id', $teacherIds)
             ->orderBy('name')
             ->get();
@@ -225,6 +246,13 @@ class InstitutionDecreeMatrixService
                         $rowTotal += $value;
                     }
                 }
+
+                // Jam di luar rombel tahun ajaran ini tetap dihitung: rombel
+                // bisa dinonaktifkan, dan jam guru tidak boleh hilang dari SK.
+                $extra = collect($matrix[$teacher->id][$subjectId] ?? [])
+                    ->reject(fn ($value, $groupId) => $studyGroups->contains('id', $groupId))
+                    ->sum();
+                $rowTotal += (int) $extra;
 
                 $sebaran += $rowTotal;
 
@@ -328,12 +356,21 @@ class InstitutionDecreeMatrixService
         ?array $assignments,
         ?array $tasks = [],
         ?string $schoolId = null,
-        bool $replaceTasks = true
+        bool $replaceTasks = true,
+        bool $allowEmpty = false
     ): array {
         $schoolId = $decree->school_id ?: $schoolId;
 
         if (! $schoolId || ! $decree->academic_year_id) {
             throw new \InvalidArgumentException('Sekolah dan tahun ajaran SK wajib terisi.');
+        }
+
+        // Penjaga anti-kosong: payload kosong hampir selalu berarti editor
+        // gagal memuat isi (skrip berhenti, draft kosong, sesi habis), bukan
+        // pengguna sengaja mengosongkan SK. Tanpa penjaga ini, seluruh
+        // penugasan SK terhapus dan buku nilainya ikut nonaktif.
+        if (! $allowEmpty) {
+            $this->assertPayloadTidakMengosongkan($decree, $assignments);
         }
 
         return TransaksiKunci::jalankan(function () use ($decree, $assignments, $tasks, $schoolId, $replaceTasks) {
@@ -360,6 +397,38 @@ class InstitutionDecreeMatrixService
 
             return array_merge($result, $taskResult);
         });
+    }
+
+    /**
+     * Tolak payload yang menghapus seluruh isi SK.
+     *
+     * Bila database sudah punya penugasan aktif dan payload penugasan datang
+     * kosong, penyimpanan dibatalkan dengan pesan yang menyebut jalan
+     * keluarnya. Untuk benar-benar mengosongkan SK, gunakan tombol Kosongkan
+     * di editor (payload dikirim dengan penanda allow_empty).
+     *
+     * Tugas tambahan tidak dijadikan syarat: SK boleh berisi tugas saja, dan
+     * editor selalu mengirim daftar tugas (kosong bila memang tidak ada).
+     */
+    private function assertPayloadTidakMengosongkan(InstitutionDecree $decree, ?array $assignments): void
+    {
+        $adaPenugasan = TeachingAssignment::where('decree_id', $decree->id)
+            ->where('status', 'active')
+            ->exists();
+
+        if (! $adaPenugasan) {
+            return;
+        }
+
+        $kirimPenugasan = $assignments === null || $assignments !== [];
+
+        if (! $kirimPenugasan) {
+            throw new \DomainException(
+                'Data matriks yang dikirim kosong, padahal SK ini masih berisi penugasan mengajar. '
+                .'Penyimpanan dibatalkan agar data tidak terhapus. Muat ulang halaman lalu simpan '
+                .'kembali; untuk mengosongkan seluruh isi SK gunakan tombol Kosongkan.'
+            );
+        }
     }
 
     private function syncAssignments(InstitutionDecree $decree, array $assignments, string $schoolId): array
@@ -454,30 +523,64 @@ class InstitutionDecreeMatrixService
         foreach ($existing as $key => $row) {
             if (! isset($desired[$key])) {
                 $removedRows[] = $row->only(['teacher_id', 'subject_id', 'study_group_id']);
+                // Baris dicabut harus berhenti dihitung "aktif" walaupun baris
+                // fisiknya disimpan (soft delete) untuk riwayat.
+                $row->forceFill(['status' => 'inactive'])->save();
                 $row->delete();
                 $deleted++;
             }
         }
 
-        // Buku admin hanya dinonaktifkan bila tidak ada penugasan aktif lain
-        // (mis. masih dipakai SK lain) untuk guru + mapel + rombel yang sama.
+        // Baris SK dihapus: buku nilai TIDAK dinonaktifkan dan TIDAK
+        // dipindah paksa. Nilai yang sudah diisi tetap dapat dibuka oleh guru
+        // yang tercatat di bukunya (dan dilihat pimpinan). Bila masih ada
+        // guru aktif lain pada konteks yang sama, guru itulah yang berhak
+        // mengubah bukunya — kepemilikan dipindahkan ke guru tersebut.
         $semester = AcademicYear::find($ayId)?->semester ?? 'ganjil';
         foreach ($removedRows as $removed) {
-            $stillActive = TeachingAssignment::where('teacher_id', $removed['teacher_id'])
-                ->where('subject_id', $removed['subject_id'])
+            $replacement = TeachingAssignment::where('subject_id', $removed['subject_id'])
                 ->where('study_group_id', $removed['study_group_id'])
                 ->where('academic_year_id', $ayId)
                 ->where('status', 'active')
+                ->where('teacher_id', '!=', $removed['teacher_id'])
+                ->value('teacher_id');
+
+            // Tidak ada guru aktif lain: buku tetap milik guru lama
+            // (is_active dibiarkan, tidak diubah).
+            if (! $replacement) {
+                continue;
+            }
+
+            // Sudah ada buku milik guru pengganti pada konteks ini (data lama
+            // ganda). Buku guru lama TIDAK boleh ikut dipindah — itu membuat
+            // dua buku dengan guru + konteks sama dan menyalahi aturan unik
+            // warisan. Cukup dinonaktifkan: nilainya tetap tersimpan pada
+            // buku lama dan dapat dibuka pemiliknya.
+            $alreadyOwned = TeacherAdminBook::where('teacher_id', $replacement)
+                ->where('subject_id', $removed['subject_id'])
+                ->where('study_group_id', $removed['study_group_id'])
+                ->where('academic_year_id', $ayId)
+                ->where('semester', $semester)
                 ->exists();
 
-            if (! $stillActive) {
+            if ($alreadyOwned) {
                 TeacherAdminBook::where('teacher_id', $removed['teacher_id'])
                     ->where('subject_id', $removed['subject_id'])
                     ->where('study_group_id', $removed['study_group_id'])
                     ->where('academic_year_id', $ayId)
                     ->where('semester', $semester)
+                    ->where('is_active', true)
                     ->update(['is_active' => false]);
+
+                continue;
             }
+
+            TeacherAdminBook::where('teacher_id', $removed['teacher_id'])
+                ->where('subject_id', $removed['subject_id'])
+                ->where('study_group_id', $removed['study_group_id'])
+                ->where('academic_year_id', $ayId)
+                ->where('semester', $semester)
+                ->update(['teacher_id' => $replacement]);
         }
 
         $created = 0;
@@ -527,21 +630,64 @@ class InstitutionDecreeMatrixService
                     : null;
             }
 
-            $book = TeacherAdminBook::updateOrCreate(
-                [
+            // Satu konteks (mapel + rombel + TA + semester) hanya punya SATU
+            // buku nilai. SK baru tidak membuat buku kedua: kepemilikan buku
+            // yang sudah ada dipindahkan ke guru pada SK ini, dan nilai di
+            // dalamnya tidak disentuh. Buku lama yang pernah terlanjur ganda
+            // dirapikan terpisah lewat `books:merge-contexts`.
+            // Buku milik guru pada SK ini diutamakan: bila konteks ini punya
+            // buku ganda warisan data lama, memakai buku orang lain akan
+            // menabrak aturan unik guru + konteks.
+            $book = TeacherAdminBook::query()
+                ->where('subject_id', $row['subject_id'])
+                ->where('study_group_id', $row['study_group_id'])
+                ->where('academic_year_id', $ayId)
+                ->where('semester', $semester)
+                ->orderByRaw('case when teacher_id = ? then 0 else 1 end', [$row['teacher_id']])
+                ->orderBy('created_at')
+                ->first();
+
+            if ($book) {
+                // Buku milik guru lain pada konteks ganda: dinonaktifkan, bukan
+                // dipindah. Aturan unik guru + konteks masih berlaku di
+                // database produksi, jadi memindahkannya akan gagal simpan.
+                if ((string) $book->teacher_id !== (string) $row['teacher_id']) {
+                    TeacherAdminBook::query()
+                        ->where('subject_id', $row['subject_id'])
+                        ->where('study_group_id', $row['study_group_id'])
+                        ->where('academic_year_id', $ayId)
+                        ->where('semester', $semester)
+                        ->whereKeyNot($book->id)
+                        ->where('is_active', true)
+                        ->update(['is_active' => false]);
+                }
+
+                $book->forceFill([
+                    'teacher_id' => $row['teacher_id'],
+                    'school_id' => $book->school_id ?: $schoolId,
+                    'decree_id' => $decree->id,
+                    'kktp_id' => $book->kktp_id ?: $kktpCache[$kktpKey]?->id,
+                    'is_active' => true,
+                ])->save();
+            } else {
+                $book = TeacherAdminBook::create([
                     'teacher_id' => $row['teacher_id'],
                     'subject_id' => $row['subject_id'],
                     'study_group_id' => $row['study_group_id'],
+                    'school_id' => $schoolId,
                     'academic_year_id' => $ayId,
                     'semester' => $semester,
-                ],
-                [
-                    'school_id' => $schoolId,
                     'decree_id' => $decree->id,
                     'kktp_id' => $kktpCache[$kktpKey]?->id,
                     'is_active' => true,
-                ]
-            );
+                    'context_key' => TeacherAdminBook::contextKeyFor(
+                        $row['subject_id'],
+                        $row['study_group_id'],
+                        $ayId,
+                        $semester,
+                    ),
+                ]);
+            }
 
             if ($book->wasRecentlyCreated) {
                 $booksCreated++;

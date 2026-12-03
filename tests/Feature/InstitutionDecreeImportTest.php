@@ -209,9 +209,11 @@ class InstitutionDecreeImportTest extends TestCase
         $second = $this->importWorkbook($this->workbook($baseRows, [], []), true);
 
         $this->assertSame(1, $second['updated']);
-        $this->assertSame(0, $decree->teachingAssignments()->count());
-        $this->assertSame(0, \App\Models\OtherTeacherTask::where('decree_id', $decree->id)->count());
-        $this->assertDatabaseMissing('teaching_assignments', ['decree_id' => $decree->id]);
+        // Baris dihapus lunak (riwayat tetap tersimpan untuk cadangan), jadi
+        // yang diperiksa adalah tidak ada lagi penugasan/tugas aktif.
+        $this->assertSame(0, $decree->teachingAssignments()->where('status', 'active')->count());
+        $this->assertSame(0, \App\Models\OtherTeacherTask::where('decree_id', $decree->id)->where('is_active', true)->count());
+        $this->assertDatabaseMissing('teaching_assignments', ['decree_id' => $decree->id, 'deleted_at' => null]);
         $this->assertDatabaseMissing('other_teacher_tasks', ['decree_id' => $decree->id]);
     }
 

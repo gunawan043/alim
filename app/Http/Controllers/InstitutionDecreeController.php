@@ -14,6 +14,7 @@ use App\Models\GradeLevelSubject;
 use App\Models\GtkEmployment;
 use App\Models\GtkWorkUnit;
 use App\Models\InstitutionDecree;
+use App\Models\InstitutionDecreeBackup;
 use App\Models\OtherTeacherTask;
 use App\Models\School;
 use App\Models\StructuralAssignment;
@@ -27,6 +28,7 @@ use App\Services\DecreePositionOrdering;
 use App\Services\Documents\DocumentSigningService;
 use App\Services\Documents\DocumentVisualService;
 use App\Services\Documents\SchoolLeaderService;
+use App\Services\InstitutionDecreeBackupService;
 use App\Services\InstitutionDecreeMatrixService;
 use App\Services\InstitutionDecreePayloadService;
 use App\Services\InstitutionDecreeService;
@@ -103,6 +105,25 @@ class InstitutionDecreeController extends Controller
         $studyGroups = collect();
 
         $crossUnitAssignments = collect();
+        // GTK yang sudah terhubung ke SK ini lewat penugasan/tugas. Roster
+        // editor wajib memuat mereka walau jabatannya di luar daftar guru:
+        // bila hilang dari editor, penyimpanan berikutnya menghapus SK-nya.
+        $linkedTeacherIds = collect();
+        if ($request->filled('decree_id')) {
+            $linkedDecreeId = (string) $request->input('decree_id');
+            $linkedTeacherIds = TeachingAssignment::where('decree_id', $linkedDecreeId)
+                ->where('status', 'active')
+                ->pluck('teacher_id')
+                ->merge(
+                    OtherTeacherTask::where('decree_id', $linkedDecreeId)
+                        ->where('is_active', true)
+                        ->pluck('teacher_id')
+                )
+                ->filter()
+                ->unique()
+                ->values();
+        }
+
         if ($selectedSchoolId) {
             // GTK internal sekolah + GTK yang ditugaskan resmi oleh Personalia/Pondok.
             $crossUnitAssignments = GtkCrossUnitAssignment::with(['subject:id,name', 'homeWorkUnit:id,name'])
@@ -111,15 +132,18 @@ class InstitutionDecreeController extends Controller
                 ->active()
                 ->get();
 
-            $schoolTeacherIds = SchoolGroupService::userIdsForSchool($selectedSchoolId);
+            $schoolTeacherIds = SchoolGroupService::gtkUserIdsForSchool($selectedSchoolId);
             $teacherIds = collect($schoolTeacherIds)
                 ->merge($crossUnitAssignments->pluck('user_id'))
+                ->merge($linkedTeacherIds)
                 ->unique()
                 ->values();
 
             $nonTeachingIds = usersHavingPermission('general_staff.ineligible');
             $teachers = User::query()
-                ->when(! empty($nonTeachingIds), fn ($q) => $q->whereNotIn('users.id', $nonTeachingIds))
+                ->when(! empty($nonTeachingIds), fn ($q) => $q
+                    ->where(fn ($w) => $w->whereNotIn('users.id', $nonTeachingIds)
+                        ->orWhereIn('users.id', $linkedTeacherIds)))
                 ->whereIn('users.id', $teacherIds)
                 ->orderBy('name')->get();
 
@@ -139,7 +163,6 @@ class InstitutionDecreeController extends Controller
         }
 
         $selectedSchool = $selectedSchoolId ? School::find($selectedSchoolId) : null;
-        $crossUnitByTeacher = $crossUnitAssignments->keyBy('user_id');
 
         $currentAssignments = [];
         $currentTasks = [];
@@ -150,6 +173,7 @@ class InstitutionDecreeController extends Controller
         $taskTypeOptions = collect();
         $pendampingSubjects = [];
         $pendampingHoursByGrade = [];
+        $crossUnitByTeacher = $crossUnitAssignments->keyBy('user_id');
         // SD IT kelas 1–3: Wali Kelas otomatis mengajar mapel ini di kelasnya
         // dan menjadi Guru Pendamping mapel yang sama di rombel lain tingkat itu.
         $autoWaliSubjects = $this->autoWaliSubjectsFor($selectedSchool);
@@ -259,7 +283,8 @@ class InstitutionDecreeController extends Controller
 
             $otherRows = OtherTeacherTask::with(['additionalTaskType:id,nama,kode', 'studyGroup:id,name'])
                 ->whereIn('teacher_id', $teacherIds)
-                ->whereNull('decree_id')
+                ->where(fn ($q) => $q->whereNull('decree_id')
+                    ->orWhere('decree_id', $request->input('decree_id')))
                 ->where('is_active', true)
                 ->when($selectedSchoolId, fn ($q) => $q->where('school_id', $selectedSchoolId))
                 ->when($workUnitId, fn ($q) => $q->where(fn ($unit) => $unit
@@ -271,6 +296,9 @@ class InstitutionDecreeController extends Controller
             foreach ($teachers as $teacher) {
                 $currentAssignments[$teacher->id] = $teachingRows
                     ->where('teacher_id', $teacher->id)
+                    ->when($request->filled('decree_id'), fn ($rows) => $rows
+                        ->where(fn ($row) => (string) $row->decree_id === (string) $request->input('decree_id')
+                            || $row->decree_id === null))
                     ->map(fn ($row) => [
                         'subject_id' => $row->subject_id,
                         'subject' => $row->subject?->name ?? '-',
@@ -503,11 +531,37 @@ class InstitutionDecreeController extends Controller
         }
 
         // Bekukan isi matriks saat SK diterbitkan agar cetak ulang konsisten.
-        app(InstitutionDecreeMatrixService::class)->refreshSnapshot($decree->fresh());
+        app(InstitutionDecreeMatrixService::class)->refreshSnapshot(
+            $decree->fresh(),
+            json_decode((string) $request->input('other_tasks_json'), true) ?: null,
+        );
+
+        // Cadangan pertama (draft) berisi isi yang baru saja disimpan.
+        $this->simpanCadangan($decree->fresh(), 'simpan-awal');
 
         return redirect()->route('user.institution-decrees.show', [
             'userId' => $userId, 'id' => $decree->id,
-        ])->with('success', 'Surat Keputusan berhasil disimpan.');
+        ])->with('success', 'Surat Keputusan berhasil disimpan.')->with(
+            'decree_saved_at',
+            $decree->fresh()->updated_at?->toIso8601String()
+        );
+    }
+
+    /**
+     * Simpan cadangan (draft) isi SK. Kegagalan cadangan tidak membatalkan
+     * penyimpanan utama, tetapi dicatat agar bisa ditelusuri.
+     */
+    private function simpanCadangan(InstitutionDecree $decree, string $source, ?array $payload = null): void
+    {
+        try {
+            app(InstitutionDecreeBackupService::class)->store($decree, $payload, $source);
+        } catch (\Throwable $e) {
+            Log::warning('Cadangan SK gagal dibuat', [
+                'decree_id' => $decree->id,
+                'source' => $source,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     private function _savePositionsFromJson(Request $request, ?string $schoolId): void
@@ -798,6 +852,7 @@ class InstitutionDecreeController extends Controller
         $editRequest = Request::create($request->url(), 'GET', [
             'school_id' => $decree->school_id,
             'academic_year_id' => $decree->academic_year_id,
+            'decree_id' => $decree->id,
         ]);
         $editRequest->attributes->set('schoolContextId', $request->attributes->get('schoolContextId'));
 
@@ -893,6 +948,9 @@ class InstitutionDecreeController extends Controller
         return $view->with(array_merge($data, [
             'decree' => $decree,
             'isEdit' => true,
+            // Waktu simpan terakhir di server; dipakai editor untuk menolak
+            // draft lama yang akan mengosongkan isian.
+            'savedAt' => $decree->updated_at?->toIso8601String() ?? session('decree_saved_at'),
             'canSelectSchool' => false,
             'selectedSchool' => $decree->school,
             'selectedSchoolId' => $decree->school_id,
@@ -942,6 +1000,10 @@ class InstitutionDecreeController extends Controller
 
         $statusIgnored = $decree->status !== $data['status'];
 
+        // Cadangan isi sebelum diubah: bila penyimpanan atau pengguna keliru,
+        // isi SK dapat dikembalikan persis seperti sebelumnya.
+        $this->simpanCadangan($decree, 'sebelum-perubahan');
+
         try {
             TransaksiKunci::jalankan(function () use ($decree, $data, $request) {
                 $decree->update($data);
@@ -962,7 +1024,11 @@ class InstitutionDecreeController extends Controller
                         $assignments,
                         $tasks,
                         $decree->school_id,
-                        true
+                        true,
+                        // Kosongkan seluruh matriks hanya bila editor mengirim
+                        // penanda allow_empty (tombol Kosongkan), bukan karena
+                        // editor gagal memuat data.
+                        allowEmpty: $request->boolean('allow_empty'),
                     );
                 }
 
@@ -972,8 +1038,31 @@ class InstitutionDecreeController extends Controller
             });
 
             // Metadata bisa mengubah TA/sekolah; segarkan snapshot agar konsisten.
-            app(InstitutionDecreeMatrixService::class)->refreshSnapshot($decree->fresh());
+            // Tugas tambahan kiriman editor ikut dihitung agar GTK-nya tampil
+            // walau tugasnya baru diketik di form ini.
+            app(InstitutionDecreeMatrixService::class)->refreshSnapshot(
+                $decree->fresh(),
+                $request->has('other_tasks_json')
+                    ? (json_decode((string) $request->input('other_tasks_json'), true) ?: [])
+                    : null,
+            );
 
+            // Verifikasi hasil: pastikan isi yang dikirim benar-benar tersimpan.
+            $payloadKirim = $this->payloadDariRequest($request);
+            if ($payloadKirim !== null) {
+                $tersimpan = app(InstitutionDecreeBackupService::class)->exportPayload($decree->fresh());
+                $selisih = $this->selisihPayload($payloadKirim, $tersimpan);
+
+                if ($selisih > 0) {
+                    throw new \RuntimeException(
+                        "{$selisih} isian tidak tersimpan (mungkin mapel, rombel, atau GTK tidak valid pada tahun ajaran SK ini). "
+                        .'Data lain sudah tersimpan; periksa baris yang ditandai lalu simpan lagi.'
+                    );
+                }
+            }
+
+            // Cadangan sesudah perubahan: rujukan pemulihan paling baru.
+            $this->simpanCadangan($decree->fresh(), 'setelah-perubahan');
             $successMessage = 'Surat Keputusan & matriks berhasil diperbarui.';
             if ($statusIgnored) {
                 $successMessage .= ' Status tidak diubah dari sini — gunakan tombol Aktifkan/Nonaktifkan pada daftar SK.';
@@ -988,7 +1077,10 @@ class InstitutionDecreeController extends Controller
 
             return redirect()->route('user.institution-decrees.show', [
                 'userId' => $userId, 'id' => $decree->id,
-            ])->with('success', $successMessage);
+            ])->with('success', $successMessage)->with(
+                'decree_saved_at',
+                $decree->fresh()->updated_at?->toIso8601String()
+            );
         } catch (\Throwable $e) {
             Log::error('InstitutionDecree update failed', [
                 'decree_id' => $id,
@@ -996,7 +1088,9 @@ class InstitutionDecreeController extends Controller
                 'error' => $e->getMessage(),
             ]);
 
-            $pesan = TransaksiKunci::pesanGagal($e, 'memperbarui');
+            $pesan = $e instanceof \RuntimeException && ! $e instanceof \DomainException
+                ? $e->getMessage()
+                : TransaksiKunci::pesanGagal($e, 'memperbarui');
 
             if ($request->wantsJson()) {
                 return response()->json(['message' => $pesan], 500);
@@ -1005,6 +1099,128 @@ class InstitutionDecreeController extends Controller
             // Isian tetap di form (tidak dikosongkan) agar bisa disimpan ulang.
             return back()->withInput()->with('error', $pesan);
         }
+    }
+
+    /**
+     * Payload matriks yang dikirim editor dalam bentuk payload cadangan.
+     * Null bila permintaan tidak membawa matriks (mis. form metadata saja).
+     */
+    private function payloadDariRequest(Request $request): ?array
+    {
+        if (! $request->has('assignments_json') && ! $request->has('other_tasks_json')) {
+            return null;
+        }
+
+        $assignments = json_decode((string) $request->input('assignments_json'), true) ?: [];
+        $tasks = json_decode((string) $request->input('other_tasks_json'), true) ?: [];
+        $positions = json_decode((string) $request->input('positions_json'), true) ?: [];
+
+        // Hanya baris yang benar-benar punya jam dihitung, sama seperti sync().
+        $bersih = [];
+        foreach ((array) $assignments as $teacherId => $subjects) {
+            foreach ((array) $subjects as $subjectId => $groups) {
+                foreach ((array) $groups as $groupId => $value) {
+                    $hours = is_array($value) ? (int) ($value['hours'] ?? 0) : (int) $value;
+                    if ($hours > 0) {
+                        $bersih[(string) $teacherId][(string) $subjectId][(string) $groupId] = $hours;
+                    }
+                }
+            }
+        }
+
+        return [
+            'assignments' => $bersih,
+            'tasks' => array_values(array_filter((array) $tasks, fn ($task) => is_array($task))),
+            'positions' => is_array($positions) ? $positions : [],
+        ];
+    }
+
+    /**
+     * Jumlah baris kiriman yang tidak ditemukan pada hasil simpan.
+     * Jabatan tidak dihitung karena penyimpanannya lewat master GTK.
+     */
+    private function selisihPayload(array $dikirim, array $tersimpan): int
+    {
+        $selisih = 0;
+
+        foreach ($dikirim['assignments'] as $teacherId => $subjects) {
+            foreach ($subjects as $subjectId => $groups) {
+                foreach ($groups as $groupId => $hours) {
+                    if (($tersimpan['assignments'][$teacherId][$subjectId][$groupId] ?? null) !== $hours) {
+                        $selisih++;
+                    }
+                }
+            }
+        }
+
+        $kunciTersimpan = collect($tersimpan['tasks'])->map(
+            fn ($task) => $task['teacher_id'].'|'.($task['additional_task_type_id'] ?? $task['task_code']).'|'.($task['study_group_id'] ?? '')
+        )->countBy();
+
+        foreach ($dikirim['tasks'] as $task) {
+            $kunci = ($task['teacher_id'] ?? '').'|'.($task['additional_task_type_id'] ?? $task['task_code'] ?? '').'|'.($task['study_group_id'] ?? '');
+            if (($kunciTersimpan[$kunci] ?? 0) > 0) {
+                $kunciTersimpan[$kunci]--;
+            } else {
+                $selisih++;
+            }
+        }
+
+        return $selisih;
+    }
+
+    /**
+     * Daftar cadangan (draft) isi SK.
+     */
+    public function backups(Request $request, string $userId, string $id)
+    {
+        $decree = InstitutionDecree::with(['school', 'academicYear'])->findOrFail($id);
+        $this->assertDecreeAccess($request, $decree);
+
+        $backups = InstitutionDecreeBackup::with('creator:id,name')
+            ->where('decree_id', $decree->id)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(60)
+            ->get();
+
+        return view('institution-decrees.backups', [
+            'decree' => $decree,
+            'userId' => $userId,
+            'backups' => $backups,
+        ]);
+    }
+
+    /**
+     * Pulihkan isi SK dari cadangan. Isi sebelum pemulihan dicadangkan lebih
+     * dulu sehingga pemulihan bisa dibatalkan dengan memulihkan cadangan itu.
+     */
+    public function restoreBackup(Request $request, string $userId, string $id, string $backupId)
+    {
+        $decree = InstitutionDecree::findOrFail($id);
+        $this->assertDecreeAccess($request, $decree);
+
+        $backup = InstitutionDecreeBackup::where('decree_id', $decree->id)->findOrFail($backupId);
+
+        try {
+            $result = app(InstitutionDecreeBackupService::class)->restore($decree, $backup);
+        } catch (\Throwable $e) {
+            Log::error('InstitutionDecree restore failed', [
+                'decree_id' => $id,
+                'backup_id' => $backupId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', TransaksiKunci::pesanGagal($e, 'memulihkan cadangan'));
+        }
+
+        return redirect()->route('user.institution-decrees.show', [
+            'userId' => $userId, 'id' => $decree->id,
+        ])->with('success', sprintf(
+            'Cadangan dipulihkan: %d penugasan, %d tugas tambahan.',
+            $result['assignments_created'] + $result['assignments_updated'],
+            $result['tasks_created'] + $result['tasks_updated'],
+        ));
     }
 
     /**

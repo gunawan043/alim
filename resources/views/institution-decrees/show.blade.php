@@ -200,6 +200,10 @@
                            class="btn btn-md btn-soft-secondary text-nowrap flex-shrink-0" target="_blank">
                             <i class="ri-printer-line me-1"></i><span class="d-none d-lg-inline">Cetak SK</span>
                         </a>
+                        <a href="{{ route('user.institution-decrees.backups', ['userId' => $userId, 'id' => $decree->id]) }}"
+                           class="btn btn-md btn-soft-secondary text-nowrap flex-shrink-0">
+                            <i class="ri-database-2-line me-1"></i><span class="d-none d-lg-inline">Cadangan</span>
+                        </a>
                         <a href="{{ route('user.institution-decrees.edit', ['userId' => $userId, 'id' => $decree->id]) }}"
                            class="btn btn-md btn-success text-nowrap flex-shrink-0">
                             <i class="ri-edit-2-line me-1"></i>Edit SK &amp; Matriks

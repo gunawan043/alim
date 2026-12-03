@@ -105,6 +105,7 @@ class DecreeSubjectTransferTest extends TestCase
             'teacher_id' => $guruA->id,
             'subject_id' => $this->math->id,
             'study_group_id' => $this->group->id,
+            'deleted_at' => null,
         ]);
 
         $this->assertDatabaseHas('teaching_assignments', [
@@ -186,6 +187,7 @@ class DecreeSubjectTransferTest extends TestCase
             'teacher_id' => $guruA->id,
             'subject_id' => $this->math->id,
             'status' => 'active',
+            'deleted_at' => null,
         ]);
     }
 
@@ -214,7 +216,11 @@ class DecreeSubjectTransferTest extends TestCase
             $assignments,
             [],
             $this->school->id,
-            true
+            true,
+            // Uji ini memindahkan seluruh penugasan ke guru lain; payload bisa
+            // tampak "kosong" bagi guru lama, jadi penjaga anti-kosong dilewati
+            // seperti tombol Kosongkan di editor.
+            allowEmpty: true
         );
     }
 

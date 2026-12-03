@@ -84,13 +84,13 @@ class TeachingAssignmentObserver
 
     /**
      * Pastikan buku nilai dimiliki guru yang masih aktif pada konteks ini.
-     * Buku TIDAK pernah direset — hanya teacher_id yang berpindah.
+     * Buku TIDAK pernah direset dan TIDAK pernah dinonaktifkan — hanya
+     * teacher_id yang berpindah.
      *
-     * Hanya buku milik guru yang SEDANG DIGANTI yang ditangani. Buku milik
-     * guru lain pada konteks yang sama (mis. co-teacher atau buku yang sudah
-     * dibuat lebih dulu untuk guru pengganti) tidak boleh ikut dipindah:
-     * memindahkannya membuat dua buku dengan guru + konteks yang sama, yang
-     * melanggar unique_admin_book_per_teacher.
+     * Satu konteks (mapel + rombel + TA + semester) hanya punya satu buku.
+     * Bila buku konteks ini masih milik guru yang diganti, kepemilikannya
+     * dipindahkan ke guru pengganti agar nilainya tetap dapat dibuka yang
+     * berhak, tanpa membuat buku baru.
      */
     private function syncBookOwnership(TeachingAssignment $assignment): void
     {
@@ -119,17 +119,26 @@ class TeachingAssignmentObserver
             return;
         }
 
+        // Pindahkan hanya buku konteks ini. Buku guru lain pada konteks yang
+        // sama (buku ganda warisan data lama) TIDAK disentuh dan TIDAK
+        // dinonaktifkan — nilai di dalamnya tetap dapat dibuka pemiliknya.
+        // Buku ganda lama dirapikan terpisah lewat `books:merge-contexts`.
+        $semester = $assignment->academicYear?->semester
+            ?? \App\Models\AcademicYear::whereKey($assignment->academic_year_id)->value('semester');
+
         $books = TeacherAdminBook::query()
             ->where('teacher_id', $outgoingTeacherId)
             ->where('subject_id', $assignment->subject_id)
             ->where('study_group_id', $assignment->study_group_id)
             ->where('academic_year_id', $assignment->academic_year_id)
+            ->when($semester, fn ($q) => $q->where('semester', $semester))
             ->get();
 
         foreach ($books as $book) {
-            // Guru pengganti sudah punya buku pada konteks ini. Buku lama tidak
-            // boleh ikut dipindah (melanggar aturan unik). Cukup nonaktifkan;
-            // nilai lama tetap tersimpan pada buku lama.
+            // Guru pengganti sudah punya buku pada konteks ini. Buku guru lama
+            // tidak boleh ikut dipindah: itu menyalahi aturan unik warisan
+            // `unique_admin_book_per_teacher`. Cukup nonaktifkan; nilainya
+            // tetap tersimpan pada buku lama dan dapat dibuka pemiliknya.
             if ($this->hasBookFor($incomingTeacherId, $book, $book->id)) {
                 if ($book->is_active) {
                     $book->forceFill(['is_active' => false])->save();
@@ -142,6 +151,7 @@ class TeachingAssignmentObserver
             // (bukan teaching_assignments) — jangan diisi dengan id penugasan.
             $book->forceFill([
                 'teacher_id' => $incomingTeacherId,
+                'is_active' => true,
             ])->save();
         }
     }
@@ -163,8 +173,13 @@ class TeachingAssignmentObserver
     }
 
     /**
-     * Saat penugasan dihapus/dinonaktifkan: pindahkan buku ke guru pengganti
-     * yang masih aktif pada konteks yang sama.
+     * Saat penugasan dihapus/dinonaktifkan:
+     *  - bila masih ada guru pengganti aktif, kepemilikan buku KONTEKS itu
+     *    dipindahkan ke pengganti (nilai tidak berubah);
+     *  - bila tidak ada pengganti, buku dibiarkan apa adanya milik guru lama.
+     *
+     * Buku TIDAK pernah dinonaktifkan di sini. Guru lama tetap dapat membuka
+     * dan membetulkan nilainya walau SK-nya sudah dicabut.
      */
     private function transferBooksAfterRemoval(TeachingAssignment $assignment): void
     {
@@ -184,19 +199,19 @@ class TeachingAssignmentObserver
             return;
         }
 
+        $semester = \App\Models\AcademicYear::whereKey($assignment->academic_year_id)->value('semester');
+
         TeacherAdminBook::query()
             ->where('subject_id', $assignment->subject_id)
             ->where('study_group_id', $assignment->study_group_id)
             ->where('academic_year_id', $assignment->academic_year_id)
             ->where('teacher_id', $assignment->teacher_id)
+            ->when($semester, fn ($q) => $q->where('semester', $semester))
             ->get()
             ->each(function (TeacherAdminBook $book) use ($replacement) {
-                // Sama seperti syncBookOwnership: jangan tabrak aturan unik.
+                // Buku ganda warisan data lama: jangan disentuh sama sekali agar
+                // tidak ada nilai yang berpindah atau tertutup.
                 if ($this->hasBookFor($replacement->teacher_id, $book, $book->id)) {
-                    if ($book->is_active) {
-                        $book->forceFill(['is_active' => false])->save();
-                    }
-
                     return;
                 }
 

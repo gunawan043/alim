@@ -121,6 +121,20 @@
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
     </div>
 
+    @if($isEdit)
+        <div class="alert alert-light border d-flex flex-wrap gap-2 align-items-center py-2" role="alert">
+            <i class="ri-archive-stack-line text-primary"></i>
+            <span class="small">Isian halaman ini dicadangkan otomatis sebelum dikirim. Cadangan tersimpan di server setiap simpan berhasil.</span>
+            <button type="button" class="btn btn-sm btn-light border ms-auto" id="restoreLocalBackupBtn">
+                <i class="ri-history-line me-1"></i> Muat cadangan peramban
+            </button>
+            <a href="{{ route('user.institution-decrees.backups', ['userId' => $userId, 'id' => $decree->id]) }}"
+               class="btn btn-sm btn-light border">
+                <i class="ri-database-2-line me-1"></i> Riwayat cadangan SK
+            </a>
+        </div>
+    @endif
+
     <div id="autosaveIndicator" class="position-fixed bottom-0 end-0 m-3 badge bg-success-subtle text-success d-none" style="z-index:1055;">
         <i class="ri-checkbox-circle-line me-1"></i><span id="autosaveText">Tersimpan otomatis</span>
     </div>
@@ -381,6 +395,7 @@
         <input type="hidden" name="assignments_json" id="assignmentsJson" value="">
         <input type="hidden" name="other_tasks_json" id="otherTasksJson" value="">
         <input type="hidden" name="positions_json" id="positionsJson" value="">
+        <input type="hidden" name="allow_empty" id="allowEmptyInput" value="0">
     </form>
 
     {{-- Modal: Add Task --}}
@@ -568,6 +583,8 @@ const AUTOSAVE_DELAY     = 2500;
 // sesi/halaman saat draft dibuat. Memulihkannya membuat form mengirim token
 // kedaluwarsa → HTTP 419 saat menyimpan.
 const DRAFT_IGNORED_FIELDS = ['_token', '_method'];
+// Nilai yang diisi saat submit; jangan ikut dipulihkan dari draft.
+const DRAFT_SUBMIT_FIELDS = ['assignments_json', 'other_tasks_json', 'positions_json', 'allow_empty'];
 
 const gradeCols = studyGroups.map(sg => ({ id: sg.id, name: sg.name, level: sg.level }));
 
@@ -589,6 +606,9 @@ let undoStack = [];
 let redoStack = [];
 let autosaveTimer = null;
 let isSubmitting = false;
+// Diisi tombol Kosongkan: menandai bahwa matriks memang dikosongkan pengguna,
+// sehingga server boleh menyimpan payload kosong.
+let allowEmptySubmit = false;
 
 /* =====================================================================
    UTILITAS
@@ -2199,6 +2219,7 @@ function collectDraftFields() {
     const fields = {};
     document.querySelectorAll('#decreeForm [name]').forEach(field => {
         if (DRAFT_IGNORED_FIELDS.includes(field.name)) return;
+        if (DRAFT_SUBMIT_FIELDS.includes(field.name)) return;
         if (field.type === 'checkbox' || field.type === 'radio') { fields[field.name] = field.checked; }
         else { fields[field.name] = field.value; }
     });
@@ -2235,8 +2256,23 @@ function loadDraft() {
         if (!raw) return;
         const draft = JSON.parse(raw);
         if (!draft?.table) return;
+
+        // Draft yang lebih tua dari data server tidak boleh dipulihkan: draft
+        // itu bisa berasal dari percobaan yang gagal dan akan mengosongkan
+        // isian yang sudah tersimpan.
+        if (!draftLebihBaruDariServer(draft)) {
+            localStorage.removeItem(draftStorageKey);
+            return;
+        }
+
+        // Draft kosong tidak boleh menimpa matriks server yang berisi.
+        if (!matriksTerisi(draft.table) && matriksTerisi(captureTableState())) {
+            return;
+        }
+
         Object.entries(draft.form || {}).forEach(([name, value]) => {
             if (DRAFT_IGNORED_FIELDS.includes(name)) return;
+            if (DRAFT_SUBMIT_FIELDS.includes(name)) return;
             const field = document.querySelector(`#decreeForm [name="${name}"]`);
             if (!field) return;
             if (field.type === 'checkbox' || field.type === 'radio') { field.checked = !!value; }
@@ -2266,6 +2302,12 @@ function resetTableData() {
 
 function doResetTableData() {
     pushHistory();
+
+    // Pengosongan disengaja: beri tahu server lewat allow_empty agar penjaga
+    // anti-kosong tidak menolak penyimpanan.
+    allowEmptySubmit = true;
+    const allowInput = document.getElementById('allowEmptyInput');
+    if (allowInput) allowInput.value = '1';
 
     const activeTeacherIds = matrixTeacherOrder.slice();
     activeSubjects = {};
@@ -2333,6 +2375,13 @@ function updateInfoPreview() {
 document.getElementById('decreeForm').addEventListener('submit', function () {
     const form = this;
 
+    // Isi matriks harus tersusun dulu. Bila data server tidak termuat
+    // (skrip berhenti di tengah), payload akan kosong dan SK bisa terhapus —
+    // simpan dibatalkan dengan pesan yang jelas.
+    if (!matrixSiapDisimpan()) {
+        return false;
+    }
+
     // JP yang berbeda dari Peta Kurikulum jurusannya hampir selalu salah
     // ketik dan langsung menjadi beban guru di SK. Peringatkan dulu dengan
     // daftar yang menyebut mapel + rombel agar mudah diperbaiki.
@@ -2370,6 +2419,8 @@ document.getElementById('decreeForm').addEventListener('submit', function () {
     // hanya setelah simpan benar-benar berhasil (lihat halaman tujuan).
     isSubmitting = true;
     clearTimeout(autosaveTimer);
+    // Isian lengkap dicadangkan ke peramban sebelum dikirim ke server.
+    stashLocalBackup();
 
     const assignments = {};
 
@@ -2418,6 +2469,27 @@ document.getElementById('decreeForm').addEventListener('submit', function () {
     });
     document.getElementById('otherTasksJson').value = JSON.stringify(tasksArr);
 });
+
+/**
+ * Boleh disimpan bila editor benar-benar memegang data matriks:
+ *  - tabel matriks sudah tergambar, dan
+ *  - ada GTK pada roster (isi SK tidak mungkin tanpa GTK), atau
+ *  - pengguna memang mengosongkan matriks lewat tombol Kosongkan.
+ */
+function matrixSiapDisimpan() {
+    const body = document.getElementById('matrixBody');
+    if (!body) {
+        showWarning('Tabel matriks belum termuat. Muat ulang halaman lalu coba lagi.', 'Tidak dapat menyimpan');
+        return false;
+    }
+
+    if (matrixTeacherOrder.length === 0 && !allowEmptySubmit) {
+        showWarning('Daftar GTK belum termuat, jadi isi SK tidak bisa disusun. Muat ulang halaman lalu simpan kembali.', 'Tidak dapat menyimpan');
+        return false;
+    }
+
+    return true;
+}
 
 /* =====================================================================
    KEEP-ALIVE SESI
@@ -2521,6 +2593,120 @@ document.addEventListener('DOMContentLoaded', function () {
         if (isSubmitting) return;
         try { saveDraft(false); } catch (_) {}
     });
+});
+
+/* =====================================================================
+   SIMPAN: backup lokal sebelum server, cadangan sesudah berhasil
+   ===================================================================== */
+// Hasil simpan dari server: waktu simpan terakhir dan pesan (bila ada).
+const SERVER_SAVED_AT = {!! json_encode($savedAt ?? null) !!};
+const SERVER_FLASH = {!! json_encode([
+    'success' => session('success'),
+    'error' => session('error'),
+]) !!};
+// Kunci draft cadangan terpisah dari draft isian. Draft cadangan TIDAK
+// pernah dipulihkan otomatis; hanya dipakai bila pengguna memintanya.
+const backupStorageKey = {!! json_encode('institution-decree-backup:v1:'.$userId.':'.($isEdit ? $decree->id : 'new')) !!};
+
+/**
+ * Cadangkan isian halaman ke peramban sebelum dikirim ke server.
+ *
+ * Bila server menolak (419 sesi habis, koneksi putus, data ditolak), isian
+ * lengkap tetap ada di peramban dan bisa dimuat ulang — bukan hanya di layar
+ * yang mungkin sudah tertutup.
+ */
+function stashLocalBackup() {
+    try {
+        localStorage.setItem(backupStorageKey, JSON.stringify({
+            form: collectDraftFields(),
+            table: captureTableState(),
+            savedAt: new Date().toISOString(),
+        }));
+    } catch (e) { console.warn('Cadangan lokal gagal', e); }
+}
+
+function readLocalBackup() {
+    try {
+        const raw = localStorage.getItem(backupStorageKey);
+        return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+}
+
+function backupIsNewerThanServer(backup) {
+    if (!backup?.savedAt) return false;
+    if (!SERVER_SAVED_AT) return true;
+    return new Date(backup.savedAt).getTime() > new Date(SERVER_SAVED_AT).getTime() + 1000;
+}
+
+/**
+ * Draft isian hanya boleh menimpa data server bila memang lebih baru.
+ * Draft lama yang tertinggal (mis. dari percobaan gagal sebelum data
+ * diisi ulang) tidak boleh mengosongkan form.
+ */
+function draftLebihBaruDariServer(draft) {
+    if (!draft?.savedAt) return false;
+    if (!SERVER_SAVED_AT) return true;
+    return new Date(draft.savedAt).getTime() > new Date(SERVER_SAVED_AT).getTime() + 1000;
+}
+
+function matriksTerisi(table) {
+    if (!table) return false;
+    const adaMapel = Object.values(table.subjects || {}).some(list => (list || []).some(s => s && s.id && Object.values(s.hours || {}).some(h => parseFloat(h) > 0)));
+    const adaTugas = Object.values(table.tasks || {}).some(list => (list || []).length > 0);
+    return adaMapel || adaTugas;
+}
+
+document.getElementById('decreeForm')?.addEventListener('submit', function () {
+    // Penanda pengosongan tidak boleh ikut tersimpan di draft, dan hanya
+    // berlaku untuk kiriman ini.
+    const allowInput = document.getElementById('allowEmptyInput');
+    if (allowInput) allowInput.value = allowEmptySubmit ? '1' : '0';
+});
+
+// Setelah simpan berhasil, draft isian tidak lagi diperlukan: server sudah
+// memegang datanya dan membuat cadangan di server.
+if (SERVER_FLASH.success && !SERVER_FLASH.error) {
+    try {
+        localStorage.removeItem(draftStorageKey);
+        const backup = readLocalBackup();
+        if (backup && !backupIsNewerThanServer(backup)) {
+            localStorage.removeItem(backupStorageKey);
+        }
+    } catch (e) {}
+}
+
+document.getElementById('restoreLocalBackupBtn')?.addEventListener('click', function () {
+    const backup = readLocalBackup();
+    if (!backup) {
+        showWarning('Belum ada cadangan tersimpan di peramban ini.');
+        return;
+    }
+
+    const pulihkan = () => {
+        Object.entries(backup.form || {}).forEach(([name, value]) => {
+            if (DRAFT_IGNORED_FIELDS.includes(name)) return;
+            if (DRAFT_SUBMIT_FIELDS.includes(name)) return;
+            const field = document.querySelector(`#decreeForm [name="${name}"]`);
+            if (!field) return;
+            if (field.type === 'checkbox' || field.type === 'radio') { field.checked = !!value; }
+            else { field.value = value; }
+        });
+        if (backup.table) restoreTableState(backup.table);
+        updateInfoPreview();
+    };
+
+    if (window.Swal) {
+        Swal.fire({
+            icon: 'question',
+            title: 'Muat cadangan peramban?',
+            html: `Isian pada halaman akan diganti dengan cadangan <b>${new Date(backup.savedAt).toLocaleString('id-ID')}</b>.<br>Data yang tersimpan di server tidak berubah sampai Anda menekan Simpan.`,
+            showCancelButton: true,
+            confirmButtonText: 'Muat cadangan',
+            cancelButtonText: 'Batal',
+        }).then(r => { if (r.isConfirmed) pulihkan(); });
+    } else if (confirm('Muat cadangan peramban? Isian halaman akan diganti.')) {
+        pulihkan();
+    }
 });
 </script>
 @endsection

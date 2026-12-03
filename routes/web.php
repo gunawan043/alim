@@ -1867,6 +1867,8 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::post('/{id}/activate', [InstitutionDecreeController::class, 'activate'])->name('activate');
                 Route::post('/{id}/deactivate', [InstitutionDecreeController::class, 'deactivate'])->name('deactivate');
                 Route::get('/{id}/edit', [InstitutionDecreeController::class, 'edit'])->name('edit');
+                Route::get('/{id}/cadangan', [InstitutionDecreeController::class, 'backups'])->name('backups');
+                Route::post('/{id}/cadangan/{backupId}/pulihkan', [InstitutionDecreeController::class, 'restoreBackup'])->name('backups.restore');
                 Route::put('/{id}', [InstitutionDecreeController::class, 'update'])->name('update');
                 Route::delete('/{id}', [InstitutionDecreeController::class, 'destroy'])->name('destroy');
             });

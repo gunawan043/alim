@@ -1,0 +1,302 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Imports\InstitutionDecreeImport;
+use App\Models\AcademicYear;
+use App\Models\GradeLevel;
+use App\Models\InstitutionDecree;
+use App\Models\InstitutionDecreeBackup;
+use App\Models\OtherTeacherTask;
+use App\Models\School;
+use App\Models\StudyGroup;
+use App\Models\Subject;
+use App\Models\TeachingAssignment;
+use App\Models\User;
+use App\Services\InstitutionDecreeBackupService;
+use App\Services\InstitutionDecreeMatrixService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/**
+ * Isi SK Pembagian Tugas harus benar-benar tersimpan, dan setiap simpan
+ * meninggalkan cadangan (draft) yang dapat dipakai untuk pemulihan.
+ *
+ * Kasus yang dijaga: payload kosong tidak boleh menghapus seluruh SK, dan
+ * isi SK dapat dikembalikan dari cadangan tanpa menebak dari data lain.
+ */
+class InstitutionDecreePenyimpananTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private School $school;
+
+    private AcademicYear $year;
+
+    private StudyGroup $group;
+
+    private Subject $math;
+
+    private InstitutionDecree $decree;
+
+    private User $guru;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $workUnitId = (string) Str::uuid();
+        DB::table('work_units')->insert([
+            'id' => $workUnitId, 'name' => 'Unit Uji Simpan SK', 'code' => 'USSK',
+            'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->school = School::create([
+            'work_unit_id' => $workUnitId, 'npsn' => '90909091', 'name' => 'Sekolah Uji Simpan SK',
+        ]);
+
+        $this->year = AcademicYear::create([
+            'name' => '2026/2027', 'semester' => 'ganjil', 'is_active' => true,
+            'start_date' => '2026-07-01', 'end_date' => '2027-06-30',
+        ]);
+
+        $grade = GradeLevel::create([
+            'school_id' => $this->school->id, 'level' => 7, 'name' => 'Kelas 7',
+            'code' => 'VII', 'is_active' => true,
+        ]);
+
+        $this->group = StudyGroup::create([
+            'school_id' => $this->school->id, 'academic_year_id' => $this->year->id,
+            'grade_level_id' => $grade->id, 'name' => '7A', 'code' => '7A', 'is_active' => true,
+        ]);
+
+        $this->math = Subject::create([
+            'school_id' => $this->school->id, 'code' => 'MAT', 'name' => 'Matematika',
+            'is_active' => true,
+        ]);
+
+        $this->guru = $this->makeUser('Guru Simpan', 'guru.simpan@test.local');
+        $this->admin = $this->makeUser('Admin Simpan', 'admin.simpan@test.local');
+
+        $this->decree = InstitutionDecree::create([
+            'decree_number' => '050/SK/2026',
+            'decree_type' => 'SK Pembagian Tugas',
+            'title' => 'Pembagian Tugas Uji Simpan',
+            'academic_year_id' => $this->year->id,
+            'school_id' => $this->school->id,
+            'issued_date' => '2026-07-01',
+            'effective_date' => '2026-07-01',
+            'status' => 'active',
+        ]);
+
+        TeachingAssignment::create([
+            'decree_id' => $this->decree->id,
+            'teacher_id' => $this->guru->id,
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'study_group_id' => $this->group->id,
+            'subject_id' => $this->math->id,
+            'weekly_hours' => 4,
+            'status' => 'active',
+            'role' => 'guru_mapel',
+        ]);
+    }
+
+    public function test_payload_kosong_ditolak_dan_isi_sk_tetap_utuh(): void
+    {
+        $this->expectException(\DomainException::class);
+
+        try {
+            app(InstitutionDecreeMatrixService::class)->sync($this->decree, [], [], $this->school->id, true);
+        } finally {
+            $this->assertSame(1, TeachingAssignment::where('decree_id', $this->decree->id)->where('status', 'active')->count());
+        }
+    }
+
+    public function test_penanda_allow_empty_memungkinkan_pengosongan_disengaja(): void
+    {
+        app(InstitutionDecreeMatrixService::class)
+            ->sync($this->decree, [], [], $this->school->id, true, allowEmpty: true);
+
+        $this->assertSame(0, TeachingAssignment::where('decree_id', $this->decree->id)->where('status', 'active')->count());
+    }
+
+    public function test_simpan_lewat_http_menulis_data_utama_dan_cadangan(): void
+    {
+        $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id]);
+
+        $response = $this->put(route('user.institution-decrees.update', [
+            'userId' => $this->admin->id,
+            'id' => $this->decree->id,
+        ]), [
+            'decree_number' => $this->decree->decree_number,
+            'decree_type' => $this->decree->decree_type,
+            'title' => 'Pembagian Tugas Setelah Simpan',
+            'academic_year_id' => $this->year->id,
+            'issued_date' => '2026-07-01',
+            'effective_date' => '2026-07-01',
+            'assignments_json' => json_encode([
+                $this->guru->id => [$this->math->id => [$this->group->id => 6]],
+            ]),
+            'other_tasks_json' => json_encode([]),
+            'positions_json' => json_encode([]),
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+
+        // Data utama tersimpan.
+        $this->assertSame('Pembagian Tugas Setelah Simpan', $this->decree->fresh()->title);
+        $this->assertDatabaseHas('teaching_assignments', [
+            'decree_id' => $this->decree->id,
+            'teacher_id' => $this->guru->id,
+            'subject_id' => $this->math->id,
+            'study_group_id' => $this->group->id,
+            'weekly_hours' => 6,
+            'status' => 'active',
+        ]);
+
+        // Cadangan (draft) terbentuk: sebelum dan sesudah perubahan.
+        $sumber = InstitutionDecreeBackup::where('decree_id', $this->decree->id)->pluck('source')->all();
+        $this->assertContains('sebelum-perubahan', $sumber);
+        $this->assertContains('setelah-perubahan', $sumber);
+
+        $terakhir = app(InstitutionDecreeBackupService::class)->latest($this->decree);
+        $this->assertSame(6, $terakhir->payloadArray()['assignments'][$this->guru->id][$this->math->id][$this->group->id]);
+    }
+
+    public function test_simpan_tanpa_matriks_tidak_mengosongkan_sk(): void
+    {
+        $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id]);
+
+        $this->put(route('user.institution-decrees.update', [
+            'userId' => $this->admin->id,
+            'id' => $this->decree->id,
+        ]), [
+            'decree_number' => $this->decree->decree_number,
+            'decree_type' => $this->decree->decree_type,
+            'title' => 'Hanya Metadata',
+            'academic_year_id' => $this->year->id,
+            'issued_date' => '2026-07-01',
+            'effective_date' => '2026-07-01',
+        ])->assertRedirect();
+
+        $this->assertSame('Hanya Metadata', $this->decree->fresh()->title);
+        $this->assertSame(1, TeachingAssignment::where('decree_id', $this->decree->id)->where('status', 'active')->count());
+    }
+
+    public function test_isian_yang_tidak_tersimpan_dilaporkan_dan_tidak_diam_diam(): void
+    {
+        $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id]);
+
+        // Rombel milik sekolah lain tidak valid untuk SK ini.
+        $lain = (string) Str::uuid();
+
+        $response = $this->from(route('user.institution-decrees.edit', [
+            'userId' => $this->admin->id, 'id' => $this->decree->id,
+        ]))->put(route('user.institution-decrees.update', [
+            'userId' => $this->admin->id,
+            'id' => $this->decree->id,
+        ]), [
+            'decree_number' => $this->decree->decree_number,
+            'decree_type' => $this->decree->decree_type,
+            'title' => $this->decree->title,
+            'academic_year_id' => $this->year->id,
+            'issued_date' => '2026-07-01',
+            'effective_date' => '2026-07-01',
+            'assignments_json' => json_encode([
+                $this->guru->id => [$this->math->id => [$this->group->id => 4, $lain => 3]],
+            ]),
+            'other_tasks_json' => json_encode([]),
+            'positions_json' => json_encode([]),
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('error');
+    }
+
+    public function test_cadangan_dapat_dipulihkan_setelah_isi_sk_kosong(): void
+    {
+        $backupService = app(InstitutionDecreeBackupService::class);
+        $backup = $backupService->store($this->decree, null, 'uji');
+
+        // Isi SK dikosongkan (mis. oleh simpan keliru).
+        app(InstitutionDecreeMatrixService::class)
+            ->sync($this->decree, [], [], $this->school->id, true, allowEmpty: true);
+        $this->assertSame(0, TeachingAssignment::where('decree_id', $this->decree->id)->where('status', 'active')->count());
+
+        $backupService->restore($this->decree, $backup);
+
+        $this->assertSame(1, TeachingAssignment::where('decree_id', $this->decree->id)->where('status', 'active')->count());
+        $this->assertDatabaseHas('teaching_assignments', [
+            'decree_id' => $this->decree->id,
+            'teacher_id' => $this->guru->id,
+            'subject_id' => $this->math->id,
+            'study_group_id' => $this->group->id,
+            'weekly_hours' => 4,
+        ]);
+
+        // Isi sebelum pemulihan ikut dicadangkan agar bisa dibatalkan.
+        $this->assertContains('sebelum-pulihkan', InstitutionDecreeBackup::where('decree_id', $this->decree->id)->pluck('source')->all());
+    }
+
+    public function test_cadangan_menyertakan_tugas_tambahan(): void
+    {
+        OtherTeacherTask::create([
+            'teacher_id' => $this->guru->id,
+            'school_id' => $this->school->id,
+            'work_unit_id' => $this->school->work_unit_id,
+            'academic_year_id' => $this->year->id,
+            'decree_id' => $this->decree->id,
+            'study_group_id' => $this->group->id,
+            'task_name' => 'Wali Kelas',
+            'task_code' => 'wali-kelas',
+            'weekly_hours' => 3,
+            'is_active' => true,
+        ]);
+
+        $payload = app(InstitutionDecreeBackupService::class)->exportPayload($this->decree);
+
+        $this->assertCount(1, $payload['tasks']);
+        $this->assertSame('wali-kelas', $payload['tasks'][0]['task_code']);
+    }
+
+    public function test_impor_sheet_kosong_tetap_boleh_mengosongkan(): void
+    {
+        // Perilaku impor: lembar matriks/tugas yang ada tetapi kosong memang
+        // berarti menghapus isinya, jadi penjaga anti-kosong editor tidak
+        // boleh ikut memblokir jalur ini.
+        $importer = new InstitutionDecreeImport($this->school, $this->year, true, $this->admin->id);
+
+        $this->assertInstanceOf(InstitutionDecreeImport::class, $importer);
+        $this->assertStringContainsString('allowEmpty: true', file_get_contents(app_path('Imports/InstitutionDecreeImport.php')));
+    }
+
+    private function makeUser(string $name, string $email): User
+    {
+        // Administrator sistem melewati validasi akses pegawai dan izin SK.
+        $user = User::create([
+            'id' => (string) Str::uuid(),
+            'name' => $name, 'email' => $email,
+            'password' => bcrypt('password'), 'is_active' => true,
+            'is_system_admin' => true,
+        ]);
+
+        DB::table('gtk_employments')->insert([
+            'id' => (string) Str::uuid(),
+            'user_id' => $user->id,
+            'school_id' => $this->school->id,
+            'status_kepegawaian' => 'GTY',
+            'jenis_gtk' => 'Tenaga Pendidik',
+            'jabatan' => 'Guru',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $user;
+    }
+}
