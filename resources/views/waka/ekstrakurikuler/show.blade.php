@@ -13,7 +13,7 @@
 @section('content')
     @component('components.breadcrumb')
         @slot('li_1') Ekstrakurikuler @endslot
-        @slot('li_2') <a href="{{ route('waka.ekstrakurikuler.index') }}">Daftar</a> @endslot
+        @slot('li_2') <a href="{{ route('waka.ekstrakurikuler.index', ['userId' => auth()->user()->id]) }}">Daftar</a> @endslot
         @slot('title') {{ $ekskul->nama }} @endslot
     @endcomponent
 
@@ -29,7 +29,7 @@
             <div class="card">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <h5 class="card-title mb-0">Informasi Kegiatan</h5>
-                    <a href="{{ route('waka.ekstrakurikuler.edit', $ekskul->id) }}" class="btn btn-sm btn-warning"><i class="ri-edit-line"></i> Edit</a>
+                    <a href="{{ route('waka.ekstrakurikuler.edit', [auth()->user()->id, $ekskul->id]) }}" class="btn btn-sm btn-warning"><i class="ri-edit-line"></i> Edit</a>
                 </div>
                 <div class="card-body">
                     <table class="table table-borderless mb-0">
@@ -95,7 +95,7 @@
                                                 onclick="editAnggota({{ $a->id }}, '{{ $a->tanggal_bergabung?->format('Y-m-d') }}', '{{ $a->tanggal_keluar?->format('Y-m-d') }}', '{{ $a->status }}', `{{ $a->keterangan }}`)">
                                             <i class="ri-edit-line"></i>
                                         </button>
-                                        <form action="{{ route('waka.ekstrakurikuler-anggota.destroy', $a->id) }}" method="POST" class="d-inline form-delete-anggota">
+                                        <form action="{{ route('waka.ekstrakurikuler.anggota.destroy', [auth()->user()->id, $a->id]) }}" method="POST" class="d-inline form-delete-anggota">
                                             @csrf @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-outline-danger btn-delete-anggota"><i class="ri-delete-bin-line"></i></button>
                                         </form>
@@ -114,7 +114,7 @@
     {{-- Add anggota modal --}}
     <div class="modal fade" id="addAnggotaModal" tabindex="-1">
         <div class="modal-dialog">
-            <form action="{{ route('waka.ekstrakurikuler-anggota.store', $ekskul->id) }}" method="POST" autocomplete="off">
+            <form action="{{ route('waka.ekstrakurikuler.anggota.store', [auth()->user()->id, $ekskul->id]) }}" method="POST" autocomplete="off">
                 @csrf
                 <div class="modal-content">
                     <div class="modal-header">
@@ -211,7 +211,7 @@
         });
 
         function editAnggota(id, tglGabung, tglKeluar, status, keterangan) {
-            const base = "{{ route('waka.ekstrakurikuler-anggota.update', ['ekskul'=>$ekskul->id, 'anggota'=>':id']) }}";
+            const base = "{{ route('waka.ekstrakurikuler.anggota.update', ['userId'=>auth()->user()->id, 'ekstrakurikuler'=>$ekskul->id, 'id'=>':id']) }}";
             document.getElementById('form-edit-anggota').action = base.replace(':id', id);
             document.getElementById('edit_tgl_gabung').value = tglGabung || '';
             document.getElementById('edit_tgl_keluar').value = tglKeluar || '';

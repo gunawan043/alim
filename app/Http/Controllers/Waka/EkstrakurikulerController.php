@@ -90,8 +90,9 @@ class EkstrakurikulerController extends Controller
             ->with('success', 'Ekstrakurikuler berhasil ditambahkan.');
     }
 
-    public function show(Request $request, string $id)
+    public function show(Request $request, string $ekstrakurikuler)
     {
+        $id = (string) $request->route('ekstrakurikuler');
         $schoolId = $request->attributes->get('schoolContextId');
         $query = Ekstrakurikuler::with(['gtk:id,user_id', 'gtk.user:id,name', 'gtk.latestEmployment:id,user_id,nupy'])
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId));
@@ -104,8 +105,9 @@ class EkstrakurikulerController extends Controller
         return view('waka.ekstrakurikuler.show', compact('ekskul', 'anggota'));
     }
 
-    public function edit(Request $request, string $id)
+    public function edit(Request $request, string $ekstrakurikuler)
     {
+        $id = (string) $request->route('ekstrakurikuler');
         $schoolId = $request->attributes->get('schoolContextId');
         $query = Ekstrakurikuler::when($schoolId, fn ($q) => $q->where('school_id', $schoolId));
         $ekskul = $query->findOrFail($id);
@@ -115,8 +117,9 @@ class EkstrakurikulerController extends Controller
         return view('waka.ekstrakurikuler.edit', compact('ekskul', 'gtks'));
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $ekstrakurikuler)
     {
+        $id = (string) $request->route('ekstrakurikuler');
         $schoolId = $request->attributes->get('schoolContextId');
         $ekskul = Ekstrakurikuler::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))->findOrFail($id);
 
@@ -145,8 +148,9 @@ class EkstrakurikulerController extends Controller
             ->with('success', 'Ekstrakurikuler berhasil diperbarui.');
     }
 
-    public function destroy(Request $request, string $id)
+    public function destroy(Request $request, string $ekstrakurikuler)
     {
+        $id = (string) $request->route('ekstrakurikuler');
         $schoolId = $request->attributes->get('schoolContextId');
         $ekskul = Ekstrakurikuler::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))->findOrFail($id);
         $ekskul->delete();

@@ -4,7 +4,7 @@
 @section('content')
     @component('components.breadcrumb')
         @slot('li_1') Ekstrakurikuler @endslot
-        @slot('li_2') <a href="{{ route('waka.ekstrakurikuler.index') }}">Daftar</a> @endslot
+        @slot('li_2') <a href="{{ route('waka.ekstrakurikuler.index', ['userId' => auth()->user()->id]) }}">Daftar</a> @endslot
         @slot('title') Edit {{ $ekskul->nama }} @endslot
     @endcomponent
 
@@ -13,7 +13,7 @@
             <div class="card">
                 <div class="card-header"><h5 class="card-title mb-0">Edit Ekstrakurikuler</h5></div>
                 <div class="card-body">
-                    <form action="{{ route('waka.ekstrakurikuler.update', $ekskul->id) }}" method="POST" autocomplete="off">
+                    <form action="{{ route('waka.ekstrakurikuler.update', [auth()->user()->id, $ekskul->id]) }}" method="POST" autocomplete="off">
                         @csrf @method('PUT')
 
                         <div class="row mb-3">
@@ -109,7 +109,7 @@
                         </div>
 
                         <div class="mt-4">
-                            <a href="{{ route('waka.ekstrakurikuler.show', $ekskul->id) }}" class="btn btn-secondary me-1"><i class="ri-arrow-go-back-line"></i> Kembali</a>
+                            <a href="{{ route('waka.ekstrakurikuler.show', [auth()->user()->id, $ekskul->id]) }}" class="btn btn-secondary me-1"><i class="ri-arrow-go-back-line"></i> Kembali</a>
                             <button type="submit" class="btn btn-primary"><i class="ri-save-line"></i> Simpan Perubahan</button>
                         </div>
                     </form>

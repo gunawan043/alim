@@ -12,7 +12,7 @@
             <div class="card">
                 <div class="card-header"><h5 class="card-title mb-0">Form Ekstrakurikuler</h5></div>
                 <div class="card-body">
-                    <form action="{{ route('waka.ekstrakurikuler.store') }}" method="POST" autocomplete="off">
+                    <form action="{{ route('waka.ekstrakurikuler.store', ['userId' => auth()->user()->id]) }}" method="POST" autocomplete="off">
                         @csrf
 
                         <div class="row mb-3">
@@ -111,7 +111,7 @@
                         </div>
 
                         <div class="mt-4">
-                            <a href="{{ route('waka.ekstrakurikuler.index') }}" class="btn btn-secondary me-1"><i class="ri-arrow-go-back-line"></i> Kembali</a>
+                            <a href="{{ route('waka.ekstrakurikuler.index', ['userId' => auth()->user()->id]) }}" class="btn btn-secondary me-1"><i class="ri-arrow-go-back-line"></i> Kembali</a>
                             <button type="submit" class="btn btn-primary"><i class="ri-save-line"></i> Simpan</button>
                         </div>
                     </form>

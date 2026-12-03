@@ -29,7 +29,7 @@
             <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#filterEkskulModal">
                 <i class="ri-filter-3-line me-1"></i> Filter
             </button>
-            <a href="{{ route('waka.ekstrakurikuler.create') }}" class="btn btn-primary">
+            <a href="{{ route('waka.ekstrakurikuler.create', ['userId' => auth()->user()->id]) }}" class="btn btn-primary">
                 <i class="ri-add-line align-middle me-1"></i> Tambah Ekstrakurikuler
             </a>
         </div>
@@ -179,15 +179,15 @@
                                         @endif
                                     </td>
                                     <td class="text-end">
-                                        <a href="{{ route('waka.ekstrakurikuler.show', $ekskul->id) }}" class="btn btn-sm btn-soft-info" title="Detail & Anggota">
+                                        <a href="{{ route('waka.ekstrakurikuler.show', [auth()->user()->id, $ekskul->id]) }}" class="btn btn-sm btn-soft-info" title="Detail & Anggota">
                                             <i class="ri-eye-line"></i>
                                         </a>
-                                        <a href="{{ route('waka.ekstrakurikuler.edit', $ekskul->id) }}" class="btn btn-sm btn-soft-warning" title="Edit">
+                                        <a href="{{ route('waka.ekstrakurikuler.edit', [auth()->user()->id, $ekskul->id]) }}" class="btn btn-sm btn-soft-warning" title="Edit">
                                             <i class="ri-pencil-line"></i>
                                         </a>
                                         <button type="button" class="btn btn-sm btn-soft-danger" title="Hapus"
                                                 data-bs-toggle="modal" data-bs-target="#deleteEkskulModal"
-                                                data-action="{{ route('waka.ekstrakurikuler.destroy', $ekskul->id) }}"
+                                                data-action="{{ route('waka.ekstrakurikuler.destroy', [auth()->user()->id, $ekskul->id]) }}"
                                                 data-name="{{ $ekskul->nama }}">
                                             <i class="ri-delete-bin-line"></i>
                                         </button>
@@ -216,7 +216,7 @@
     <div class="modal fade" id="filterEkskulModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">
-                <form method="GET" action="{{ route('waka.ekstrakurikuler.index') }}">
+                <form method="GET" action="{{ route('waka.ekstrakurikuler.index', ['userId' => auth()->user()->id]) }}">
                     <div class="modal-header"><h5 class="modal-title"><i class="ri-filter-3-line me-1"></i>Filter Ekstrakurikuler</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
                     <div class="modal-body">
                         <div class="row g-3">
@@ -245,7 +245,7 @@
                         </div>
                     </div>
                     <div class="modal-footer">
-                        <a href="{{ route('waka.ekstrakurikuler.index') }}" class="btn btn-light">Reset</a>
+                        <a href="{{ route('waka.ekstrakurikuler.index', ['userId' => auth()->user()->id]) }}" class="btn btn-light">Reset</a>
                         <button class="btn btn-primary"><i class="ri-filter-3-line me-1"></i>Terapkan Filter</button>
                     </div>
                 </form>
