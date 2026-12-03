@@ -127,15 +127,16 @@ class TahfidzOperationsTest extends TestCase
                 'jumlah_halaman' => 1,
                 'jumlah_baris' => 15,
                 'hasil_hafalan' => 90,
-                'khofi' => 80,
-                'jali' => 85,
+                'khofi' => 5,
+                'jali' => 3,
                 'status' => 'lulus',
                 'catatan_guru' => 'Bagus.',
             ])->assertRedirect();
 
         $setoran = TahfidzSetoran::firstOrFail();
         $this->assertSame('pending', $setoran->verification_status);
-        $this->assertSame('85.00', (string) $setoran->nilai_setoran);
+        // 100 - (2 x 3 Jali) - (1 x 5 Khofi) = 89
+        $this->assertSame('89.00', (string) $setoran->nilai_setoran);
 
         $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id])
             ->post("/{$this->admin->id}/tahfidz/setoran/{$setoran->id}/verify")
@@ -157,7 +158,7 @@ class TahfidzOperationsTest extends TestCase
             ->where('academic_year_id', $this->year->id)
             ->firstOrFail();
         $this->assertSame('1.0', (string) $recap->total_halaman_ziyadah);
-        $this->assertSame('85.00', (string) $recap->rata_rata_nilai);
+        $this->assertSame('89.00', (string) $recap->rata_rata_nilai);
 
         $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id])
             ->post("/{$this->admin->id}/tahfidz/halaqah/{$group->id}/targets", [

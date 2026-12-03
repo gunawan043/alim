@@ -38,6 +38,8 @@ class TahfidzLegerPageTest extends TestCase
 
     private StudyGroup $class;
 
+    private Student $student;
+
     private User $user;
 
     protected function setUp(): void
@@ -65,12 +67,12 @@ class TahfidzLegerPageTest extends TestCase
             'homeroom_teacher_id' => $this->user->id, 'is_active' => true,
         ]);
 
-        $student = Student::create([
+        $this->student = Student::create([
             'school_id' => $this->school->id, 'name' => 'Santri Halaman',
             'nis' => 'PG-1', 'nisn' => 'PG-1', 'gender' => 'L', 'status' => 'active',
         ]);
         StudentClassHistory::create([
-            'student_id' => $student->id, 'study_group_id' => $this->class->id,
+            'student_id' => $this->student->id, 'study_group_id' => $this->class->id,
             'academic_year_id' => $this->year->id, 'is_active' => true,
         ]);
     }
@@ -347,6 +349,43 @@ class TahfidzLegerPageTest extends TestCase
         // Nilai STS/SAS mentah dari tabel isian terbawa ke rekap.
         $response->assertSee('82');
         $response->assertSee('86');
+
+        // REGRESI: partial rekap sempat menimpa variabel $rows milik tabel
+        // isian, sehingga semua nama jadi "—" dan input kehilangan student_id
+        // (name="scores[][npt]") — nilai tersimpan hilang dari layar.
+        $html = $response->getContent();
+        $table = substr($html, strpos($html, 'id="tahfidz-table"'));
+        // Batasi ke tabel isian saja — tabel rekap di bawahnya memang boleh
+        // berisi sel kosong bertanda "—".
+        $table = substr($table, 0, strpos($table, '</table>'));
+
+        $this->assertStringNotContainsString('scores[][', $table, 'Input nilai kehilangan student_id.');
+        // Sel nama ada di kolom ketiga: <td><span>NAMA</span></td>.
+        $this->assertDoesNotMatchRegularExpression(
+            '/<td><span>—<\/span><\/td>/',
+            $table,
+            'Nama santri kosong di tabel isian.',
+        );
+
+        foreach ([$this->student, $lain] as $santri) {
+            $this->assertStringContainsString(
+                'scores['.$santri->id.'][npt]',
+                $table,
+                'Baris santri '.$santri->name.' tidak tampil di tabel isian.',
+            );
+            $this->assertStringContainsString(
+                mb_strtoupper($santri->name),
+                $table,
+                'Nama santri '.$santri->name.' tidak tampil di tabel isian.',
+            );
+        }
+
+        // Nilai tersimpan tampil kembali di kolomnya.
+        $this->assertMatchesRegularExpression(
+            '/<input[^>]*name="scores\\['.preg_quote($lain->id, '/').'\\]\\[ziyadah\\]"[^>]*value="85"/s',
+            $table,
+            'Nilai Ziyadah tersimpan tidak tampil.',
+        );
 
         // Halaman leger terpisah tidak ada lagi.
         $this->assertFalse(\Illuminate\Support\Facades\Route::has('user.schools.guru-mapel.w3.leger'));

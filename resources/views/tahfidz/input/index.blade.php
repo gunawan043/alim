@@ -302,17 +302,20 @@
                                         <input name="metode_pembelajaran" class="form-control" value="{{ $val('metode_pembelajaran') }}" placeholder="Talaqqi/Tasmi/Mandiri">
                                     </div>
                                     <div class="col-6 col-md-2">
-                                        <label class="form-label small">Khofi</label>
-                                        <input type="number" step="0.01" min="0" max="100" name="khofi" id="smart_khofi" class="form-control" value="{{ $val('khofi') }}">
+                                        <label class="form-label small">Khofi <span class="fw-normal text-muted">(kali)</span></label>
+                                        <input type="number" step="1" min="0" name="khofi" id="smart_khofi" class="form-control" value="{{ $val('khofi') }}" placeholder="0">
                                     </div>
                                     <div class="col-6 col-md-2">
-                                        <label class="form-label small">Jali</label>
-                                        <input type="number" step="0.01" min="0" max="100" name="jali" id="smart_jali" class="form-control" value="{{ $val('jali') }}">
+                                        <label class="form-label small">Jali <span class="fw-normal text-muted">(kali)</span></label>
+                                        <input type="number" step="1" min="0" name="jali" id="smart_jali" class="form-control" value="{{ $val('jali') }}" placeholder="0">
                                     </div>
                                     <div class="col-6 col-md-3">
                                         <label class="form-label small">Nilai akhir</label>
                                         <input type="number" step="0.01" min="0" max="100" name="nilai_setoran" id="smart_nilai_setoran" class="form-control" value="{{ $val('nilai_setoran') }}" placeholder="Otomatis">
                                     </div>
+                                </div>
+                                <div class="form-text mt-1">
+                                    Nilai mulai 100: tiap 1 Jali dikurangi 2 poin, tiap 1 Khofi dikurangi 1 poin.
                                 </div>
                             </div>
                         </div>
@@ -388,17 +391,16 @@
             }
         }
 
+        const nilaiSetoran = document.getElementById('smart_nilai_setoran');
+
+        // Nilai akhir: 100 - (2 x Jali) - (1 x Khofi), minimal 0.
         function calculateScore() {
             if (! scorePreview) return;
-            const values = ['smart_hasil', 'smart_khofi', 'smart_jali']
-                .map(id => parseFloat(document.getElementById(id)?.value))
-                .filter(value => ! Number.isNaN(value));
-            if (! values.length) {
-                scorePreview.textContent = 'Nilai akhir: otomatis';
-                return;
-            }
-            const average = values.reduce((sum, value) => sum + value, 0) / values.length;
-            scorePreview.textContent = 'Nilai akhir: ' + average.toFixed(2);
+            const jali = parseFloat(document.getElementById('smart_jali')?.value) || 0;
+            const khofi = parseFloat(document.getElementById('smart_khofi')?.value) || 0;
+            const score = Math.max(0, 100 - (2 * jali) - khofi);
+            scorePreview.textContent = 'Nilai akhir: ' + score.toFixed(2).replace(/\.00$/, '');
+            if (nilaiSetoran) nilaiSetoran.value = score.toFixed(2);
         }
 
         [pageStart, pageEnd].forEach(input => input?.addEventListener('input', calculatePages));
@@ -515,7 +517,7 @@
             if (window.jQuery) jQuery(field).on('change', fillSmartQuranPosition);
         });
         document.querySelector('input[name="ayat_end"]')?.addEventListener('change', fillSmartQuranPosition);
-        ['smart_hasil', 'smart_khofi', 'smart_jali'].forEach(id => document.getElementById(id)?.addEventListener('input', calculateScore));
+        ['smart_khofi', 'smart_jali'].forEach(id => document.getElementById(id)?.addEventListener('input', calculateScore));
         calculatePages();
         calculateScore();
 

@@ -10,7 +10,10 @@
     Variabel: $rekap, $legerWeights, $legerKkm, $tabAktif (opsional)
 --}}
 @php
-    $rows = collect($rekap['rows']);
+    // JANGAN memakai $rows: nama itu milik tabel isian (NPT…SAS) yang
+    // di-include di tab Rekap Nilai. Baris rekap disimpan terpisah agar
+    // tabel isian tetap menerima daftar santri rombel lengkap.
+    $rekapRows = collect($rekap['rows']);
     $months = collect($rekap['months']);
     $weeks = collect($rekap['weeks']);
     $nilai = fn ($value) => $value !== null ? rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.') : '—';
@@ -81,7 +84,7 @@
                     {{ $tahfidzTabel[$tabAktif]['ket'] }}
                 @endif
                 · {{ $rekap['period']['start']->translatedFormat('d M Y') }} – {{ $rekap['period']['end']->translatedFormat('d M Y') }}
-                · {{ $rows->count() }} santri
+                · {{ $rekapRows->count() }} santri
             </div>
         </div>
         <span class="text-muted" style="font-size:12px;">
@@ -175,7 +178,7 @@
                         @endif
                     </thead>
                     <tbody>
-                        @forelse($rows as $row)
+                        @forelse($rekapRows as $row)
                             @php
                                 $periode = $row[$kunci];
                                 $status = $kunci === 'sts' ? ($row['status'] ?? null) : ($row['status_sas'] ?? null);

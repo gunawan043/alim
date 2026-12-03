@@ -259,8 +259,9 @@ class SetoranController extends Controller
             'jumlah_halaman' => 'nullable|numeric|min:0|max:604',
             'jumlah_baris' => 'nullable|integer|min:0|max:10000',
             'hasil_hafalan' => 'nullable|numeric|min:0|max:100',
-            'khofi' => 'nullable|numeric|min:0|max:100',
-            'jali' => 'nullable|numeric|min:0|max:100',
+            // Khofi & Jali = jumlah kesalahan, bukan nilai 0-100.
+            'khofi' => 'nullable|integer|min:0|max:100',
+            'jali' => 'nullable|integer|min:0|max:100',
             'nilai_setoran' => 'nullable|numeric|min:0|max:100',
             'capaian_target' => 'nullable|in:tercapai,belum_tercapai,melampaui',
             'keterangan_capaian' => 'nullable|string|max:2000',
@@ -279,8 +280,7 @@ class SetoranController extends Controller
 
     private function payload(array $validated, ?TahfidzGroup $group, Request $request, string $academicYearId): array
     {
-        $scores = collect([$validated['hasil_hafalan'] ?? null, $validated['khofi'] ?? null, $validated['jali'] ?? null])->filter(fn ($v) => $v !== null && $v !== '');
-        $nilai = $validated['nilai_setoran'] ?? ($scores->isNotEmpty() ? round((float) $scores->avg(), 2) : null);
+        $nilai = TahfidzSetoran::nilaiDariKesalahan($validated['jali'] ?? null, $validated['khofi'] ?? null);
 
         $position = $this->resolvePosition($validated);
         $halamanStart = $validated['halaman_start'] ?? $position['page_start'] ?? null;

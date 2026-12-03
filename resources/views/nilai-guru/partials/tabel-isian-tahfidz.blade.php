@@ -45,11 +45,13 @@
                 @foreach($rows as $row)
                     @php $nomor++; @endphp
                     @php
-                        $member = is_array($row) ? ($row['member'] ?? []) : (is_object($row) ? (array) $row : []);
-                        $score = is_array($row) ? ($row['score'] ?? null) : null;
-                        $member = is_object($member) ? (array) $member : $member;
+                        // Baris selalu array ['member','score','auto'] dari
+                        // wizard3Tahfidz(). Jangan jatuh ke cast objek — itu
+                        // membuat nama & nilai kosong tanpa error.
+                        $member = (array) ($row['member'] ?? []);
+                        $score = $row['score'] ?? null;
+                        $auto = (array) ($row['auto'] ?? []);
                         $sid = $member['student_id'] ?? null;
-                        $auto = is_array($row) ? ($row['auto'] ?? []) : (is_object($row) ? (array) $row : []);
                         $locked = $ab->isPublished() && ! $ab->auto_publish;
 
                         // Angka rapor ditampilkan dari nilai tersimpan;

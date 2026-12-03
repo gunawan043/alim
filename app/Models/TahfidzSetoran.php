@@ -57,6 +57,17 @@ class TahfidzSetoran extends Model
         'verified_at' => 'datetime',
     ];
 
+    /**
+     * Nilai akhir dari jumlah kesalahan lahn: mulai 100, tiap satu Jali
+     * dikurangi 2 poin dan tiap satu Khofi dikurangi 1 poin, minimal 0.
+     */
+    public static function nilaiDariKesalahan(int|float|null $jali, int|float|null $khofi): float
+    {
+        $poin = 100 - (2 * max(0, (float) ($jali ?? 0))) - max(0, (float) ($khofi ?? 0));
+
+        return round(max(0, $poin), 2);
+    }
+
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class);
