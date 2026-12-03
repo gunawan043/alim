@@ -651,14 +651,16 @@
             padding: 0 8px;
         }
         /* Tanggal berada di baris tersendiri DI ATAS judul jabatan, pada
-           kolom kanan. Kolom ini rata TENGAH seperti kolom lain. */
+           kolom kanan. Blok tanggal ditengahkan di kolomnya — sejajar
+           dengan judul "Kepala Sekolah" di bawahnya — bukan menempel ke
+           tepi kiri sel. */
         .ttd-grid td.ttd-date-empty {
             border: none;
             padding: 0;
         }
         .ttd-grid td.ttd-date {
             width: 33.33%;
-            text-align: {{ $isArabic ? 'center' : 'left' }};
+            text-align: center;
             vertical-align: top;
             padding: 0 8px;
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
@@ -692,10 +694,11 @@
         }
         /* Format Indonesia: tabel dua kolom (kota | tanggal). Kolom kota
            selebar teks kota, sehingga angka 24 dan 14 mulai di titik yang
-           sama tanpa hitungan padding piksel. */
+           sama tanpa hitungan padding piksel. `auto` pada margin
+           menengahkan blok di dalam kolom Kepala Sekolah. */
         .date-lines.date-lines-auto {
             width: auto;
-            margin: 0;
+            margin: 0 auto;
         }
         .date-lines-auto td {
             text-align: left;
@@ -1134,7 +1137,7 @@
                 @else
                     {{-- Indonesia: kolom kota dan tanggal dipisah tabel agar
                          angka 24 dan 14 otomatis sejajar. --}}
-                    <div style="display: inline-block; text-align: left;">
+                    <div style="display: inline-block; text-align: left; margin: 0 auto;">
                         <table class="date-lines date-lines-auto" dir="ltr">
                             <tr>
                                 <td class="date-city">{!! $text($cityText($printCity)) !!},</td>
