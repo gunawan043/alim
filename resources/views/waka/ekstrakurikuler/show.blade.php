@@ -4,108 +4,317 @@
 @section('css')
     <link href="{{ URL::asset('build/libs/sweetalert2/sweetalert2.min.css') }}" rel="stylesheet" />
     <style>
+        .ekskul-page { --navy: #00416c; --navy-2: #005981; --line: #e6ecf2; }
+
+        /* ── Header ─────────────────────────────────────────── */
+        .ekskul-hero {
+            background: linear-gradient(120deg, #00416c 0%, #005981 62%, #0a6f96 100%);
+            border-radius: 14px; color: #fff; padding: 22px 24px;
+            position: relative; overflow: hidden;
+        }
+        .ekskul-hero::after {
+            content: ""; position: absolute; right: -60px; top: -70px;
+            width: 240px; height: 240px; border-radius: 50%;
+            background: rgba(255, 255, 255, .07);
+        }
+        .ekskul-hero .hero-title { font-size: 1.35rem; font-weight: 600; margin: 0; color: #fff !important; }
+        .ekskul-hero .hero-meta { font-size: .82rem; opacity: .82; color: #fff; }
+        .ekskul-hero .hero-chip {
+            display: inline-flex; align-items: center; gap: 6px;
+            background: rgba(255, 255, 255, .14); border-radius: 999px;
+            padding: 4px 11px; font-size: .76rem; font-weight: 500;
+        }
+        .ekskul-hero .btn-hero {
+            background: #ffae01; border: 0; color: #3a2a00; font-weight: 600;
+        }
+        .ekskul-hero .btn-hero:hover { background: #f0a200; color: #3a2a00; }
+        .ekskul-hero .btn-hero-ghost {
+            background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .35);
+            color: #fff;
+        }
+        .ekskul-hero .btn-hero-ghost:hover { background: rgba(255, 255, 255, .22); color: #fff; }
+
+        /* ── Stat tiles ─────────────────────────────────────── */
+        .stat-tile {
+            background: #fff; border: 1px solid var(--line); border-radius: 12px;
+            padding: 14px 16px; height: 100%;
+        }
+        .stat-tile .stat-label { font-size: .74rem; color: #6b7a89; margin-bottom: 2px; }
+        .stat-tile .stat-value {
+            font-size: 1.5rem; font-weight: 600; color: var(--navy);
+            line-height: 1.2; font-variant-numeric: tabular-nums;
+        }
+        .stat-tile .stat-icon {
+            width: 38px; height: 38px; border-radius: 10px; display: grid;
+            place-items: center; font-size: 1.05rem; background: #eef4f9; color: var(--navy);
+        }
+
+        /* ── Cards ──────────────────────────────────────────── */
+        .ekskul-page .card { border: 1px solid var(--line); border-radius: 12px; box-shadow: none; }
+        .ekskul-page .card-header { border-bottom: 1px solid var(--line); background: #fff; border-radius: 12px 12px 0 0; }
+        .info-row { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px dashed #eef1f5; }
+        .info-row:last-child { border-bottom: 0; }
+        .info-row .info-k { flex: 0 0 118px; color: #6b7a89; font-size: .82rem; }
+        .info-row .info-v { flex: 1; font-size: .87rem; color: #1f2d3a; font-weight: 500; }
+
+        /* ── Member list ────────────────────────────────────── */
+        .member-toolbar {
+            display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+            padding: 12px 16px; border-bottom: 1px solid var(--line); background: #fafcfd;
+        }
+        .member-search { position: relative; flex: 1 1 220px; min-width: 180px; }
+        .member-search .ri-search-line {
+            position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+            color: #8a98a6; font-size: .95rem; pointer-events: none;
+        }
+        .member-search input { padding-left: 32px; }
+        .member-row {
+            display: flex; align-items: center; gap: 12px;
+            padding: 11px 16px; border-bottom: 1px solid #f2f5f8;
+        }
+        .member-row:last-child { border-bottom: 0; }
+        .member-row:hover { background: #f8fbfd; }
+        .member-avatar {
+            width: 36px; height: 36px; border-radius: 50%; flex: 0 0 36px;
+            display: grid; place-items: center; font-weight: 600; font-size: .82rem;
+            background: #eef4f9; color: var(--navy);
+        }
+        .member-name { font-weight: 600; font-size: .875rem; color: #1f2d3a; line-height: 1.25; }
+        .member-sub { font-size: .74rem; color: #7d8b99; }
+        .member-actions .btn { --bs-btn-padding-y: .18rem; --bs-btn-padding-x: .45rem; }
+        .member-empty { padding: 44px 16px; text-align: center; color: #8a98a6; }
+        .member-empty i { font-size: 2rem; display: block; margin-bottom: 8px; opacity: .55; }
+
         .badge-soft-success { background: #d1fae5; color: #065f46; }
         .badge-soft-danger  { background: #fee2e2; color: #991b1b; }
         .badge-soft-info    { background: #e0f2fe; color: #075985; }
+        .badge-soft-muted   { background: #eef1f5; color: #52606d; }
+
+        @media (max-width: 575.98px) {
+            .ekskul-hero { padding: 18px; }
+            .info-row { flex-direction: column; gap: 2px; }
+            .info-row .info-k { flex: none; }
+        }
     </style>
 @endsection
 
 @section('content')
-    @component('components.breadcrumb')
-        @slot('li_1') Ekstrakurikuler @endslot
-        @slot('li_2') <a href="{{ route('waka.ekstrakurikuler.index', ['userId' => auth()->user()->id]) }}">Daftar</a> @endslot
-        @slot('title') {{ $ekskul->nama }} @endslot
-    @endcomponent
+    @php
+        $total   = $anggota->count();
+        $aktifN  = $anggota->where('status', 'aktif')->count();
+        $lulusN  = $anggota->where('status', 'lulus')->count();
+        $keluarN = $anggota->where('status', 'keluar')->count();
+        $kuota   = $ekskul->kuota ? (int) $ekskul->kuota : null;
+        $sisa    = $kuota ? max(0, $kuota - $aktifN) : null;
+        $persen  = $kuota && $kuota > 0 ? min(100, (int) round($aktifN / $kuota * 100)) : null;
+    @endphp
 
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    @endif
+    <div class="ekskul-page">
+        @component('components.breadcrumb')
+            @slot('li_1') Ekstrakurikuler @endslot
+            @slot('li_2') <a href="{{ route('waka.ekstrakurikuler.index', ['userId' => auth()->user()->id]) }}">Daftar</a> @endslot
+            @slot('title') {{ $ekskul->nama }} @endslot
+        @endcomponent
 
-    <div class="row">
-        <div class="col-xl-5 mb-3">
-            <div class="card">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <h5 class="card-title mb-0">Informasi Kegiatan</h5>
-                    <a href="{{ route('waka.ekstrakurikuler.edit', [auth()->user()->id, $ekskul->id]) }}" class="btn btn-sm btn-warning"><i class="ri-edit-line"></i> Edit</a>
+        @if(session('success'))
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                {{ session('success') }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        @endif
+
+        {{-- Header --}}
+        <div class="ekskul-hero mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 position-relative">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="hero-chip">
+                            <i class="ri-flag-2-line"></i> Ekstrakurikuler
+                        </span>
+                        @if($ekskul->status === 'aktif')
+                            <span class="hero-chip" style="background: rgba(16,185,129,.28)"><i class="ri-checkbox-circle-line"></i> Aktif</span>
+                        @else
+                            <span class="hero-chip" style="background: rgba(239,68,68,.28)"><i class="ri-close-circle-line"></i> Berhenti</span>
+                        @endif
+                    </div>
+                    <h4 class="hero-title">{{ $ekskul->nama }}</h4>
+                    <div class="hero-meta mt-2 d-flex flex-wrap gap-3">
+                        <span><i class="ri-user-star-line me-1"></i>{{ $ekskul->gtk?->name ?? $ekskul->pembimbing ?? 'Belum ada pembimbing' }}</span>
+                        <span><i class="ri-calendar-line me-1"></i>{{ $ekskul->hari ?? '-' }}{{ $ekskul->jam_mulai ? ' · '.$ekskul->jam_mulai.'–'.$ekskul->jam_selesai : '' }}</span>
+                        <span><i class="ri-map-pin-line me-1"></i>{{ $ekskul->lokasi ?? '-' }}</span>
+                    </div>
                 </div>
-                <div class="card-body">
-                    <table class="table table-borderless mb-0">
-                        <tr><th style="width:160px">Nama</th><td>{{ $ekskul->nama }}</td></tr>
-                        <tr><th>Pembimbing</th><td>{{ $ekskul->gtk?->name ?? $ekskul->pembimbing ?? '-' }}</td></tr>
-                        <tr><th>Hari / Jam</th><td>{{ $ekskul->hari ?? '-' }} {{ $ekskul->jam_mulai ? ' / '.$ekskul->jam_mulai.'–'.$ekskul->jam_selesai : '' }}</td></tr>
-                        <tr><th>Lokasi</th><td>{{ $ekskul->lokasi ?? '-' }}</td></tr>
-                        <tr><th>Periode</th><td>{{ $ekskul->tanggal_mulai?->format('d/m/Y') ?? '-' }} s/d {{ $ekskul->tanggal_selesai?->format('d/m/Y') ?? '-' }}</td></tr>
-                        <tr><th>Kuota</th><td>{{ $ekskul->kuota ?? '-' }}</td></tr>
-                        <tr><th>Status</th>
-                            <td>
-                                @if($ekskul->status === 'aktif')
-                                    <span class="badge badge-soft-success">Aktif</span>
-                                @else
-                                    <span class="badge badge-soft-danger">Berhenti</span>
-                                @endif
-                            </td>
-                        </tr>
-                        <tr><th>Deskripsi</th><td>{!! nl2br(e($ekskul->deskripsi)) ?: '<span class="text-muted">-</span>' !!}</td></tr>
-                    </table>
+                <div class="d-flex gap-2">
+                    <a href="{{ route('waka.ekstrakurikuler.edit', [auth()->user()->id, $ekskul->id]) }}" class="btn btn-sm btn-hero-ghost">
+                        <i class="ri-edit-line me-1"></i> Edit
+                    </a>
+                    <button type="button" class="btn btn-sm btn-hero" onclick="openTarikModal()">
+                        <i class="ri-user-add-line me-1"></i> Tambah Anggota
+                    </button>
                 </div>
             </div>
         </div>
 
-        <div class="col-xl-7">
-            <div class="card">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <h5 class="card-title mb-0">Anggota ({{ $anggota->count() }})</h5>
-                    <button type="button" class="btn btn-sm btn-primary" onclick="openTarikModal()">
-                        <i class="ri-user-add-line"></i> Tambah Anggota
-                    </button>
+        {{-- Stat tiles --}}
+        <div class="row g-3 mb-3">
+            <div class="col-6 col-xl-3">
+                <div class="stat-tile d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Total anggota</div>
+                        <div class="stat-value">{{ $total }}</div>
+                    </div>
+                    <div class="stat-icon"><i class="ri-group-line"></i></div>
                 </div>
-                <div class="card-body">
-                    <table class="table table-hover align-middle">
-                        <thead class="table-light">
-                            <tr>
-                                <th>#</th>
-                                <th>Santri</th>
-                                <th>NISN</th>
-                                <th>Tgl. Gabung</th>
-                                <th>Status</th>
-                                <th>Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($anggota as $i => $a)
-                                <tr>
-                                    <td>{{ $i+1 }}</td>
-                                    <td>{{ $a->student?->name ?? '-' }}</td>
-                                    <td>{{ $a->student?->nisn ?? '-' }}</td>
-                                    <td>{{ $a->tanggal_bergabung?->format('d/m/Y') ?? '-' }}</td>
-                                    <td>
-                                        @if($a->status === 'aktif')
-                                            <span class="badge badge-soft-success">Aktif</span>
-                                        @elseif($a->status === 'lulus')
-                                            <span class="badge badge-soft-info">Lulus</span>
-                                        @else
-                                            <span class="badge badge-soft-danger">Keluar</span>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="stat-tile d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Aktif</div>
+                        <div class="stat-value">{{ $aktifN }}</div>
+                    </div>
+                    <div class="stat-icon" style="background:#e7f8f1;color:#0f9d76"><i class="ri-user-follow-line"></i></div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="stat-tile d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Lulus / keluar</div>
+                        <div class="stat-value">{{ $lulusN + $keluarN }}</div>
+                    </div>
+                    <div class="stat-icon" style="background:#f0f1f4;color:#52606d"><i class="ri-graduation-cap-line"></i></div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="stat-tile">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="stat-label">Kuota terpakai</div>
+                            <div class="stat-value">
+                                {{ $aktifN }}<span class="fs-6 text-muted fw-normal"> / {{ $kuota ?? '∞' }}</span>
+                            </div>
+                        </div>
+                        <div class="stat-icon"><i class="ri-pie-chart-line"></i></div>
+                    </div>
+                    @if($persen !== null)
+                        <div class="progress mt-2" style="height:5px">
+                            <div class="progress-bar" style="width: {{ $persen }}%; background: var(--navy)"></div>
+                        </div>
+                        <div class="member-sub mt-1">{{ $sisa }} slot tersisa</div>
+                    @else
+                        <div class="member-sub mt-2">Kuota belum ditentukan</div>
+                    @endif
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            {{-- Informasi kegiatan --}}
+            <div class="col-xl-4">
+                <div class="card h-100">
+                    <div class="card-header">
+                        <h6 class="card-title mb-0"><i class="ri-information-line me-1 text-muted"></i>Informasi kegiatan</h6>
+                    </div>
+                    <div class="card-body pt-2">
+                        <div class="info-row"><div class="info-k">Pembimbing</div><div class="info-v">{{ $ekskul->gtk?->name ?? $ekskul->pembimbing ?? '-' }}</div></div>
+                        <div class="info-row"><div class="info-k">Jadwal</div><div class="info-v">{{ $ekskul->hari ?? '-' }}{{ $ekskul->jam_mulai ? ', '.$ekskul->jam_mulai.'–'.$ekskul->jam_selesai : '' }}</div></div>
+                        <div class="info-row"><div class="info-k">Lokasi</div><div class="info-v">{{ $ekskul->lokasi ?? '-' }}</div></div>
+                        <div class="info-row">
+                            <div class="info-k">Periode</div>
+                            <div class="info-v">
+                                {{ $ekskul->tanggal_mulai?->format('d/m/Y') ?? '-' }}
+                                <span class="text-muted fw-normal">s/d</span>
+                                {{ $ekskul->tanggal_selesai?->format('d/m/Y') ?? '-' }}
+                            </div>
+                        </div>
+                        <div class="info-row"><div class="info-k">Kuota</div><div class="info-v">{{ $kuota ?? 'Tidak dibatasi' }}</div></div>
+                        <div class="info-row">
+                            <div class="info-k">Deskripsi</div>
+                            <div class="info-v fw-normal">
+                                {!! $ekskul->deskripsi ? nl2br(e($ekskul->deskripsi)) : '<span class="text-muted">-</span>' !!}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Daftar anggota --}}
+            <div class="col-xl-8">
+                <div class="card h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h6 class="card-title mb-0"><i class="ri-team-line me-1 text-muted"></i>Anggota</h6>
+                        <button type="button" class="btn btn-sm btn-primary" onclick="openTarikModal()">
+                            <i class="ri-user-add-line me-1"></i> Tambah
+                        </button>
+                    </div>
+
+                    <div class="member-toolbar">
+                        <div class="member-search">
+                            <i class="ri-search-line"></i>
+                            <input type="text" id="memberSearch" class="form-control form-control-sm"
+                                   placeholder="Cari nama atau NISN..." autocomplete="off">
+                        </div>
+                        <select id="memberStatusFilter" class="form-select form-select-sm" style="width:auto">
+                            <option value="">Semua status</option>
+                            <option value="aktif">Aktif ({{ $aktifN }})</option>
+                            <option value="lulus">Lulus ({{ $lulusN }})</option>
+                            <option value="keluar">Keluar ({{ $keluarN }})</option>
+                        </select>
+                        <span class="member-sub ms-auto" id="memberCounter">{{ $total }} anggota</span>
+                    </div>
+
+                    <div id="memberList">
+                        @forelse($anggota as $a)
+                            @php
+                                $nm = $a->student?->name ?? '-';
+                                $inisial = collect(preg_split('/\s+/', trim($nm)))->take(2)->map(fn($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
+                            @endphp
+                            <div class="member-row"
+                                 data-name="{{ mb_strtolower($nm) }}"
+                                 data-nisn="{{ mb_strtolower((string) ($a->student?->nisn ?? '')) }}"
+                                 data-status="{{ $a->status }}">
+                                <div class="member-avatar">{{ $inisial }}</div>
+                                <div class="flex-grow-1 min-w-0">
+                                    <div class="member-name">{{ $nm }}</div>
+                                    <div class="member-sub">
+                                        NISN: {{ $a->student?->nisn ?? '-' }}
+                                        <span class="mx-1">·</span> Gabung {{ $a->tanggal_bergabung?->format('d/m/Y') ?? '-' }}
+                                        @if($a->keterangan)
+                                            <span class="mx-1">·</span> {{ $a->keterangan }}
                                         @endif
-                                    </td>
-                                    <td>
-                                        <button type="button" class="btn btn-sm btn-outline-warning"
-                                                onclick="editAnggota({{ $a->id }}, '{{ $a->tanggal_bergabung?->format('Y-m-d') }}', '{{ $a->tanggal_keluar?->format('Y-m-d') }}', '{{ $a->status }}', `{{ $a->keterangan }}`)">
-                                            <i class="ri-edit-line"></i>
-                                        </button>
-                                        <form action="{{ route('waka.ekstrakurikuler.anggota.destroy', [auth()->user()->id, $a->id]) }}" method="POST" class="d-inline form-delete-anggota">
-                                            @csrf @method('DELETE')
-                                            <button type="submit" class="btn btn-sm btn-outline-danger btn-delete-anggota"><i class="ri-delete-bin-line"></i></button>
-                                        </form>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="6" class="text-center text-muted py-4">Belum ada anggota.</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
+                                    </div>
+                                </div>
+                                <div class="flex-shrink-0">
+                                    @if($a->status === 'aktif')
+                                        <span class="badge badge-soft-success">Aktif</span>
+                                    @elseif($a->status === 'lulus')
+                                        <span class="badge badge-soft-info">Lulus</span>
+                                    @else
+                                        <span class="badge badge-soft-danger">Keluar</span>
+                                    @endif
+                                </div>
+                                <div class="member-actions flex-shrink-0 d-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit keanggotaan"
+                                            onclick="editAnggota({{ $a->id }}, '{{ $a->tanggal_bergabung?->format('Y-m-d') }}', '{{ $a->tanggal_keluar?->format('Y-m-d') }}', '{{ $a->status }}', `{{ $a->keterangan }}`)">
+                                        <i class="ri-edit-line"></i>
+                                    </button>
+                                    <form action="{{ route('waka.ekstrakurikuler.anggota.destroy', ['userId' => auth()->user()->id, 'ekstrakurikuler' => $ekskul->id, 'id' => $a->id]) }}" method="POST" class="d-inline form-delete-anggota">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="btn btn-sm btn-outline-danger btn-delete-anggota" title="Hapus anggota"><i class="ri-delete-bin-line"></i></button>
+                                    </form>
+                                </div>
+                            </div>
+                        @empty
+                            <div class="member-empty" id="memberEmpty">
+                                <i class="ri-team-line"></i>
+                                Belum ada anggota. Klik <strong>Tambah</strong> untuk menarik santri.
+                            </div>
+                        @endforelse
+                    </div>
+
+                    <div class="member-empty" id="memberNoResult" style="display:none">
+                        <i class="ri-search-line"></i>
+                        Tidak ada anggota yang cocok dengan pencarian.
+                    </div>
                 </div>
             </div>
         </div>
@@ -425,5 +634,43 @@
                 tarikRender();
             }, 180);
         });
+
+        /* ─── Filter daftar anggota ───────────────────────────────── */
+        (function () {
+            const search = document.getElementById('memberSearch');
+            const status = document.getElementById('memberStatusFilter');
+            const rows   = Array.from(document.querySelectorAll('#memberList .member-row'));
+            const noRes  = document.getElementById('memberNoResult');
+            const counter = document.getElementById('memberCounter');
+            if (!search || !rows.length) return;
+
+            function apply() {
+                const q = search.value.trim().toLowerCase();
+                const s = status.value;
+                let shown = 0;
+
+                rows.forEach(row => {
+                    const cocokTeks = q === ''
+                        || row.dataset.name.includes(q)
+                        || row.dataset.nisn.includes(q);
+                    const cocokStatus = s === '' || row.dataset.status === s;
+                    const tampil = cocokTeks && cocokStatus;
+                    row.style.display = tampil ? '' : 'none';
+                    if (tampil) shown++;
+                });
+
+                noRes.style.display = shown === 0 ? '' : 'none';
+                counter.textContent = shown === rows.length
+                    ? rows.length + ' anggota'
+                    : shown + ' dari ' + rows.length + ' anggota';
+            }
+
+            let timer = null;
+            search.addEventListener('input', () => {
+                clearTimeout(timer);
+                timer = setTimeout(apply, 120);
+            });
+            status.addEventListener('change', apply);
+        })();
     </script>
 @endsection
