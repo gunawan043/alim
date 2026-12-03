@@ -93,6 +93,50 @@
         word-break: break-word;
         box-shadow: 2px 0 4px -2px rgba(0,0,0,.18);
     }
+
+    /* ── Toolbar matriks: pencarian dan tombol sejajar satu baris ── */
+    .toolbar-actions {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: .5rem;
+    }
+    .toolbar-actions > .btn {
+        flex: 0 0 auto;
+        height: 32px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+    }
+    .toolbar-actions > .btn-icon {
+        width: 32px;
+        padding: 0;
+    }
+    .toolbar-actions .toolbar-search {
+        flex: 1 1 auto;
+        min-width: 180px;
+        max-width: 320px;
+        /* Samakan tinggi input-group dengan tombol (32px) agar satu garis. */
+        display: flex;
+        flex-wrap: nowrap;
+        height: 32px;
+        align-self: center;
+    }
+    .toolbar-actions .toolbar-search > .input-group-text,
+    .toolbar-actions .toolbar-search > .form-control {
+        height: 32px;
+        padding-top: 0;
+        padding-bottom: 0;
+    }
+    .toolbar-actions .toolbar-search > .input-group-text {
+        display: flex;
+        align-items: center;
+    }
+    @media (max-width: 991.98px) {
+        .toolbar-actions { flex-wrap: wrap; }
+        .toolbar-actions .toolbar-search { flex: 1 1 100%; max-width: none; order: -1; }
+    }
 </style>
 @endsection
 
@@ -302,7 +346,7 @@
                                 <p class="text-muted mb-0 small mt-1">Atur jabatan, mapel, dan tugas tambahan tiap GTK.</p>
                             </div>
                             <div class="col-sm-auto">
-                                <div class="toolbar-actions d-flex flex-wrap gap-2 align-items-center">
+                                <div class="toolbar-actions">
                                     @if($isEdit)
                                         <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap flex-shrink-0"
                                                 data-bs-toggle="modal" data-bs-target="#printSettingsModal" title="Pengaturan Cetak PDF">
@@ -316,7 +360,7 @@
                                         <i class="ri-arrow-go-forward-line"></i>
                                     </button>
 
-                                    <div class="input-group input-group-sm" style="flex: 1 1 200px; max-width:280px;">
+                                    <div class="input-group input-group-sm toolbar-search">
                                         <span class="input-group-text bg-white"><i class="ri-search-line text-muted"></i></span>
                                         <input type="search" id="rosterSearch" class="form-control" placeholder="Cari nama, jabatan, mapel..." oninput="filterRoster()">
                                     </div>
