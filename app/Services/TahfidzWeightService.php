@@ -10,36 +10,36 @@ use App\Models\TahfidzWeightSetting;
  *
  * Guru hanya mengisi nilai; bobot ditetapkan departemen sekali per sekolah
  * dan tahun ajaran, terpisah untuk semester ganjil dan genap — keduanya
- * kini memakai bobot SAS yang sama. Buku halaqah diberi SALINAN bobot ini agar rapor, leger,
- * dan cetak membaca angka yang sama tanpa query tambahan.
+ * memakai bobot yang sama. Buku halaqah diberi SALINAN bobot ini agar rapor,
+ * leger, dan cetak membaca angka yang sama tanpa query tambahan.
  */
 class TahfidzWeightService
 {
     /**
-     * Bobot semester GANJIL — mengikuti format penilaian pondok (dikonfirmasi
-     * 2 Des 2026):
-     *   NPT 25 + Ziyadah 20 + Rabt 20 + Tikrar 10 + STS 25 = 100
-     * SAS tidak dinilai pada semester ganjil, sehingga bobotnya 0 dan
-     * tidak mempengaruhi Nilai Rapor STS maupun NR Final.
+     * Bobot semester GANJIL (ditetapkan departemen, 3 Des 2026):
+     *   NPT 25 + Ziyadah 10 + Rabt 10 + Tikrar 10 + STS 20 + SAS 25 = 100
+     *
+     * SAS dinilai pada semester ganjil (periode Juli–November) sehingga
+     * Nilai Rapor SAS ikut berbobot, bukan salinan angka SAS saja.
      */
     public const DEFAULT_GANJIL = [
         'npt' => 25.0,
-        'ziyadah' => 20.0,
-        'rabt' => 20.0,
+        'ziyadah' => 10.0,
+        'rabt' => 10.0,
         'tikrar' => 10.0,
-        'sts' => 25.0,
-        'sas' => 0.0,
+        'sts' => 20.0,
+        'sas' => 25.0,
     ];
 
     /**
-     * Bobot semester GENAP — SAS ikut dinilai.
+     * Bobot semester GENAP — sama dengan ganjil.
      */
     public const DEFAULT_GENAP = [
         'npt' => 25.0,
-        'ziyadah' => 20.0,
-        'rabt' => 20.0,
+        'ziyadah' => 10.0,
+        'rabt' => 10.0,
         'tikrar' => 10.0,
-        'sts' => 0.0,
+        'sts' => 20.0,
         'sas' => 25.0,
     ];
 

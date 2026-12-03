@@ -115,6 +115,7 @@
                         <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Presensi Siswa</a>
                         <a href="{{ route('user.schools.guru-mapel.w2', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Jurnal Pembelajaran</a>
                         <a href="{{ route('user.schools.guru-mapel.w3', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-primary">Nilai Tahfidz</a>
+                        <a href="{{ route('user.schools.guru-mapel.w3.leger', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-primary"><i class="ri-table-line me-1"></i>Leger Tahfidz</a>
                         <a href="{{ route('user.schools.guru-mapel.w5', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Penghargaan Akademik</a>
                         <a href="{{ route('user.schools.guru-mapel.w6', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Catatan Guru</a>
                     </div>
@@ -212,7 +213,7 @@
                                                 $rowVals[$k] = $score?->{$k} ?? ($auto[$k] ?? null);
                                             }
                                             $raporSts = $score?->rapor_sts ?? $calc->raporSts($rowVals, $weights);
-                                            $raporSas = $score?->rapor_sas ?? $calc->raporSas($rowVals);
+                                            $raporSas = $score?->rapor_sas ?? $calc->raporSas($rowVals, $weights);
                                             $rowKkm = $score?->kkm ?? $kkm;
                                             $status = $score?->status_lulus ?? $calc->statusFor($raporSts, $rowKkm);
                                             $totalHafalan = $score?->total_hafalan;
@@ -279,7 +280,7 @@
                         <div class="card-footer border-top-dashed bg-light">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                                 <span class="text-muted" style="font-size:.75rem;">
-                                    NPT &amp; Tikrar dapat diisi manual atau otomatis &bull; Nilai Rapor STS = rata-rata berbobot tanpa SAS &bull; Nilai Rapor SAS = nilai SAS &bull; KKM = Lulus bila Nilai Rapor STS &ge; KKM
+                                    NPT &amp; Tikrar dapat diisi manual atau otomatis &bull; Nilai Rapor STS = rata-rata berbobot tanpa SAS &bull; Nilai Rapor SAS = rata-rata berbobot seluruh komponen termasuk SAS &bull; KKM = Lulus bila Nilai Rapor STS &ge; KKM
                                 </span>
                                 <div class="d-flex flex-wrap align-items-center gap-2">
                                     <span id="save-status" class="text-muted" style="font-size:.8rem;"></span>
@@ -304,7 +305,7 @@
                         <li class="mb-2">Isi <strong>NPT, Ziyadah, Rabt, Tikrar, STS,</strong> dan <strong>SAS</strong> untuk setiap santri (0–100).</li>
                         <li class="mb-2"><strong>NPT</strong> dan <strong>Tikrar</strong> otomatis terisi dari target hafalan dan setoran halaqah (tampil miring), tetapi tetap boleh diubah manual.</li>
                         <li class="mb-2"><strong>Nilai Rapor STS</strong> = rata-rata berbobot kolom NPT, Ziyadah, Rabt, Tikrar, dan STS (tanpa SAS), dibagi total bobot kolom yang terisi.</li>
-                        <li class="mb-2"><strong>Nilai Rapor SAS</strong> = nilai kolom SAS. <strong>Total Hafalan</strong> = jumlah halaman ziyadah yang lulus.</li>
+                        <li class="mb-2"><strong>Nilai Rapor SAS</strong> = rata-rata berbobot seluruh komponen (termasuk SAS) dengan bobot yang sama. <strong>Total Hafalan</strong> = jumlah halaman ziyadah yang lulus.</li>
                         <li class="mb-2"><strong>KKM</strong> menampilkan <strong>Lulus</strong> bila Nilai Rapor STS &ge; KKM mapel, dan <strong>Tidak Lulus</strong> bila di bawahnya. KKM diatur di KKTP mapel, bukan di halaman ini.</li>
                         <li class="mb-2">Tempel (<kbd>Ctrl</kbd>+<kbd>V</kbd>) satu kolom atau matriks dari Excel mulai dari sel yang dipilih — sel terisi ke bawah/ke samping sesuai posisinya.</li>
                         <li class="mb-2"><kbd>Ctrl</kbd>+<kbd>Z</kbd> membatalkan perubahan terakhir, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> mengulanginya. Klik judul kolom untuk mengurutkan, kotak cari untuk menyaring santri.</li>
@@ -365,27 +366,30 @@
     var KKM = @json($kkm);
 
     function hitungRapor(row) {
-        var sum = 0, wsum = 0, sas = null;
+        var sumSts = 0, wsumSts = 0, sumSas = 0, wsumSas = 0;
 
         row.querySelectorAll('.input-tahfidz').forEach(function (input) {
             var key = input.dataset.key;
             var raw = input.value.trim();
             var v = raw === '' ? NaN : parseFloat(raw);
+            var wt = parseFloat(weights[key] || 0);
 
-            if (key === 'sas') {
-                sas = isNaN(v) ? null : v;
-                return;
+            if (isNaN(v) || wt <= 0) return;
+
+            // Rapor STS: semua komponen kecuali SAS.
+            if (key !== 'sas') {
+                sumSts += v * wt;
+                wsumSts += wt;
             }
 
-            var wt = parseFloat(weights[key] || 0);
-            if (isNaN(v) || wt <= 0) return;
-            sum += v * wt;
-            wsum += wt;
+            // Rapor SAS: semua komponen termasuk SAS (bobot penuh).
+            sumSas += v * wt;
+            wsumSas += wt;
         });
 
         return {
-            sts: wsum > 0 ? Math.round((sum / wsum) * 100) / 100 : null,
-            sas: sas === null ? null : Math.round(sas * 100) / 100,
+            sts: wsumSts > 0 ? Math.round((sumSts / wsumSts) * 100) / 100 : null,
+            sas: wsumSas > 0 ? Math.round((sumSas / wsumSas) * 100) / 100 : null,
         };
     }
 

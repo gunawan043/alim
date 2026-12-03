@@ -200,6 +200,22 @@ class TasmiController extends Controller
                     ->where('academic_year_id', $session->academic_year_id)
                     ->where('status', 'aktif')
                     ->pluck('student_id');
+
+                // Halaqah guru tercatat pada tahun ajaran lain: tetap tampilkan
+                // anggotanya, sama dengan izin yang dipakai addParticipant().
+                if ($allowedStudentIds->isEmpty()) {
+                    $fallbackGroups = TahfidzGroup::query()
+                        ->where(function ($query) use ($request) {
+                            $query->where('teacher_id', $request->user()->id)
+                                ->orWhere('coordinator_id', $request->user()->id)
+                                ->orWhereHas('teachers', fn ($teacher) => $teacher->where('user_id', $request->user()->id)->where('is_active', true));
+                        })
+                        ->pluck('id');
+
+                    $allowedStudentIds = \App\Models\TahfidzGroupMember::whereIn('tahfidz_group_id', $fallbackGroups)
+                        ->where('status', 'aktif')
+                        ->pluck('student_id');
+                }
             }
         }
 
@@ -225,6 +241,32 @@ class TasmiController extends Controller
         ));
     }
 
+    /**
+     * Apakah santri anggota halaqah guru ini?
+     *
+     * Tahun ajaran sesi dicoba lebih dulu. Bila halaqah guru tidak terdaftar
+     * pada tahun ajaran sesi (data sering tercatat pada tahun ajaran lain),
+     * pencarian diulang tanpa batas tahun ajaran agar guru tidak terkunci
+     * hanya karena selisih tahun ajaran.
+     */
+    private function isStudentOfTeacher(string $teacherId, string $studentId, ?string $academicYearId): bool
+    {
+        $query = fn () => \App\Models\TahfidzGroupMember::query()
+            ->where('student_id', $studentId)
+            ->where('status', 'aktif')
+            ->whereHas('group', function ($group) use ($teacherId) {
+                $group->where('teacher_id', $teacherId)
+                    ->orWhere('coordinator_id', $teacherId)
+                    ->orWhereHas('teachers', fn ($teacher) => $teacher->where('user_id', $teacherId)->where('is_active', true));
+            });
+
+        if ($academicYearId && $query()->where('academic_year_id', $academicYearId)->exists()) {
+            return true;
+        }
+
+        return $query()->exists();
+    }
+
     public function addParticipant(Request $request, string $userId, string $id)
     {
         $session = TahfidzTasmianSession::findOrFail($id);
@@ -247,17 +289,13 @@ class TasmiController extends Controller
             ->findOrFail($validated['student_id']);
 
         if (! $canManage) {
-            $isOwnStudent = \App\Models\TahfidzGroupMember::query()
-                ->where('student_id', $student->id)
-                ->where('academic_year_id', $session->academic_year_id)
-                ->where('status', 'aktif')
-                ->whereHas('group', function ($query) use ($request) {
-                    $query->where('teacher_id', $request->user()->id)
-                        ->orWhere('coordinator_id', $request->user()->id)
-                        ->orWhereHas('teachers', fn ($teacher) => $teacher->where('user_id', $request->user()->id)->where('is_active', true));
-                })
-                ->exists();
-            abort_unless($isOwnStudent, 403, 'Santri bukan anggota halaqah yang Anda ampu.');
+            $isOwnStudent = $this->isStudentOfTeacher($request->user()->id, $student->id, $session->academic_year_id);
+            abort_unless(
+                $isOwnStudent,
+                403,
+                'Santri ini bukan anggota halaqah yang Anda ampu pada tahun ajaran sesi tasmi’. '
+                .'Periksa halaqah dan tahun ajaran santri tersebut, atau minta koordinator tahfidz mendaftarkannya.'
+            );
         }
 
         $juzDetail = collect(explode(',', (string) ($validated['juz_detail'] ?? '')))

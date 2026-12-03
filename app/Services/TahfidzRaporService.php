@@ -64,10 +64,14 @@ class TahfidzRaporService
             return null;
         }
 
-        // STS memakai kolom STS. SAS mengikuti AcademicNilai::resolveTampil():
-        // NR Final, fallback SAS. Kolom periode yang belum diisi jatuh ke NR
-        // Final supaya leger tetap sebanding dengan mapel umum.
+        // SAS memakai Nilai Rapor SAS yang dihitung berbobot (sama dengan yang
+        // tampil di w3). Bila belum tersimpan, jatuh ke NR Final lalu kolom SAS.
+        // STS memakai kolom STS; bila kosong, jatuh ke rapor STS lalu NR Final.
         if ($jenis === 'sas') {
+            if ($score->rapor_sas !== null) {
+                return (float) $score->rapor_sas;
+            }
+
             if ($score->nr_final !== null) {
                 return (float) $score->nr_final;
             }
@@ -77,6 +81,10 @@ class TahfidzRaporService
 
         if ($score->sts !== null) {
             return (float) $score->sts;
+        }
+
+        if ($score->rapor_sts !== null) {
+            return (float) $score->rapor_sts;
         }
 
         return $score->nr_final !== null ? (float) $score->nr_final : null;

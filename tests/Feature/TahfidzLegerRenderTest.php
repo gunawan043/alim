@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AcademicYear;
 use App\Models\GradeLevel;
+use App\Models\GradeLevelSubject;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\StudentClassHistory;
@@ -60,7 +61,13 @@ class TahfidzLegerRenderTest extends TestCase
             'penilaian_format' => TahfidzSubjectResolver::FORMAT_UMUM,
         ]);
 
-        foreach ([$tahfidz, $umum] as $subject) {
+        // Leger hanya mencetak mapel yang punya nomor urut di Peta Kurikulum.
+        foreach ([$tahfidz, $umum] as $i => $subject) {
+            GradeLevelSubject::create([
+                'academic_year_id' => $year->id, 'grade_level_id' => $grade->id,
+                'subject_id' => $subject->id, 'sort_order' => $i + 1,
+                'track' => 'umum', 'is_active' => true,
+            ]);
             TeacherAdminBook::create([
                 'school_id' => $school->id, 'teacher_id' => $teacher->id,
                 'subject_id' => $subject->id, 'study_group_id' => $class->id,

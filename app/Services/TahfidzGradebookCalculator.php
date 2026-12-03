@@ -57,22 +57,19 @@ class TahfidzGradebookCalculator
     }
 
     /**
-     * Nilai rapor SAS — hanya dari kolom SAS.
+     * Nilai rapor SAS — berbobot, SAS ikut dihitung.
      *
-     * Nilai SAS sudah berupa angka 0–100 hasil ujian akhir semester, sehingga
-     * tidak perlu dikalikan bobot lagi.
+     * Sama seperti rapor STS: nilai ujian SAS sudah berupa angka 0–100, tetapi
+     * nilai rapor akhir tetap gabungan berbobot seluruh komponen (NPT, Ziyadah,
+     * Rabt, Tikrar, STS, SAS) sesuai setelan Departemen Tahfidz, dinormalisasi
+     * ke komponen yang terisi.
      *
      * @param  array<string, float|int|null>  $values
+     * @param  array<string, float>  $weights
      */
-    public function raporSas(array $values): ?float
+    public function raporSas(array $values, array $weights): ?float
     {
-        $value = $values['sas'] ?? null;
-
-        if ($value === null || $value === '' || ! is_numeric($value)) {
-            return null;
-        }
-
-        return round((float) $value, 2);
+        return $this->calculate($values, $weights);
     }
 
     /**

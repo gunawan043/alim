@@ -22,8 +22,10 @@ use Tests\TestCase;
 
 /**
  * Bobot NR Final tahfidz milik DEPARTEMEN: per sekolah × tahun ajaran,
- * terpisah untuk ganjil (tanpa SAS) dan genap (dengan SAS). Guru tidak
- * dapat mengubahnya, dan buku halaqah lama ikut bobot terbaru.
+ * terpisah untuk ganjil dan genap. Departemen boleh menyetel bobot SAS 0
+ * pada satu semester (SAS tidak dinilai); bawaannya NPT 25 · Ziyadah 10 ·
+ * Rabt 10 · Tikrar 10 · STS 20 · SAS 25. Guru tidak dapat mengubahnya, dan
+ * buku halaqah lama ikut bobot terbaru.
  */
 class TahfidzWeightSettingTest extends TestCase
 {
@@ -47,19 +49,19 @@ class TahfidzWeightSettingTest extends TestCase
         ]);
     }
 
-    public function test_bobot_bawaan_ganjil_tanpa_sas_dan_genap_dengan_sas(): void
+    public function test_bobot_bawaan_ganjil_dan_genap_memakai_komposisi_departemen(): void
     {
         $service = app(TahfidzWeightService::class);
 
-        $this->assertSame([
-            'npt' => 25.0, 'ziyadah' => 20.0, 'rabt' => 20.0,
-            'tikrar' => 10.0, 'sts' => 25.0, 'sas' => 0.0,
-        ], $service->defaultsFor('ganjil'));
-
-        $this->assertSame([
+        // Keputusan departemen 3 Des 2026: NPT 25 · Ziyadah 10 · Rabt 10 ·
+        // Tikrar 10 · STS 20 · SAS 25 untuk kedua semester.
+        $harapan = [
             'npt' => 25.0, 'ziyadah' => 10.0, 'rabt' => 10.0,
             'tikrar' => 10.0, 'sts' => 20.0, 'sas' => 25.0,
-        ], $service->defaultsFor('genap'));
+        ];
+
+        $this->assertSame($harapan, $service->defaultsFor('ganjil'));
+        $this->assertSame($harapan, $service->defaultsFor('genap'));
     }
 
     public function test_simpan_bobot_menulis_dua_semester_dan_menghitung_ulang_buku_lama(): void
@@ -73,7 +75,7 @@ class TahfidzWeightSettingTest extends TestCase
         $errors = app(TahfidzWeightService::class)->save(
             $this->school->id,
             $this->year->id,
-            ['npt' => 25, 'ziyadah' => 20, 'rabt' => 20, 'tikrar' => 10, 'sts' => 25],
+            ['npt' => 25, 'ziyadah' => 20, 'rabt' => 20, 'tikrar' => 10, 'sts' => 25, 'sas' => 0],
             ['npt' => 25, 'ziyadah' => 10, 'rabt' => 10, 'tikrar' => 10, 'sts' => 20, 'sas' => 25],
         );
 
@@ -98,7 +100,7 @@ class TahfidzWeightSettingTest extends TestCase
         $errors = app(TahfidzWeightService::class)->save(
             $this->school->id,
             $this->year->id,
-            ['npt' => 25, 'ziyadah' => 20, 'rabt' => 20, 'tikrar' => 10, 'sts' => 20],
+            ['npt' => 25, 'ziyadah' => 20, 'rabt' => 20, 'tikrar' => 10, 'sts' => 20, 'sas' => 0],
             ['npt' => 25, 'ziyadah' => 10, 'rabt' => 10, 'tikrar' => 10, 'sts' => 20, 'sas' => 25],
         );
 

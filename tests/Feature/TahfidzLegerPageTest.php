@@ -91,6 +91,15 @@ class TahfidzLegerPageTest extends TestCase
             'academic_year_id' => $this->year->id, 'semester' => 'ganjil', 'is_active' => true,
         ]);
 
+        // Leger hanya memuat mapel yang punya nomor urut di Peta Kurikulum.
+        foreach ([$tahfidz, $umum] as $i => $subject) {
+            \App\Models\GradeLevelSubject::create([
+                'academic_year_id' => $this->year->id, 'grade_level_id' => $this->class->grade_level_id,
+                'subject_id' => $subject->id, 'sort_order' => $i + 1,
+                'track' => 'umum', 'is_active' => true,
+            ]);
+        }
+
         $group = TahfidzGroup::create([
             'work_unit_id' => $this->school->work_unit_id, 'school_id' => $this->school->id,
             'academic_year_id' => $this->year->id, 'name' => 'Halaqah Halaman',

@@ -205,7 +205,7 @@ class TahfidzGradebook extends Model
 
             $calculator->apply($score, $this);
             $score->rapor_sts = $calculator->raporSts($values, $weights);
-            $score->rapor_sas = $calculator->raporSas($values);
+            $score->rapor_sas = $calculator->raporSas($values, $weights);
             $score->kkm = $kkm;
             $score->status_lulus = $calculator->statusFor($score->rapor_sts, $kkm);
 

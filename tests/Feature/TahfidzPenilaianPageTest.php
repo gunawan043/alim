@@ -133,10 +133,11 @@ class TahfidzPenilaianPageTest extends TestCase
 
         $response->assertOk()->assertJson(['success' => true]);
         $response->assertJsonPath('saved_rows.0.student_id', (string) $studentId);
-        $response->assertJsonPath('saved_rows.0.nr_final', 80.77);
+        $response->assertJsonPath('saved_rows.0.nr_final', 83.46);
 
-        // Bobot departemen (ganjil): NPT kosong → (80×20 + 70×20 + 90×25)/65.
-        $this->assertSame(80.77, TahfidzGradebook::find($book->id)->scores()->first()->nr_final);
+        // Bobot departemen (ganjil): NPT & Tikrar kosong →
+        // (80×10 + 70×10 + 90×20 + 85×25)/65.
+        $this->assertSame(83.46, TahfidzGradebook::find($book->id)->scores()->first()->nr_final);
     }
 
     public function test_bobot_kiriman_guru_diabaikan_karena_milik_departemen(): void
@@ -160,8 +161,8 @@ class TahfidzPenilaianPageTest extends TestCase
             ->assertJson(['success' => true]);
 
         $this->assertSame(75.0, TahfidzGradebook::find($book->id)->scores()->first()->ziyadah);
-        // Bobot tetap bawaan departemen (ganjil): Ziyadah 20, bukan 60.
-        $this->assertSame(20.0, TahfidzGradebook::find($book->id)->weight_ziyadah);
+        // Bobot tetap bawaan departemen (ganjil): Ziyadah 10, bukan 60.
+        $this->assertSame(10.0, TahfidzGradebook::find($book->id)->weight_ziyadah);
     }
 
     public function test_panel_bobot_tidak_dapat_diubah_guru(): void

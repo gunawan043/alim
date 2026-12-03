@@ -1,0 +1,592 @@
+<?php
+
+namespace App\Services\Tahfidz;
+
+use App\Models\AcademicYear;
+use App\Models\TahfidzSetoran;
+use App\Models\TahfidzStudentTarget;
+use App\Models\TeacherAdminBook;
+use App\Services\QuranPositionService;
+use App\Services\TahfidzGradebookCalculator;
+use Carbon\Carbon;
+use Illuminate\Support\Collection;
+
+/**
+ * Rekap nilai tahfidz per pekan dan per bulan — sumber wizard leger w3.
+ *
+ * Semua angka berasal dari setoran guru tahfidz:
+ *  - Ziyadah / Rabt / Tikrar per pekan (dan rata-rata bulanan NRr);
+ *  - capaian halaman dihitung PER BARIS mengikuti Mushaf Madinah
+ *    (15 baris = 1 halaman), lalu juz diturunkan dari baris tersebut;
+ *  - NPT STS memakai periode Juli–September, NPT SAS sampai November;
+ *  - Rapor STS/SAS memakai bobot Departemen Tahfidz.
+ *
+ * Kelas ini tidak menyimpan apa pun: hanya membaca setoran, target, dan nilai
+ * yang sudah tersimpan di buku nilai w3.
+ */
+class TahfidzLegerRecap
+{
+    /** Baris per halaman Mushaf Madinah. */
+    public const LINES_PER_PAGE = 15;
+
+    /** Halaman per juz: Juz 1–29 = 20 halaman, Juz 30 = 24 halaman. */
+    public const PAGES_PER_JUZ = 20;
+
+    public const PAGES_JUZ_30 = 24;
+
+    /** Bulan akhir periode STS (Juli = 0, September = 2). */
+    private const STS_LAST_MONTH_INDEX = 2;
+
+    /** Bulan akhir periode SAS (November = 4). */
+    private const SAS_LAST_MONTH_INDEX = 4;
+
+    private const BULAN = [
+        1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+        5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September',
+        10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+    ];
+
+    private const BULAN_SINGKAT = [
+        1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun',
+        7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+    ];
+
+    /** @var array<string, Collection<int, TahfidzSetoran>> */
+    private array $setoranCache = [];
+
+    /** @var array<string, array<string, mixed>> */
+    private array $targetCache = [];
+
+    public function __construct(
+        private readonly QuranPositionService $positions,
+        private readonly TahfidzGradebookCalculator $calculator,
+    ) {}
+
+    /**
+     * Bulan yang masuk leger, urut sesuai tahun ajaran.
+     *
+     * @return array<int, array{key:string, index:int, name:string, short:string, start:Carbon, end:Carbon}>
+     */
+    public function months(AcademicYear $year, string $semester): array
+    {
+        [$start, $end] = $this->periodRange($year, $semester);
+        $months = [];
+        $cursor = $start->copy()->startOfMonth();
+
+        while ($cursor->lessThanOrEqualTo($end)) {
+            $months[] = $this->monthMeta($cursor->year, $cursor->month, $cursor);
+            $cursor->addMonth();
+        }
+
+        return $months;
+    }
+
+    /**
+     * Periode leger: ganjil = bulan pertama s/d November (Juli–November),
+     * genap = Januari s/d Juni.
+     *
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    public function periodRange(AcademicYear $year, string $semester): array
+    {
+        $start = Carbon::parse($year->start_date)->startOfMonth();
+        $end = $year->end_date
+            ? Carbon::parse($year->end_date)->endOfMonth()
+            : $start->copy()->addMonths(11)->endOfMonth();
+
+        if ($semester === 'genap') {
+            return [$start->copy()->addMonths(6)->startOfMonth()->min($end), $end];
+        }
+
+        return [$start, $start->copy()->addMonths(self::SAS_LAST_MONTH_INDEX)->endOfMonth()->min($end)];
+    }
+
+    /**
+     * Pekan yang muncul pada data: union pekan yang dipakai setoran tiap santri.
+     *
+     * @param  array<int, string>  $studentIds
+     * @return array<int, array{key:string, index:int, name:string, start:Carbon, end:Carbon}>
+     */
+    public function weeks(AcademicYear $year, string $semester, array $studentIds, ?Collection $setorans = null): array
+    {
+        $setorans ??= $this->setoransFor($studentIds, $year, $semester);
+
+        $used = $setorans->map(fn (TahfidzSetoran $setoran) => $this->weekKey($setoran))->unique()->flip();
+
+        $weeks = [];
+        foreach ($this->months($year, $semester) as $month) {
+            for ($week = 1; $week <= 5; $week++) {
+                $key = $month['key'].'-'.$week;
+                if (! $used->has($key)) {
+                    continue;
+                }
+
+                $weeks[] = [
+                    'key' => $key,
+                    'index' => $week,
+                    'month' => $month['key'],
+                    'month_index' => $month['index'],
+                    'month_short' => $month['short'],
+                    'name' => 'Pekan '.$week,
+                    'start' => $month['start']->copy()->addDays(($week - 1) * 7),
+                    'end' => $month['start']->copy()->addDays($week * 7 - 1)->endOfDay()->min($month['end']),
+                ];
+            }
+        }
+
+        return $weeks;
+    }
+
+    /**
+     * Rekap lengkap untuk sekumpulan santri.
+     *
+     * @param  array<int, string>  $studentIds  urutan tampil
+     * @param  array<string, array<string, mixed>>  $students  [$studentId => ['name','nis','class']]
+     * @param  array<string, array<string, mixed>>  $scores  [$studentId => ['npt','ziyadah','rabt','tikrar','sts','sas','total_hafalan']]
+     * @param  array<string, float>  $weights  bobot buku (npt, ziyadah, rabt, tikrar, sts, sas)
+     * @param  array<string, string>  $pengampu  [$studentId => nama guru pengampu]
+     * @return array<string, mixed>
+     */
+    public function recap(
+        TeacherAdminBook $book,
+        AcademicYear $year,
+        string $semester,
+        array $studentIds,
+        array $students,
+        array $scores,
+        array $weights,
+        ?float $kkm,
+        array $pengampu = [],
+    ): array {
+        $setorans = $this->setoransFor($studentIds, $year, $semester);
+        $weeks = $this->weeks($year, $semester, $studentIds, $setorans);
+        $months = $this->months($year, $semester);
+
+        $byStudent = $setorans->groupBy('student_id');
+        $rows = [];
+
+        foreach ($studentIds as $studentId) {
+            $milik = $byStudent->get($studentId, collect());
+            $rowScore = $scores[$studentId] ?? [];
+
+            $perWeek = $this->weeklyScores($milik, $weeks);
+            $nrr = $this->monthlyAverage($perWeek, $months, $weeks);
+
+            [$stsFrom, $stsTo] = $this->subPeriod($year, $semester, self::STS_LAST_MONTH_INDEX);
+            [$sasFrom, $sasTo] = $this->subPeriod($year, $semester, self::SAS_LAST_MONTH_INDEX);
+
+            $stsSetorans = $milik->filter(fn ($s) => $this->within($s, $stsFrom, $stsTo));
+            $sasSetorans = $milik->filter(fn ($s) => $this->within($s, $sasFrom, $sasTo));
+
+            $target = $this->target($studentId, $year, $semester);
+
+            $stsAchieved = $this->achievedPages($stsSetorans);
+            $sasAchieved = $this->achievedPages($sasSetorans);
+
+            $nptSts = $this->npt($stsAchieved, $target['pages']);
+            $nptSas = $this->npt($sasAchieved, $target['pages']);
+
+            $monthlySts = $this->monthlyScore($nrr, $months, self::STS_LAST_MONTH_INDEX);
+            $monthlySas = $this->monthlyScore($nrr, $months, self::SAS_LAST_MONTH_INDEX);
+
+            $nilaiSts = $this->nilai($rowScore['sts'] ?? null);
+            $nilaiSas = $this->nilai($rowScore['sas'] ?? null);
+
+            $valuesSts = [
+                'npt' => $nptSts,
+                'ziyadah' => $monthlySts['ziyadah'],
+                'rabt' => $monthlySts['rabt'],
+                'tikrar' => $monthlySts['tikrar'],
+                'sts' => $nilaiSts,
+                'sas' => null,
+            ];
+            $valuesSas = [
+                'npt' => $nptSas,
+                'ziyadah' => $monthlySas['ziyadah'],
+                'rabt' => $monthlySas['rabt'],
+                'tikrar' => $monthlySas['tikrar'],
+                'sts' => $nilaiSts,
+                'sas' => $nilaiSas,
+            ];
+
+            $raporSts = $this->calculator->raporSts($valuesSts, $weights);
+            $raporSas = $this->calculator->raporSas($valuesSas, $weights);
+
+            $rataRata = $this->average(array_filter([
+                $monthlySts['ziyadah'], $monthlySts['rabt'], $monthlySts['tikrar'],
+            ], fn ($value) => $value !== null));
+
+            $rows[$studentId] = [
+                'student_id' => $studentId,
+                'name' => $students[$studentId]['name'] ?? '—',
+                'nis' => $students[$studentId]['nis'] ?? null,
+                'class' => $students[$studentId]['class'] ?? ($book->studyGroup?->name ?? '—'),
+                'pengampu' => $pengampu[$studentId] ?? null,
+                'weeks' => $perWeek,
+                'nrr' => $nrr,
+                'target' => $target,
+                'sts' => [
+                    'pages' => round($stsAchieved, 2),
+                    'juz' => $this->pagesToJuz($stsAchieved),
+                    'npt' => $nptSts,
+                    'ziyadah' => $monthlySts['ziyadah'],
+                    'rabt' => $monthlySts['rabt'],
+                    'tikrar' => $monthlySts['tikrar'],
+                    'nilai' => $nilaiSts,
+                    'rapor' => $raporSts,
+                ],
+                'sas' => [
+                    'pages' => round($sasAchieved, 2),
+                    'juz' => $this->pagesToJuz($sasAchieved),
+                    'npt' => $nptSas,
+                    'ziyadah' => $monthlySas['ziyadah'],
+                    'rabt' => $monthlySas['rabt'],
+                    'tikrar' => $monthlySas['tikrar'],
+                    'nilai' => $nilaiSas,
+                    'rapor' => $raporSas,
+                ],
+                'total_halaman' => $rowScore['total_hafalan'] ?? null,
+                'rata_rata' => $rataRata,
+                'kkm' => $kkm,
+                'status' => $this->calculator->statusFor($raporSts, $kkm),
+                'status_sas' => $this->calculator->statusFor($raporSas, $kkm),
+            ];
+        }
+
+        return [
+            'months' => $months,
+            'weeks' => $weeks,
+            'rows' => $rows,
+            'weights' => $weights,
+            'kkm' => $kkm,
+            'period' => ['start' => $this->periodRange($year, $semester)[0], 'end' => $this->periodRange($year, $semester)[1]],
+        ];
+    }
+
+    /**
+     * Halaman yang dicapai dari baris setoran. Baris dihitung per setoran lalu
+     * dijumlahkan; halaman = baris ÷ 15.
+     *
+     * @param  Collection<int, TahfidzSetoran>  $setorans
+     */
+    public function achievedPages(Collection $setorans): float
+    {
+        $lines = $setorans
+            ->filter(fn (TahfidzSetoran $setoran) => $setoran->status === 'lulus')
+            ->sum(fn (TahfidzSetoran $setoran) => $this->lines($setoran));
+
+        return $lines / self::LINES_PER_PAGE;
+    }
+
+    /**
+     * Baris satu setoran.
+     *
+     * Urutan: jumlah_baris → hitung dari posisi awal/akhir (Mushaf Madinah)
+     * → jumlah_halaman × 15 → 0.
+     */
+    public function lines(TahfidzSetoran $setoran): int
+    {
+        if ($setoran->jumlah_baris !== null && (int) $setoran->jumlah_baris > 0) {
+            return (int) $setoran->jumlah_baris;
+        }
+
+        if ($setoran->halaman_start !== null && $setoran->halaman_end !== null) {
+            $lineStart = $setoran->baris_start !== null ? (int) $setoran->baris_start : 1;
+            $lineEnd = $setoran->baris_end !== null ? (int) $setoran->baris_end : self::LINES_PER_PAGE;
+
+            return $this->positions->countLines(
+                (int) $setoran->halaman_start,
+                $lineStart,
+                (int) $setoran->halaman_end,
+                $lineEnd,
+            );
+        }
+
+        if ($setoran->jumlah_halaman !== null && (float) $setoran->jumlah_halaman > 0) {
+            return (int) round((float) $setoran->jumlah_halaman * self::LINES_PER_PAGE);
+        }
+
+        return 0;
+    }
+
+    /**
+     * Juz capaian dari jumlah halaman: Juz 1–29 = 20 halaman, Juz 30 = 24.
+     */
+    public function pagesToJuz(float $pages): float
+    {
+        $rest = max(0, $pages);
+        $juz = 0;
+
+        while ($juz < 30) {
+            $size = ($juz + 1) === 30 ? self::PAGES_JUZ_30 : self::PAGES_PER_JUZ;
+
+            if ($rest < $size) {
+                break;
+            }
+
+            $rest -= $size;
+            $juz++;
+        }
+
+        return round($juz + min(1, $rest / (($juz + 1) === 30 ? self::PAGES_JUZ_30 : self::PAGES_PER_JUZ)), 2);
+    }
+
+    /**
+     * Pekan ke berapa sebuah setoran (1–5 dalam bulan). Memakai week_number
+     * guru; bila kosong, dihitung dari tanggal dengan aturan yang sama seperti
+     * lembar monitoring tahfidz.
+     */
+    public function weekKey(TahfidzSetoran $setoran): string
+    {
+        $date = Carbon::parse($setoran->setoran_date);
+        $week = (int) ($setoran->week_number ?: $this->weekOfMonth($date));
+
+        return $date->format('Y-m').'-'.max(1, min(5, $week));
+    }
+
+    public function weekOfMonth(Carbon $date): int
+    {
+        $first = $date->copy()->startOfMonth();
+        $offset = $first->dayOfWeekIso - 1;
+
+        return (int) (intdiv($offset + $date->day - 1, 7) + 1);
+    }
+
+    /**
+     * Target halaman & juz santri pada semester itu.
+     *
+     * @return array{pages: float, juz_start: ?int, juz_end: ?int}
+     */
+    public function target(string $studentId, AcademicYear $year, string $semester): array
+    {
+        $key = $studentId.'|'.$year->id.'|'.$semester;
+
+        if (isset($this->targetCache[$key])) {
+            return $this->targetCache[$key];
+        }
+
+        $targets = TahfidzStudentTarget::query()
+            ->where('student_id', $studentId)
+            ->where('academic_year_id', $year->id)
+            ->where('semester', $semester)
+            ->get(['target_halaman', 'juz_start', 'juz_end']);
+
+        $pages = (float) $targets->sum(fn ($row) => (float) ($row->target_halaman ?? 0));
+        $first = $targets->sortBy('juz_start')->first();
+        $juzStart = $first?->juz_start;
+        $juzEnd = $targets->pluck('juz_end')->filter()->max();
+
+        if ($pages <= 0 && $juzStart && $juzEnd) {
+            $pages = $this->juzRangePages((int) $juzStart, (int) $juzEnd);
+        }
+
+        return $this->targetCache[$key] = [
+            'pages' => round($pages, 2),
+            'juz_start' => $juzStart,
+            'juz_end' => $juzEnd,
+        ];
+    }
+
+    private function juzRangePages(int $from, int $to): float
+    {
+        $pages = 0.0;
+        for ($juz = max(1, $from); $juz <= min(30, $to); $juz++) {
+            $pages += $juz === 30 ? self::PAGES_JUZ_30 : self::PAGES_PER_JUZ;
+        }
+
+        return $pages;
+    }
+
+    private function npt(float $achievedPages, float $targetPages): ?float
+    {
+        if ($targetPages <= 0) {
+            return null;
+        }
+
+        return round(min(100, ($achievedPages / $targetPages) * 100), 2);
+    }
+
+    /**
+     * @return Collection<int, TahfidzSetoran>
+     */
+    private function setoransFor(array $studentIds, AcademicYear $year, string $semester): Collection
+    {
+        if ($studentIds === []) {
+            return collect();
+        }
+
+        $key = implode(',', $studentIds).'|'.$year->id.'|'.$semester;
+
+        if (isset($this->setoranCache[$key])) {
+            return $this->setoranCache[$key];
+        }
+
+        [$start, $end] = $this->periodRange($year, $semester);
+
+        return $this->setoranCache[$key] = TahfidzSetoran::query()
+            ->whereIn('student_id', $studentIds)
+            ->where('academic_year_id', $year->id)
+            ->whereBetween('setoran_date', [$start->toDateString(), $end->toDateString()])
+            ->get();
+    }
+
+    /**
+     * Nilai Ziyadah / Rabt / Tikrar per pekan untuk satu santri.
+     *
+     * @param  Collection<int, TahfidzSetoran>  $setorans
+     * @param  array<int, array<string, mixed>>  $weeks
+     * @return array<string, array{ziyadah: ?float, rabt: ?float, tikrar: ?float}>
+     */
+    private function weeklyScores(Collection $setorans, array $weeks): array
+    {
+        $byWeek = $setorans->groupBy(fn (TahfidzSetoran $setoran) => $this->weekKey($setoran));
+        $result = [];
+
+        foreach ($weeks as $week) {
+            $rows = $byWeek->get($week['key'], collect());
+
+            $ziyadah = $rows->where('setoran_type', 'ziyadah')->where('status', 'lulus')
+                ->map(fn ($row) => $this->nilai($row->hasil_hafalan ?? $row->nilai_setoran))
+                ->filter(fn ($value) => $value !== null);
+
+            $rabt = $rows->where('setoran_type', 'robet')
+                ->map(fn ($row) => $this->nilai($row->nilai_setoran))
+                ->filter(fn ($value) => $value !== null);
+
+            // Tikrar: nilai_tikrar pada setoran Ziyadah/Rabt (kolom nilai yang
+            // dipakai bersama kedua jenis setoran itu).
+            $tikrar = $rows->whereIn('setoran_type', ['ziyadah', 'robet'])
+                ->map(fn ($row) => $this->nilai($row->nilai_tikrar))
+                ->filter(fn ($value) => $value !== null);
+
+            $result[$week['key']] = [
+                'ziyadah' => $this->average($ziyadah->all()),
+                'rabt' => $this->average($rabt->all()),
+                'tikrar' => $this->average($tikrar->all()),
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * NRr: rata-rata pekan yang terisi per bulan.
+     *
+     * @return array<string, array{ziyadah: ?float, rabt: ?float, tikrar: ?float}>
+     */
+    private function monthlyAverage(array $perWeek, array $months, array $weeks): array
+    {
+        $result = [];
+
+        foreach ($months as $month) {
+            $result[$month['key']] = [
+                'ziyadah' => $this->averageOfKeys($perWeek, $weeks, $month['key'], 'ziyadah'),
+                'rabt' => $this->averageOfKeys($perWeek, $weeks, $month['key'], 'rabt'),
+                'tikrar' => $this->averageOfKeys($perWeek, $weeks, $month['key'], 'tikrar'),
+            ];
+        }
+
+        return $result;
+    }
+
+    private function averageOfKeys(array $perWeek, array $weeks, string $monthKey, string $kolom): ?float
+    {
+        $values = [];
+        foreach ($weeks as $week) {
+            if ($week['month'] !== $monthKey) {
+                continue;
+            }
+
+            $value = $perWeek[$week['key']][$kolom] ?? null;
+            if ($value !== null) {
+                $values[] = $value;
+            }
+        }
+
+        return $this->average($values);
+    }
+
+    /**
+     * Rata-rata NRr bulanan sampai bulan akhir periode (STS: September,
+     * SAS: November). Bulan tanpa nilai tidak dihitung.
+     *
+     * @return array{ziyadah: ?float, rabt: ?float, tikrar: ?float}
+     */
+    private function monthlyScore(array $nrr, array $months, int $lastIndex): array
+    {
+        $hasil = ['ziyadah' => [], 'rabt' => [], 'tikrar' => []];
+
+        foreach ($months as $position => $month) {
+            if ($position > $lastIndex) {
+                break;
+            }
+
+            foreach (array_keys($hasil) as $kolom) {
+                $value = $nrr[$month['key']][$kolom] ?? null;
+                if ($value !== null) {
+                    $hasil[$kolom][] = $value;
+                }
+            }
+        }
+
+        return [
+            'ziyadah' => $this->average($hasil['ziyadah']),
+            'rabt' => $this->average($hasil['rabt']),
+            'tikrar' => $this->average($hasil['tikrar']),
+        ];
+    }
+
+    /**
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    private function subPeriod(AcademicYear $year, string $semester, int $lastIndex): array
+    {
+        $months = $this->months($year, $semester);
+        $start = $months[0]['start'];
+        $end = $months[min($lastIndex, count($months) - 1)]['end'];
+
+        return [$start, $end];
+    }
+
+    private function within(TahfidzSetoran $setoran, Carbon $start, Carbon $end): bool
+    {
+        $date = Carbon::parse($setoran->setoran_date);
+
+        return $date->betweenIncluded($start->copy()->startOfDay(), $end->copy()->endOfDay());
+    }
+
+    /**
+     * @return array{key:string, index:int, name:string, short:string, start:Carbon, end:Carbon}
+     */
+    private function monthMeta(int $year, int $month, Carbon $firstOfMonth): array
+    {
+        return [
+            'key' => sprintf('%04d-%02d', $year, $month),
+            'index' => $month,
+            'name' => self::BULAN[$month] ?? (string) $month,
+            'short' => self::BULAN_SINGKAT[$month] ?? (string) $month,
+            'start' => $firstOfMonth->copy()->startOfMonth(),
+            'end' => $firstOfMonth->copy()->endOfMonth(),
+        ];
+    }
+
+    private function nilai(mixed $value): ?float
+    {
+        if ($value === null || $value === '' || ! is_numeric($value)) {
+            return null;
+        }
+
+        return round((float) $value, 2);
+    }
+
+    private function average(array $values): ?float
+    {
+        $values = array_values(array_filter($values, fn ($value) => $value !== null && is_numeric($value)));
+
+        if ($values === []) {
+            return null;
+        }
+
+        return round(array_sum($values) / count($values), 2);
+    }
+}

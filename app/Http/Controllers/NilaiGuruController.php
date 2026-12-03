@@ -837,6 +837,118 @@ class NilaiGuruController extends Controller
      * sehingga nilai masuk ke rapor rombel yang benar. Bila halaqah belum
      * tersedia, halaman menjelaskan sebabnya dan tidak menebak halaqah lain.
      */
+    /**
+     * Wizard leger tahfidz: rekap nilai dari setoran guru tahfidz.
+     *
+     * Tujuh tahap: Ziadah, Rabt, Tikrar, NPT STS, Rapor STS, NPT SAS,
+     * Rapor SAS. Hanya membaca — pengisian nilai tetap di tabel w3.
+     */
+    public function wizard3Leger(Request $request, string $userId, string $adminBookId)
+    {
+        $book = $this->loadAdminBook($userId, $adminBookId);
+        $adminBook = $book['adminBook'];
+
+        abort_unless(
+            $this->isTahfidzBook($adminBook),
+            404,
+            'Leger ini hanya tersedia untuk mapel berformat tahfidz.'
+        );
+
+        $steps = [
+            'ziyadah' => 'Nilai Ziadah',
+            'rabt' => 'Nilai Rabt',
+            'tikrar' => 'Nilai Tikrar',
+            'npt-sts' => 'NPT STS',
+            'rapor-sts' => 'Rapor STS',
+            'npt-sas' => 'NPT SAS',
+            'rapor-sas' => 'Rapor SAS',
+        ];
+        $step = array_key_exists((string) $request->input('step'), $steps) ? (string) $request->input('step') : 'ziyadah';
+
+        $year = $adminBook->academicYear;
+        $semester = $adminBook->semester ?: 'ganjil';
+        $recap = app(\App\Services\Tahfidz\TahfidzLegerRecap::class);
+
+        // Santri rombel buku ini (sama dengan tabel w3), plus nama halaqah
+        // tempat mereka terdaftar untuk kolom Pengampu.
+        $students = StudentClassHistory::with('student')
+            ->where('study_group_id', $adminBook->study_group_id)
+            ->where('academic_year_id', $adminBook->academic_year_id)
+            ->where('is_active', true)
+            ->orderedByStudent()
+            ->get();
+
+        $studentIds = $students->pluck('student_id')->all();
+
+        $studentMeta = [];
+        foreach ($students as $history) {
+            $studentMeta[$history->student_id] = [
+                'name' => $history->student?->name ?? '—',
+                'nis' => $history->student?->nis,
+                'class' => $adminBook->studyGroup?->name,
+            ];
+        }
+
+        $groupNames = \App\Models\TahfidzGroupMember::query()
+            ->with('group:id,name,teacher_id')
+            ->whereIn('student_id', $studentIds)
+            ->where('status', 'aktif')
+            ->whereHas('group', fn ($q) => $q
+                ->where('academic_year_id', $adminBook->academic_year_id)
+                ->where('school_id', $adminBook->school_id))
+            ->get()
+            ->groupBy('student_id');
+
+        $pengampu = [];
+        foreach ($groupNames as $studentId => $members) {
+            $group = $members->first()?->group;
+            $pengampu[$studentId] = $group
+                ? $group->name.($group->teacher ? ' · '.$group->teacher->name : '')
+                : null;
+        }
+
+        // Nilai yang sudah diisi guru di tabel w3 (STS/SAS mentah & total hafalan).
+        $scores = [];
+        foreach (TahfidzGradebook::rosterScores($adminBook) as $studentId => $score) {
+            $scores[$studentId] = [
+                'npt' => $score->npt,
+                'ziyadah' => $score->ziyadah,
+                'rabt' => $score->rabt,
+                'tikrar' => $score->tikrar,
+                'sts' => $score->sts,
+                'sas' => $score->sas,
+                'total_hafalan' => $score->total_hafalan,
+            ];
+        }
+
+        $weights = $this->tahfidzRosterWeights($adminBook);
+        $kkm = $this->tahfidzKkmFor($adminBook);
+
+        $rekap = $recap->recap(
+            $adminBook,
+            $year,
+            $semester,
+            $studentIds,
+            $studentMeta,
+            $scores,
+            $weights,
+            $kkm,
+            $pengampu,
+        );
+
+        return view('nilai-guru.wizard3-tahfidz-leger', [
+            'userId' => $userId,
+            'book' => $book,
+            'ab' => $adminBook,
+            'steps' => $steps,
+            'step' => $step,
+            'rekap' => $rekap,
+            'weights' => $weights,
+            'kkm' => $kkm,
+            'semester' => $semester,
+        ]);
+    }
+
     private function wizard3Tahfidz(Request $request, string $userId, array $book)
     {
         $adminBook = $book['adminBook'];
@@ -1248,7 +1360,7 @@ class NilaiGuruController extends Controller
                 // disimpan agar rapor & leger membaca angka yang sama tanpa
                 // menghitung ulang dengan bobot yang mungkin sudah berubah.
                 $score->rapor_sts = $calculator->raporSts($values, $weights);
-                $score->rapor_sas = $calculator->raporSas($values);
+                $score->rapor_sas = $calculator->raporSas($values, $weights);
                 $score->kkm = $kkm;
                 $score->status_lulus = $calculator->statusFor($score->rapor_sts, $kkm);
 

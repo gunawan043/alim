@@ -50,7 +50,7 @@
         <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h6 class="card-title mb-0">Daftar Peserta</h6>
             <div class="d-flex gap-2">
-                @if($canManage)<button type="button" class="btn btn-success btn-sm" onclick="openParticipantModal()"><i class="ri-user-add-line me-1"></i>Tambah Peserta</button>@endif
+                @if($canRegister)<button type="button" class="btn btn-success btn-sm" onclick="openParticipantModal()"><i class="ri-user-add-line me-1"></i>Tambah Peserta</button>@endif
             </div>
         </div>
         <div class="table-responsive">
@@ -94,7 +94,7 @@
         </div>
     </div>
 
-    @if($canManage)
+    @if($canRegister)
         <div class="modal fade" id="participantModal" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-lg modal-dialog-centered">
                 <div class="modal-content">
@@ -103,6 +103,13 @@
                         <div class="modal-header bg-primary-subtle"><h5 class="modal-title"><i class="ri-user-add-line me-1"></i>Daftarkan Peserta Tasmi’</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
                         <div class="modal-body">
                             @unless($canManage)<div class="alert alert-info small"><i class="ri-information-line me-1"></i>Anda mendaftarkan santri dari halaqah yang Anda ampu. Koordinator akan menjadwalkan dan memverifikasi.</div>@endunless
+                            @if($canRegister && $availableStudents->isEmpty())
+                                <div class="alert alert-warning small mb-0">
+                                    <i class="ri-alert-line me-1"></i>
+                                    Belum ada santri aktif di halaqah Anda untuk tahun ajaran sesi ini.
+                                    Minta koordinator tahfidz memasukkan santri ke halaqah, atau pastikan halaqah Anda terdaftar pada tahun ajaran sesi.
+                                </div>
+                            @endif
                             <div class="row g-3">
                             <div class="col-md-7"><label class="form-label">Santri <span class="text-danger">*</span></label><select name="student_id" class="form-select" required><option value="">—</option>@foreach($availableStudents as $student)<option value="{{ $student->id }}">{{ $student->name }} ({{ $student->nis }})</option>@endforeach</select></div>
                             <div class="col-md-2"><label class="form-label">Juz Utama</label><input type="number" name="juz_tasmi" min="1" max="30" class="form-control"></div>
@@ -169,7 +176,7 @@
         bootstrap.Modal.getOrCreateInstance(document.getElementById('scoreModal')).show();
     }
     document.addEventListener('DOMContentLoaded', function () {
-        @if($errors->any() && $canManage)
+        @if($errors->any() && $canRegister)
             openParticipantModal();
         @endif
         document.querySelectorAll('.remove-participant').forEach(function (button) {

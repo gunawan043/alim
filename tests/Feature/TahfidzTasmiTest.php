@@ -156,4 +156,170 @@ class TahfidzTasmiTest extends TestCase
         $print->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', (string) $print->getContent());
     }
+
+    /**
+     * Guru uji dengan peran "Satuan Pendidikan" + kepegawaian, supaya lolos
+     * middleware validasi akun — sama seperti guru sungguhan, bukan admin.
+     */
+    private function makeTeacher(string $name, string $email): User
+    {
+        $user = User::create([
+            'name' => $name, 'email' => $email,
+            'password' => bcrypt('password'), 'is_active' => true,
+        ]);
+
+        $roleId = \Illuminate\Support\Facades\DB::table('roles')
+            ->where('name', 'Satuan Pendidikan')
+            ->value('id');
+
+        if (! $roleId) {
+            $roleId = (string) \Illuminate\Support\Str::uuid();
+            \Illuminate\Support\Facades\DB::table('roles')->insert([
+                'id' => $roleId,
+                'name' => 'Satuan Pendidikan',
+                'guard_name' => 'web',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        \Illuminate\Support\Facades\DB::table('model_has_roles')->insert([
+            'role_id' => $roleId,
+            'model_id' => $user->id,
+            'model_type' => User::class,
+        ]);
+
+        \Illuminate\Support\Facades\DB::table('gtk_employments')->insert([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'user_id' => $user->id,
+            'school_id' => $this->school->id,
+            'status_kepegawaian' => 'GTY',
+            'jenis_gtk' => 'Tenaga Pendidik',
+            'jabatan' => 'Guru Tahfidz',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $user;
+    }
+
+    /**
+     * Guru tahfidz (bukan koordinator/admin) harus bisa mendaftarkan peserta
+     * tasmi' dari halaqahnya sendiri. Dulu tombol dan modalnya digerbangi
+     * $canManage sehingga guru biasa tidak pernah melihatnya.
+     */
+    public function test_guru_tahfidz_bisa_mendaftarkan_peserta_tasmi(): void
+    {
+        $guru = $this->makeTeacher('Guru Tahfidz Uji', 'gurutahfidz.tasmi@test.local');
+
+        $group = \App\Models\TahfidzGroup::create([
+            'work_unit_id' => $this->school->work_unit_id,
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'name' => 'Halaqah Guru Uji',
+            'gender' => 'putra',
+            'teacher_id' => $guru->id,
+            'is_active' => true,
+        ]);
+
+        \App\Models\TahfidzGroupMember::create([
+            'tahfidz_group_id' => $group->id,
+            'student_id' => $this->student->id,
+            'academic_year_id' => $this->year->id,
+            'join_date' => '2026-07-15',
+            'status' => 'aktif',
+        ]);
+
+        $session = TahfidzTasmianSession::create([
+            'work_unit_id' => $this->school->work_unit_id,
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'session_name' => 'Tasmi’ Halaqah Uji',
+            'session_date' => '2026-12-10',
+            'session_type' => 'reguler',
+            'status' => 'terjadwal',
+            'created_by' => $this->admin->id,
+        ]);
+
+        $this->actingAs($guru)->withSession(['sa_school_id' => $this->school->id])
+            ->get("/{$guru->id}/tahfidz/tasmi/{$session->id}")
+            ->assertOk()
+            ->assertSee('Tambah Peserta')
+            ->assertSee('Ahmad Tasmi');
+
+        $this->actingAs($guru)->withSession(['sa_school_id' => $this->school->id])
+            ->post("/{$guru->id}/tahfidz/tasmi/{$session->id}/participants", [
+                'student_id' => $this->student->id,
+                'juz_tasmi' => 30,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('tahfidz_tasmian_participants', [
+            'tasmian_session_id' => $session->id,
+            'student_id' => $this->student->id,
+            'requested_by' => $guru->id,
+        ]);
+    }
+
+    /**
+     * Halaqah guru tercatat pada tahun ajaran lain: santrinya tetap boleh
+     * didaftarkan dan muncul di pilihan, tidak dikunci oleh selisih TA.
+     */
+    public function test_santri_halaqah_dari_tahun_ajaran_lain_tetap_bisa_didaftarkan(): void
+    {
+        $guru = $this->makeTeacher('Guru Tahfidz Lain TA', 'guru.ta.lain@test.local');
+
+        $otherYear = AcademicYear::create([
+            'name' => '2025/2026', 'semester' => 'genap', 'is_active' => false,
+            'start_date' => '2026-01-05', 'end_date' => '2026-06-05',
+        ]);
+
+        $group = \App\Models\TahfidzGroup::create([
+            'work_unit_id' => $this->school->work_unit_id,
+            'school_id' => $this->school->id,
+            'academic_year_id' => $otherYear->id,
+            'name' => 'Halaqah TA Lalu',
+            'gender' => 'putra',
+            'teacher_id' => $guru->id,
+            'is_active' => true,
+        ]);
+
+        \App\Models\TahfidzGroupMember::create([
+            'tahfidz_group_id' => $group->id,
+            'student_id' => $this->student->id,
+            'academic_year_id' => $otherYear->id,
+            'join_date' => '2026-01-10',
+            'status' => 'aktif',
+        ]);
+
+        $session = TahfidzTasmianSession::create([
+            'work_unit_id' => $this->school->work_unit_id,
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'session_name' => 'Tasmi’ TA Baru',
+            'session_date' => '2026-12-11',
+            'session_type' => 'reguler',
+            'status' => 'terjadwal',
+            'created_by' => $this->admin->id,
+        ]);
+
+        $this->actingAs($guru)->withSession(['sa_school_id' => $this->school->id])
+            ->get("/{$guru->id}/tahfidz/tasmi/{$session->id}")
+            ->assertOk()
+            ->assertSee('Tambah Peserta')
+            ->assertSee('Ahmad Tasmi');
+
+        $this->actingAs($guru)->withSession(['sa_school_id' => $this->school->id])
+            ->post("/{$guru->id}/tahfidz/tasmi/{$session->id}/participants", [
+                'student_id' => $this->student->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('tahfidz_tasmian_participants', [
+            'tasmian_session_id' => $session->id,
+            'student_id' => $this->student->id,
+        ]);
+    }
 }
