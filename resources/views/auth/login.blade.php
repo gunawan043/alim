@@ -7,6 +7,8 @@
     <meta name="description" content="Masuk ke ALIM (Academic Learning & Information Management) — platform manajemen sekolah dan pesantren untuk data GTK, santri, akademik, keasramaan, dan administrasi.">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="{{ url('/login') }}">
+    <link rel="alternate" type="text/markdown" href="{{ url('/index.md') }}" title="Markdown">
+    <link rel="alternate" type="text/plain" href="{{ url('/llms.txt') }}" title="llms.txt">
     <meta name="theme-color" content="#005981">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" href="{{ asset('build/images/alim-sm-light.png') }}">
@@ -23,16 +25,53 @@
     <script type="application/ld+json">
     {!! json_encode([
         '@'.'context' => 'https://schema.org',
-        '@type' => 'WebApplication',
-        'name' => 'ALIM',
-        'alternateName' => 'Academic Learning & Information Management',
-        'applicationCategory' => 'BusinessApplication',
-        'operatingSystem' => 'Web',
-        'url' => url('/'),
-        'description' => 'Sistem informasi manajemen pendidikan untuk sekolah dan pesantren: data GTK, santri, akademik, keasramaan, dan administrasi.',
-        'offers' => ['@type' => 'Offer', 'price' => '0', 'priceCurrency' => 'IDR'],
+        '@graph' => [
+            [
+                '@type' => 'WebApplication',
+                '@id' => url('/').'#app',
+                'name' => 'ALIM',
+                'alternateName' => 'Academic Learning & Information Management',
+                'applicationCategory' => 'BusinessApplication',
+                'operatingSystem' => 'Web',
+                'url' => url('/'),
+                'description' => 'Sistem informasi manajemen pendidikan untuk sekolah dan pesantren: data GTK, santri, akademik, keasramaan, dan administrasi.',
+                'offers' => ['@type' => 'Offer', 'price' => '0', 'priceCurrency' => 'IDR'],
+                'publisher' => ['@id' => url('/').'#organization'],
+            ],
+            [
+                '@type' => 'FAQPage',
+                '@id' => url('/login').'#faq',
+                'mainEntity' => [
+                    [
+                        '@type' => 'Question',
+                        'name' => 'Bagaimana cara masuk ke ALIM?',
+                        'acceptedAnswer' => [
+                            '@type' => 'Answer',
+                            'text' => 'Masuk menggunakan e-mail, NUPY, atau NIS yang diberikan oleh admin sekolah, lalu masukkan password Anda. Akun tidak dapat didaftarkan sendiri.',
+                        ],
+                    ],
+                    [
+                        '@type' => 'Question',
+                        'name' => 'Siapa yang dapat memakai ALIM?',
+                        'acceptedAnswer' => [
+                            '@type' => 'Answer',
+                            'text' => 'ALIM adalah sistem internal sekolah dan pesantren. Akun diberikan kepada pegawai yang ditunjuk; pendaftaran terbuka tidak tersedia.',
+                        ],
+                    ],
+                    [
+                        '@type' => 'Question',
+                        'name' => 'Bagaimana memverifikasi surat yang diterbitkan ALIM?',
+                        'acceptedAnswer' => [
+                            '@type' => 'Answer',
+                            'text' => 'Setiap surat membawa kode verifikasi. Bukti keaslian diperiksa tanpa login melalui tautan ber-token yang tercetak pada dokumen.',
+                        ],
+                    ],
+                ],
+            ],
+        ],
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
     </script>
+    @include('public.partials.schema')
     <link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700;900&display=swap" rel="stylesheet">
@@ -132,8 +171,57 @@
             margin-bottom: 0.25rem;
         }
         .auth-title-sub {
+            font-size: 1rem;
+            font-weight: 600;
+            color: #005981;
+        }
+
+        .site-info {
+            margin-top: 1.75rem;
+            text-align: left;
+        }
+        .site-info-lede {
+            font-size: 0.82rem;
+            line-height: 1.6;
+            color: #2a4a60;
+            margin-bottom: 1.25rem;
+        }
+        .site-info-title {
             font-size: 0.8rem;
-            color: #7a9ab5;
+            font-weight: 600;
+            color: #005981;
+            margin-bottom: 0.5rem;
+        }
+        .site-info-list {
+            list-style: none;
+            padding: 0;
+            margin: 0 0 1rem;
+            font-size: 0.8rem;
+            color: #2a4a60;
+        }
+        .site-info-list li {
+            padding: 0.2rem 0;
+        }
+        .site-info-list li span {
+            display: inline-block;
+            min-width: 84px;
+            font-weight: 600;
+            color: #005981;
+        }
+        .site-info-list a {
+            color: #005981;
+        }
+        .site-info-nav {
+            display: flex;
+            gap: 1rem;
+            font-size: 0.8rem;
+        }
+        .site-info-nav a {
+            color: #005981;
+            text-decoration: none;
+        }
+        .site-info-nav a:hover {
+            text-decoration: underline;
         }
 
         .auth-logo-img {
@@ -330,8 +418,8 @@
                 <div class="auth-icon">
                     <i class="ri-shield-user-line"></i>
                 </div>
-                <div class="auth-title-arabic">أهلا وسهلا</div>
-                <div class="auth-title-sub">Academic Learning & Information Management</div>
+                <div class="auth-title-arabic" aria-hidden="true">أهلا وسهلا</div>
+                <h1 class="auth-title-sub">Masuk ke ALIM</h1>
             </div>
 
             <form action="{{ route('login.process') }}" method="POST" id="login-form">
@@ -377,6 +465,31 @@
             </form>
         </div>
 
+        <section class="site-info" aria-labelledby="site-info-title">
+            <p class="site-info-lede">
+                ALIM (Academic Learning &amp; Information Management) adalah sistem informasi
+                manajemen pendidikan untuk sekolah dan pesantren: data GTK, santri, akademik,
+                keasramaan, dan administrasi dalam satu platform.
+            </p>
+            <h2 id="site-info-title" class="site-info-title">Tentang instansi dan kontak</h2>
+            @php($org = config('seo.organization'))
+            <ul class="site-info-list">
+                <li><span>Organisasi</span> {{ $org['legal_name'] }}</li>
+                <li><span>Alamat</span> {{ $org['address'] }}</li>
+                @if (! empty($org['email']))
+                    <li><span>E-mail</span> <a href="mailto:{{ $org['email'] }}">{{ $org['email'] }}</a></li>
+                @endif
+                @if (! empty($org['phone']))
+                    <li><span>Telepon</span> <a href="tel:{{ preg_replace('/[^0-9+]/', '', $org['phone']) }}">{{ $org['phone'] }}</a></li>
+                @endif
+            </ul>
+            <nav class="site-info-nav" aria-label="Halaman informasi">
+                <a href="{{ url('/tentang') }}">Tentang</a>
+                <a href="{{ url('/kontak') }}">Kontak</a>
+                <a href="{{ url('/syarat') }}">Ketentuan layanan</a>
+            </nav>
+        </section>
+
         <div class="footer-note">&copy; {{ date('Y') }} ALIM &mdash; Ponpes Abu Hurairah Mataram</div>
     </div>
 
@@ -417,5 +530,45 @@
         })();
     </script>
     <script src="{{ URL::asset('build/js/pages/password-addon.init.js') }}"></script>
+
+    {{-- WebMCP: daftarkan alat untuk agen di dalam browser. Hanya info publik, tanpa data internal. --}}
+    <script>
+        (function () {
+            var ctx = navigator.modelContext;
+            if (!ctx || typeof ctx.registerTool !== 'function') return;
+
+            var facts = {
+                tentang: 'ALIM (Academic Learning & Information Management) adalah sistem informasi manajemen pendidikan untuk sekolah dan pesantren: data GTK, santri, akademik, keasramaan, dan administrasi.',
+                akun: 'Akun ALIM hanya diberikan kepada pegawai yang ditunjuk; pendaftaran terbuka tidak tersedia. Hubungi admin sekolah.',
+                kontak: 'Kontak resmi tersedia di ' + window.location.origin + '/kontak.',
+                verifikasi: 'Surat yang diterbitkan ALIM diverifikasi tanpa login melalui tautan ber-token yang tercetak pada dokumen.',
+            };
+
+            try {
+                ctx.registerTool({
+                    name: 'alim_info',
+                    description: 'Dapatkan informasi publik tentang ALIM: tentang produk, cara memperoleh akun, kontak, dan verifikasi surat.',
+                    inputSchema: {
+                        type: 'object',
+                        properties: {
+                            topik: {
+                                type: 'string',
+                                enum: ['tentang', 'akun', 'kontak', 'verifikasi'],
+                                description: 'Topik informasi yang diminta.'
+                            }
+                        },
+                        required: ['topik']
+                    },
+                    execute: async function (input) {
+                        var topik = input && input.topik;
+                        var text = facts[topik] || Object.values(facts).join(' ');
+                        return { content: [{ type: 'text', text: text }] };
+                    }
+                });
+            } catch (e) {
+                // Browser tanpa dukungan WebMCP: abaikan.
+            }
+        })();
+    </script>
 </body>
 </html>

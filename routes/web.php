@@ -402,6 +402,7 @@ use App\Http\Controllers\WebPushSubscriptionController;
 use App\Http\Controllers\WhatsAppConnectController;
 use App\Http\Controllers\WhatsAppWebhookController;
 use App\Http\Controllers\WorkUnitController;
+use App\Http\Middleware\AgentDiscoveryHeaders;
 use App\Http\Middleware\DenyStudentOperatorAi;
 use App\Http\Middleware\EnsureBoardingSchool;
 use App\Http\Middleware\EnsureLibraryUnit;
@@ -473,7 +474,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
-Route::get('/login', [LoginController::class, 'showLogin'])->name('login');
+Route::get('/login', [LoginController::class, 'showLogin'])->middleware(AgentDiscoveryHeaders::class)->name('login');
 Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login')->name('login.process');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
@@ -4499,9 +4500,20 @@ Route::prefix('{userId}/keamanan')
         });
     });
 
-// ── SEO: robots & sitemap (halaman publik saja) ───────────────────────────────
+// ── SEO & agent discovery (halaman publik saja) ───────────────────────────────
 Route::get('/robots.txt', [SeoController::class, 'robots'])->name('seo.robots');
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap');
+Route::get('/llms.txt', [SeoController::class, 'llms'])->name('seo.llms');
+Route::get('/llms-full.txt', [SeoController::class, 'llmsFull'])->name('seo.llms-full');
+Route::get('/index.md', [SeoController::class, 'homeMarkdown'])->name('seo.home-markdown');
+Route::get('/.well-known/mcp/server-card.json', [SeoController::class, 'mcpServerCard'])->name('seo.mcp-card');
+
+// Halaman publik untuk kepercayaan agen: tentang, kontak, syarat.
+Route::middleware(AgentDiscoveryHeaders::class)->group(function () {
+    Route::view('/tentang', 'public.tentang')->name('public.tentang');
+    Route::view('/kontak', 'public.kontak')->name('public.kontak');
+    Route::view('/syarat', 'public.syarat')->name('public.syarat');
+});
 
 // URL tak dikenal → 404 asli (bukan redirect 302 ke /login yang dianggap soft 404).
 Route::fallback(fn () => abort(404));

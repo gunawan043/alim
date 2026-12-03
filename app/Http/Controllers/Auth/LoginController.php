@@ -34,8 +34,16 @@ class LoginController extends Controller
         $this->middleware('guest')->except('logout');
     }
 
-    public function showLogin()
+    /**
+     * Tampilkan halaman masuk. Agen yang mengirim Accept: text/markdown
+     * menerima representasi Markdown (hemat token) alih-alih HTML.
+     */
+    public function showLogin(Request $request)
     {
+        if (str_contains(strtolower((string) $request->header('Accept')), 'text/markdown')) {
+            return app(\App\Http\Controllers\SeoController::class)->homeMarkdown();
+        }
+
         return view('auth.login');
     }
 
