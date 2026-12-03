@@ -843,31 +843,23 @@ class NilaiGuruController extends Controller
      * Tujuh tahap: Ziadah, Rabt, Tikrar, NPT STS, Rapor STS, NPT SAS,
      * Rapor SAS. Hanya membaca — pengisian nilai tetap di tabel w3.
      */
-    public function wizard3Leger(Request $request, string $userId, string $adminBookId)
+    /**
+     * Rekap nilai tahfidz untuk halaman w3.
+     *
+     * Halaman w3 adalah SATU tempat untuk semua nilai tahfidz: kolom isian
+     * (NPT, Ziyadah, Rabt, Tikrar, STS, SAS) dan tujuh tabel rekap di bawahnya
+     * (Nilai Ziadah, Rabt, Tikrar, NPT STS, Rapor STS, NPT SAS, Rapor SAS).
+     * Santri & nilai diambil dari jalur yang sama dengan tabel isian.
+     *
+     * @return array<string, mixed>
+     */
+    private function tahfidzLegerRecap(Request $request, string $userId, array $book): array
     {
-        $book = $this->loadAdminBook($userId, $adminBookId);
         $adminBook = $book['adminBook'];
 
-        abort_unless(
-            $this->isTahfidzBook($adminBook),
-            404,
-            'Leger ini hanya tersedia untuk mapel berformat tahfidz.'
-        );
-
-        $steps = [
-            'ziyadah' => 'Nilai Ziadah',
-            'rabt' => 'Nilai Rabt',
-            'tikrar' => 'Nilai Tikrar',
-            'npt-sts' => 'NPT STS',
-            'rapor-sts' => 'Rapor STS',
-            'npt-sas' => 'NPT SAS',
-            'rapor-sas' => 'Rapor SAS',
-        ];
-        $step = array_key_exists((string) $request->input('step'), $steps) ? (string) $request->input('step') : 'ziyadah';
-
         // Santri & nilai diambil dari jalur yang SAMA dengan tabel w3, sehingga
-        // leger dan tabel isian tidak pernah menampilkan santri yang berbeda.
-        $view = $this->wizard3Tahfidz($request, $userId, $book)->getData();
+        // rekap dan tabel isian tidak pernah menampilkan santri yang berbeda.
+        $view = $this->wizard3Tahfidz($request, $userId, $book, false)->getData();
         $rows = collect($view['rows']);
 
         $studentMeta = [];
@@ -891,7 +883,7 @@ class NilaiGuruController extends Controller
             ];
         }
 
-        // Halaqah pengampu per santri — kolom "Pengampu" di leger.
+        // Halaqah pengampu per santri — kolom "Pengampu" di rekap.
         $pengampu = [];
         $groupNames = \App\Models\TahfidzGroupMember::query()
             ->with('group:id,name,teacher_id')
@@ -909,12 +901,9 @@ class NilaiGuruController extends Controller
                 : null;
         }
 
-        $year = $adminBook->academicYear;
-        $semester = $adminBook->semester ?: 'ganjil';
-
         $rekap = app(\App\Services\Tahfidz\TahfidzLegerRecap::class)->recapFor(
-            $year,
-            $semester,
+            $adminBook->academicYear,
+            $adminBook->semester ?: 'ganjil',
             array_keys($studentMeta),
             $studentMeta,
             $scores,
@@ -924,56 +913,14 @@ class NilaiGuruController extends Controller
             $adminBook->studyGroup?->name,
         );
 
-        // Presensi S/I/A — angka yang sama dengan leger rombel. Leger ini
-        // baca-saja, jadi rekap absensi harian dipakai apa adanya.
-        $presensi = $this->legerPresensiMap(
-            $adminBook->study_group_id,
-            $adminBook->academic_year_id,
-            $semester,
-        );
-
-        return view('nilai-guru.wizard3-tahfidz-leger', [
-            'userId' => $userId,
-            'book' => $book,
-            'books' => $view['books'],
-            'ab' => $adminBook,
-            'steps' => $steps,
-            'step' => $step,
+        return [
             'rekap' => $rekap,
-            'weights' => $view['weights'],
-            'kkm' => $view['kkm'],
-            'semester' => $semester,
-            'presensi' => $presensi,
-            'isRosterMode' => $view['isRosterMode'],
-        ]);
+            'legerWeights' => $view['weights'],
+            'legerKkm' => $view['kkm'],
+        ];
     }
 
-    /**
-     * Rekap presensi S / I / A per santri untuk kolom leger.
-     *
-     * @return array<string, array{s: int, i: int, a: int}>
-     */
-    private function legerPresensiMap(?string $studyGroupId, ?string $academicYearId, ?string $semester): array
-    {
-        if (! $studyGroupId || ! $academicYearId || ! $semester) {
-            return [];
-        }
-
-        return \App\Models\AdminPresensiHarian::query()
-            ->where('academic_year_id', $academicYearId)
-            ->where('study_group_id', $studyGroupId)
-            ->where('semester', $semester)
-            ->get(['student_id', 'status'])
-            ->groupBy('student_id')
-            ->map(fn ($rows) => [
-                's' => $rows->filter(fn ($r) => in_array($r->status, ['hadir', 'terlambat'], true))->count(),
-                'i' => $rows->filter(fn ($r) => in_array($r->status, ['izin', 'sakit'], true))->count(),
-                'a' => $rows->where('status', 'alpa')->count(),
-            ])
-            ->all();
-    }
-
-    private function wizard3Tahfidz(Request $request, string $userId, array $book)
+    private function wizard3Tahfidz(Request $request, string $userId, array $book, bool $withRecap = true)
     {
         $adminBook = $book['adminBook'];
         $books = $this->dedupeBooks(
@@ -1073,7 +1020,15 @@ class NilaiGuruController extends Controller
         // yang dipakai, bukan menghitung sendiri.
         $kkm = $this->tahfidzKkmFor($adminBook);
 
+        // Rekap tujuh tabel tahfidz tampil di halaman yang sama dengan tabel
+        // isian — satu tempat untuk seluruh nilai tahfidz. Saat rekap sedang
+        // dibangun, langkah ini dilewati agar tidak memanggil dirinya sendiri.
+        $leger = $withRecap ? $this->tahfidzLegerRecap($request, $userId, $book) : null;
+
         return view('nilai-guru.wizard3-tahfidz', [
+            'rekap' => $leger['rekap'] ?? null,
+            'legerWeights' => $leger['legerWeights'] ?? $weights,
+            'legerKkm' => $leger['legerKkm'] ?? $kkm,
             'userId' => $userId,
             'book' => $book,
             'books' => $books,

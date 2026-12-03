@@ -1025,8 +1025,6 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                     Route::get('/{adminBookId}/w4', [NilaiGuruController::class, 'wizard4'])->name('w4');
                     Route::get('/{adminBookId}/w5', [NilaiGuruController::class, 'wizard5'])->name('w5');
                     Route::get('/{adminBookId}/w6', [NilaiGuruController::class, 'wizard6'])->name('w6');
-                    // Wizard leger tahfidz: rekap nilai dari setoran (baca saja).
-                    Route::get('/{adminBookId}/w3/leger', [NilaiGuruController::class, 'wizard3Leger'])->name('w3.leger');
 
                     Route::middleware('period.book')->group(function () {
                         Route::post('/{adminBookId}/autosave', [NilaiGuruController::class, 'autoSave'])->name('autosave');

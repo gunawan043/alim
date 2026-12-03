@@ -256,7 +256,7 @@ class TahfidzLegerPageTest extends TestCase
         ]);
     }
 
-    public function test_leger_tahfidz_w3_memakai_santri_dan_kolom_leger_rombel(): void
+    public function test_rekap_tahfidz_tampil_di_halaman_w3_dengan_kolom_format(): void
     {
         $tahfidz = $this->makeSubject('THF', "Tahfidzul Qur'an", TahfidzSubjectResolver::FORMAT_TAHFIDZ);
         $book = TeacherAdminBook::create([
@@ -264,8 +264,6 @@ class TahfidzLegerPageTest extends TestCase
             'subject_id' => $tahfidz->id, 'study_group_id' => $this->class->id,
             'academic_year_id' => $this->year->id, 'semester' => 'ganjil', 'is_active' => true,
         ]);
-
-        $student = Student::where('nis', 'PG-1')->first();
 
         // Santri kedua dengan nilai STS/SAS mentah di tabel rombel (w3).
         $lain = Student::create([
@@ -286,27 +284,39 @@ class TahfidzLegerPageTest extends TestCase
             ],
         ]);
 
-        // Leger dibuka DARI halaman w3 (tab di halaman yang sama).
-        $response = $this->actingAs($this->user)->get(route('user.schools.guru-mapel.w3.leger', [
-            'userId' => $this->user->id, 'adminBookId' => $book->id, 'step' => 'rapor-sas',
+        // Satu halaman: tabel isian + rekap tujuh tabel. Tidak ada halaman lain.
+        $response = $this->actingAs($this->user)->get(route('user.schools.guru-mapel.w3', [
+            'userId' => $this->user->id, 'adminBookId' => $book->id,
         ]));
 
         $response->assertOk();
-        // Santri dari rombel yang sama dengan tabel w3, termasuk yang punya nilai.
+        $response->assertSee('id="rekap-tahfidz"', false);
+
+        // Tujuh tabel rekap sesuai format: judul persis seperti yang diminta.
+        foreach ([
+            '1. Nilai Ziadah', '2. Nilai Rabt', '3. Nilai Tikrar',
+            '4. NPT STS', '5. Nilai Rapor STS', '6. NPT SAS', '7. Nilai Rapor SAS',
+        ] as $judul) {
+            $response->assertSee($judul);
+        }
+
+        // Kolom rekap sesuai format — santri dari rombel yang sama dengan tabel isian.
+        foreach ([
+            'Pengampu', 'NRr', 'Kredit', 'PTS', 'NPT',
+            'Nilai Ziyadah Harian (NZH)', 'Nilai Rabth Pekanan (NRP)', 'Nilai Tikror (NTKR)',
+            'Total Pencapaian Target (TPT)', 'Nilai Rata-rata', 'Rapor', 'Total Hafalan', 'KKM',
+        ] as $kolom) {
+            $response->assertSee($kolom);
+        }
         $response->assertSee('SANTRI HALAMAN');
         $response->assertSee('SANTRI NILAI ROMBEL');
-        // Kolom leger rombel: NIS, pengampu, STS mentah, rapor, KKM, presensi.
-        foreach (['NIS', 'Pengampu', 'STS', 'SAS', 'Rapor', 'KKM'] as $label) {
-            $response->assertSee($label);
-        }
-        // Nilai STS/SAS mentah yang diisi di w3 terbawa ke leger.
+
+        // Nilai STS/SAS mentah dari tabel isian terbawa ke rekap.
         $response->assertSee('82');
         $response->assertSee('86');
 
-        // Tab tujuh tahap tahfidz ada di halaman yang sama.
-        foreach (['Nilai Ziadah', 'Nilai Rabt', 'Nilai Tikrar', 'NPT STS', 'Rapor STS', 'NPT SAS', 'Rapor SAS'] as $tab) {
-            $response->assertSee($tab);
-        }
+        // Halaman leger terpisah tidak ada lagi.
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('user.schools.guru-mapel.w3.leger'));
     }
 
     private function makeUser(string $name, string $email): User

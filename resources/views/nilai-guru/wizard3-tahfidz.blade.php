@@ -115,7 +115,6 @@
                         <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Presensi Siswa</a>
                         <a href="{{ route('user.schools.guru-mapel.w2', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Jurnal Pembelajaran</a>
                         <a href="{{ route('user.schools.guru-mapel.w3', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-primary">Nilai Tahfidz</a>
-                        <a href="{{ route('user.schools.guru-mapel.w3.leger', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-primary"><i class="ri-table-line me-1"></i>Leger Tahfidz</a>
                         <a href="{{ route('user.schools.guru-mapel.w5', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Penghargaan Akademik</a>
                         <a href="{{ route('user.schools.guru-mapel.w6', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Catatan Guru</a>
                     </div>
@@ -295,6 +294,15 @@
                     </form>
                 @endif
             </div>
+        </div>
+
+        {{-- Rekap tujuh tabel tahfidz — satu tempat dengan tabel isian --}}
+        <div class="col-12">
+            @include('nilai-guru.partials.rekap-tahfidz', [
+                'rekap' => $rekap,
+                'legerWeights' => $legerWeights,
+                'legerKkm' => $legerKkm,
+            ])
         </div>
 
         <div class="col-12">
