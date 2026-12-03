@@ -436,16 +436,29 @@ class TahfidzAccess
             ->exists();
     }
 
+    /**
+     * Apakah guru ini ditempatkan pada satuan pendidikan tersebut.
+     *
+     * gtk_employments.school_id kosong pada seluruh data produksi, sehingga
+     * hanya membaca kolom itu membuat guru halaqah tidak pernah dianggap
+     * bertugas di sekolahnya. Penempatan dibaca dari sumber yang sama dengan
+     * SchoolGroupService::getUserSchool(): sekolah langsung, kepemilikan
+     * kepala sekolah, lalu unit kerja pada penempatan GTK.
+     */
     private function hasSchoolAssignment(User $user, ?string $schoolId): bool
     {
         if (! $schoolId) {
             return false;
         }
 
-        return GtkEmployment::query()
+        if (GtkEmployment::query()
             ->where('user_id', $user->id)
             ->where('school_id', $schoolId)
-            ->exists();
+            ->exists()) {
+            return true;
+        }
+
+        return (string) $this->schoolIdFor($user) === (string) $schoolId;
     }
 
     private function jabatan(User $user): string

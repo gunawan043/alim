@@ -238,8 +238,19 @@ class TahfidzInputController extends Controller
         return $sekolahGuru !== null && (string) $student->school_id === (string) $sekolahGuru;
     }
 
+    /**
+     * Satuan pendidikan tempat guru bertugas.
+     *
+     * gtk_employments.school_id kosong pada data produksi, jadi fallback ke
+     * kolom itu membuat cakupan sekolah hilang (dropdown santri menjadi
+     * seluruh pondok). Penempatan diselesaikan lewat TahfidzAccess supaya
+     * sama dengan aturan input setoran.
+     */
     private function schoolId(Request $request): ?string
     {
-        return $request->attributes->get('schoolContextId') ?: $request->user()?->employment?->school_id;
+        $user = $request->user();
+
+        return $request->attributes->get('schoolContextId')
+            ?: ($user ? $this->access->schoolIdFor($user) : null);
     }
 }
