@@ -247,6 +247,10 @@
                                                    class="btn btn-sm btn-outline-primary" title="Buka Buku Admin">
                                                     <i class="ri-folder-open-line me-1"></i> Buka
                                                 </a>
+                                                <a href="{{ route('user.schools.guru-mapel.cadangan', ['userId' => $userId, 'adminBookId' => $book->id]) }}"
+                                                   class="btn btn-sm btn-outline-secondary" title="Cadangan nilai buku ini">
+                                                    <i class="ri-database-2-line me-1"></i> Cadangan
+                                                </a>
                                             </div>
                                         </td>
                                     </tr>

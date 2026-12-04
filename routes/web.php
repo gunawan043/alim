@@ -1020,6 +1020,8 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::prefix('guru-mapel')->name('guru-mapel.')->group(function () {
                     Route::get('/', [NilaiGuruController::class, 'index'])->name('index');
                     Route::get('/koordinator', [NilaiGuruController::class, 'coordinatorIndex'])->name('koordinator');
+                    // Cadangan isi buku nilai (baca: pengampu + koordinator).
+                    Route::get('/{adminBookId}/cadangan', [NilaiGuruController::class, 'backups'])->name('cadangan');
                     Route::get('/{adminBookId}', [NilaiGuruController::class, 'wizard'])->name('wizard');
                     Route::get('/{adminBookId}/w1', [NilaiGuruController::class, 'wizard1'])->name('w1');
                     Route::get('/{adminBookId}/w2', [NilaiGuruController::class, 'wizard2'])->name('w2');
@@ -1042,6 +1044,8 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                         Route::post('/{adminBookId}/w4/kolom', [NilaiGuruController::class, 'wizard4Columns'])->name('w4.kolom');
                         Route::post('/{adminBookId}/w5', [NilaiGuruController::class, 'wizard5Store'])->name('w5.store');
                         Route::post('/{adminBookId}/w6', [NilaiGuruController::class, 'wizard6Store'])->name('w6.store');
+                        // Pulihkan cadangan nilai — hanya pengampu buku.
+                        Route::post('/{adminBookId}/cadangan/{backupId}/pulihkan', [NilaiGuruController::class, 'restoreBackup'])->name('cadangan.pulihkan');
                     });
                 });
 
