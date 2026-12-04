@@ -1267,7 +1267,13 @@ class SystemSettingController extends Controller
             $this->persistMailSettings($request, validate: true);
         }
 
-        $target = $validated['test_email_to'] ?? $user->email;
+        // Urutan tujuan: isian form -> email uji yang tersimpan -> email akun.
+        // Tombol Test Email juga ada di tab Keamanan yang tidak memuat field
+        // test_email_to, jadi tanpa fallback kedua pengaturan tersimpan
+        // diabaikan di sana.
+        $target = ($validated['test_email_to'] ?? null)
+            ?: (string) SystemSetting::where('key', 'test_email_to')->value('value')
+            ?: $user->email;
 
         if (($masalah = $this->masalahTujuanEmail($target)) !== null) {
             return redirect()->back()->with('error', $masalah);
@@ -1487,12 +1493,14 @@ class SystemSettingController extends Controller
                 'mail_from_address' => 'nullable|email|max:255',
                 'mail_from_name' => 'nullable|string|max:255',
                 'mail_logo_url' => 'nullable|url|max:500',
+                'test_email_to' => 'nullable|email|max:255',
             ]);
         }
 
         foreach ([
             'mail_mailer', 'mail_host', 'mail_port', 'mail_username',
             'mail_encryption', 'mail_from_address', 'mail_from_name', 'mail_logo_url',
+            'test_email_to',
         ] as $mailKey) {
             if ($request->has($mailKey)) {
                 SystemSetting::updateOrCreate(

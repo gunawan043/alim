@@ -365,7 +365,7 @@
                                                 <div class="col-md-6">
                                                     <label class="form-label">Email Tujuan Uji Coba</label>
                                                     <input type="email" name="test_email_to" class="form-control"
-                                                        value="{{ old('test_email_to', auth()->user()->email ?? '') }}"
+                                                        value="{{ old('test_email_to', $mailSettings['test_email_to'] ?? (auth()->user()->email ?? '')) }}"
                                                         placeholder="email@contoh.com">
                                                     <div class="form-text">Khusus tombol Test Email. Kosongkan untuk memakai email akun yang sedang login.</div>
                                                 </div>

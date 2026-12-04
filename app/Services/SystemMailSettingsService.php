@@ -112,6 +112,8 @@ class SystemMailSettingsService
             'mail_from_address' => (string) $this->value('mail_from_address', config('mail.from.address', '')),
             'mail_from_name' => (string) $this->value('mail_from_name', config('mail.from.name', '')),
             'mail_logo_url' => (string) $this->value('mail_logo_url', ''),
+            // Tujuan tombol Test Email; kosong = pakai email akun yang login.
+            'test_email_to' => (string) $this->value('test_email_to', ''),
             'mail_password_set' => (string) $this->value('mail_password', '') !== ''
                 || (string) config('mail.mailers.smtp.password', '') !== '',
         ];
