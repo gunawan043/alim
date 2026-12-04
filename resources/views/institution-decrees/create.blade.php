@@ -288,9 +288,9 @@
                             </select>
                         @endif
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-12">
                         <label class="form-label small mb-1">Deskripsi</label>
-                        <textarea name="description" class="form-control" rows="1">{{ old('description', $isEdit ? $decree->description : '') }}</textarea>
+                        <textarea name="description" class="form-control" rows="2">{{ old('description', $isEdit ? $decree->description : '') }}</textarea>
                     </div>
                 </div>
             </div>
