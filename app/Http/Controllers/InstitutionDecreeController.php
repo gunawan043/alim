@@ -132,7 +132,7 @@ class InstitutionDecreeController extends Controller
                 ->active()
                 ->get();
 
-            $schoolTeacherIds = SchoolGroupService::gtkUserIdsForSchool($selectedSchoolId);
+            $schoolTeacherIds = $this->gtkRosterSk($selectedSchoolId, $selectedAyId);
             $teacherIds = collect($schoolTeacherIds)
                 ->merge($crossUnitAssignments->pluck('user_id'))
                 ->merge($linkedTeacherIds)
@@ -457,6 +457,62 @@ class InstitutionDecreeController extends Controller
         }
 
         return $hasil;
+    }
+
+    /**
+     * GTK yang boleh tampil di roster SK sebuah sekolah.
+     *
+     * SchoolGroupService::gtkUserIdsForSchool() ikut mengembalikan seluruh GTK
+     * work unit asrama yang terhubung ke sekolah. Asrama punya satuan kerja
+     * sendiri, jadi GTK-nya hanya layak masuk SK sekolah bila memang punya
+     * penugasan resmi: penugasan lintas unit, penugasan mengajar, atau tugas
+     * tambahan pada sekolah ini.
+     *
+     * Penyaringan dikerjakan di sini, bukan di SchoolGroupService, karena
+     * fungsi itu dipakai banyak modul lain yang sah membutuhkan daftar GTK
+     * asrama.
+     */
+    private function gtkRosterSk(?string $schoolId, ?string $academicYearId): array
+    {
+        $ids = SchoolGroupService::gtkUserIdsForSchool($schoolId);
+
+        if (! $schoolId) {
+            return $ids;
+        }
+
+        // GTK yang tercatat di satuan kerja sekolah itu sendiri selalu boleh.
+        $schoolWorkUnitId = School::whereKey($schoolId)->value('work_unit_id');
+        $internalIds = $schoolWorkUnitId
+            ? GtkWorkUnit::where('work_unit_id', $schoolWorkUnitId)->pluck('user_id')
+                ->map(fn ($id) => (string) $id)->flip()
+            : collect();
+
+        // GTK asrama hanya boleh bila punya penugasan resmi di sekolah ini.
+        $assignedIds = GtkCrossUnitAssignment::where('school_id', $schoolId)
+            ->when($academicYearId, fn ($q) => $q->where('academic_year_id', $academicYearId))
+            ->active()
+            ->pluck('user_id')
+            ->merge(
+                TeachingAssignment::where('school_id', $schoolId)
+                    ->when($academicYearId, fn ($q) => $q->where('academic_year_id', $academicYearId))
+                    ->where('status', 'active')
+                    ->pluck('teacher_id')
+            )
+            ->merge(
+                OtherTeacherTask::where('school_id', $schoolId)
+                    ->where('is_active', true)
+                    ->pluck('teacher_id')
+            )
+            ->filter()
+            ->map(fn ($id) => (string) $id)
+            ->flip();
+
+        return collect($ids)
+            ->map(fn ($id) => (string) $id)
+            ->filter(fn ($id) => $internalIds->has($id) || $assignedIds->has($id))
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
