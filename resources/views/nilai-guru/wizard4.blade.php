@@ -126,8 +126,9 @@
                                             $cols = array_values($formatifColumns[$aspect] ?? ['1', '2', '3', '4']);
                                             $slots = max(4, count($cols), count($scores));
                                             $vals = array_map('floatval', $scores);
-                                            // Satu pembagi untuk semua santri: kolom terisi terbanyak.
-                                            $div = max(1, (int) $formatifDivisor);
+                                            // Pembagi per aspek, sama untuk semua santri:
+                                            // lihat santri yang paling sedikit terisi di aspek ini.
+                                            $div = max(1, (int) ($formatifDivisors[$aspect] ?? 1));
                                             $avg = count($vals) > 0 ? round(array_sum($vals) / $div, 2) : null;
                                         @endphp
                                         @for($k = 0; $k < $slots; $k++)
@@ -141,7 +142,7 @@
                                             </td>
                                         @endfor
                                         <td class="text-center fw-semibold text-muted tf-avg-cell" data-aspect="{{ $aspect }}" data-divisor="{{ $div }}" style="width:64px;"
-                                            title="{{ 'Semua santri dibagi '.$div.' (kolom terisi terbanyak di kelas)' }}">
+                                            title="{{ 'Semua santri dibagi '.$div.' untuk aspek ini (ada santri yang hanya mengisi '.$div.' kolom)' }}">
                                             {{ $avg !== null ? number_format($avg, 2) : '—' }}
                                         </td>
                                     @endforeach
@@ -336,9 +337,8 @@
             var vals = Array.prototype.slice.call(row.querySelectorAll('.tf-input[data-aspect="' + aspect + '"]'))
                 .map(function (i) { return i.value.trim() === '' ? NaN : parseFloat(i.value); })
                 .filter(function (v) { return !isNaN(v); });
-            // Satu pembagi untuk semua santri (kolom terisi terbanyak di kelas),
-            // tetapi tidak boleh lebih kecil dari jumlah nilai santri ini.
-            var div = Math.max(1, parseInt(cell.getAttribute('data-divisor'), 10) || 1, vals.length);
+            // Pembagi per aspek yang sama untuk semua santri.
+            var div = Math.max(1, parseInt(cell.getAttribute('data-divisor'), 10) || 1);
             var avg = vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / div : null;
             cell.textContent = avg === null ? '—' : avg.toFixed(2);
             if (avg !== null) avgs.push(avg);

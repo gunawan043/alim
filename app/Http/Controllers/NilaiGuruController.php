@@ -1847,11 +1847,11 @@ class NilaiGuruController extends Controller
             'antarteman' => ['1', '2', '3', '4'],
         ], array_filter((array) ($book['adminBook']->formatif_columns ?? []), fn ($v) => is_array($v) && count($v) > 0));
 
-        // Satu pembagi untuk SEMUA santri: kolom terisi terbanyak di kelas.
-        // Tampilan dan penyimpanan memakai angka yang sama.
-        $formatifDivisor = $this->formatifClassDivisor($book['adminBook']->id, $book['adminBook']->semester);
+        // Pembagi per aspek, sama untuk semua santri. Tampilan dan penyimpanan
+        // memakai angka yang sama agar tidak ada selisih.
+        $formatifDivisors = $this->formatifDivisors($book['adminBook']->id, $book['adminBook']->semester);
 
-        return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns', 'formatifDivisor'));
+        return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns', 'formatifDivisors'));
     }
 
     public function wizard4Store(Request $request, string $userId, string $adminBookId)
@@ -1944,47 +1944,65 @@ class NilaiGuruController extends Controller
     }
 
     /**
-     * Satu pembagi untuk seluruh santri satu buku: jumlah kolom terisi
-     * TERBANYAK di kelas. Jika satu santri mengisi 3 kolom, semua santri
-     * dibagi 3. Kolom kosong (null) tidak dihitung.
+     * Pembagi rata-rata formatif PER ASPEK, sama untuk semua santri.
+     *
+     * Patokannya santri yang paling sedikit terisi di aspek itu:
+     *  - ada santri LKPD hanya 2 kolom terisi → semua santri LKPD dibagi 2
+     *  - ada santri Kuis hanya 3 kolom terisi → semua santri Kuis dibagi 3
+     * Kolom kosong (null) tidak dihitung sebagai kolom terisi.
      *
      * @param  array<int, array<string, mixed>>  $incoming  data yang sedang dikirim (ikut dihitung)
+     * @return array<string, int>
      */
-    protected function formatifClassDivisor(string $adminBookId, string $semester, array $incoming = []): int
+    protected function formatifDivisors(string $adminBookId, string $semester, array $incoming = []): array
     {
         $aspects = ['lkpd', 'diskusi', 'kuis', 'antarteman'];
-        $max = 0;
+        $counts = array_fill_keys($aspects, []);
 
-        $tally = function (array $scores) use (&$max) {
-            $max = max($max, count(array_filter(
+        $tally = function (array $scores, string $aspect) use (&$counts) {
+            $counts[$aspect][] = count(array_filter(
                 array_values($scores),
                 fn ($v) => $v !== null && $v !== '' && is_numeric($v)
-            )));
+            ));
         };
 
         foreach ($incoming as $data) {
             if (is_array($data)) {
                 foreach ($aspects as $aspect) {
-                    $tally((array) ($data[$aspect.'_scores'] ?? []));
+                    $tally((array) ($data[$aspect.'_scores'] ?? []), $aspect);
                 }
             }
         }
 
         NilaiFormatif::where('admin_book_id', $adminBookId)
             ->where('semester', $semester)
-            ->get(['lkpd_scores', 'diskusi_scores', 'kuis_scores', 'antarteman_scores'])
-            ->each(function (NilaiFormatif $row) use ($aspects, $tally) {
+            ->get(['student_id', 'lkpd_scores', 'diskusi_scores', 'kuis_scores', 'antarteman_scores'])
+            ->each(function (NilaiFormatif $row) use ($aspects, $tally, $incoming) {
+                // Baris yang dikirim ulang sudah dihitung dari data kiriman —
+                // jangan dihitung dua kali dengan versi lamanya.
+                if (array_key_exists((string) $row->student_id, $incoming)) {
+                    return;
+                }
+
                 foreach ($aspects as $aspect) {
-                    $tally((array) ($row->{$aspect.'_scores'} ?? []));
+                    $tally((array) ($row->{$aspect.'_scores'} ?? []), $aspect);
                 }
             });
 
-        return max(1, $max);
+        $divisors = [];
+        foreach ($aspects as $aspect) {
+            // Pembagi = kolom terisi TERBANYAK pada aspek ini, sama untuk semua
+            // santri. Kalau ada santri mengisi 3 kolom LKPD → semua dibagi 3.
+            $counts[$aspect] = $counts[$aspect] === [] ? [0] : $counts[$aspect];
+            $divisors[$aspect] = max(1, (int) max($counts[$aspect]));
+        }
+
+        return $divisors;
     }
 
     /**
      * Simpan baris-baris Penilaian Asesmen Formatif (dipakai store & autosave).
-     * Semua santri dibagi angka yang sama: kolom terisi terbanyak di kelas.
+     * Pembagi per aspek, sama untuk semua santri (lihat formatifDivisors).
      * Mengembalikan saved_rows untuk respons JSON autosave.
      */
     protected function saveFormatifRows(array $book, array $formatifData): array
@@ -1992,7 +2010,7 @@ class NilaiGuruController extends Controller
         $aspects = ['lkpd', 'diskusi', 'kuis', 'antarteman'];
         $savedRows = [];
 
-        $divisor = $this->formatifClassDivisor(
+        $divisors = $this->formatifDivisors(
             $book['adminBook']->id,
             $book['adminBook']->semester,
             $formatifData
@@ -2026,9 +2044,8 @@ class NilaiGuruController extends Controller
                     fn ($v) => is_numeric($v) ? (float) $v : null,
                     array_values($raw)
                 ) : $scores;
-                // Semua santri dibagi angka yang sama (kolom terisi terbanyak),
-                // tetapi tidak boleh lebih kecil dari jumlah nilai santri ini.
-                $avgDiv = max($divisor, count($scores));
+                // Pembagi aspek ini, sama untuk semua santri.
+                $avgDiv = max(1, $divisors[$aspect]);
 
                 $averages[$aspect] = count($scores) > 0
                     ? round(array_sum($scores) / $avgDiv, 2)
