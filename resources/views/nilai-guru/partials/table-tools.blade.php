@@ -60,15 +60,65 @@
         });
     }
 
+    // Tombol Undo/Redo sama persis dengan yang dibuat grid-undo; fungsinya
+    // diambil dari window.AlimGridUndo agar undo/redo tetap satu sumber.
+    function ensureUndoButtons(table, bar) {
+        if (bar.querySelector('.grid-undo-btn')) return;
+
+        function btn(label, title) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn-sm btn-outline-secondary grid-undo-btn';
+            b.innerHTML = label;
+            b.title = title;
+            b.disabled = true;
+
+            return b;
+        }
+
+        var undoBtn = btn('<i class="ri-arrow-go-back-line me-1"></i>Undo', 'Batalkan perubahan terakhir (Ctrl+Z)');
+        var redoBtn = btn('<i class="ri-arrow-go-forward-line me-1"></i>Redo', 'Ulangi perubahan (Ctrl+Shift+Z)');
+
+        undoBtn.addEventListener('click', function () {
+            if (window.AlimGridUndo) window.AlimGridUndo.undo(table);
+        });
+        redoBtn.addEventListener('click', function () {
+            if (window.AlimGridUndo) window.AlimGridUndo.redo(table);
+        });
+
+        bar.insertBefore(undoBtn, bar.firstChild);
+        bar.insertBefore(redoBtn, undoBtn.nextSibling);
+    }
+
     function initSearch(table) {
         var wrap = table.closest('.table-responsive') || table.parentNode;
         if (!wrap || !wrap.parentNode) return;
         if (wrap.previousElementSibling && wrap.previousElementSibling.classList.contains('tt-search')) return;
 
+        // Satu halaman cukup satu kolom cari. W1 sudah punya kolom cari nama
+        // sendiri di atas tabel, sehingga kolom tambahan di sini hanya akan
+        // menghasilkan deretan tombol tanpa isi.
+        if (document.querySelector('.tt-search')) return;
+
+        // Satu bilah untuk Undo/Redo dan kolom cari, tepat di atas tabel:
+        // Undo/Redo di kiri, cari di kanan.
+        var bar = wrap.previousElementSibling;
+
+        if (!bar || !bar.classList.contains('grid-undo-bar')) {
+            bar = document.createElement('div');
+            bar.className = 'grid-undo-bar d-flex align-items-center gap-2 px-3 pt-2 pb-2';
+            wrap.parentNode.insertBefore(bar, wrap);
+        }
+
+        // Grid-undo menolak membuat tombol bila bilah sudah ada, sehingga
+        // bilah yang dibuat di sini akan berisi kolom cari saja. Tombolnya
+        // dibuat di sini dengan tampilan dan fungsi yang sama.
+        ensureUndoButtons(table, bar);
+
         var box = document.createElement('div');
-        box.className = 'tt-search mb-2 d-flex justify-content-end px-3 pt-2';
+        box.className = 'tt-search d-flex ms-auto';
         box.innerHTML = '<input type="text" class="form-control form-control-sm" style="max-width:240px;" placeholder="Cari nama santri...">';
-        wrap.parentNode.insertBefore(box, wrap);
+        bar.appendChild(box);
 
         var input = box.querySelector('input');
         input.addEventListener('input', function () {

@@ -135,7 +135,7 @@
         if (wrap.previousElementSibling && wrap.previousElementSibling.classList.contains('grid-undo-bar')) return;
 
         var bar = document.createElement('div');
-        bar.className = 'grid-undo-bar d-flex justify-content-end gap-2 px-3 pb-2';
+        bar.className = 'grid-undo-bar d-flex align-items-center gap-2 px-3 pt-2 pb-2';
 
         function btn(label, title) {
             var b = document.createElement('button');
