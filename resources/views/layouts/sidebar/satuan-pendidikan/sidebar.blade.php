@@ -580,6 +580,10 @@
     $showRombel    = $manageSchool || $isKoorKesiswa || $isTimKesiswaan;
     $showNilai     = $manageSchool || $isKoorKurik || $isKoorMapel || $isKoorKesiswa
         || $isTimKurikulum;
+    // Koordinator rumpun mapel (tahfidz/agama/bahasa/umum) punya buku nilai
+    // guru rumpunnya sendiri, terpisah dari Buku Nilai Saya.
+    $isCoordinatorRumpun = app(\App\Services\CoordinatorGradebookService::class)
+        ->isCoordinator(auth()->user(), $sekolahId);
     $showAkademik  = $manageSchool || $isKoorKurik || $isKoorMapel || $isTimKurikulum;
     // Data induk akademik (tahun ajaran, mapel, jadwal) hanya untuk pengelola
     // kurikulum — koordinator mapel cukup asesmen + modul kurikulum.

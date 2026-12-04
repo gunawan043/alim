@@ -41,6 +41,21 @@
         ];
     @endphp
 
+    @if(($isCoordinatorRumpun ?? false))
+        <ul class="nav nav-tabs mb-3" role="tablist">
+            <li class="nav-item">
+                <a class="nav-link active" href="{{ route('user.schools.guru-mapel.index', ['userId' => $userId]) }}">
+                    <i class="ri-book-3-line me-1"></i>Nilai Saya
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" href="{{ route('user.schools.guru-mapel.koordinator', ['userId' => $userId]) }}">
+                    <i class="ri-team-line me-1"></i>Buku Nilai Koordinator
+                </a>
+            </li>
+        </ul>
+    @endif
+
     {{-- ============================================================
          BUKU HALAQAH — khusus guru tahfidz
          Berbeda dari buku mapel: dinilai per halaqah dengan kolom

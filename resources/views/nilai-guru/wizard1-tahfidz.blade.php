@@ -55,7 +55,7 @@
                 <div class="col-md-auto d-flex justify-content-md-end align-items-center gap-2 flex-wrap">
                     <select class="form-select form-select-sm" style="width:auto;" onchange="location.href=this.value">
                         @foreach($books as $b)
-                            <option value="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $b->id]) }}" {{ $b->id == $book['adminBook']->id ? 'selected' : '' }}>
+                            <option value="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $b->id, 'guru' => $guruKoordinator ?? null]) }}" {{ $b->id == $book['adminBook']->id ? 'selected' : '' }}>
                                 {{ $b->subject->name ?? '-' }} | {{ $b->studyGroup->name }}
                             </option>
                         @endforeach
@@ -67,11 +67,11 @@
 
     <div class="card-header border-bottom-dashed py-2 mb-3">
         <div class="d-flex gap-1 flex-wrap">
-            <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'group_id' => $group?->id, 'attendance_date' => $selectedDate]) }}" class="btn btn-primary">Presensi Halaqah</a>
-            <a href="{{ route('user.schools.guru-mapel.w2', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Jurnal Pembelajaran</a>
-            <a href="{{ route('user.schools.guru-mapel.w3', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'group_id' => $group?->id]) }}" class="btn btn-outline-secondary">Nilai Tahfidz</a>
-            <a href="{{ route('user.schools.guru-mapel.w5', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Penghargaan Akademik</a>
-            <a href="{{ route('user.schools.guru-mapel.w6', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Catatan Guru</a>
+            <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null, 'group_id' => $group?->id, 'attendance_date' => $selectedDate]) }}" class="btn btn-primary">Presensi Halaqah</a>
+            <a href="{{ route('user.schools.guru-mapel.w2', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}" class="btn btn-outline-secondary">Jurnal Pembelajaran</a>
+            <a href="{{ route('user.schools.guru-mapel.w3', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null, 'group_id' => $group?->id]) }}" class="btn btn-outline-secondary">Nilai Tahfidz</a>
+            <a href="{{ route('user.schools.guru-mapel.w5', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}" class="btn btn-outline-secondary">Penghargaan Akademik</a>
+            <a href="{{ route('user.schools.guru-mapel.w6', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}" class="btn btn-outline-secondary">Catatan Guru</a>
         </div>
     </div>
 
@@ -87,7 +87,7 @@
     @endif
 
     @if($isRosterMode || $group)
-        <form method="GET" action="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="card mb-3">
+        <form method="GET" action="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}" class="card mb-3">
             <div class="card-body py-2">
                 <div class="row g-2 align-items-end">
                     <div class="col-md-4">
@@ -120,7 +120,7 @@
             </div>
         </form>
 
-        <form method="POST" action="{{ route('user.schools.guru-mapel.w1.store', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}">
+        <form method="POST" action="{{ route('user.schools.guru-mapel.w1.store', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}">
             @csrf
             <input type="hidden" name="tahfidz_group_id" value="{{ $group?->id }}">
             <input type="hidden" name="attendance_date" value="{{ $selectedDate }}">

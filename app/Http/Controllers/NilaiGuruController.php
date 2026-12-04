@@ -24,6 +24,7 @@ use App\Models\TahfidzGroupAttendance;
 use App\Models\TeacherAdminBook;
 use App\Models\TeachingAssignment;
 use App\Models\TujuanPembelajaran;
+use App\Services\CoordinatorGradebookService;
 use App\Services\GuardianGradeColumnService;
 use App\Services\NilaiPublishNotificationService;
 use App\Services\SumatifHarianService;
@@ -69,9 +70,66 @@ class NilaiGuruController extends Controller
             ->map(fn ($id) => Subject::find($id))
             ->filter()->sortBy('name')->values();
 
+        // Koordinator rumpun (tahfidz/agama/bahasa/umum) mendapat tab sendiri:
+        // buku guru rumpunnya dipisah dari Buku Nilai Saya.
+        $coordinatorGroups = app(CoordinatorGradebookService::class)
+            ->groupsFor(auth()->user(), $schoolId);
+        $isCoordinatorRumpun = $coordinatorGroups->isNotEmpty();
+
         return view('nilai-guru.index', compact(
-            'userId', 'adminBooks', 'subjects', 'tahfidzRows'
+            'userId', 'adminBooks', 'subjects', 'tahfidzRows', 'isCoordinatorRumpun', 'coordinatorGroups'
         ));
+    }
+
+    /**
+     * Tab Buku Nilai Koordinator — hanya buku guru rumpun yang ia koordinasikan.
+     */
+    public function coordinatorIndex(Request $request, string $userId)
+    {
+        $schoolId = $request->attributes->get('schoolContextId');
+        $service = app(CoordinatorGradebookService::class);
+        $groups = $service->groupsFor(auth()->user(), $schoolId);
+
+        abort_if($groups->isEmpty(), 404);
+
+        $academicYear = AcademicYear::where('is_active', true)->first();
+
+        return view('nilai-guru.koordinator', [
+            'userId' => $userId,
+            'coordinatorGroups' => $groups,
+            'rowsByGroup' => $service->rowsByGroup(auth()->user(), $schoolId, $academicYear?->id),
+            'academicYear' => $academicYear,
+        ]);
+    }
+
+    /**
+     * Parameter `guru` dari halaman koordinator (null untuk Menu Guru biasa).
+     */
+    private function guruKoordinator(Request $request): ?string
+    {
+        $guruId = $request->query('guru');
+
+        return is_string($guruId) && $guruId !== '' ? $guruId : null;
+    }
+
+    /**
+     * Wizard boleh DIBUKA koordinator untuk buku guru rumpunnya. Tanpa
+     * parameter koordinator, scope pribadi loadAdminBook() sudah menjadi
+     * pagarnya (buku guru lain → 404).
+     */
+    private function assertBolehBacaBuku(string $userId, ?string $guruId): void
+    {
+        if (! $guruId || (string) $guruId === (string) auth()->id()) {
+            return;
+        }
+
+        $boleh = app(CoordinatorGradebookService::class)->coordinatorMayViewBooks(
+            auth()->user(),
+            $guruId,
+            request()->attributes->get('schoolContextId'),
+        );
+
+        abort_unless($boleh, 403, 'Buku nilai ini bukan bagian dari rumpun yang Anda koordinasikan.');
     }
 
     // ══════════════════════════════════════════════════════════════════
@@ -110,20 +168,25 @@ class NilaiGuruController extends Controller
 
     public function wizard1(Request $request, string $userId, string $adminBookId)
     {
-        $book = $this->loadAdminBook($userId, $adminBookId);
+        // `guru` diisi saat koordinator membuka buku guru rumpunnya.
+        $guruId = $this->guruKoordinator($request);
+        $this->assertBolehBacaBuku($userId, $guruId);
+        $book = $this->loadAdminBook($userId, $adminBookId, false, $guruId);
         $schoolId = $request->attributes->get('schoolContextId');
 
         // Buku bertanda tahfidz diabsen per halaqah, bukan per pertemuan
         // mapel — tabelnya sama dengan menu Absensi Halaqah.
         if ($this->isTahfidzBook($book['adminBook'])) {
-            return $this->wizard1Tahfidz($request, $userId, $book);
+            return $this->wizard1Tahfidz($request, $userId, $book, $guruId);
         }
 
         // Admin book selector (untuk switch mapel/kelas)
         $books = $this->dedupeBooks(
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
-                    ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                    ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId)),
+                false,
+                $guruId
             )->orderBy('semester')->get()
         );
 
@@ -261,10 +324,11 @@ class NilaiGuruController extends Controller
             ];
         }
 
+        $guruKoordinator = $guruId;
         return view('nilai-guru.wizard1', compact(
             'userId', 'book', 'books', 'students', 'meetings', 'presensiMap',
             'selectedDate', 'recapPerMonth', 'rekapStudentData', 'rekapSelectedMonth',
-            'rekapMonth'
+            'rekapMonth', 'guruKoordinator'
         ));
     }
 
@@ -273,14 +337,16 @@ class NilaiGuruController extends Controller
      * dengan menu Absensi Halaqah (tahfidz_group_attendances), sehingga
      * isian di salah satu tempat langsung terlihat di tempat lain.
      */
-    private function wizard1Tahfidz(Request $request, string $userId, array $book)
+    private function wizard1Tahfidz(Request $request, string $userId, array $book, ?string $guruId = null)
     {
         $adminBook = $book['adminBook'];
 
         $books = $this->dedupeBooks(
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
-                    ->when($request->attributes->get('schoolContextId'), fn ($q, $sid) => $q->where('school_id', $sid))
+                    ->when($request->attributes->get('schoolContextId'), fn ($q, $sid) => $q->where('school_id', $sid)),
+                false,
+                $guruId
             )->orderBy('semester')->get()
         );
 
@@ -348,6 +414,7 @@ class NilaiGuruController extends Controller
             'userId' => $userId,
             'book' => $book,
             'books' => $books,
+            'guruKoordinator' => $guruId,
             'students' => $students,
             'group' => $group,
             'groups' => $candidates,
@@ -435,14 +502,18 @@ class NilaiGuruController extends Controller
 
     public function wizard2(Request $request, string $userId, string $adminBookId)
     {
-        $book = $this->loadAdminBook($userId, $adminBookId);
+        $guruId = $this->guruKoordinator($request);
+        $this->assertBolehBacaBuku($userId, $guruId);
+        $book = $this->loadAdminBook($userId, $adminBookId, false, $guruId);
         $schoolId = $request->attributes->get('schoolContextId');
         $adminBook = $book['adminBook'];
 
         $books = $this->dedupeBooks(
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
-                    ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                    ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId)),
+                false,
+                $guruId
             )->orderBy('semester')->get()
         );
 
@@ -737,7 +808,9 @@ class NilaiGuruController extends Controller
 
     public function wizard3(Request $request, string $userId, string $adminBookId)
     {
-        $book = $this->loadAdminBook($userId, $adminBookId);
+        $guruId = $this->guruKoordinator($request);
+        $this->assertBolehBacaBuku($userId, $guruId);
+        $book = $this->loadAdminBook($userId, $adminBookId, false, $guruId);
         $schoolId = $request->attributes->get('schoolContextId');
 
         // Mapel bertanda tahfidz memakai kolom buku halaqah (NPT, Ziyadah,
@@ -745,13 +818,15 @@ class NilaiGuruController extends Controller
         // disimpan ke tahfidz_gradebook_scores agar rapor dan leger membaca
         // angka yang sama.
         if ($this->isTahfidzBook($book['adminBook'])) {
-            return $this->wizard3Tahfidz($request, $userId, $book);
+            return $this->wizard3Tahfidz($request, $userId, $book, true, $guruId);
         }
 
         $books = $this->dedupeBooks(
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
-                    ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                    ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId)),
+                false,
+                $guruId
             )->orderBy('semester')->get()
         );
 
@@ -823,10 +898,11 @@ class NilaiGuruController extends Controller
             $studyGroup?->gradeLevel?->level ?? (int) ($studyGroup?->name ?? 0),
         );
 
+        $guruKoordinator = $guruId;
         return view('nilai-guru.wizard3', compact(
             'userId', 'book', 'books', 'students', 'sumatifMap', 'columns', 'shMap', 'paketOptions', 'selectedPaketId', 'formatifMap',
             'guardianColumns', 'guardianVisibleColumns', 'murniOptional',
-            'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap',
+            'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap', 'guruKoordinator',
         ));
     }
 
@@ -920,13 +996,15 @@ class NilaiGuruController extends Controller
         ];
     }
 
-    private function wizard3Tahfidz(Request $request, string $userId, array $book, bool $withRecap = true)
+    private function wizard3Tahfidz(Request $request, string $userId, array $book, bool $withRecap = true, ?string $guruId = null)
     {
         $adminBook = $book['adminBook'];
         $books = $this->dedupeBooks(
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
-                    ->when($request->attributes->get('schoolContextId'), fn ($q, $sid) => $q->where('school_id', $sid))
+                    ->when($request->attributes->get('schoolContextId'), fn ($q, $sid) => $q->where('school_id', $sid)),
+                false,
+                $guruId
             )->orderBy('semester')->get()
         );
 
@@ -1705,7 +1783,9 @@ class NilaiGuruController extends Controller
 
     public function wizard4(Request $request, string $userId, string $adminBookId)
     {
-        $book = $this->loadAdminBook($userId, $adminBookId);
+        $guruId = $this->guruKoordinator($request);
+        $this->assertBolehBacaBuku($userId, $guruId);
+        $book = $this->loadAdminBook($userId, $adminBookId, false, $guruId);
 
         // Asesmen formatif (LKPD, diskusi, kuis) tidak dipakai format
         // tahfidz — nilainya dinilai per halaqah di w3.
@@ -1716,7 +1796,9 @@ class NilaiGuruController extends Controller
         $books = $this->dedupeBooks(
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
-                    ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                    ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId)),
+                false,
+                $guruId
             )->orderBy('semester')->get()
         );
 
@@ -1755,17 +1837,17 @@ class NilaiGuruController extends Controller
             'formatif.*.skor_diskusi' => 'nullable|numeric|min:0|max:100',
             'formatif.*.skor_kuis' => 'nullable|numeric|min:0|max:100',
             'formatif.*.skor_antarteman' => 'nullable|numeric|min:0|max:100',
-            'formatif.*.lkpd_scores' => 'nullable|array',
+            'formatif.*.lkpd_scores' => 'array',
             'formatif.*.lkpd_scores.*' => 'nullable|numeric|min:0|max:100',
-            'formatif.*.diskusi_scores' => 'nullable|array',
+            'formatif.*.diskusi_scores' => 'array',
             'formatif.*.diskusi_scores.*' => 'nullable|numeric|min:0|max:100',
-            'formatif.*.kuis_scores' => 'nullable|array',
+            'formatif.*.kuis_scores' => 'array',
             'formatif.*.kuis_scores.*' => 'nullable|numeric|min:0|max:100',
-            'formatif.*.antarteman_scores' => 'nullable|array',
+            'formatif.*.antarteman_scores' => 'array',
             'formatif.*.antarteman_scores.*' => 'nullable|numeric|min:0|max:100',
         ]);
 
-        $this->saveFormatifRows($book, (array) $request->formatif);
+        $this->saveFormatifRows($book, $this->orderedFormatifInput($request));
         $this->autoPublishBook($book['adminBook']);
 
         return redirect()->back()->with('success', 'Nilai Formatif berhasil disimpan.');
@@ -1775,8 +1857,62 @@ class NilaiGuruController extends Controller
     // WIZARD 5 — PENGHARGAAN AKADEMIK
     // ══════════════════════════════════════════════════════════════════
 
+    protected function isEmptyColumnList(array $list): bool
+    {
+        foreach ($list as $v) {
+            if ($v !== null) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Ubah formatif[siswa][aspek_scores] menjadi daftar berurutan per kolom.
+     * Indeks array ikut posisi kolom — menyimpan skor 80 di kolom ke-3 sebagai
+     * [null, null, 80] agar kolom kosong tidak menggeser skor.
+     */
+    protected function orderedFormatifInput(Request $request): array
+    {
+        $columns = (array) $request->input('formatif_columns', []);
+        $out = [];
+
+        foreach ((array) $request->input('formatif', []) as $studentId => $data) {
+            if (! is_array($data)) {
+                continue;
+            }
+
+            $row = $data;
+
+            foreach (['lkpd', 'diskusi', 'kuis', 'antarteman'] as $aspect) {
+                $list = array_values(array_map(
+                    fn ($v) => is_numeric($v) ? (float) $v : null,
+                    (array) ($data[$aspect.'_scores'] ?? [])
+                ));
+
+                // Buang input kosong di ujung kanan; kosong di tengah tetap null
+                // supaya posisinya sama dengan kolom di layar.
+                while ($list !== [] && end($list) === null) {
+                    array_pop($list);
+                }
+
+                $expected = max(4, count(array_filter((array) ($columns[$aspect] ?? []), fn ($v) => $v !== null && $v !== '')));
+                $list = array_pad($list, $expected, null);
+
+                $row[$aspect.'_scores'] = $list;
+            }
+
+            $out[$studentId] = $row;
+        }
+
+        return $out;
+    }
+
     /**
      * Simpan baris-baris Penilaian Asesmen Formatif (dipakai store & autosave).
+     * Rata-rata aspek dibagi jumlah kolom yang terisi untuk siswa itu sendiri,
+     * bukan jumlah kolom tabel.
      * Mengembalikan saved_rows untuk respons JSON autosave.
      */
     protected function saveFormatifRows(array $book, array $formatifData): array
@@ -1806,7 +1942,12 @@ class NilaiGuruController extends Controller
                     $scores = [(float) $data['skor_'.$aspect]];
                 }
 
-                $columns[$aspect] = $scores;
+                // Simpan apa adanya (termasuk null = kolom belum diisi),
+                // rata-rata hanya dari skor yang benar-benar terisi.
+                $columns[$aspect] = is_array($raw) ? array_map(
+                    fn ($v) => is_numeric($v) ? (float) $v : null,
+                    array_values($raw)
+                ) : $scores;
                 $averages[$aspect] = count($scores) > 0 ? round(array_sum($scores) / count($scores), 2) : null;
             }
 
@@ -1825,10 +1966,10 @@ class NilaiGuruController extends Controller
                     'skor_diskusi' => $averages['diskusi'],
                     'skor_kuis' => $averages['kuis'],
                     'skor_antarteman' => $averages['antarteman'],
-                    'lkpd_scores' => ! empty($columns['lkpd']) ? $columns['lkpd'] : null,
-                    'diskusi_scores' => ! empty($columns['diskusi']) ? $columns['diskusi'] : null,
-                    'kuis_scores' => ! empty($columns['kuis']) ? $columns['kuis'] : null,
-                    'antarteman_scores' => ! empty($columns['antarteman']) ? $columns['antarteman'] : null,
+                    'lkpd_scores' => $this->isEmptyColumnList($columns['lkpd']) ? null : $columns['lkpd'],
+                    'diskusi_scores' => $this->isEmptyColumnList($columns['diskusi']) ? null : $columns['diskusi'],
+                    'kuis_scores' => $this->isEmptyColumnList($columns['kuis']) ? null : $columns['kuis'],
+                    'antarteman_scores' => $this->isEmptyColumnList($columns['antarteman']) ? null : $columns['antarteman'],
                     'nr_final' => $nrFinal,
                     'ket' => $data['ket'] ?? null,
                 ]
@@ -1902,13 +2043,17 @@ class NilaiGuruController extends Controller
 
     public function wizard5(Request $request, string $userId, string $adminBookId)
     {
-        $book = $this->loadAdminBook($userId, $adminBookId);
+        $guruId = $this->guruKoordinator($request);
+        $this->assertBolehBacaBuku($userId, $guruId);
+        $book = $this->loadAdminBook($userId, $adminBookId, false, $guruId);
         $schoolId = $request->attributes->get('schoolContextId');
 
         $books = $this->dedupeBooks(
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
-                    ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                    ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId)),
+                false,
+                $guruId
             )->orderBy('semester')->get()
         );
 
@@ -1979,13 +2124,17 @@ class NilaiGuruController extends Controller
 
     public function wizard6(Request $request, string $userId, string $adminBookId)
     {
-        $book = $this->loadAdminBook($userId, $adminBookId);
+        $guruId = $this->guruKoordinator($request);
+        $this->assertBolehBacaBuku($userId, $guruId);
+        $book = $this->loadAdminBook($userId, $adminBookId, false, $guruId);
         $schoolId = $request->attributes->get('schoolContextId');
 
         $books = $this->dedupeBooks(
             $this->applyTeacherBookScope(
                 TeacherAdminBook::with(['subject', 'studyGroup'])
-                    ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                    ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId)),
+                false,
+                $guruId
             )->orderBy('semester')->get()
         );
 
@@ -2052,7 +2201,7 @@ class NilaiGuruController extends Controller
                     return $this->autoSaveTahfidz($request, $book);
 
                 case 'formatif':
-                    $savedRows = $this->saveFormatifRows($book, (array) ($data['formatif'] ?? []));
+                    $savedRows = $this->saveFormatifRows($book, $this->orderedFormatifInput($request));
                     $saved = $savedRows !== [];
 
                     return response()->json([
@@ -2348,16 +2497,15 @@ class NilaiGuruController extends Controller
      * lewat tautan arsip: filter TA aktif dilewati, tetapi lingkup
      * kepemilikan (SK atau jejak guru di buku) tetap berlaku.
      */
-    private function applyTeacherBookScope($query, bool $includeArchive = false)
+    private function applyTeacherBookScope($query, bool $includeArchive = false, ?string $teacherId = null)
     {
-        $user = auth()->user();
-
-        // Pimpinan (KSP/Waka/TU/Koordinator Kurikulum) boleh MEMBUKA buku guru
-        // lain untuk melihat nilainya, tetapi tidak menulis di sana. Hak tulis
-        // tetap diperiksa terpisah oleh canManageBook().
-        if (! self::canViewAnyBook($user)) {
-            $query = $query->forTeacherWorkspace(auth()->id());
-        }
+        // Menu Guru selalu lingkup pribadi: hanya buku yang mapel + rombelnya
+        // tercantum di SK penugasan aktif guru itu. Jabatan (koordinator,
+        // waka, KSP, TU) TIDAK membuka buku guru lain di sini — koordinator
+        // memakai halaman Buku Nilai Koordinator yang terpisah.
+        // `$teacherId` hanya diisi saat koordinator membaca buku guru rumpunnya;
+        // hak tulis tetap diperiksa canManageBook() atas nama pengguna login.
+        $query = $query->forTeacherWorkspace($teacherId ?: auth()->id());
 
         // Menu Guru hanya menampilkan buku periode aktif. Tanpa filter ini,
         // buku TA/semester lampau (mis. Genap 2025/2026) ikut tampil dan
@@ -2367,12 +2515,6 @@ class NilaiGuruController extends Controller
         }
 
         return $query;
-    }
-
-    /** Pimpinan/koordinator dengan akses baca lintas guru. */
-    private static function canViewAnyBook($user): bool
-    {
-        return \App\Http\Controllers\NilaiController::isNilaiPrivileged($user);
     }
 
     /**
@@ -2470,9 +2612,19 @@ class NilaiGuruController extends Controller
         }
     }
 
-    private function loadAdminBook(string $userId, string $adminBookId, bool $forWrite = false): array
+    private function loadAdminBook(string $userId, string $adminBookId, bool $forWrite = false, ?string $teacherId = null): array
     {
         $schoolId = request()->attributes->get('schoolContextId');
+
+        // Koordinator boleh MEMBACA buku guru rumpunnya lewat parameter `guru`.
+        if ($teacherId && (string) $teacherId !== (string) auth()->id()) {
+            $boleh = app(CoordinatorGradebookService::class)
+                ->coordinatorMayViewBooks(auth()->user(), $teacherId, $schoolId);
+
+            abort_unless($boleh, 403, 'Buku nilai ini bukan bagian dari rumpun yang Anda koordinasikan.');
+        } else {
+            $teacherId = null;
+        }
 
         // Cast integer adminBookId
         $bookId = is_numeric($adminBookId) ? (int) $adminBookId : $adminBookId;
@@ -2487,7 +2639,8 @@ class NilaiGuruController extends Controller
         $adminBook = $this->applyTeacherBookScope(
             TeacherAdminBook::with(['subject', 'studyGroup', 'studyGroup.gradeLevel', 'academicYear', 'teacher'])
                 ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId)),
-            ! $forWrite
+            ! $forWrite,
+            $teacherId
         )
             ->where('id', $bookId)
             ->firstOrFail();

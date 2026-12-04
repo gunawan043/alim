@@ -40,7 +40,7 @@
                     </a>
                     <select class="form-select form-select-sm" style="width:auto;" onchange="location.href=this.value">
                         @foreach($books as $b)
-                            <option value="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $b->id]) }}" {{ $b->id == $book['adminBook']->id ? 'selected' : '' }}>
+                            <option value="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $b->id, 'guru' => $guruKoordinator ?? null]) }}" {{ $b->id == $book['adminBook']->id ? 'selected' : '' }}>
                                 {{ $b->subject->name ?? '-' }} | {{ $b->studyGroup->name }}
                             </option>
                         @endforeach
@@ -55,12 +55,12 @@
             <div class="card">
                 <div class="card-header border-bottom-dashed py-2">
                     <div class="d-flex gap-1 flex-wrap">
-                        <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-primary">Presensi Siswa</a>
-                        <a href="{{ route('user.schools.guru-mapel.w2', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Jurnal Pembelajaran</a>
-                        <a href="{{ route('user.schools.guru-mapel.w3', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Nilai Sumatif</a>
-                        <a href="{{ route('user.schools.guru-mapel.w4', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Asesmen Formatif</a>
-                        <a href="{{ route('user.schools.guru-mapel.w5', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Penghargaan Akademik</a>
-                        <a href="{{ route('user.schools.guru-mapel.w6', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Catatan Guru</a>
+                        <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}" class="btn btn-primary">Presensi Siswa</a>
+                        <a href="{{ route('user.schools.guru-mapel.w2', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}" class="btn btn-outline-secondary">Jurnal Pembelajaran</a>
+                        <a href="{{ route('user.schools.guru-mapel.w3', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}" class="btn btn-outline-secondary">Nilai Sumatif</a>
+                        <a href="{{ route('user.schools.guru-mapel.w4', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}" class="btn btn-outline-secondary">Asesmen Formatif</a>
+                        <a href="{{ route('user.schools.guru-mapel.w5', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}" class="btn btn-outline-secondary">Penghargaan Akademik</a>
+                        <a href="{{ route('user.schools.guru-mapel.w6', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}" class="btn btn-outline-secondary">Catatan Guru</a>
                     </div>
                 </div>
 
@@ -90,14 +90,14 @@
                     {{-- ============================================================ --}}
                     <div class="tab-pane fade {{ $activeTab == 'input' ? 'show active' : '' }}" id="panel-input" role="tabpanel">
 
-                        <form method="GET" action="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}"
+                        <form method="GET" action="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}"
                               id="filterForm" class="d-none">
                             <input name="_tab" value="input">
                             <input name="attendance_date" id="filterDate" value="{{ $selectedDate }}">
                             <input name="search_student" id="filterStudent" value="{{ request('search_student') }}">
                         </form>
 
-                        <form method="POST" action="{{ route('user.schools.guru-mapel.w1.store', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}"
+                        <form method="POST" action="{{ route('user.schools.guru-mapel.w1.store', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}"
                               id="presensiForm">
                             @csrf
                             <input type="hidden" name="_tab" value="input">
@@ -263,7 +263,7 @@
                     <div class="tab-pane fade {{ $activeTab == 'riwayat' ? 'show active' : '' }}" id="panel-riwayat" role="tabpanel">
                         <div class="card-body">
                             <form method="GET"
-                                  action="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}"
+                                  action="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}"
                                   class="row g-3 mb-3">
                                 <input type="hidden" name="_tab" value="riwayat">
                                 <div class="col-md-4">
@@ -385,7 +385,7 @@
                                         <i class="ri-calendar-2-line text-primary me-1"></i>Pilih Bulan
                                     </label>
                                     <form method="GET"
-                                          action="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}"
+                                          action="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id, 'guru' => $guruKoordinator ?? null]) }}"
                                           id="rekapMonthForm">
                                         <input type="hidden" name="_tab" value="rekap">
                                         <select name="rekap_month" class="form-select form-select-sm"

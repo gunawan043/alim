@@ -132,27 +132,21 @@ class BukuNilaiTidakHilangTest extends TestCase
             ->assertSee($this->subject->name);
     }
 
-    public function test_pimpinan_boleh_melihat_buku_guru_tetapi_tidak_mengubah(): void
+    public function test_pimpinan_tidak_melihat_buku_guru_lain_di_menu_guru(): void
     {
         $book = $this->makeBook($this->guruLama);
         $this->isiNilai($book, 65);
 
+        // Menu Guru selalu lingkup pribadi: jabatan tidak membuka buku guru
+        // lain. Kepsek melihat nilai lintas guru lewat Data Nilai/Leger.
         $this->actingAs($this->kepsek)
             ->get("/{$this->kepsek->id}/schools/guru-mapel")
             ->assertOk()
-            ->assertSee($this->subject->name);
+            ->assertDontSee($this->subject->name);
 
-        // Pimpinan boleh membuka lembar nilai guru (baca-saja).
         $this->actingAs($this->kepsek)
             ->get("/{$this->kepsek->id}/schools/guru-mapel/{$book->id}/w3")
-            ->assertOk();
-
-        // Tetapi menulis nilai ditolak.
-        $this->actingAs($this->kepsek)
-            ->post("/{$this->kepsek->id}/schools/guru-mapel/{$book->id}/w3", [
-                'nilai' => [$this->student->id => ['s1' => 99]],
-            ])
-            ->assertStatus(403);
+            ->assertNotFound();
     }
 
     public function test_guru_lain_tidak_dapat_membuka_buku_ini(): void

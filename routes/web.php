@@ -1019,6 +1019,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 // Route tulis dibungkus period.book: periode terkunci / bukan TA aktif → 403.
                 Route::prefix('guru-mapel')->name('guru-mapel.')->group(function () {
                     Route::get('/', [NilaiGuruController::class, 'index'])->name('index');
+                    Route::get('/koordinator', [NilaiGuruController::class, 'coordinatorIndex'])->name('koordinator');
                     Route::get('/{adminBookId}', [NilaiGuruController::class, 'wizard'])->name('wizard');
                     Route::get('/{adminBookId}/w1', [NilaiGuruController::class, 'wizard1'])->name('w1');
                     Route::get('/{adminBookId}/w2', [NilaiGuruController::class, 'wizard2'])->name('w2');
