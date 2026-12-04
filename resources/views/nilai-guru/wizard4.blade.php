@@ -126,7 +126,10 @@
                                             $cols = array_values($formatifColumns[$aspect] ?? ['1', '2', '3', '4']);
                                             $slots = max(4, count($cols), count($scores));
                                             $vals = array_map('floatval', $scores);
-                                            $avg = count($vals) > 0 ? round(array_sum($vals) / count($vals), 2) : null;
+                                            // Pembagi seragam per aspek (kolom terisi terbanyak di kelas),
+                                            // sama dengan rumus RS di Nilai Sumatif Harian.
+                                            $div = max(1, (int) ($formatifDivisors[$aspect] ?? count($vals)));
+                                            $avg = count($vals) > 0 ? round(array_sum($vals) / $div, 2) : null;
                                         @endphp
                                         @for($k = 0; $k < $slots; $k++)
                                             <td class="p-0" style="text-align:center;">
@@ -138,8 +141,8 @@
                                                        style="width:100%;height:28px;border:0;background:transparent;text-align:center;color:var(--bs-body-color);">
                                             </td>
                                         @endfor
-                                        <td class="text-center fw-semibold text-muted tf-avg-cell" data-aspect="{{ $aspect }}" style="width:64px;"
-                                            title="Rata-rata dari {{ count(array_filter($scores, fn ($v) => is_numeric($v) && trim((string) $v) !== '')) }} kolom terisi (kolom kosong tidak dihitung)">
+                                        <td class="text-center fw-semibold text-muted tf-avg-cell" data-aspect="{{ $aspect }}" data-divisor="{{ $div }}" style="width:64px;"
+                                            title="Jumlah skor terisi ÷ {{ $div }} kolom (pembagi seragam kelas)">
                                             {{ $avg !== null ? number_format($avg, 2) : '—' }}
                                         </td>
                                     @endforeach
@@ -331,14 +334,14 @@
         var avgs = [];
         row.querySelectorAll('.tf-avg-cell').forEach(function (cell) {
             var aspect = cell.getAttribute('data-aspect');
-            // Rata-rata hanya dari kolom yang terisi untuk siswa ini
-            // (santri A 4 kolom → dibagi 4, santri B 3 kolom → dibagi 3).
             var vals = Array.prototype.slice.call(row.querySelectorAll('.tf-input[data-aspect="' + aspect + '"]'))
                 .map(function (i) { return i.value.trim() === '' ? NaN : parseFloat(i.value); })
                 .filter(function (v) { return !isNaN(v); });
-            var avg = vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : null;
+            // Pembagi seragam kelas: kolom terisi terbanyak di kelas (rumus RS
+            // Nilai Sumatif Harian), bukan jumlah kolom yang diisi santri ini.
+            var div = parseInt(cell.getAttribute('data-divisor'), 10) || 1;
+            var avg = vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / div : null;
             cell.textContent = avg === null ? '—' : avg.toFixed(2);
-            cell.title = vals.length ? 'Rata-rata dari ' + vals.length + ' kolom terisi' : '';
             if (avg !== null) avgs.push(avg);
         });
         var nrf = row.querySelector('span[id^="nrf-"]');
