@@ -1184,6 +1184,35 @@ class SumatifHarianDinamisTest extends TestCase
         $this->assertSame(83.75, (float) $sumatif->s6);
     }
 
+    public function test_autosave_formatif_pembagi_ikut_jumlah_kolom_terisi(): void
+    {
+        $this->actingAs($this->teacher);
+        $a = $this->students[0]->id;
+        $b = $this->students[1]->id;
+
+        // Kolom kosong di tengah tetap dihitung sebagai posisi kolom, bukan nilai.
+        $res = $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
+            'type' => 'formatif',
+            'formatif_columns' => ['lkpd' => ['1', '2', '3', '4']],
+            'formatif' => [
+                $a => ['lkpd_scores' => ['', '90', '80', '70']],   // 3 terisi → /3
+                $b => ['lkpd_scores' => ['100', '90', '80', '60']], // 4 terisi → /4
+            ],
+        ]);
+
+        $res->assertOk()->assertJson(['saved' => true]);
+
+        $nilai = \App\Models\NilaiFormatif::where('admin_book_id', $this->book->id)
+            ->get()->keyBy('student_id');
+
+        $this->assertSame(80.0, (float) $nilai[$a]->skor_lkpd);   // (90+80+70)/3
+        $this->assertSame(82.5, (float) $nilai[$b]->skor_lkpd);   // (100+90+80+60)/4
+
+        // Posisi kolom dipertahankan: skor 90 tetap di kolom ke-2.
+        $this->assertSame([null, 90, 80, 70], $nilai[$a]->lkpd_scores);
+        $this->assertSame(80.0, (float) $nilai[$a]->nr_final);
+    }
+
     public function test_autosave_presensi_wizard1_json(): void
     {
         $this->actingAs($this->teacher);

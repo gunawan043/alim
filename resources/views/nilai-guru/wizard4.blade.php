@@ -65,6 +65,7 @@
 
                 <form id="form-nilai" method="POST" action="{{ route('user.schools.guru-mapel.w4.store', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}">
                     @csrf
+                    <input type="hidden" name="formatif_columns" value="{{ json_encode($formatifColumns) }}">
                     @php $autosaveUrl = route('user.schools.guru-mapel.autosave', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]); @endphp
                     <div class="table-responsive tf-scroll mx-3 my-3">
                         <table id="formatif-table" class="table table-bordered table-hover align-middle mb-0 js-tools-table" style="min-width:1500px;">
@@ -129,15 +130,16 @@
                                         @endphp
                                         @for($k = 0; $k < $slots; $k++)
                                             <td class="p-0" style="text-align:center;">
-                                                <input type="number" class="tf-input" data-aspect="{{ $aspect }}"
-                                                       name="formatif[{{ $s->student_id }}][{{ $aspect }}_scores][]"
+                                                <input type="number" class="tf-input" data-aspect="{{ $aspect }}" data-idx="{{ $k }}"
+                                                       name="formatif[{{ $s->student_id }}][{{ $aspect }}_scores][{{ $k }}]"
                                                        value="{{ $scores[$k] ?? '' }}"
                                                        title="{{ $cols[$k] ?? ($k + 1) }}"
                                                        min="0" max="100" placeholder="---"
                                                        style="width:100%;height:28px;border:0;background:transparent;text-align:center;color:var(--bs-body-color);">
                                             </td>
                                         @endfor
-                                        <td class="text-center fw-semibold text-muted tf-avg-cell" data-aspect="{{ $aspect }}" style="width:64px;">
+                                        <td class="text-center fw-semibold text-muted tf-avg-cell" data-aspect="{{ $aspect }}" style="width:64px;"
+                                            title="Rata-rata dari {{ count(array_filter($scores, fn ($v) => is_numeric($v) && trim((string) $v) !== '')) }} kolom terisi (kolom kosong tidak dihitung)">
                                             {{ $avg !== null ? number_format($avg, 2) : '—' }}
                                         </td>
                                     @endforeach
@@ -154,7 +156,7 @@
                     </div>
                     <div class="card-footer border-top-dashed bg-light">
                         <div class="d-flex justify-content-between align-items-center">
-                            <span class="text-muted" style="font-size:.75rem;">Tiap aspek minimal 4 kolom — tambah dengan tombol <i class="ri-add-circle-line"></i> di header aspek &bull; Rata per aspek → NR Final &bull; S6 otomatis tersinkron</span>
+                            <span class="text-muted" style="font-size:.75rem;">Tiap aspek minimal 4 kolom — tambah dengan tombol <i class="ri-add-circle-line"></i> di header aspek &bull; Rata per aspek hanya dari kolom yang terisi &rarr; NR Final &bull; S6 otomatis tersinkron</span>
                             <div class="d-flex align-items-center gap-2">
                                 <span id="save-status" class="text-muted" style="font-size:.8rem;"></span>
                                 <button type="submit" class="btn btn-primary">
@@ -329,11 +331,14 @@
         var avgs = [];
         row.querySelectorAll('.tf-avg-cell').forEach(function (cell) {
             var aspect = cell.getAttribute('data-aspect');
+            // Rata-rata hanya dari kolom yang terisi untuk siswa ini
+            // (santri A 4 kolom → dibagi 4, santri B 3 kolom → dibagi 3).
             var vals = Array.prototype.slice.call(row.querySelectorAll('.tf-input[data-aspect="' + aspect + '"]'))
-                .map(function (i) { return parseFloat(i.value); })
+                .map(function (i) { return i.value.trim() === '' ? NaN : parseFloat(i.value); })
                 .filter(function (v) { return !isNaN(v); });
             var avg = vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : null;
             cell.textContent = avg === null ? '—' : avg.toFixed(2);
+            cell.title = vals.length ? 'Rata-rata dari ' + vals.length + ' kolom terisi' : '';
             if (avg !== null) avgs.push(avg);
         });
         var nrf = row.querySelector('span[id^="nrf-"]');
