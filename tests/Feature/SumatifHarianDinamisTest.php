@@ -1027,7 +1027,6 @@ class SumatifHarianDinamisTest extends TestCase
             ->assertOk()
             ->assertSee('data-name-prefix="formatif[', false)
             ->assertSee('tf-col-add-aspect')
-            // Pembagi seragam kelas = 4 kolom terisi terbanyak (santri ini), dikirim ke tampilan.
             ->assertSee('tf-avg-cell" data-aspect="lkpd" data-divisor="4"', false);
     }
 
@@ -1186,109 +1185,82 @@ class SumatifHarianDinamisTest extends TestCase
         $this->assertSame(83.75, (float) $sumatif->s6);
     }
 
-    public function test_autosave_formatif_pembagi_seragam_kelas(): void
+    public function test_formatif_pembagi_ikut_jumlah_kolom_terisi_santri(): void
     {
         $this->actingAs($this->teacher);
         $a = $this->students[0]->id;
         $b = $this->students[1]->id;
 
-        // Kolom kosong di tengah tetap dihitung sebagai posisi kolom, bukan nilai.
-        $res = $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
+        // Aturan: pembagi = berapa kolom yang terisi. 3 terisi → ÷3, 4 → ÷4.
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
             'type' => 'formatif',
             'formatif_columns' => ['lkpd' => ['1', '2', '3', '4']],
             'formatif' => [
-                $a => ['lkpd_scores' => ['', '90', '80', '70']],   // 3 terisi
-                $b => ['lkpd_scores' => ['100', '90', '80', '60']], // 4 terisi → kelas dibagi 4
+                $a => ['lkpd_scores' => ['90', '80', '70', '']],      // 3 terisi
+                $b => ['lkpd_scores' => ['100', '90', '80', '60']],   // 4 terisi
             ],
-        ]);
-
-        $res->assertOk()->assertJson(['saved' => true]);
+        ])->assertOk()->assertJson(['saved' => true]);
 
         $nilai = \App\Models\NilaiFormatif::where('admin_book_id', $this->book->id)
             ->get()->keyBy('student_id');
 
-        // Pembagi seragam = kolom terisi terbanyak (4), seperti RS di w3.
-        // Santri A: (90+80+70)/4 = 60 (bukan 80).
-        $this->assertSame(60.0, (float) $nilai[$a]->skor_lkpd);
+        $this->assertSame(80.0, (float) $nilai[$a]->skor_lkpd);   // (90+80+70)/3
         $this->assertSame(82.5, (float) $nilai[$b]->skor_lkpd);   // (100+90+80+60)/4
-
-        // Posisi kolom dipertahankan: skor 90 tetap di kolom ke-2.
-        $this->assertSame([null, 90, 80, 70], $nilai[$a]->lkpd_scores);
-        $this->assertSame(60.0, (float) $nilai[$a]->nr_final);
+        $this->assertSame(80.0, (float) $nilai[$a]->nr_final);
+        $this->assertSame(82.5, (float) $nilai[$b]->nr_final);
     }
 
-    public function test_formatif_pembagi_kelas_ikut_menurunkan_santri_yang_kurang_dinilai(): void
+    public function test_formatif_santri_dua_kolom_dibagi_dua_walau_teman_satu_kelas_empat_kolom(): void
     {
         $this->actingAs($this->teacher);
         $a = $this->students[0]->id;
         $b = $this->students[1]->id;
 
-        // Santri A dinilai penuh 4 kolom (semua 100) → pembagi kelas = 4.
         $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
             'type' => 'formatif',
             'formatif' => [
-                $a => ['lkpd_scores' => [100, 100, 100, 100]],
-            ],
-        ])->assertOk();
-
-        // Santri B hanya satu pertemuan (100). Dengan pembagi seragam 4,
-        // B mendapat 25 — bukan 100 seperti bila dibagi jumlah isiannya sendiri.
-        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
-            'type' => 'formatif',
-            'formatif' => [
-                $b => ['lkpd_scores' => [100]],
+                $a => ['lkpd_scores' => [100, 100, 100, 100]],  // 4 kolom
+                $b => ['lkpd_scores' => [100, 100]],            // 2 kolom
             ],
         ])->assertOk();
 
         $nilai = \App\Models\NilaiFormatif::where('admin_book_id', $this->book->id)
             ->get()->keyBy('student_id');
 
-        $this->assertSame(100.0, (float) $nilai[$a]->skor_lkpd);
-        $this->assertSame(25.0, (float) $nilai[$b]->skor_lkpd);
+        $this->assertSame(100.0, (float) $nilai[$a]->skor_lkpd); // /4
+        $this->assertSame(100.0, (float) $nilai[$b]->skor_lkpd); // /2, bukan /4
     }
 
-    public function test_formatif_slot_kosong_tersimpan_tidak_membesarkan_nilai(): void
+    public function test_formatif_slot_kosong_tersimpan_tidak_dihitung_sebagai_kolom(): void
     {
         $this->actingAs($this->teacher);
         $a = $this->students[0]->id;
-        $b = $this->students[1]->id;
 
-        // Data lama: array selalu selebar 4 dengan slot null. Slot kosong itu
-        // BUKAN kolom terisi, jadi pembagi kelas harus 2 — bukan 4.
+        // Data lama menyimpan slot kosong sebagai null.
         \App\Models\NilaiFormatif::create([
             'admin_book_id' => $this->book->id,
             'student_id' => $a,
             'semester' => 'ganjil',
             'academic_year_id' => $this->book->academic_year_id,
-            'skor_lkpd' => 89.5,
+            'skor_lkpd' => 44.75,
             'lkpd_scores' => [84, 95, null, null],
-            'nr_final' => 89.5,
+            'nr_final' => 44.75,
         ]);
 
-        // Santri A dikirim ulang dengan nilai yang sama; slot null tetap ada.
         $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
             'type' => 'formatif',
             'formatif' => [
                 $a => ['lkpd_scores' => ['84', '95', '', '']],
-                $b => ['lkpd_scores' => [100, 100, 100, 100]],
             ],
         ])->assertOk();
 
-        $nilai = \App\Models\NilaiFormatif::where('admin_book_id', $this->book->id)
-            ->get()->keyBy('student_id');
+        $row = \App\Models\NilaiFormatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $a)->first();
 
-        // Pembagi kelas = 4 (kolom terisi terbanyak). A punya 2 nilai → (84+95)/4.
-        $this->assertSame(44.75, (float) $nilai[$a]->skor_lkpd);
-        $this->assertSame(100.0, (float) $nilai[$b]->skor_lkpd);
-
-        // Pembagi tidak pernah lebih kecil dari jumlah nilai santri: nilai ≤ 100.
-        foreach ($nilai as $row) {
-            foreach (['skor_lkpd', 'skor_diskusi', 'skor_kuis', 'skor_antarteman'] as $col) {
-                if ($row->{$col} !== null) {
-                    $this->assertLessThanOrEqual(100, (float) $row->{$col});
-                }
-            }
-        }
+        // Hanya 2 kolom berisi → dibagi 2, bukan 4.
+        $this->assertSame(89.5, (float) $row->skor_lkpd);
+        $this->assertSame(89.5, (float) $row->nr_final);
+        $this->assertLessThanOrEqual(100, (float) $row->skor_lkpd);
     }
 
     public function test_autosave_presensi_wizard1_json(): void

@@ -68,7 +68,7 @@
                     <input type="hidden" name="formatif_columns" value="{{ json_encode($formatifColumns) }}">
                     @php $autosaveUrl = route('user.schools.guru-mapel.autosave', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]); @endphp
                     <div class="table-responsive tf-scroll mx-3 my-3">
-                        <table id="formatif-table" class="table table-bordered table-hover align-middle mb-0 js-tools-table" style="min-width:1500px;">
+                        <table id="formatif-table" class="table table-bordered table-hover align-middle mb-0 js-tools-table" style="min-width:1760px;">
                             <thead class="table-light">
                                 <tr style="font-size:.80rem;">
                                     <th rowspan="2" style="vertical-align:middle;width:40px;min-width:40px;text-align:center;">#</th>
@@ -83,7 +83,7 @@
                                         </th>
                                     @endforeach
                                     <th rowspan="2" style="vertical-align:middle;width:100px;min-width:100px;text-align:center;">NR Final</th>
-                                    <th rowspan="2" style="vertical-align:middle;min-width:60px;text-align:center;">Ket.</th>
+                                    <th rowspan="2" style="vertical-align:middle;width:320px;min-width:320px;text-align:center;">Ket.</th>
                                 </tr>
                                 <tr style="font-size:.75rem;">
                                     @foreach(['lkpd', 'diskusi', 'kuis', 'antarteman'] as $aspectKey)
@@ -126,10 +126,10 @@
                                             $cols = array_values($formatifColumns[$aspect] ?? ['1', '2', '3', '4']);
                                             $slots = max(4, count($cols), count($scores));
                                             $vals = array_map('floatval', $scores);
-                                            // Pembagi seragam per aspek (kolom terisi terbanyak di kelas),
-                                            // tidak pernah lebih kecil dari jumlah nilai santri ini.
-                                            $div = max(1, (int) ($formatifDivisors[$aspect] ?? count($vals)), count($vals));
-                                            $avg = count($vals) > 0 ? round(array_sum($vals) / $div, 2) : null;
+                                            // Pembagi = jumlah kolom yang terisi santri ini.
+                                            // 2 kolom terisi → dibagi 2; 3 kolom terisi → dibagi 3.
+                                            $div = count($vals);
+                                            $avg = $div > 0 ? round(array_sum($vals) / $div, 2) : null;
                                         @endphp
                                         @for($k = 0; $k < $slots; $k++)
                                             <td class="p-0" style="text-align:center;">
@@ -142,14 +142,14 @@
                                             </td>
                                         @endfor
                                         <td class="text-center fw-semibold text-muted tf-avg-cell" data-aspect="{{ $aspect }}" data-divisor="{{ $div }}" style="width:64px;"
-                                            title="Jumlah skor terisi ÷ {{ $div }} kolom (pembagi seragam kelas)">
+                                            title="{{ $div > 0 ? 'Jumlah skor ÷ '.$div.' kolom terisi' : 'Belum ada nilai' }}">
                                             {{ $avg !== null ? number_format($avg, 2) : '—' }}
                                         </td>
                                     @endforeach
                                     <td class="bg-light text-center fw-bold" style="vertical-align:middle;font-style:italic;color:#0d6efd;">
                                         <span id="nrf-{{ $s->student_id }}">{{ $n->nr_final ?? '-' }}</span>
                                     </td>
-                                    <td><input type="text" name="formatif[{{ $s->student_id }}][ket]" value="{{ $n->ket ?? '' }}" placeholder="---" style="width:100%;min-width:50px;text-align:left;background:#f8f9fa00;border:none;"></td>
+                                    <td style="width:320px;min-width:320px;"><input type="text" name="formatif[{{ $s->student_id }}][ket]" value="{{ $n->ket ?? '' }}" placeholder="---" style="width:100%;min-width:300px;text-align:left;background:#f8f9fa00;border:none;"></td>
                                 </tr>
                                 @empty
                                 <tr><td colspan="9" class="text-center text-muted py-3">Belum ada siswa.</td></tr>
@@ -337,10 +337,8 @@
             var vals = Array.prototype.slice.call(row.querySelectorAll('.tf-input[data-aspect="' + aspect + '"]'))
                 .map(function (i) { return i.value.trim() === '' ? NaN : parseFloat(i.value); })
                 .filter(function (v) { return !isNaN(v); });
-            // Pembagi seragam kelas: kolom terisi terbanyak di kelas (rumus RS
-            // Nilai Sumatif Harian), tapi tidak boleh kurang dari jumlah nilai
-            // santri ini — jika kurang, hasilnya akan melebihi 100.
-            var div = Math.max(1, parseInt(cell.getAttribute('data-divisor'), 10) || 1, vals.length);
+            // Pembagi = jumlah kolom terisi milik santri ini (2 terisi ÷2, 3 ÷3).
+            var div = Math.max(1, vals.length);
             var avg = vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / div : null;
             cell.textContent = avg === null ? '—' : avg.toFixed(2);
             if (avg !== null) avgs.push(avg);

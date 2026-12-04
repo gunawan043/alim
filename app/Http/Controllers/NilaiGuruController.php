@@ -1847,11 +1847,7 @@ class NilaiGuruController extends Controller
             'antarteman' => ['1', '2', '3', '4'],
         ], array_filter((array) ($book['adminBook']->formatif_columns ?? []), fn ($v) => is_array($v) && count($v) > 0));
 
-        // Pembagi seragam per aspek (kolom terisi terbanyak di kelas) — sama
-        // dengan yang dipakai server saat menyimpan, agar tampilan tidak beda.
-        $formatifDivisors = $this->formatifDivisors($book['adminBook']->id, $book['adminBook']->semester);
-
-        return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns', 'formatifDivisors'));
+        return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns'));
     }
 
     public function wizard4Store(Request $request, string $userId, string $adminBookId)
@@ -1944,63 +1940,14 @@ class NilaiGuruController extends Controller
     }
 
     /**
-     * Pembagi rata-rata formatif per aspek, seragam satu kelas — mengikuti
-     * pola RS di Nilai Sumatif Harian (SumatifHarianService::rsDivisor):
-     * pembagi = jumlah kolom terisi TERBANYAK di antara santri.
-     * Contoh: ada santri mengisi 4 kolom → semua santri dibagi 4, sehingga
-     * santri yang absen/sedikit dinilai tidak mendapat rata-rata lebih tinggi.
-     *
-     * @return array<string, int>
-     */
-    protected function formatifDivisors(string $adminBookId, string $semester, array $incoming = []): array
-    {
-        $aspects = ['lkpd', 'diskusi', 'kuis', 'antarteman'];
-        $max = array_fill_keys($aspects, 0);
-        $tally = function (array $scores, string $aspect) use (&$max) {
-            $max[$aspect] = max($max[$aspect], count(array_filter(
-                $scores,
-                fn ($v) => $v !== null && $v !== ''
-            )));
-        };
-
-        foreach ($incoming as $data) {
-            if (! is_array($data)) {
-                continue;
-            }
-
-            foreach ($aspects as $aspect) {
-                $tally((array) ($data[$aspect.'_scores'] ?? []), $aspect);
-            }
-        }
-
-        NilaiFormatif::where('admin_book_id', $adminBookId)
-            ->where('semester', $semester)
-            ->get(['lkpd_scores', 'diskusi_scores', 'kuis_scores', 'antarteman_scores'])
-            ->each(function (NilaiFormatif $row) use ($aspects, $tally) {
-                foreach ($aspects as $aspect) {
-                    $tally((array) ($row->{$aspect.'_scores'} ?? []), $aspect);
-                }
-            });
-
-        return array_map(fn ($n) => max(1, $n), $max);
-    }
-
-    /**
      * Simpan baris-baris Penilaian Asesmen Formatif (dipakai store & autosave).
-     * Rata-rata aspek dibagi jumlah kolom terisi terbanyak di kelas (seragam),
-     * sama seperti rumus RS pada Nilai Sumatif Harian.
+     * Rata-rata aspek = jumlah skor ÷ jumlah kolom yang terisi santri itu.
      * Mengembalikan saved_rows untuk respons JSON autosave.
      */
     protected function saveFormatifRows(array $book, array $formatifData): array
     {
         $aspects = ['lkpd', 'diskusi', 'kuis', 'antarteman'];
         $savedRows = [];
-
-        $divisors = $this->formatifDivisors(
-            $book['adminBook']->id,
-            $book['adminBook']->semester,
-            $formatifData
-        );
 
         foreach ($formatifData as $studentId => $data) {
             if (! is_array($data)) {
@@ -2030,8 +1977,12 @@ class NilaiGuruController extends Controller
                     fn ($v) => is_numeric($v) ? (float) $v : null,
                     array_values($raw)
                 ) : $scores;
-                $averages[$aspect] = count($scores) > 0
-                    ? round(array_sum($scores) / $divisors[$aspect], 2)
+                // Pembagi = jumlah kolom yang terisi milik santri ini.
+                // 2 kolom terisi → dibagi 2; 3 kolom terisi → dibagi 3.
+                $divisor = count($scores);
+
+                $averages[$aspect] = $divisor > 0
+                    ? round(array_sum($scores) / $divisor, 2)
                     : null;
             }
 
