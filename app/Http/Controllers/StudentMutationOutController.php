@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
 use App\Events\StudentMutatedOut;
 use App\Models\GtkEmployment;
 use App\Models\School;
@@ -16,7 +17,6 @@ use Carbon\Carbon;
 use Dompdf\Dompdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Pharaonic\Hijri\Hijri;
 
@@ -387,7 +387,7 @@ class StudentMutationOutController extends Controller
      */
     private function approveMutation(StudentMutationOut $mutation): void
     {
-        DB::transaction(function () use ($mutation) {
+        TransaksiKunci::jalankan(function () use ($mutation) {
             $mutation->update([
                 'status' => 'approved',
                 'approved_by' => Auth::id(),

@@ -2,6 +2,7 @@
 
 namespace App\Services\Boarding;
 
+use App\Support\TransaksiKunci;
 use App\Domain\Events\BoardingPermitDecided;
 use App\Domain\Events\BoardingPermitSubmitted;
 use App\Domain\Exceptions\ActivePermitExistsException;
@@ -299,7 +300,7 @@ class LeaveWorkflowService
         // approve() agar status santri, timeline, dan notifikasi tetap sinkron.
         $data['status'] = 'pending';
 
-        $permit = DB::transaction(function () use ($data) {
+        $permit = TransaksiKunci::jalankan(function () use ($data) {
             return DormitoryPermit::create($data);
         });
 
@@ -845,7 +846,7 @@ class LeaveWorkflowService
             );
         }
 
-        return DB::transaction(function () use ($permit, $dormitoryId, $note) {
+        return TransaksiKunci::jalankan(function () use ($permit, $dormitoryId, $note) {
             // 1. Post-approval policy re-evaluation
             $student = $permit->student;
             $policy = $this->resolvePolicy($student, $dormitoryId);
@@ -922,7 +923,7 @@ class LeaveWorkflowService
     {
         $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)->findOrFail($permitId);
 
-        return DB::transaction(function () use ($permit, $note) {
+        return TransaksiKunci::jalankan(function () use ($permit, $note) {
             // Update permit
             $permit->update([
                 'status' => 'rejected',
@@ -960,7 +961,7 @@ class LeaveWorkflowService
         $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)->findOrFail($permitId);
         $student = $permit->student;
 
-        return DB::transaction(function () use ($permit, $student, $actualReturnDatetime) {
+        return TransaksiKunci::jalankan(function () use ($permit, $student, $actualReturnDatetime) {
             $permit->update([
                 'actual_return_datetime' => $actualReturnDatetime,
                 'status' => 'returned',

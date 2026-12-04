@@ -2,13 +2,13 @@
 
 namespace App\Services\Sarpras;
 
+use App\Support\TransaksiKunci;
 use App\Events\Sarpras\SparepartAdjusted;
 use App\Events\Sarpras\SparepartReceived;
 use App\Models\Sparepart;
 use App\Models\SparepartReservation;
 use App\Models\SparepartStockMovement;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 
 class StockManagementService
 {
@@ -17,7 +17,7 @@ class StockManagementService
      */
     public function reserve(Sparepart $part, float $qty, string $refType, string $refId, User $actor): array
     {
-        return DB::transaction(function () use ($part, $qty, $refType, $refId, $actor) {
+        return TransaksiKunci::jalankan(function () use ($part, $qty, $refType, $refId, $actor) {
             $available = $part->available;
             if ($available < $qty) {
                 return ['success' => false, 'error' => 'Insufficient stock'];
@@ -43,7 +43,7 @@ class StockManagementService
      */
     public function consume(Sparepart $part, float $qty, string $refType, string $refId, User $actor): array
     {
-        return DB::transaction(function () use ($part, $qty, $refType, $refId, $actor) {
+        return TransaksiKunci::jalankan(function () use ($part, $qty, $refType, $refId, $actor) {
             $reservations = $part->reservations()
                 ->where('status', 'active')
                 ->where('reference_type', $refType)
@@ -104,7 +104,7 @@ class StockManagementService
      */
     public function receive(int $sparepartId, float $qty, int $warehouseId, ?int $binId, User $actor, string $reason = ''): SparepartStockMovement
     {
-        return DB::transaction(function () use ($sparepartId, $qty, $warehouseId, $binId, $actor, $reason) {
+        return TransaksiKunci::jalankan(function () use ($sparepartId, $qty, $warehouseId, $binId, $actor, $reason) {
             $part = Sparepart::lockForUpdate()->findOrFail($sparepartId);
             $oldStock = $part->stock;
             $part->stock = bcadd((string) $oldStock, (string) $qty, 2);
@@ -141,7 +141,7 @@ class StockManagementService
      */
     public function transfer(int $sparepartId, float $qty, int $fromWarehouseId, int $toWarehouseId, ?int $fromBinId, ?int $toBinId, User $actor): array
     {
-        return DB::transaction(function () use ($sparepartId, $qty, $fromWarehouseId, $toWarehouseId, $fromBinId, $toBinId, $actor) {
+        return TransaksiKunci::jalankan(function () use ($sparepartId, $qty, $fromWarehouseId, $toWarehouseId, $fromBinId, $toBinId, $actor) {
             $part = Sparepart::lockForUpdate()->findOrFail($sparepartId);
 
             $available = $part->available;
@@ -199,7 +199,7 @@ class StockManagementService
      */
     public function adjust(int $sparepartId, float $newStock, User $actor, string $reason = ''): SparepartStockMovement
     {
-        return DB::transaction(function () use ($sparepartId, $newStock, $actor, $reason) {
+        return TransaksiKunci::jalankan(function () use ($sparepartId, $newStock, $actor, $reason) {
             $part = Sparepart::lockForUpdate()->findOrFail($sparepartId);
             $diff = bcsub((string) $newStock, (string) $part->stock, 2);
 

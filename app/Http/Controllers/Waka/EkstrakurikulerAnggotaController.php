@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Waka;
 
+use App\Support\TransaksiKunci;
 use App\Http\Controllers\Controller;
 use App\Models\Ekstrakurikuler;
 use App\Models\EkstrakurikulerAnggota;
 use App\Models\Student;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class EkstrakurikulerAnggotaController extends Controller
 {
@@ -84,7 +84,7 @@ class EkstrakurikulerAnggotaController extends Controller
 
         $baru = $ids->diff($sudah);
 
-        DB::transaction(function () use ($baru, $ekskul, $tanggal, $status, $validated) {
+        TransaksiKunci::jalankan(function () use ($baru, $ekskul, $tanggal, $status, $validated) {
             foreach ($baru as $studentId) {
                 EkstrakurikulerAnggota::create([
                     'ekstrakurikuler_id' => $ekskul->id,

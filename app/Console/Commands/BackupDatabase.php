@@ -56,6 +56,15 @@ class BackupDatabase extends Command
 
             return self::SUCCESS;
         } catch (\Throwable $e) {
+            // Scheduler menjalankan command ini di latar belakang dan hanya
+            // membaca exit code dari proses Artisan, bukan dari hasil kerja
+            // command. Tanpa baris ini, kegagalan (mis. proc_open dimatikan)
+            // tidak meninggalkan jejak sama sekali — pernah terjadi 4 Des 2026:
+            // backup harian mati berhari-hari sementara jadwal tetap "DONE".
+            \Log::error('Backup database gagal', [
+                'driver' => $driver,
+                'message' => $e->getMessage(),
+            ]);
             $this->error('Backup gagal: '.$e->getMessage());
 
             return self::FAILURE;
@@ -190,19 +199,49 @@ class BackupDatabase extends Command
     }
 
     /**
-     * Snapshot SQLite lewat CLI `.backup` — cara yang aman saat database
-     * sedang ditulis (salinan berkas mentah bisa rusak/tidak konsisten).
+     * Snapshot SQLite lewat `VACUUM INTO` (SQLite >= 3.27).
+     *
+     * Tidak memakai CLI `sqlite3` lewat Process karena hosting bersama
+     * menonaktifkan `proc_open` (Hostinger php83) sehingga backup harian
+     * berhenti total sejak 2026-12-04. `SQLite3::backup()` tidak dipakai:
+     * di PHP 8.3 dan 8.5 ia mengembalikan true tetapi menghasilkan berkas
+     * kosong. `VACUUM INTO` menulis salinan konsisten ke berkas baru tanpa
+     * mengganggu pembaca/penulis yang sedang berjalan.
      */
     private function salinLewatBackupApi(string $database, string $target): void
     {
-        $hasil = Process::timeout(300)->run([
-            'sqlite3', $database, '.backup '.$target,
-        ]);
+        if (is_file($target)) {
+            @unlink($target);
+        }
+
+        $db = new \SQLite3($database);
+        $db->busyTimeout(30000);
+
+        try {
+            // Nama berkas dikutip tunggal; sisipkan kutip ganda bila ada.
+            $quoted = str_replace("'", "''", $target);
+            if (! $db->exec("VACUUM INTO '".$quoted."'")) {
+                throw new \RuntimeException('VACUUM INTO gagal: '.$db->lastErrorMsg());
+            }
+        } finally {
+            $db->close();
+        }
 
         clearstatcache(true, $target);
 
-        if (! $hasil->successful() || ! is_file($target) || filesize($target) === 0) {
-            throw new \RuntimeException('sqlite3 .backup gagal: '.trim($hasil->errorOutput().$hasil->output()));
+        if (! is_file($target) || filesize($target) === 0) {
+            throw new \RuntimeException('Berkas snapshot kosong: '.$target);
+        }
+
+        // Pastikan salinan bisa dibaca dan bukan berkas rusak.
+        $check = new \SQLite3($target, SQLITE3_OPEN_READONLY);
+        try {
+            $hasil = $check->querySingle('PRAGMA integrity_check');
+            if ($hasil !== 'ok') {
+                throw new \RuntimeException('Snapshot rusak: '.$hasil);
+            }
+        } finally {
+            $check->close();
         }
     }
 

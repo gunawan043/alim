@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
 use App\Models\AcademicYear;
 use App\Models\AdminPresensiHarian;
 use App\Models\Asset;
@@ -37,7 +38,6 @@ use App\Services\Lab\LabAccess;
 use App\Services\Pdf\DocumentPdfService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -253,7 +253,7 @@ class LabController extends Controller
             'notes' => 'nullable|string|max:2000',
         ]);
 
-        DB::transaction(function () use ($validated, $ctx, $lab, $request) {
+        TransaksiKunci::jalankan(function () use ($validated, $ctx, $lab, $request) {
             $asset = Asset::where('school_id', $ctx['schoolId'])->lockForUpdate()->findOrFail($validated['asset_id']);
             if (! LabItemProfile::where('asset_id', $asset->id)->where('lab_id', $lab->id)->exists()) {
                 throw ValidationException::withMessages(['asset_id' => 'Aset bukan inventaris laboratorium ini.']);
@@ -300,7 +300,7 @@ class LabController extends Controller
             throw ValidationException::withMessages(['quantity' => 'Jumlah keluar melebihi stok batch.']);
         }
 
-        DB::transaction(function () use ($record, $validated, $lab) {
+        TransaksiKunci::jalankan(function () use ($record, $validated, $lab) {
             $record->decrement('quantity', $validated['quantity']);
             $record->asset?->decrement('quantity', $validated['quantity']);
             LabStockMovement::create([
@@ -352,7 +352,7 @@ class LabController extends Controller
             'items.*.inspected_at' => 'nullable|date',
         ]);
 
-        $inspection = DB::transaction(function () use ($validated, $ctx, $lab) {
+        $inspection = TransaksiKunci::jalankan(function () use ($validated, $ctx, $lab) {
             $inspection = LabInspection::create([
                 'lab_id' => $lab->id,
                 'school_id' => $ctx['schoolId'],
@@ -560,7 +560,7 @@ class LabController extends Controller
 
         $crossSchool = $assetItems->contains(fn (array $item) => (string) $item['asset']->school_id !== (string) $ctx['schoolId']);
 
-        DB::transaction(function () use ($validated, $ctx, $lab, $assetItems, $crossSchool) {
+        TransaksiKunci::jalankan(function () use ($validated, $ctx, $lab, $assetItems, $crossSchool) {
             $loan = LabLoan::create([
                 'lab_id' => $lab->id,
                 'school_id' => $ctx['schoolId'],
@@ -648,7 +648,7 @@ class LabController extends Controller
             'items.*.damage_notes' => 'nullable|string|max:1000',
         ]);
 
-        DB::transaction(function () use ($validated, $record, $lab, $ctx) {
+        TransaksiKunci::jalankan(function () use ($validated, $record, $lab, $ctx) {
             foreach ($validated['items'] as $row) {
                 $item = $record->items->firstWhere('id', $row['id']);
                 if (! $item) {
@@ -740,7 +740,7 @@ class LabController extends Controller
             'items.*.unit' => 'nullable|string|max:30',
         ]);
 
-        $activity = DB::transaction(function () use ($validated, $ctx, $lab) {
+        $activity = TransaksiKunci::jalankan(function () use ($validated, $ctx, $lab) {
             $activity = LabActivity::create([
                 'lab_id' => $lab->id,
                 'school_id' => $ctx['schoolId'],
@@ -1059,7 +1059,7 @@ class LabController extends Controller
             'follow_up_person' => 'nullable|string|max:191',
         ]);
 
-        DB::transaction(function () use ($validated, $ctx, $lab) {
+        TransaksiKunci::jalankan(function () use ($validated, $ctx, $lab) {
             $inspection = LabSafetyInspection::create([
                 'lab_id' => $lab->id,
                 'school_id' => $ctx['schoolId'],
@@ -1143,7 +1143,7 @@ class LabController extends Controller
             'referral_reason' => 'nullable|required_if:create_uks_referral,1|string|max:2000',
         ]);
 
-        DB::transaction(function () use ($validated, $ctx, $lab, $request) {
+        TransaksiKunci::jalankan(function () use ($validated, $ctx, $lab, $request) {
             $incidentData = $validated;
             unset($incidentData['create_uks_referral'], $incidentData['facility_name'], $incidentData['facility_type'], $incidentData['urgency'], $incidentData['referral_reason']);
             $incident = LabIncident::create(array_merge($incidentData, [
@@ -1233,7 +1233,7 @@ class LabController extends Controller
             'items.*.notes' => 'nullable|string|max:2000',
         ]);
 
-        DB::transaction(function () use ($validated, $ctx, $lab) {
+        TransaksiKunci::jalankan(function () use ($validated, $ctx, $lab) {
             $disposal = LabDisposal::create([
                 'lab_id' => $lab->id,
                 'school_id' => $ctx['schoolId'],
@@ -1271,7 +1271,7 @@ class LabController extends Controller
         $this->ensureApprove($lab);
         $record = LabDisposal::with('items.asset')->where('lab_id', $lab->id)->findOrFail($disposal);
 
-        DB::transaction(function () use ($record) {
+        TransaksiKunci::jalankan(function () use ($record) {
             foreach ($record->items as $item) {
                 if ($item->asset) {
                     $item->asset->update([

@@ -575,15 +575,43 @@ class InstitutionDecreeController extends Controller
 
     private function _saveMatrixFromJson($decree, $request, $schoolId)
     {
-        $assignments = json_decode((string) $request->input('assignments_json'), true);
-        $tasks = json_decode((string) $request->input('other_tasks_json'), true);
+        // JSON rusak/tidak terkirim WAJIB dibedakan dari daftar kosong yang
+        // memang disengaja. Sebelumnya `json_decode(...)` yang null dijadikan
+        // [] lalu dikirim ke saveMatrix, sehingga satu payload rusak
+        // menghapus seluruh penugasan SK tanpa peringatan.
+        $assignments = $this->decodeJsonList($request->input('assignments_json'), 'assignments_json');
+        $tasks = $this->decodeJsonList($request->input('other_tasks_json'), 'other_tasks_json');
 
         app(InstitutionDecreePayloadService::class)->saveMatrix(
             $decree,
-            is_array($assignments) ? $assignments : [],
-            is_array($tasks) ? $tasks : [],
+            $assignments,
+            $tasks,
             $schoolId
         );
+    }
+
+    /**
+     * Decode payload JSON daftar. Mengembalikan null bila input tidak
+     * dikirim, dan melempar DomainException bila isinya tidak bisa dibaca
+     * (bukan array) — supaya pemanggil tidak memperlakukannya sebagai
+     * "kosongkan semuanya".
+     */
+    private function decodeJsonList(mixed $raw, string $field): ?array
+    {
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+
+        $decoded = json_decode((string) $raw, true);
+
+        if (! is_array($decoded)) {
+            throw new \DomainException(
+                'Isian '.$field.' tidak dapat dibaca sebagai data matriks. '
+                .'Penyimpanan dibatalkan agar isi SK tidak terhapus; muat ulang halaman lalu simpan kembali.'
+            );
+        }
+
+        return $decoded;
     }
 
     /**

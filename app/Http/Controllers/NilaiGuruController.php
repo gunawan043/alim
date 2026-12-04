@@ -32,9 +32,9 @@ use App\Services\TahfidzAccess;
 use App\Services\TahfidzGradebookService;
 use App\Services\TahfidzSubjectResolver;
 use App\Support\NilaiMurniRule;
+use App\Support\TransaksiKunci;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
@@ -376,7 +376,7 @@ class NilaiGuruController extends Controller
         $book = $this->loadAdminBook($userId, $adminBookId, true);
         $semester = $book['adminBook']->semester;
 
-        DB::transaction(function () use ($request, $book, $semester) {
+        TransaksiKunci::jalankan(function () use ($request, $book, $semester) {
             // Tanggal presensi lama tersimpan sebagai DATETIME
             // ('2026-12-01 00:00:00') walau kolomnya date dan model punya cast
             // date. updateOrCreate dengan kunci 'attendance_date' = 'Y-m-d'
@@ -533,7 +533,7 @@ class NilaiGuruController extends Controller
 
         $saved = 0;
 
-        DB::transaction(function () use ($validated, $group, $rosterIds, $memberIds, $request, &$saved) {
+        TransaksiKunci::jalankan(function () use ($validated, $group, $rosterIds, $memberIds, $request, &$saved) {
             foreach ($validated['status'] as $studentId => $status) {
                 if (! in_array($studentId, $rosterIds, true) || ! in_array($studentId, $memberIds, true)) {
                     continue;
@@ -600,7 +600,7 @@ class NilaiGuruController extends Controller
 
         $saved = 0;
 
-        DB::transaction(function () use ($validated, $adminBook, $rosterIds, &$saved) {
+        TransaksiKunci::jalankan(function () use ($validated, $adminBook, $rosterIds, &$saved) {
             // Tanggal tersimpan sebagai datetime, jadi dicocokkan lewat
             // whereDate — updateOrCreate pada kunci mentah akan memicu
             // bentrok unik (admin_book_id, attendance_date).
@@ -1297,7 +1297,7 @@ class NilaiGuruController extends Controller
         $kkm = $this->tahfidzKkmFor($book);
         $saved = 0;
 
-        DB::transaction(function () use ($rows, $roster, $book, $template, $kkm, $calculator, &$saved) {
+        TransaksiKunci::jalankan(function () use ($rows, $roster, $book, $template, $kkm, $calculator, &$saved) {
             foreach ($rows as $studentId => $row) {
                 // Siswa di luar rombel buku ini diabaikan, bukan ditolak massal.
                 if (! $roster->has($studentId)) {

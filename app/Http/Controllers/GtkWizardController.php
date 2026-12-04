@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
 use App\Exports\GtkExport;
 use App\Exports\GtkImportTemplateExport;
 use App\Helpers\JabatanRoleMapper;
@@ -753,7 +754,7 @@ class GtkWizardController extends Controller
 
             $password = $this->defaultPassword($nupy);
 
-            DB::transaction(function () use ($user, $password, $actor) {
+            TransaksiKunci::jalankan(function () use ($user, $password, $actor) {
                 $user->forceFill([
                     'password' => Hash::make($password),
                     'must_change_password' => true,
@@ -3545,7 +3546,7 @@ class GtkWizardController extends Controller
                     }
                 }
 
-                DB::transaction(function () use ($user, $validated) {
+                TransaksiKunci::jalankan(function () use ($user, $validated) {
                     // Employment fields
                     $employmentUpdates = [];
                     if ($validated['status_kepegawaian'] !== null) {

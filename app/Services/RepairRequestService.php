@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
 use App\Models\AuditTrail;
 use App\Models\Notification;
 use App\Models\RepairRequest;
 use App\Models\WorkOrder;
 use App\Services\Sarpras\SarprasNotificationService;
-use Illuminate\Support\Facades\DB;
 
 class RepairRequestService
 {
@@ -56,7 +56,7 @@ class RepairRequestService
 
     public function assignInspector(RepairRequest $rr, string $userId, array $inspectors, int $selectedUserId): RepairRequest
     {
-        return DB::transaction(function () use ($rr, $inspectors, $selectedUserId) {
+        return TransaksiKunci::jalankan(function () use ($rr, $inspectors, $selectedUserId) {
             $rr->update([
                 'status' => RepairRequest::STATUS_VERIFICATION_PENDING,
                 'assigned_to' => $selectedUserId,
@@ -93,7 +93,7 @@ class RepairRequestService
 
     public function submitVerification(RepairRequest $rr, int $userId, array $data): RepairRequest
     {
-        return DB::transaction(function () use ($rr, $userId, $data) {
+        return TransaksiKunci::jalankan(function () use ($rr, $userId, $data) {
             $rr->update([
                 'verification_notes' => $data['notes'] ?? null,
                 'recommended_action' => $data['recommended_action'] ?? null,
@@ -147,7 +147,7 @@ class RepairRequestService
 
     public function approveForRepair(RepairRequest $rr, int $userId = 0): RepairRequest
     {
-        $rr = DB::transaction(function () use ($rr) {
+        $rr = TransaksiKunci::jalankan(function () use ($rr) {
             $rr->update([
                 'status' => RepairRequest::STATUS_EXECUTION_PENDING,
                 'approved_at' => now(),
@@ -251,7 +251,7 @@ class RepairRequestService
 
     public function completeExecution(RepairRequest $rr, string $resultDescription, float $laborCost): RepairRequest
     {
-        return DB::transaction(function () use ($rr, $resultDescription, $laborCost) {
+        return TransaksiKunci::jalankan(function () use ($rr, $resultDescription, $laborCost) {
             $rr->update([
                 'status' => RepairRequest::STATUS_COMPLETED,
                 'result_description' => $resultDescription,

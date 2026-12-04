@@ -2,11 +2,11 @@
 
 namespace App\Models;
 
+use App\Support\TransaksiKunci;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class GtkTransferRequest extends Model
@@ -136,7 +136,7 @@ class GtkTransferRequest extends Model
     // STATUS MANAGEMENT
     public function approve($approverId, $note = null)
     {
-        DB::transaction(function () use ($approverId, $note) {
+        TransaksiKunci::jalankan(function () use ($approverId, $note) {
             $this->status = 'APPROVED';
             $this->approved_by = $approverId;
             $this->approved_at = now();

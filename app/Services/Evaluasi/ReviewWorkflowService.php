@@ -2,6 +2,7 @@
 
 namespace App\Services\Evaluasi;
 
+use App\Support\TransaksiKunci;
 use App\Models\AuditLog;
 use App\Models\PaketSoal;
 use App\Models\PerangkatPembelajaran;
@@ -15,7 +16,6 @@ use App\Services\KurikulumAccess;
 use App\Services\NotificationUniversalService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -47,7 +47,7 @@ class ReviewWorkflowService
             ]);
         }
 
-        return DB::transaction(function () use ($reviewable, $reviewerIds, $submitter) {
+        return TransaksiKunci::jalankan(function () use ($reviewable, $reviewerIds, $submitter) {
             $reviewable->reviewAssignments()->delete();
 
             $assignments = collect();
@@ -81,7 +81,7 @@ class ReviewWorkflowService
             throw ValidationException::withMessages(['reviewer' => 'Pilih minimal satu reviewer.']);
         }
 
-        return DB::transaction(function () use ($reviewable, $reviewerIds, $by) {
+        return TransaksiKunci::jalankan(function () use ($reviewable, $reviewerIds, $by) {
             foreach (array_values(array_unique($reviewerIds)) as $reviewerId) {
                 ReviewAssignment::updateOrCreate(
                     [
@@ -118,7 +118,7 @@ class ReviewWorkflowService
             abort(422, 'Status review tidak valid.');
         }
 
-        DB::transaction(function () use ($assignment, $status, $note, $reviewable, $reviewer) {
+        TransaksiKunci::jalankan(function () use ($assignment, $status, $note, $reviewable, $reviewer) {
             $assignment->update([
                 'status' => $status,
                 'note' => $note,

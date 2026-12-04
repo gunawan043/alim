@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
+use App\Support\TransaksiKunci;
 use App\Models\GradeLevelSubject;
 use App\Models\StudyGroup;
 use App\Models\StudyGroupSubject;
 use App\Models\TeachingAssignment;
 use App\Services\Academic\RombelSubjectProvisioner;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Sumber tunggal sinkronisasi JP mata pelajaran.
@@ -38,7 +38,7 @@ class SubjectHoursSynchronizer
      */
     public function applyStructureHours(string $structureId, int $hours): array
     {
-        return DB::transaction(function () use ($structureId, $hours) {
+        return TransaksiKunci::jalankan(function () use ($structureId, $hours) {
             $row = GradeLevelSubject::query()->find($structureId);
 
             if (! $row) {
@@ -75,7 +75,7 @@ class SubjectHoursSynchronizer
         ?string $academicYearId,
         int $hours,
     ): array {
-        return DB::transaction(function () use ($subjectId, $gradeLevelId, $academicYearId, $hours) {
+        return TransaksiKunci::jalankan(function () use ($subjectId, $gradeLevelId, $academicYearId, $hours) {
             $row = GradeLevelSubject::query()
                 ->where('subject_id', $subjectId)
                 ->where('grade_level_id', $gradeLevelId)

@@ -2,13 +2,13 @@
 
 namespace App\Services\Boarding;
 
+use App\Support\TransaksiKunci;
 use App\Domain\Services\BoardingTimelineService;
 use App\Models\BoardingTimelineEvent;
 use App\Models\DormitoryResident;
 use App\Models\Student;
 use App\Models\StudentBoardingStatus;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -75,7 +75,7 @@ class StudentStatusService
         ?string $changedByUserId = null,
         ?CarbonImmutable $at = null
     ): StudentBoardingStatus {
-        return DB::transaction(function () use (
+        return TransaksiKunci::jalankan(function () use (
             $studentId, $toStatus, $dormitoryId, $roomId, $contextSubjectType,
             $contextSubjectId, $expectedReturnAt, $note, $changedByUserId, $at
         ) {

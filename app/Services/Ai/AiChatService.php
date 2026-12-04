@@ -2,11 +2,11 @@
 
 namespace App\Services\Ai;
 
+use App\Support\TransaksiKunci;
 use App\Models\AiChatConversation;
 use App\Models\AiChatMessage;
 use App\Models\AiUsageLog;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -56,7 +56,7 @@ class AiChatService
             ])->save();
         }
 
-        DB::transaction(function () use ($conversation, $message) {
+        TransaksiKunci::jalankan(function () use ($conversation, $message) {
             $conversation->messages()->create([
                 'role' => 'user',
                 'content' => $message,
@@ -417,7 +417,7 @@ class AiChatService
         $text = $parsed['text'];
         $assistantMessage = null;
 
-        DB::transaction(function () use ($conversation, $message, $clientMessageId, $text, $providerUsed, $usedTools, $blocks, $sources, $usageTotals, $costTotal, $quality, $finishReason, &$assistantMessage) {
+        TransaksiKunci::jalankan(function () use ($conversation, $message, $clientMessageId, $text, $providerUsed, $usedTools, $blocks, $sources, $usageTotals, $costTotal, $quality, $finishReason, &$assistantMessage) {
             $conversation->messages()->create([
                 'client_message_id' => $clientMessageId,
                 'role' => 'user',
@@ -875,7 +875,7 @@ class AiChatService
 
         $assistantMessage = null;
 
-        DB::transaction(function () use ($conversation, $message, $reply, $clientMessageId, &$assistantMessage) {
+        TransaksiKunci::jalankan(function () use ($conversation, $message, $reply, $clientMessageId, &$assistantMessage) {
             $conversation->messages()->create([
                 'client_message_id' => $clientMessageId,
                 'role' => 'user',

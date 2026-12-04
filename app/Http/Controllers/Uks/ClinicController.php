@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Uks;
 
+use App\Support\TransaksiKunci;
 use App\Http\Controllers\Controller;
 use App\Models\FacilityReferral;
 use App\Models\StudentMedicineInventory;
@@ -16,7 +17,6 @@ use App\Services\Uks\UksMode;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 
 /**
  * ClinicController — alur pelayanan klinik UKS:
@@ -171,7 +171,7 @@ class ClinicController extends Controller
 
         $hasPrescription = count($items) > 0;
 
-        DB::transaction(function () use ($patient, $validated, $items, $hasPrescription): void {
+        TransaksiKunci::jalankan(function () use ($patient, $validated, $items, $hasPrescription): void {
             $this->clinic->recordEncounter($patient, $validated, Auth::id(), $hasPrescription);
 
             if ($hasPrescription) {

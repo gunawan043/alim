@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tahfidz;
 
+use App\Support\TransaksiKunci;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\TahfidzGroup;
@@ -11,7 +12,6 @@ use App\Services\TahfidzAccess;
 use App\Services\TahfidzProgressService;
 use App\Services\TahfidzTargetService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class TahfidzTargetController extends Controller
 {
@@ -200,7 +200,7 @@ class TahfidzTargetController extends Controller
 
         $notes = $validated['notes'] ?? null;
 
-        DB::transaction(function () use ($group, $user, $validated, $members, $notes) {
+        TransaksiKunci::jalankan(function () use ($group, $user, $validated, $members, $notes) {
             foreach ($members as $member) {
                 $student = $member->student;
                 if (! $student) {

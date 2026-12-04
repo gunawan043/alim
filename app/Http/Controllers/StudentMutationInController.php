@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TransaksiKunci;
 use App\Events\StudentMutatedIn;
 use App\Models\AcademicYear;
 use App\Models\GtkEmployment;
@@ -18,7 +19,6 @@ use Carbon\Carbon;
 use Dompdf\Dompdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Pharaonic\Hijri\Hijri;
 
@@ -542,7 +542,7 @@ class StudentMutationInController extends Controller
             'status' => 'active',
         ];
 
-        $student = DB::transaction(function () use ($mutation, $studentData) {
+        $student = TransaksiKunci::jalankan(function () use ($mutation, $studentData) {
             if ($mutation->student_id && $mutation->student) {
                 // Perbarui hanya nilai yang terisi — kolom wajib (gender dll.)
                 // tidak boleh tertimpa null dari form mutasi.

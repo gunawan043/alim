@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Uks;
 
+use App\Support\TransaksiKunci;
 use App\Models\AcademicYear;
 use App\Models\FacilityReferral;
 use App\Models\Student;
@@ -25,7 +26,6 @@ use App\Models\UksTreatment;
 use App\Services\AcademicAttendanceSyncService;
 use App\Services\Notifications\GuardianWhatsAppNotifier;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
@@ -153,7 +153,7 @@ final class UksClinicService
      */
     public function register(Student $student, array $data, ?string $schoolId = null, ?string $actorId = null): UksPatient
     {
-        return DB::transaction(function () use ($student, $data, $schoolId, $actorId): UksPatient {
+        return TransaksiKunci::jalankan(function () use ($student, $data, $schoolId, $actorId): UksPatient {
             $schoolId = $data['school_id'] ?? $schoolId ?? $student->school_id;
             $academicYearId = $data['academic_year_id']
                 ?? AcademicYear::query()->where('is_active', true)->value('id');
@@ -227,7 +227,7 @@ final class UksClinicService
      */
     public function recordEncounter(UksPatient $patient, array $data, ?string $actorId = null, bool $hasPrescription = false): UksTreatment
     {
-        return DB::transaction(function () use ($patient, $data, $actorId, $hasPrescription): UksTreatment {
+        return TransaksiKunci::jalankan(function () use ($patient, $data, $actorId, $hasPrescription): UksTreatment {
             $vitals = $this->buildVitals($data, $patient->student?->healthRecord);
             $symptoms = $this->normalizeSymptoms($data['symptoms'] ?? []);
             $disposition = $data['disposition'] ?? null;
@@ -299,7 +299,7 @@ final class UksClinicService
      */
     public function createPrescription(UksPatient $patient, array $data, ?string $actorId = null): UksPrescription
     {
-        return DB::transaction(function () use ($patient, $data, $actorId): UksPrescription {
+        return TransaksiKunci::jalankan(function () use ($patient, $data, $actorId): UksPrescription {
             $items = collect($data['items'] ?? [])
                 ->filter(fn ($item) => ! empty($item['inventory_id']) || ! empty($item['medicine_name']))
                 ->values();
@@ -367,7 +367,7 @@ final class UksClinicService
      */
     public function dispensePrescription(UksPrescription $prescription, array $quantities = [], ?string $actorId = null): UksPrescription
     {
-        return DB::transaction(function () use ($prescription, $quantities, $actorId): UksPrescription {
+        return TransaksiKunci::jalankan(function () use ($prescription, $quantities, $actorId): UksPrescription {
             $prescription->loadMissing(['items.inventory', 'patient.student']);
 
             if ($prescription->status === UksPrescription::STATUS_DISPENSED) {
@@ -512,7 +512,7 @@ final class UksClinicService
      */
     public function createReferral(UksPatient $patient, array $data, ?string $actorId = null): UksReferral
     {
-        return DB::transaction(function () use ($patient, $data, $actorId): UksReferral {
+        return TransaksiKunci::jalankan(function () use ($patient, $data, $actorId): UksReferral {
             $facility = ! empty($data['facility_id'])
                 ? FacilityReferral::query()->find($data['facility_id'])
                 : null;
@@ -579,7 +579,7 @@ final class UksClinicService
 
     public function markReferralReturned(UksReferral $referral, array $data, ?string $actorId = null): UksReferral
     {
-        return DB::transaction(function () use ($referral, $data, $actorId): UksReferral {
+        return TransaksiKunci::jalankan(function () use ($referral, $data, $actorId): UksReferral {
             $referral->update([
                 'status' => UksReferral::STATUS_RETURNED,
                 'returned_at' => now(),
@@ -761,7 +761,7 @@ final class UksClinicService
 
     public function assignBed(UksPatient $patient, string $bedId, ?string $reason = null, ?string $actorId = null): UksBed
     {
-        return DB::transaction(function () use ($patient, $bedId, $reason, $actorId): UksBed {
+        return TransaksiKunci::jalankan(function () use ($patient, $bedId, $reason, $actorId): UksBed {
             $bed = UksBed::query()->findOrFail($bedId);
 
             if (in_array($patient->status, [

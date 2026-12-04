@@ -2,13 +2,13 @@
 
 namespace App\Console\Commands;
 
+use App\Support\TransaksiKunci;
 use App\Models\GtkEmployment;
 use App\Models\GtkWorkUnit;
 use App\Models\StructuralPosition;
 use App\Models\User;
 use App\Models\WorkUnit;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Menyelaraskan satuan kerja dan jabatan GTK pengasuhan/keamanan dengan
@@ -272,7 +272,7 @@ class PerbaikiSatkerAsrama extends Command
         ?GtkEmployment $employment,
         ?string $jenisId = null,
     ): void {
-        DB::transaction(function () use ($user, $unitId, $unitName, $jabatan, $positionId, $unitKey, $employment, $jenisId) {
+        TransaksiKunci::jalankan(function () use ($user, $unitId, $unitName, $jabatan, $positionId, $unitKey, $employment, $jenisId) {
             // Hapus baris satker lain, lalu pastikan satu baris primary di unit target.
             GtkWorkUnit::where('user_id', $user->id)
                 ->where('work_unit_id', '!=', $unitId)

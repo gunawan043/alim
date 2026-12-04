@@ -2,6 +2,7 @@
 
 namespace App\Services\Connect;
 
+use App\Support\TransaksiKunci;
 use App\Domain\Exceptions\QuotaExceededException;
 use App\Exceptions\ApprovalCommandException;
 use App\Models\ApprovalCommand;
@@ -14,7 +15,6 @@ use App\Services\Dormitory\DormitoryAudit;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Penerapan command persetujuan izin dari ALIM Connect.
@@ -156,7 +156,7 @@ class ApprovalCommandService
         Auth::setUser($actor);
 
         try {
-            return DB::transaction(function () use (
+            return TransaksiKunci::jalankan(function () use (
                 $permit, $decision, $days, $actor, $externalIdentity,
                 $commandId, $source, $externalMessageId, $messageText, $note, $payloadHash,
                 $idempotencyKey, $apiVersion

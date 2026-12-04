@@ -131,6 +131,15 @@ class Kernel extends ConsoleKernel
                 ->runInBackground()
         );
 
+        // Backup yang gagal tidak membuat jadwal gagal, jadi periksa
+        // kesegaran berkas terbaru secara terpisah (4 Des 2026 backup mati
+        // berhari-hari tanpa peringatan karena proc_open dinonaktifkan).
+        \App\Support\ScheduledReport::emailIfConfigured(
+            $schedule->command('app:backup:check --max-age-hours=30')
+                ->dailyAt('06:30')
+                ->withoutOverlapping()
+        );
+
         // Retensi PDP data asrama: anonimkan data lama & bersihkan audit QR.
         $schedule->command('dormitory:purge-retention')
             ->monthlyOn(1, '03:30')
