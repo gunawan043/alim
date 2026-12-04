@@ -330,16 +330,33 @@
         return vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
     }
 
-    function refreshRow(row) {
+    // Pembagi satu aspek = kolom terisi terbanyak di antara SEMUA santri,
+    // dihitung ulang dari isian di layar. Jadi saat satu santri menambah
+    // kolom, pembagi seluruh kelas langsung ikut naik tanpa perlu refresh.
+    function aspectDivisor(aspect) {
+        var max = 0;
+        document.querySelectorAll('#form-nilai tbody tr[data-student]').forEach(function (row) {
+            var filled = Array.prototype.slice
+                .call(row.querySelectorAll('.tf-input[data-aspect="' + aspect + '"]'))
+                .filter(function (i) { return i.value.trim() !== '' && !isNaN(parseFloat(i.value)); })
+                .length;
+            if (filled > max) max = filled;
+        });
+        return Math.max(1, max);
+    }
+
+    function refreshRow(row, divisors) {
         var avgs = [];
         row.querySelectorAll('.tf-avg-cell').forEach(function (cell) {
             var aspect = cell.getAttribute('data-aspect');
             var vals = Array.prototype.slice.call(row.querySelectorAll('.tf-input[data-aspect="' + aspect + '"]'))
                 .map(function (i) { return i.value.trim() === '' ? NaN : parseFloat(i.value); })
                 .filter(function (v) { return !isNaN(v); });
-            // Pembagi per aspek yang sama untuk semua santri.
-            var div = Math.max(1, parseInt(cell.getAttribute('data-divisor'), 10) || 1);
+            // Pembagi sama untuk semua santri, tidak boleh lebih kecil dari
+            // jumlah nilai santri ini (nilai maksimal 100).
+            var div = Math.max(1, divisors[aspect] || 1, vals.length);
             var avg = vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / div : null;
+            cell.setAttribute('data-divisor', div);
             cell.textContent = avg === null ? '—' : avg.toFixed(2);
             if (avg !== null) avgs.push(avg);
         });
@@ -351,10 +368,21 @@
         }
     }
 
-    document.querySelectorAll('#form-nilai tbody tr[data-student]').forEach(function (row) {
-        refreshRow(row);
-        row.addEventListener('input', function () { refreshRow(row); });
+    // Hitung ulang seluruh tabel: pembagi aspek bisa berubah karena satu baris.
+    function refreshAll() {
+        var divisors = {};
+        ['lkpd', 'diskusi', 'kuis', 'antarteman'].forEach(function (a) {
+            divisors[a] = aspectDivisor(a);
+        });
+        document.querySelectorAll('#form-nilai tbody tr[data-student]').forEach(function (row) {
+            refreshRow(row, divisors);
+        });
+    }
 
+    refreshAll();
+
+    document.querySelectorAll('#form-nilai tbody tr[data-student]').forEach(function (row) {
+        row.addEventListener('input', refreshAll);
     });
 })();
 </script>
