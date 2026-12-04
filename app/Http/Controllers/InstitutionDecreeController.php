@@ -316,7 +316,7 @@ class InstitutionDecreeController extends Controller
                     ])->values()->all())
                     ->merge($otherRows->where('teacher_id', $teacher->id)->map(fn ($row) => [
                         'name' => $row->additionalTaskType?->nama ?? $row->task_name,
-                        'hours' => $row->hoursTampil($showTaskHourMap),
+                        'hours' => $showHours->hoursTampil($row, $showTaskHourMap),
                         'code' => $row->additionalTaskType?->kode ?? $row->task_code,
                         'study_group_id' => $row->study_group_id,
                         'rombel' => $row->studyGroup?->name,
