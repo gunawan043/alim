@@ -1268,6 +1268,11 @@ class SystemSettingController extends Controller
         }
 
         $target = $validated['test_email_to'] ?? $user->email;
+
+        if (($masalah = $this->masalahTujuanEmail($target)) !== null) {
+            return redirect()->back()->with('error', $masalah);
+        }
+
         app(SystemMailSettingsService::class)->apply();
 
         try {
@@ -1281,12 +1286,15 @@ class SystemSettingController extends Controller
         } catch (\Throwable $e) {
             Log::warning('Gagal mengirim email tes', [
                 'user_id' => $user->id,
+                'target' => $target,
                 'error' => $e->getMessage(),
             ]);
 
             return redirect()->back()->with(
                 'error',
-                'Gagal mengirim email tes: '.$e->getMessage().' Periksa MAIL_MAILER, MAIL_HOST, MAIL_USERNAME, dan MAIL_PASSWORD.'
+                'Gagal mengirim email tes ke '.$target.".\n\n"
+                .'Penyebab: '.$e->getMessage()."\n\n"
+                .'Periksa MAIL_HOST, MAIL_PORT, MAIL_ENCRYPTION, MAIL_USERNAME, dan MAIL_PASSWORD.'
             );
         }
 
@@ -1301,6 +1309,44 @@ class SystemSettingController extends Controller
             'success',
             'Email tes dikirim ke '.$target.'. Periksa inbox/spam. Jika tidak masuk, periksa konfigurasi MAIL_*.'
         );
+    }
+
+    /**
+     * Periksa tujuan uji email sebelum dikirim.
+     *
+     * SMTP menerima alamat apa pun pada RCPT TO, jadi alamat di domain yang
+     * tidak punya MX tetap "berhasil" terkirim tetapi tidak pernah sampai ke
+     * mana pun. Pada 2026-12-04 superadmin@alim.abuhurairah.id dipakai sebagai
+     * tujuan; subdomain alim.abuhurairah.id hanya punya A record tanpa MX,
+     * sehingga email hilang tanpa jejak dan tombol terasa tidak berpengaruh.
+     */
+    private function masalahTujuanEmail(string $target): ?string
+    {
+        $domain = strtolower((string) substr(strrchr($target, '@') ?: '', 1));
+
+        if ($domain === '') {
+            return 'Alamat tujuan tidak valid: '.$target;
+        }
+
+        $punyaMx = function (string $host): bool {
+            if ($host === '') {
+                return false;
+            }
+
+            $records = @dns_get_record($host, DNS_MX);
+
+            return is_array($records) && $records !== [];
+        };
+
+        // Cek domain dan induknya: subdomain tanpa MX tidak mewarisi MX induk.
+        if (! $punyaMx($domain)) {
+            return 'Email tes tidak dikirim: domain '.$domain.' belum memiliki MX record sehingga alamat ini '
+                .'tidak dapat menerima email. Gunakan alamat di domain yang punya mailbox (mis. @'
+                .(config('mail.from.address') ? (string) substr(strrchr((string) config('mail.from.address'), '@') ?: '', 1) : 'abuhurairah.id')
+                .') atau tambahkan MX untuk subdomain tersebut.';
+        }
+
+        return null;
     }
 
     public function testGoogleDrive(Request $request)

@@ -14,6 +14,28 @@
         </div>
     @endif
 
+    {{-- Tanpa blok ini, kegagalan (alamat tak valid, validasi, atau SMTP
+         menolak) kembali ke halaman tanpa penjelasan — persis gejala
+         "tombol Test Email tidak berpengaruh". --}}
+    @if(session('error'))
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            {!! nl2br(e(session('error'))) !!}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+
+    @if($errors->any())
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <strong>Pengaturan belum disimpan.</strong> Periksa isian berikut:
+            <ul class="mb-0 mt-1">
+                @foreach($errors->all() as $pesan)
+                    <li>{{ $pesan }}</li>
+                @endforeach
+            </ul>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+
     <div class="row">
         <div class="col-lg-12">
             <div class="card">
