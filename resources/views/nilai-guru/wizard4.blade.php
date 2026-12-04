@@ -127,8 +127,8 @@
                                             $slots = max(4, count($cols), count($scores));
                                             $vals = array_map('floatval', $scores);
                                             // Pembagi seragam per aspek (kolom terisi terbanyak di kelas),
-                                            // sama dengan rumus RS di Nilai Sumatif Harian.
-                                            $div = max(1, (int) ($formatifDivisors[$aspect] ?? count($vals)));
+                                            // tidak pernah lebih kecil dari jumlah nilai santri ini.
+                                            $div = max(1, (int) ($formatifDivisors[$aspect] ?? count($vals)), count($vals));
                                             $avg = count($vals) > 0 ? round(array_sum($vals) / $div, 2) : null;
                                         @endphp
                                         @for($k = 0; $k < $slots; $k++)
@@ -338,8 +338,9 @@
                 .map(function (i) { return i.value.trim() === '' ? NaN : parseFloat(i.value); })
                 .filter(function (v) { return !isNaN(v); });
             // Pembagi seragam kelas: kolom terisi terbanyak di kelas (rumus RS
-            // Nilai Sumatif Harian), bukan jumlah kolom yang diisi santri ini.
-            var div = parseInt(cell.getAttribute('data-divisor'), 10) || 1;
+            // Nilai Sumatif Harian), tapi tidak boleh kurang dari jumlah nilai
+            // santri ini — jika kurang, hasilnya akan melebihi 100.
+            var div = Math.max(1, parseInt(cell.getAttribute('data-divisor'), 10) || 1, vals.length);
             var avg = vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / div : null;
             cell.textContent = avg === null ? '—' : avg.toFixed(2);
             if (avg !== null) avgs.push(avg);

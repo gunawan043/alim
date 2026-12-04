@@ -8,6 +8,7 @@ use App\Models\AdminJurnalPembelajaran;
 use App\Models\AdminPresensiMapel;
 use App\Models\AdminPresensiSiswa;
 use App\Models\AlurTujuanPembelajaran;
+use App\Models\NilaiBookBackup;
 use App\Models\NilaiFormatif;
 use App\Models\NilaiSumatif;
 use App\Models\PaketSoal;
@@ -26,6 +27,7 @@ use App\Models\TeachingAssignment;
 use App\Models\TujuanPembelajaran;
 use App\Services\CoordinatorGradebookService;
 use App\Services\GuardianGradeColumnService;
+use App\Services\NilaiBookBackupService;
 use App\Services\NilaiPublishNotificationService;
 use App\Services\SumatifHarianService;
 use App\Services\SumatifKomponenService;
@@ -1443,6 +1445,8 @@ class NilaiGuruController extends Controller
 
         abort_if($book['adminBook']->isPublished() && ! $book['adminBook']->auto_publish, 403, 'Nilai buku ini sudah dipublikasikan ke wali. Batalkan publikasi terlebih dahulu.');
 
+        $this->catatCadanganSebelum($book['adminBook']);
+
         $request->validate([
             'columns' => 'required|array|min:1',
             'columns.*.id' => 'required|string|max:64',
@@ -1453,6 +1457,10 @@ class NilaiGuruController extends Controller
             $book['adminBook'],
             $request->input('columns', [])
         );
+
+        // Menghapus kolom membuang nilainya dari semua siswa: catat sesudahnya
+        // agar isi sebelum penghapusan bisa dikembalikan.
+        $this->catatCadanganSesudah($book['adminBook']);
 
         return response()->json([
             'success' => true,
@@ -1471,6 +1479,8 @@ class NilaiGuruController extends Controller
 
         abort_if($book['adminBook']->isPublished() && ! $book['adminBook']->auto_publish, 403, 'Nilai buku ini sudah dipublikasikan ke wali. Batalkan publikasi terlebih dahulu.');
 
+        $this->catatCadanganSebelum($book['adminBook']);
+
         $validated = $request->validate([
             'jenis' => 'required|in:sts,sas',
             'columns' => 'nullable|array',
@@ -1483,6 +1493,8 @@ class NilaiGuruController extends Controller
             $validated['jenis'],
             $validated['columns'] ?? [],
         );
+
+        $this->catatCadanganSesudah($book['adminBook']);
 
         return response()->json([
             'success' => true,
@@ -1569,11 +1581,22 @@ class NilaiGuruController extends Controller
 
         abort_if($book['adminBook']->isPublished() && ! $book['adminBook']->auto_publish, 403, 'Nilai buku ini sudah dipublikasikan ke wali. Batalkan publikasi terlebih dahulu.');
 
+        $this->catatCadanganSebelum($book['adminBook']);
+
         // Format tahfidz menyimpan ke buku halaqah, bukan nilai_sumatif.
         if ($this->isTahfidzBook($book['adminBook'])) {
-            return $this->wizard3StoreTahfidz($request, $userId, $book);
+            $response = $this->wizard3StoreTahfidz($request, $userId, $book);
+        } else {
+            $response = $this->simpanSumatif($request, $userId, $book);
         }
 
+        $this->catatCadanganSesudah($book['adminBook']);
+
+        return $response;
+    }
+
+    private function simpanSumatif(Request $request, string $userId, array $book)
+    {
         $request->validate([
             'sumatif' => 'required|array',
             'sumatif.*.sh' => 'nullable|array',
@@ -1750,6 +1773,8 @@ class NilaiGuruController extends Controller
             return response()->json(['success' => false, 'message' => 'Total bobot harus 100%'], 422);
         }
 
+        $this->catatCadanganSebelum($book['adminBook']);
+
         $book['adminBook']->update([
             'nr_final_weight_rs' => (float) $validated['nr_final_weight_rs'],
             'nr_final_weight_sts' => (float) $validated['nr_final_weight_sts'],
@@ -1765,6 +1790,8 @@ class NilaiGuruController extends Controller
                 (float) $validated['nr_final_weight_sas'],
             );
         }
+
+        $this->catatCadanganSesudah($book['adminBook']);
 
         return response()->json([
             'success' => true,
@@ -1835,6 +1862,8 @@ class NilaiGuruController extends Controller
 
         abort_if($book['adminBook']->isPublished() && ! $book['adminBook']->auto_publish, 403, 'Nilai buku ini sudah dipublikasikan ke wali. Batalkan publikasi terlebih dahulu.');
 
+        $this->catatCadanganSebelum($book['adminBook']);
+
         $request->validate([
             'formatif' => 'required|array',
             'formatif.*.skor_lkpd' => 'nullable|numeric|min:0|max:100',
@@ -1852,6 +1881,7 @@ class NilaiGuruController extends Controller
         ]);
 
         $this->saveFormatifRows($book, $this->orderedFormatifInput($request));
+        $this->catatCadanganSesudah($book['adminBook']);
         $this->autoPublishBook($book['adminBook']);
 
         return redirect()->back()->with('success', 'Nilai Formatif berhasil disimpan.');
@@ -2139,6 +2169,8 @@ class NilaiGuruController extends Controller
             'penghargaan.*.keaktifan' => 'nullable|integer|min:0|max:100',
         ]);
 
+        $this->catatCadanganSebelum($book['adminBook']);
+
         foreach ($request->penghargaan as $studentId => $data) {
             $scores = collect(['jujur', 'disiplin', 'peduli', 'adab', 'kehadiran', 'keaktifan'])
                 ->map(fn ($k) => $data[$k] ?? null)
@@ -2167,6 +2199,7 @@ class NilaiGuruController extends Controller
             );
         }
 
+        $this->catatCadanganSesudah($book['adminBook']);
         $this->autoPublishBook($book['adminBook']);
 
         return redirect()->back()->with('success', 'Penghargaan Akademik berhasil disimpan.');
@@ -2248,6 +2281,10 @@ class NilaiGuruController extends Controller
             'type' => $request->input('type'),
             'sumatif' => $data['sumatif'] ?? null,
         ]);
+
+        // Cadangan "sebelum" dicatat lebih dulu: autosave adalah jalur tulis
+        // utama, dan sel yang tidak dikirim akan ditulis kosong.
+        $this->catatCadanganSebelum($book['adminBook']);
 
         try {
             switch ($request->input('type')) {
@@ -2445,9 +2482,120 @@ class NilaiGuruController extends Controller
                     return response()->json(['saved' => false, 'error' => 'Unknown type'], 400);
             }
         } finally {
+            if ($saved) {
+                $this->catatCadanganSesudah($book['adminBook']);
+            }
+
             if ($saved && $shouldAutoPublish) {
                 $this->autoPublishBook($book['adminBook']);
             }
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    // CADANGAN NILAI
+    // ══════════════════════════════════════════════════════════════════
+
+    /**
+     * Daftar cadangan isi buku nilai. Baca saja: pengampu dan koordinator
+     * rumpun (lewat ?guru=) boleh melihat, seperti halaman wizard.
+     */
+    public function backups(Request $request, string $userId, string $adminBookId)
+    {
+        $guruId = $this->guruKoordinator($request);
+        $this->assertBolehBacaBuku($userId, $guruId);
+        $book = $this->loadAdminBook($userId, $adminBookId, false, $guruId);
+
+        $backups = NilaiBookBackup::with('creator:id,name')
+            ->where('admin_book_id', $book['adminBook']->id)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(60)
+            ->get();
+
+        return view('nilai-guru.cadangan', [
+            'userId' => $userId,
+            'book' => $book['adminBook'],
+            'backups' => $backups,
+            'guruKoordinator' => $guruId,
+        ]);
+    }
+
+    /**
+     * Pulihkan isi buku dari cadangan. Hanya pengampu buku yang boleh —
+     * koordinator rumpun hanya membaca.
+     */
+    public function restoreBackup(Request $request, string $userId, string $adminBookId, string $backupId)
+    {
+        $book = $this->loadAdminBook($userId, $adminBookId, true);
+        $backup = NilaiBookBackup::where('admin_book_id', $book['adminBook']->id)->findOrFail($backupId);
+
+        try {
+            $result = app(NilaiBookBackupService::class)->restore($book['adminBook'], $backup);
+
+            Log::info('Nilai buku dipulihkan dari cadangan', [
+                'admin_book_id' => $book['adminBook']->id,
+                'backup_id' => $backup->id,
+                'backup_created_at' => optional($backup->created_at)->toIso8601String(),
+                'user_id' => auth()->id(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Nilai book restore failed', [
+                'admin_book_id' => $book['adminBook']->id,
+                'backup_id' => $backupId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', TransaksiKunci::pesanGagal($e, 'memulihkan cadangan nilai'));
+        }
+
+        return redirect()->route('user.schools.guru-mapel.cadangan', [
+            'userId' => $userId,
+            'adminBookId' => $book['adminBook']->id,
+        ])->with('success', sprintf(
+            'Cadangan dipulihkan: %d baris sumatif, %d baris formatif, %d baris tahfidz.',
+            $result['sumatif'],
+            $result['formatif'],
+            $result['tahfidz'],
+        ));
+    }
+
+    private function catatLogPulihkan(TeacherAdminBook $book, NilaiBookBackup $backup): void
+    {
+        Log::info('Nilai buku dipulihkan dari cadangan', [
+            'admin_book_id' => $book->id,
+            'backup_id' => $backup->id,
+            'backup_created_at' => optional($backup->created_at)->toIso8601String(),
+            'user_id' => auth()->id(),
+        ]);
+    }
+
+    /** Cadangan isi buku sesaat sebelum nilai diubah. */
+    private function catatCadanganSebelum(TeacherAdminBook $book): void
+    {
+        $this->catatCadangan($book, 'sebelum-perubahan');
+    }
+
+    /** Cadangan isi buku sesudah nilai diubah. */
+    private function catatCadanganSesudah(TeacherAdminBook $book): void
+    {
+        $this->catatCadangan($book->fresh(), 'setelah-perubahan');
+    }
+
+    /**
+     * Kegagalan membuat cadangan tidak boleh menggagalkan penyimpanan nilai,
+     * tetapi dicatat agar bisa ditelusuri.
+     */
+    private function catatCadangan(TeacherAdminBook $book, string $source): void
+    {
+        try {
+            app(NilaiBookBackupService::class)->storeIfChanged($book, $source);
+        } catch (\Throwable $e) {
+            Log::warning('Cadangan nilai gagal dibuat', [
+                'admin_book_id' => $book->id,
+                'source' => $source,
+                'error' => $e->getMessage(),
+            ]);
         }
     }
 

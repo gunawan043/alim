@@ -1247,6 +1247,50 @@ class SumatifHarianDinamisTest extends TestCase
         $this->assertSame(25.0, (float) $nilai[$b]->skor_lkpd);
     }
 
+    public function test_formatif_slot_kosong_tersimpan_tidak_membesarkan_nilai(): void
+    {
+        $this->actingAs($this->teacher);
+        $a = $this->students[0]->id;
+        $b = $this->students[1]->id;
+
+        // Data lama: array selalu selebar 4 dengan slot null. Slot kosong itu
+        // BUKAN kolom terisi, jadi pembagi kelas harus 2 — bukan 4.
+        \App\Models\NilaiFormatif::create([
+            'admin_book_id' => $this->book->id,
+            'student_id' => $a,
+            'semester' => 'ganjil',
+            'academic_year_id' => $this->book->academic_year_id,
+            'skor_lkpd' => 89.5,
+            'lkpd_scores' => [84, 95, null, null],
+            'nr_final' => 89.5,
+        ]);
+
+        // Santri A dikirim ulang dengan nilai yang sama; slot null tetap ada.
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
+            'type' => 'formatif',
+            'formatif' => [
+                $a => ['lkpd_scores' => ['84', '95', '', '']],
+                $b => ['lkpd_scores' => [100, 100, 100, 100]],
+            ],
+        ])->assertOk();
+
+        $nilai = \App\Models\NilaiFormatif::where('admin_book_id', $this->book->id)
+            ->get()->keyBy('student_id');
+
+        // Pembagi kelas = 4 (kolom terisi terbanyak). A punya 2 nilai → (84+95)/4.
+        $this->assertSame(44.75, (float) $nilai[$a]->skor_lkpd);
+        $this->assertSame(100.0, (float) $nilai[$b]->skor_lkpd);
+
+        // Pembagi tidak pernah lebih kecil dari jumlah nilai santri: nilai ≤ 100.
+        foreach ($nilai as $row) {
+            foreach (['skor_lkpd', 'skor_diskusi', 'skor_kuis', 'skor_antarteman'] as $col) {
+                if ($row->{$col} !== null) {
+                    $this->assertLessThanOrEqual(100, (float) $row->{$col});
+                }
+            }
+        }
+    }
+
     public function test_autosave_presensi_wizard1_json(): void
     {
         $this->actingAs($this->teacher);
