@@ -157,22 +157,15 @@ class TeacherAdminBook extends Model
     }
 
     /**
-     * Batas data "Menu Guru": buku milik guru ini ditambah buku pada konteks
-     * mengajar yang sama (co-teacher), karena satu konteks mapel+rombel+TA
-     * hanya punya satu buku.
+     * Buku milik guru untuk workspace pribadi (Buku Nilai).
      *
-     * Aturan kepemilikan, berurutan:
-     *  1. Konteks harus punya penugasan (SK), tidak peduli statusnya — SK
-     *     semester/tahun lalu sering berstatus non-aktif, dan penugasan bisa
-     *     saja sudah dihapus saat SK-nya dihapus.
-     *  2. Konteks yang MASIH punya penugasan hanya boleh dibuka lewat SK
-     *     aktif. Ini yang menyaring buku sisa sinkronisasi lama (mis. mapel
-     *     tanpa guru yang dulu dijatuhkan ke wali kelas).
-     *  3. Konteks tanpa penugasan sama sekali dianggap arsip: buku tetap
-     *     terbuka bagi guru yang tercatat di bukunya.
+     * Sumber kebenaran adalah SK penugasan yang aktif: buku hanya tampil bila
+     * mapel + rombel + tahun ajaran-nya tercantum di penugasan guru. Buku sisa
+     * SK lama disembunyikan, tetapi datanya tidak dihapus — bila SK kembali
+     * mencantumkan konteks itu, bukunya muncul lagi beserta nilainya.
      *
-     * Dipakai bersama oleh Buku Nilai dan Jurnal agar aturannya tidak
-     * bercabang antar halaman.
+     * Tanpa penugasan sama sekali, semua buku yang tercatat atas namanya
+     * tetap tampil agar riwayat tidak hilang.
      */
     public function scopeForTeacherWorkspace($query, ?string $teacherId = null)
     {
@@ -180,29 +173,20 @@ class TeacherAdminBook extends Model
 
         $assigned = TeachingAssignment::query()
             ->where('teacher_id', $teacherId)
-            ->get(['subject_id', 'study_group_id', 'academic_year_id', 'status']);
+            ->where('status', 'active')
+            ->get(['subject_id', 'study_group_id', 'academic_year_id']);
 
-        $sameContext = fn ($x, $c) => $x
-            ->where('subject_id', $c->subject_id)
-            ->where('study_group_id', $c->study_group_id)
-            ->where('academic_year_id', $c->academic_year_id);
+        if ($assigned->isEmpty()) {
+            return $query->where('teacher_id', $teacherId);
+        }
 
-        return $query->where(function ($qq) use ($assigned, $sameContext, $teacherId) {
+        return $query->where(function ($qq) use ($assigned) {
             foreach ($assigned as $c) {
-                $qq->orWhere(fn ($x) => $sameContext($x, $c));
+                $qq->orWhere(fn ($x) => $x
+                    ->where('subject_id', $c->subject_id)
+                    ->where('study_group_id', $c->study_group_id)
+                    ->where('academic_year_id', $c->academic_year_id));
             }
-
-            // Konteks tanpa penugasan sama sekali = arsip. Buku tetap terbuka
-            // bagi guru yang tercatat di bukunya, supaya riwayat tidak hilang
-            // saat SK-nya dihapus.
-            $qq->orWhere(function ($x) use ($teacherId, $assigned, $sameContext) {
-                $x->where('teacher_id', $teacherId)
-                    ->whereNot(function ($n) use ($assigned, $sameContext) {
-                        foreach ($assigned as $c) {
-                            $n->orWhere(fn ($y) => $sameContext($y, $c));
-                        }
-                    });
-            });
         });
     }
 

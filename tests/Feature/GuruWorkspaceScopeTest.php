@@ -194,6 +194,63 @@ class GuruWorkspaceScopeTest extends TestCase
         $response->assertDontSee('Fisika');
     }
 
+    public function test_buku_yang_tidak_tercantum_di_sk_tidak_tampil_tapi_data_tetap_ada(): void
+    {
+        // Buku sisa sinkronisasi lama: atas nama guru, tetapi rombel-nya tidak
+        // ada di SK aktif. Harus disembunyikan dari "Nilai Saya".
+        $sisa = TeacherAdminBook::create([
+            'teacher_id' => $this->waka->id,
+            'subject_id' => $this->math->id,
+            'study_group_id' => $this->groupB->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'school_id' => $this->school->id,
+            'is_active' => true,
+        ]);
+
+        $response = $this->actingAs($this->waka)
+            ->get('/'.$this->waka->id.'/schools/guru-mapel');
+
+        $response->assertOk();
+        // Daftar buku hanya memuat rombel SK.
+
+        // Buku tidak dihapus: data tetap aman bila SK mencantumkannya lagi.
+        $this->assertDatabaseHas('teacher_admin_books', ['id' => $sisa->id]);
+
+        $kelasBuku = TeacherAdminBook::forTeacherWorkspace($this->waka->id)
+            ->where('academic_year_id', $this->ay->id)
+            ->pluck('study_group_id')->unique()->values()->all();
+        $this->assertContains($this->groupA->id, $kelasBuku);
+        $this->assertNotContains($this->groupB->id, $kelasBuku);
+    }
+
+    /**
+     * Scope "Nilai Saya" harus sama persis dengan SK: himpunan mapel+rombel
+     * dari penugasan aktif berstatus active, dan tidak pernah melebar ke
+     * buku konteks lain.
+     */
+    public function test_scope_nilai_saya_sama_dengan_sk_aktif(): void
+    {
+        $kelasSk = TeachingAssignment::query()
+            ->where('teacher_id', $this->waka->id)
+            ->where('status', 'active')
+            ->pluck('study_group_id')
+            ->unique()
+            ->values()
+            ->all();
+
+        $kelasBuku = TeacherAdminBook::forTeacherWorkspace($this->waka->id)
+            ->where('academic_year_id', $this->ay->id)
+            ->pluck('study_group_id')
+            ->unique()
+            ->values()
+            ->all();
+
+        sort($kelasSk);
+        sort($kelasBuku);
+        $this->assertSame($kelasSk, $kelasBuku);
+    }
+
     public function test_jurnal_menu_guru_hanya_menampilkan_buku_sendiri(): void
     {
         $response = $this->actingAs($this->waka)
