@@ -1847,7 +1847,11 @@ class NilaiGuruController extends Controller
             'antarteman' => ['1', '2', '3', '4'],
         ], array_filter((array) ($book['adminBook']->formatif_columns ?? []), fn ($v) => is_array($v) && count($v) > 0));
 
-        return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns'));
+        // Satu pembagi untuk SEMUA santri: kolom terisi terbanyak di kelas.
+        // Tampilan dan penyimpanan memakai angka yang sama.
+        $formatifDivisor = $this->formatifClassDivisor($book['adminBook']->id, $book['adminBook']->semester);
+
+        return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns', 'formatifDivisor'));
     }
 
     public function wizard4Store(Request $request, string $userId, string $adminBookId)
@@ -1940,14 +1944,59 @@ class NilaiGuruController extends Controller
     }
 
     /**
+     * Satu pembagi untuk seluruh santri satu buku: jumlah kolom terisi
+     * TERBANYAK di kelas. Jika satu santri mengisi 3 kolom, semua santri
+     * dibagi 3. Kolom kosong (null) tidak dihitung.
+     *
+     * @param  array<int, array<string, mixed>>  $incoming  data yang sedang dikirim (ikut dihitung)
+     */
+    protected function formatifClassDivisor(string $adminBookId, string $semester, array $incoming = []): int
+    {
+        $aspects = ['lkpd', 'diskusi', 'kuis', 'antarteman'];
+        $max = 0;
+
+        $tally = function (array $scores) use (&$max) {
+            $max = max($max, count(array_filter(
+                array_values($scores),
+                fn ($v) => $v !== null && $v !== '' && is_numeric($v)
+            )));
+        };
+
+        foreach ($incoming as $data) {
+            if (is_array($data)) {
+                foreach ($aspects as $aspect) {
+                    $tally((array) ($data[$aspect.'_scores'] ?? []));
+                }
+            }
+        }
+
+        NilaiFormatif::where('admin_book_id', $adminBookId)
+            ->where('semester', $semester)
+            ->get(['lkpd_scores', 'diskusi_scores', 'kuis_scores', 'antarteman_scores'])
+            ->each(function (NilaiFormatif $row) use ($aspects, $tally) {
+                foreach ($aspects as $aspect) {
+                    $tally((array) ($row->{$aspect.'_scores'} ?? []));
+                }
+            });
+
+        return max(1, $max);
+    }
+
+    /**
      * Simpan baris-baris Penilaian Asesmen Formatif (dipakai store & autosave).
-     * Rata-rata aspek = jumlah skor ÷ jumlah kolom yang terisi santri itu.
+     * Semua santri dibagi angka yang sama: kolom terisi terbanyak di kelas.
      * Mengembalikan saved_rows untuk respons JSON autosave.
      */
     protected function saveFormatifRows(array $book, array $formatifData): array
     {
         $aspects = ['lkpd', 'diskusi', 'kuis', 'antarteman'];
         $savedRows = [];
+
+        $divisor = $this->formatifClassDivisor(
+            $book['adminBook']->id,
+            $book['adminBook']->semester,
+            $formatifData
+        );
 
         foreach ($formatifData as $studentId => $data) {
             if (! is_array($data)) {
@@ -1977,12 +2026,12 @@ class NilaiGuruController extends Controller
                     fn ($v) => is_numeric($v) ? (float) $v : null,
                     array_values($raw)
                 ) : $scores;
-                // Pembagi = jumlah kolom yang terisi milik santri ini.
-                // 2 kolom terisi → dibagi 2; 3 kolom terisi → dibagi 3.
-                $divisor = count($scores);
+                // Semua santri dibagi angka yang sama (kolom terisi terbanyak),
+                // tetapi tidak boleh lebih kecil dari jumlah nilai santri ini.
+                $avgDiv = max($divisor, count($scores));
 
-                $averages[$aspect] = $divisor > 0
-                    ? round(array_sum($scores) / $divisor, 2)
+                $averages[$aspect] = count($scores) > 0
+                    ? round(array_sum($scores) / $avgDiv, 2)
                     : null;
             }
 
