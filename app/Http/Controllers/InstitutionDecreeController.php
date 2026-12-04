@@ -1166,10 +1166,17 @@ class InstitutionDecreeController extends Controller
                 $decree->fresh()->updated_at?->toIso8601String()
             );
         } catch (\Throwable $e) {
+            // Trace ikut dicatat: pesan "Indirect modification" dan sejenisnya
+            // tidak menyebut baris mana yang gagal, sehingga tanpa trace
+            // penyebabnya tidak bisa ditelusuri dari log produksi.
             Log::error('InstitutionDecree update failed', [
                 'decree_id' => $id,
                 'user_id' => $userId,
                 'error' => $e->getMessage(),
+                'at' => $e->getFile().':'.$e->getLine(),
+                'trace' => collect($e->getTrace())->take(8)->map(
+                    fn ($t) => ($t['file'] ?? '?').':'.($t['line'] ?? '?').' '.($t['class'] ?? '').'::'.($t['function'] ?? '')
+                )->all(),
             ]);
 
             $pesan = $e instanceof \RuntimeException && ! $e instanceof \DomainException
