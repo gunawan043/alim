@@ -78,9 +78,12 @@ class SecurityAuthorizationTest extends TestCase
 
         $response->assertOk();
 
-        $this->assertNotNull($response->headers->get('Content-Security-Policy'));
+        $csp = (string) $response->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("default-src 'none'", $csp);
+        $this->assertStringContainsString("frame-ancestors 'none'", $csp);
         $this->assertFalse($response->headers->has('Content-Security-Policy-Report-Only'));
         $this->assertFalse($response->headers->has('X-Powered-By'));
+        $response->assertHeader('X-Frame-Options', 'DENY');
     }
 
     public function test_gtk_update_is_forbidden_for_other_employees(): void

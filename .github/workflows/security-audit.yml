@@ -1,0 +1,33 @@
+name: Security Audit
+
+on:
+  push:
+    paths:
+      - 'composer.json'
+      - 'composer.lock'
+      - '.github/workflows/security-audit.yml'
+  pull_request:
+    paths:
+      - 'composer.json'
+      - 'composer.lock'
+  schedule:
+    # Setiap Senin 02:00 UTC agar advisory baru tertangkap tanpa menunggu PR.
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+jobs:
+  composer-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Validate composer files
+        run: composer validate --no-check-publish
+
+      - name: Audit dependencies
+        run: composer audit --no-interaction

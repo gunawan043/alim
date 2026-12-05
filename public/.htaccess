@@ -5,6 +5,11 @@
 
     RewriteEngine On
 
+    # Jangan pernah mengeksekusi skrip dari direktori unggahan (public/storage).
+    # BlockDangerousUploads sudah menolak ekstensi berbahaya; aturan ini adalah
+    # lapisan kedua bila ada berkas yang lolos.
+    RewriteRule ^storage/.*\.(php|phtml|phar|php[0-9])$ - [F,L,NC]
+
     # Domain utama diarahkan ke subdomain aplikasi ALIM.
     RewriteCond %{HTTP_HOST} ^(www\.)?abuhurairah\.id$ [NC]
     RewriteRule ^ https://alim.abuhurairah.id%{REQUEST_URI} [R=301,L]

@@ -2,14 +2,19 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\CspPolicy;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Header keamanan untuk halaman web tanpa memaksa CSP ketat yang dapat
- * memblokir aset CDN/inline yang memang dipakai UI ALIM. CSP dikirim dalam
- * mode report-only agar tim dapat memantau pelanggaran sebelum enforcement.
+ * Header keamanan untuk halaman web.
+ *
+ * CSP dikirim sebagai header yang memblokir (enforced) secara default.
+ * Bila sedang memantau pelanggaran, set CSP_REPORT_ONLY=true — jangan
+ * jadikan mode itu permanen di produksi. Kebijakan route-specific (mis.
+ * halaman WhatsApp Connect) tidak ditimpa; halaman tersebut bertanggung
+ * jawab menambahkan direktifnya sendiri di atas kebijakan global.
  */
 class WebSecurityHeaders
 {
@@ -28,20 +33,37 @@ class WebSecurityHeaders
         $response->headers->set('Permissions-Policy', 'geolocation=(self), microphone=(), camera=(self), payment=()');
         $response->headers->set('X-Permitted-Cross-Domain-Policies', 'none');
 
-        if ($request->isSecure()) {
-            $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        // Halaman setelah login memuat data pribadi; jangan biarkan browser
+        // atau CDN menyimpannya. Aset statis tidak melewati middleware ini.
+        if ($request->user() !== null) {
+            $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+            $response->headers->set('Pragma', 'no-cache');
         }
 
-        $response->headers->set(
-            'Content-Security-Policy-Report-Only',
-            "default-src 'self' https: data: blob:; ".
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; ".
-            "style-src 'self' 'unsafe-inline' https:; ".
-            "img-src 'self' data: blob: https:; ".
-            "font-src 'self' data: https:; ".
-            "connect-src 'self' https: ws: wss:; ".
-            "frame-ancestors 'self'; form-action 'self'; base-uri 'self'; object-src 'none'"
-        );
+        $secure = CspPolicy::isSecureContext($request->isSecure());
+
+        if ($secure) {
+            $hsts = 'max-age='.(int) config('security.hsts.max_age', 31536000);
+
+            if (config('security.hsts.include_subdomains', true)) {
+                $hsts .= '; includeSubDomains';
+            }
+
+            if (config('security.hsts.preload', false)) {
+                $hsts .= '; preload';
+            }
+
+            $response->headers->set('Strict-Transport-Security', $hsts);
+        }
+
+        // Jangan timpa CSP route-specific yang sudah dipasang controller.
+        if (! $response->headers->has('Content-Security-Policy')
+            && ! $response->headers->has('Content-Security-Policy-Report-Only')) {
+            $response->headers->set(
+                CspPolicy::headerName(),
+                CspPolicy::build(secure: $secure)
+            );
+        }
 
         return $response;
     }

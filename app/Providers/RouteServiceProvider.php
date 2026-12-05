@@ -70,7 +70,8 @@ class RouteServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('login', function (Request $request) {
-            $identity = Str::lower(trim((string) $request->input('identity')));
+            // Web memakai `identity` (email/NUPY), mobile memakai `email`.
+            $identity = Str::lower(trim((string) ($request->input('identity') ?: $request->input('email'))));
 
             return [
                 Limit::perMinute(20)->by('login-ip:'.$request->ip()),

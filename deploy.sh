@@ -101,6 +101,11 @@ git reset --hard "origin/${BRANCH}" 2>&1 | tee -a "${DEPLOY_LOG}"
 NEW_COMMIT=$(git rev-parse --short HEAD)
 log "Sekarang di commit: ${NEW_COMMIT}"
 
+# Bersihkan artefak debug yang tidak boleh tersaji lewat web. File seperti
+# public/tmp-*.html bisa memuat token/session dan berada di document root.
+rm -f "${APP_DIR}"/public/tmp-*.html 2>/dev/null || true
+log "Artefak sementara public/tmp-*.html dibersihkan."
+
 # ---------- 2. Composer ----------
 log "[2/7] Composer install..."
 if [ -f composer.json ]; then

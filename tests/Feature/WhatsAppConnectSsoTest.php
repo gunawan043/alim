@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\AuditLog;
 use App\Models\ConnectSsoHandoff;
 use App\Models\Permission;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\Connect\ConnectHandoffService;
+use App\Support\ConnectSsoConfig;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -115,6 +117,26 @@ class WhatsAppConnectSsoTest extends TestCase
         $this->assertStringNotContainsString(' http://', $csp);
     }
 
+    public function test_connect_csp_keeps_global_directives_and_allows_handoff_origin(): void
+    {
+        $user = $this->userWithPermission();
+
+        $response = $this->actingAs($user)
+            ->get(route('user.whatsapp-connect.index', ['userId' => $user->id]));
+
+        $csp = (string) $response->headers->get('Content-Security-Policy');
+
+        // Origin Connect harus diizinkan untuk iframe sekaligus form handoff.
+        $this->assertStringContainsString("frame-src 'self' https://connect.test", $csp);
+        $this->assertStringContainsString("form-action 'self' https://connect.test", $csp);
+
+        // Direktif global tidak boleh hilang saat frame-src diganti.
+        $this->assertStringContainsString("default-src 'self'", $csp);
+        $this->assertStringContainsString("object-src 'none'", $csp);
+        $this->assertStringContainsString("base-uri 'self'", $csp);
+        $this->assertStringContainsString("frame-ancestors 'self'", $csp);
+    }
+
     public function test_page_reports_which_setting_is_missing_instead_of_a_generic_hint(): void
     {
         $user = $this->userWithPermission();
@@ -128,7 +150,7 @@ class WhatsAppConnectSsoTest extends TestCase
             ->assertDontSee('id="connect-frame"', false)
             ->assertDontSee('connect-handoff-form', false);
 
-        $this->assertStringNotContainsString('frame-src', (string) $response->headers->get('Content-Security-Policy'));
+        $this->assertStringNotContainsString('https://connect.test', (string) $response->headers->get('Content-Security-Policy'));
     }
 
     public function test_plain_http_origin_is_refused_outside_development(): void
@@ -162,8 +184,8 @@ class WhatsAppConnectSsoTest extends TestCase
             'services.connect_sso.frame_origin' => 'https://from-env.test',
         ]);
 
-        \App\Models\SystemSetting::set('connect_sso_handoff_url', 'https://from-db.test/sso/handoff', 'integration');
-        \App\Models\SystemSetting::set('connect_sso_frame_origin', 'https://from-db.test', 'integration');
+        SystemSetting::set('connect_sso_handoff_url', 'https://from-db.test/sso/handoff', 'integration');
+        SystemSetting::set('connect_sso_frame_origin', 'https://from-db.test', 'integration');
 
         $user = $this->userWithPermission();
         $data = $this->issueHandoff($user);
@@ -181,14 +203,14 @@ class WhatsAppConnectSsoTest extends TestCase
 
     public function test_stored_frame_origin_with_path_is_reduced_to_an_origin(): void
     {
-        \App\Support\ConnectSsoConfig::storeFrameOrigin('https://connect.test/dashboard?x=1');
+        ConnectSsoConfig::storeFrameOrigin('https://connect.test/dashboard?x=1');
 
-        $this->assertSame('https://connect.test', \App\Support\ConnectSsoConfig::frameOrigin());
+        $this->assertSame('https://connect.test', ConnectSsoConfig::frameOrigin());
     }
 
     public function test_sso_api_key_can_come_from_database_for_the_exchange(): void
     {
-        \App\Support\ConnectSsoConfig::storeKey('stored-sso-key-123');
+        ConnectSsoConfig::storeKey('stored-sso-key-123');
 
         $data = $this->issueHandoff($this->userWithPermission());
 

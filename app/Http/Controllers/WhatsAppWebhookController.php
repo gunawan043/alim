@@ -33,7 +33,14 @@ class WhatsAppWebhookController extends Controller
     {
         $secret = trim((string) SystemSetting::get('wa_meta_app_secret', ''));
 
-        if ($secret !== '' && ! $this->hasValidSignature($request, $secret)) {
+        // Fail closed: tanpa secret, siapa pun bisa memalsukan status pesan.
+        if ($secret === '') {
+            Log::warning('[WA-WEBHOOK] wa_meta_app_secret belum diset; request ditolak.');
+
+            return response()->json(['status' => 'invalid signature'], 403);
+        }
+
+        if (! $this->hasValidSignature($request, $secret)) {
             return response()->json(['status' => 'invalid signature'], 403);
         }
 

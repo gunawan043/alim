@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\Mobile\V1;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Container\Container;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -33,13 +32,15 @@ class VersionController extends Controller
 
     public function build(): JsonResponse
     {
+        $commit = $this->gitCommit();
+
         return response()->json([
             'success' => true,
             'data' => [
-                'git_commit' => $this->gitCommit(),
+                // Hanya commit pendek; versi framework/PHP tidak dibocorkan
+                // ke endpoint publik karena membantu fingerprinting penyerang.
+                'git_commit' => $commit === 'unknown' ? 'unknown' : substr($commit, 0, 7),
                 'build_time' => $this->buildTime(),
-                'laravel_version' => $this->laravelVersion(),
-                'php_version' => PHP_VERSION,
                 'app_version' => self::APP_VERSION,
             ],
         ]);
@@ -47,14 +48,21 @@ class VersionController extends Controller
 
     public function status(): JsonResponse
     {
+        // Endpoint publik: kembalikan status sehat/tidak saja, tanpa driver,
+        // latensi, atau pesan error internal.
+        $database = $this->checkDatabase();
+        $cache = $this->checkCache();
+        $queue = $this->checkQueue();
+        $storage = $this->checkStorage();
+
         return response()->json([
             'success' => true,
             'data' => [
                 'app_version' => self::APP_VERSION,
-                'database' => $this->checkDatabase(),
-                'cache' => $this->checkCache(),
-                'queue' => $this->checkQueue(),
-                'storage' => $this->checkStorage(),
+                'database' => ['healthy' => (bool) $database['healthy']],
+                'cache' => ['healthy' => (bool) $cache['healthy']],
+                'queue' => ['healthy' => (bool) $queue['healthy']],
+                'storage' => ['healthy' => (bool) $storage['healthy']],
             ],
         ]);
     }
@@ -68,7 +76,7 @@ class VersionController extends Controller
             'data' => [
                 'status' => $db['healthy'] ? 'ok' : 'degraded',
                 'checks' => [
-                    'database' => $db,
+                    'database' => ['healthy' => (bool) $db['healthy']],
                 ],
             ],
         ], $db['healthy'] ? 200 : 503);
@@ -130,18 +138,6 @@ class VersionController extends Controller
 
             return date(DATE_ATOM);
         });
-    }
-
-    private function laravelVersion(): string
-    {
-        $app = $this->getApp();
-
-        return method_exists($app, 'version') ? (string) $app->version() : 'unknown';
-    }
-
-    private function getApp()
-    {
-        return function_exists('app') ? app() : Container::getInstance();
     }
 
     private function checkDatabase(): array

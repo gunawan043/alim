@@ -97,6 +97,7 @@ class WhatsAppOfficialGatewayTest extends TestCase
     public function test_webhook_verifikasi_dan_status_pengiriman(): void
     {
         SystemSetting::set('wa_meta_verify_token', 'verify-secret', 'notifications');
+        SystemSetting::set('wa_meta_app_secret', 'app-secret', 'notifications');
         Cache::forget('system_settings_map');
 
         $this->get('/webhook/whatsapp?hub_mode=subscribe&hub_verify_token=verify-secret&hub_challenge=abc123')
@@ -117,7 +118,7 @@ class WhatsAppOfficialGatewayTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->postJson('/webhook/whatsapp', [
+        $payload = [
             'entry' => [[
                 'changes' => [[
                     'value' => [
@@ -129,12 +130,38 @@ class WhatsAppOfficialGatewayTest extends TestCase
                     ],
                 ]],
             ]],
-        ])->assertOk();
+        ];
+
+        $body = json_encode($payload);
+        $signature = 'sha256='.hash_hmac('sha256', $body, 'app-secret');
+
+        $this->call('POST', '/webhook/whatsapp', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X-Hub-Signature-256' => $signature,
+        ], $body)->assertOk();
 
         $this->assertDatabaseHas('wa_message_logs', [
             'provider_message_id' => 'wamid.STATUS-1',
             'status' => 'failed',
         ]);
+    }
+
+    public function test_webhook_ditolak_saat_app_secret_belum_diset(): void
+    {
+        SystemSetting::set('wa_meta_verify_token', 'verify-secret', 'notifications');
+        SystemSetting::set('wa_meta_app_secret', '', 'notifications');
+        Cache::forget('system_settings_map');
+
+        $this->postJson('/webhook/whatsapp', [
+            'entry' => [[
+                'changes' => [[
+                    'value' => [
+                        'statuses' => [['id' => 'wamid.FORGED', 'status' => 'read']],
+                    ],
+                ]],
+            ]],
+        ])->assertForbidden();
     }
 
     public function test_matriks_channel_global_menonaktifkan_email_dan_wa(): void

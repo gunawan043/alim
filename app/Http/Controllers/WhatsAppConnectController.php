@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Authorization\ValueObjects\OrganizationContext;
 use App\Services\Connect\ConnectHandoffService;
 use App\Support\ConnectSsoConfig;
+use App\Support\CspPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -37,50 +38,30 @@ class WhatsAppConnectController extends Controller
             'notConfiguredReason' => $notConfiguredReason,
         ]);
 
-        // Route-specific CSP only. Do not weaken the global web/API policy.
+        // Route-specific CSP: bangun ulang dari kebijakan global, lalu hanya
+        // tambahkan origin Connect pada frame-src dan form-action. Direktif
+        // global lain (script-src, object-src, base-uri, dst.) tetap utuh.
         if ($frameOrigin !== null) {
-            $response->headers->set('Content-Security-Policy', $this->frameCsp($response, $frameOrigin));
+            $response->headers->set(
+                CspPolicy::headerName(),
+                $this->connectPolicy($request, $frameOrigin, $connectSsoUrl)
+            );
         }
 
         return $response;
     }
 
-    /**
-     * Bangun ulang kebijakan global dan ganti hanya `frame-src`.
-     *
-     * Sebelumnya header ini ditimpa penuh dengan `frame-src 'self' <origin>`,
-     * sehingga seluruh direktif global (script-src, style-src, object-src)
-     * hilang dari halaman ini — bukan pelonggaran yang dimaksud, tetapi
-     * justru kehilangan proteksi bawaan sambil menambah satu izin.
-     */
-    private function frameCsp($response, string $frameOrigin): string
+    private function connectPolicy(Request $request, string $frameOrigin, string $connectSsoUrl): string
     {
-        $global = (string) $response->headers->get('Content-Security-Policy', '');
-        $directives = [];
+        $allowedOrigins = array_values(array_unique(array_filter([
+            $frameOrigin,
+            ConnectSsoConfig::originOf($connectSsoUrl),
+        ])));
 
-        foreach (explode(';', $global) as $part) {
-            $part = trim($part);
-
-            if ($part !== '') {
-                $directives[] = $part;
-            }
-        }
-
-        $frameSrc = "frame-src 'self' {$frameOrigin}";
-        $replaced = false;
-
-        foreach ($directives as $i => $directive) {
-            if (str_starts_with($directive, 'frame-src ')) {
-                $directives[$i] = $frameSrc;
-                $replaced = true;
-            }
-        }
-
-        if (! $replaced) {
-            $directives[] = $frameSrc;
-        }
-
-        return implode('; ', $directives);
+        return CspPolicy::build([
+            'frame-src' => array_merge(["'self'"], $allowedOrigins),
+            'form-action' => array_merge(["'self'"], $allowedOrigins),
+        ], CspPolicy::isSecureContext($request->isSecure()));
     }
 
     public function handoff(Request $request, string $userId): JsonResponse

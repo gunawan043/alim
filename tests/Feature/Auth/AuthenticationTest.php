@@ -31,6 +31,28 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('system.dashboard'));
     }
 
+    public function test_successful_login_regenerates_session_id(): void
+    {
+        $user = User::factory()->create([
+            'is_active' => true,
+            'is_system_admin' => true,
+        ]);
+
+        $this->get('/login')->assertOk();
+        $before = session()->getId();
+
+        $this->post('/login', [
+            'identity' => $user->email,
+            'password' => 'password',
+        ])->assertRedirect(route('system.dashboard'));
+
+        $this->assertNotSame(
+            $before,
+            session()->getId(),
+            'Session ID harus berubah setelah login untuk mencegah session fixation.'
+        );
+    }
+
     public function test_successful_login_sends_security_notification(): void
     {
         Mail::fake();

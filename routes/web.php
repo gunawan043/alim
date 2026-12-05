@@ -4540,6 +4540,7 @@ Route::get('/qr-logo', [QrLogoController::class, 'show'])->name('qr.logo');
 
 // ── VERIFIKASI PUBLIK SURAT (QR) ─────────────────────────────────────────────
 Route::get('/verifikasi-surat/{token}', [SuratVerificationController::class, 'show'])
+    ->middleware('throttle:'.config('documents.public.rate_limit_per_minute', 30).',1')
     ->name('surat.verify');
 Route::get('/verifikasi-dokumen/{token}', [DocumentVerificationController::class, 'show'])
     ->middleware('throttle:'.config('documents.public.rate_limit_per_minute', 30).',1')

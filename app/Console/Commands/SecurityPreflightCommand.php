@@ -27,6 +27,41 @@ class SecurityPreflightCommand extends Command
         $this->addCheck($checks, 'APP_DEBUG', ! config('app.debug'), $isProduction, 'APP_DEBUG harus false.');
         $this->addCheck($checks, 'APP_KEY', filled(config('app.key')), true, 'APP_KEY wajib diisi.');
 
+        $minPhp = (string) config('security.min_php_version', '8.4.28');
+        $this->addCheck(
+            $checks,
+            'PHP >= '.$minPhp,
+            version_compare(PHP_VERSION, $minPhp, '>='),
+            $isProduction,
+            'Perbarui PHP ke rilis stabil terbaru yang sudah memuat patch keamanan.'
+        );
+
+        $this->addCheck(
+            $checks,
+            'CSP enforced',
+            ! config('security.csp.report_only', false),
+            $isProduction,
+            'Set CSP_REPORT_ONLY=false agar CSP memblokir, bukan hanya melaporkan.'
+        );
+
+        $hstsMaxAge = (int) config('security.hsts.max_age', 0);
+        $this->addCheck(
+            $checks,
+            'HSTS >= 1 tahun',
+            $hstsMaxAge >= 31536000,
+            $isProduction,
+            'SECURITY_HSTS_MAX_AGE minimal 31536000 detik.'
+        );
+
+        $corsOrigins = (array) config('cors.allowed_origins', []);
+        $this->addCheck(
+            $checks,
+            'CORS bukan wildcard',
+            ! in_array('*', $corsOrigins, true),
+            $isProduction,
+            'Batasi CORS_ALLOWED_ORIGINS ke origin aplikasi, jangan "*".'
+        );
+
         $appUrl = (string) config('app.url');
         $this->addCheck($checks, 'APP_URL HTTPS', str_starts_with($appUrl, 'https://'), $isProduction, 'APP_URL produksi harus https://.');
         $this->addCheck($checks, 'Session secure cookie', (bool) config('session.secure'), $isProduction, 'SESSION_SECURE_COOKIE harus true.');

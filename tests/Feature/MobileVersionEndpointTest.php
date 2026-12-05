@@ -21,20 +21,22 @@ class MobileVersionEndpointTest extends TestCase
         $this->assertNotEmpty($response->json('data.build'));
     }
 
-    public function test_build_endpoint_returns_laravel_and_php_versions(): void
+    public function test_build_endpoint_does_not_leak_framework_or_php_versions(): void
     {
         $response = $this->getJson('/api/mobile/v1/build');
 
         $response->assertOk()
             ->assertJsonStructure([
                 'success',
-                'data' => ['git_commit', 'build_time', 'laravel_version', 'php_version', 'app_version'],
-            ]);
+                'data' => ['git_commit', 'build_time', 'app_version'],
+            ])
+            ->assertJsonMissingPath('data.laravel_version')
+            ->assertJsonMissingPath('data.php_version');
 
-        $this->assertSame(PHP_VERSION, $response->json('data.php_version'));
+        $this->assertLessThanOrEqual(7, strlen((string) $response->json('data.git_commit')));
     }
 
-    public function test_system_status_endpoint_runs_real_checks(): void
+    public function test_system_status_endpoint_only_exposes_health_flags(): void
     {
         $response = $this->getJson('/api/mobile/v1/system/status');
 
@@ -43,14 +45,27 @@ class MobileVersionEndpointTest extends TestCase
                 'success',
                 'data' => [
                     'app_version',
-                    'database' => ['healthy', 'driver'],
-                    'cache' => ['healthy', 'driver'],
-                    'queue' => ['healthy', 'driver'],
-                    'storage' => ['healthy', 'disk'],
+                    'database' => ['healthy'],
+                    'cache' => ['healthy'],
+                    'queue' => ['healthy'],
+                    'storage' => ['healthy'],
                 ],
-            ]);
+            ])
+            ->assertJsonMissingPath('data.database.driver')
+            ->assertJsonMissingPath('data.database.latency_ms')
+            ->assertJsonMissingPath('data.cache.driver');
 
         $this->assertTrue($response->json('data.database.healthy'));
+    }
+
+    public function test_health_endpoint_does_not_leak_driver_or_latency(): void
+    {
+        $response = $this->getJson('/api/mobile/v1/health');
+
+        $response->assertOk()
+            ->assertJsonPath('data.status', 'ok')
+            ->assertJsonMissingPath('data.checks.database.driver')
+            ->assertJsonMissingPath('data.checks.database.latency_ms');
     }
 
     public function test_health_endpoint_returns_200_when_db_healthy(): void

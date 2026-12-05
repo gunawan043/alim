@@ -13,7 +13,14 @@ return [
     'cookie' => env('SESSION_COOKIE', 'laravel_session'),
     'path' => '/',
     'domain' => env('SESSION_DOMAIN', '.localhost'),
-    'secure' => env('SESSION_SECURE_COOKIE', str_starts_with((string) env('APP_URL', ''), 'https://')),
+    // Cookie session wajib Secure di produksi. Jangan hanya bergantung pada
+    // APP_URL: salah tulis scheme di sana tidak boleh membuat cookie turun
+    // menjadi non-Secure.
+    'secure' => (bool) env(
+        'SESSION_SECURE_COOKIE',
+        env('APP_ENV', 'production') === 'production'
+            || str_starts_with((string) env('APP_URL', ''), 'https://')
+    ),
     'http_only' => true,
     'same_site' => env('SESSION_SAME_SITE', 'lax'),
 ];

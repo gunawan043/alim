@@ -96,19 +96,19 @@ Route::prefix('mobile/v1')->group(function () {
 
     // ── AUTH ─────────────────────────────────────────────────────────────────
     Route::prefix('auth')->group(function () {
-        Route::post('register', [AuthController::class, 'register']);
-        Route::post('login', [AuthController::class, 'login']);
-        Route::post('two-factor/verify', [AuthController::class, 'verifyMobileTwoFactor']);
-        Route::post('two-factor/resend', [AuthController::class, 'resendMobileTwoFactor']);
-        Route::post('google', [AuthController::class, 'google']);
+        Route::post('register', [AuthController::class, 'register'])->middleware('throttle:login');
+        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
+        Route::post('two-factor/verify', [AuthController::class, 'verifyMobileTwoFactor'])->middleware('throttle:login');
+        Route::post('two-factor/resend', [AuthController::class, 'resendMobileTwoFactor'])->middleware('throttle:login');
+        Route::post('google', [AuthController::class, 'google'])->middleware('throttle:login');
         Route::post('logout', [AuthController::class, 'logout'])
             ->middleware('auth:sanctum');
         Route::post('logout-all', [AuthController::class, 'logoutAll'])
             ->middleware('auth:sanctum');
 
         // ── FORGOT / RESET PASSWORD (Sprint 2) ───────────────────────
-        Route::post('forgot-password', [ForgotPasswordController::class, 'forgotPassword']);
-        Route::post('reset-password', [ForgotPasswordController::class, 'resetPassword']);
+        Route::post('forgot-password', [ForgotPasswordController::class, 'forgotPassword'])->middleware('throttle:login');
+        Route::post('reset-password', [ForgotPasswordController::class, 'resetPassword'])->middleware('throttle:login');
 
         // Authenticated routes
         Route::middleware('auth:sanctum')->group(function () {
