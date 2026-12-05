@@ -30,5 +30,11 @@
 </IfModule>
 
 
+# Sembunyikan versi PHP dari response (PHP/LiteSpeed/hcdn).
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header unset X-Powered-By
+</IfModule>
+
 # ALIM: use PHP 8.4 (required by composer.lock)
 AddHandler application/x-httpd-php84 .php
