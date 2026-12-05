@@ -1234,26 +1234,41 @@ class InstitutionDecreeController extends Controller
     {
         $selisih = 0;
 
+        // Hasil simpan berupa selisih JAM (matriks), bukan peta per jam.
+        // `assignments` export: [teacher][subject][group] => hours. Sisi
+        // tersimpan dijumlahkan per hari: [teacher][subject] => [group => hours].
+        $jamTersimpan = [];
+        foreach ((array) ($tersimpan['assignments'] ?? []) as $teacherId => $subjects) {
+            foreach ((array) $subjects as $subjectId => $groupHours) {
+                foreach ((array) $groupHours as $groupId => $hours) {
+                    $jamTersimpan[(string) $teacherId][(string) $subjectId][(string) $groupId] = (int) $hours;
+                }
+            }
+        }
+
         foreach ($dikirim['assignments'] as $teacherId => $subjects) {
             foreach ($subjects as $subjectId => $groups) {
                 foreach ($groups as $groupId => $hours) {
-                    if (($tersimpan['assignments'][$teacherId][$subjectId][$groupId] ?? null) !== $hours) {
+                    if (($jamTersimpan[$teacherId][$subjectId][$groupId] ?? null) !== (int) $hours) {
                         $selisih++;
                     }
                 }
             }
         }
 
-        // Kunci memakai task_code di KEDUA sisi: editor tidak mengirim
-        // additional_task_type_id, sedangkan hasil simpan selalu punya id jenis
-        // tugas. Memakai id di satu sisi saja membuat semua tugas dianggap
-        // gagal padahal sync berhasil (mis. "18 isian tidak tersimpan").
-        // Array biasa, bukan Collection: $koleksi[$kunci]-- tidak mengubah isi
-        // Collection (PHP hanya memodifikasi salinan sementara) dan memicu
-        // warning yang Laravel ubah menjadi ErrorException, sehingga simpan
-        // yang sebenarnya berhasil berakhir dengan pesan gagal.
+        // Kunci memakai task_code di KEDUA sisi + jumlah baris yang sama.
+        // Sebelumnya tugas yang tersimpan diarsipkan sync() (decree_id null,
+        // is_active false) sehingga hilang dari export dan editor tetap
+        // mengirimnya; selisihnya juga dilaporkan sebagai isian tidak valid.
+        // Tugas tanpa deklarasi `is_active` dibaca adalah aktif. Array biasa,
+        // bukan Collection: $koleksi[$kunci]-- tidak mengubah isi Collection
+        // dan memicu warning yang Laravel ubah menjadi ErrorException.
         $kunciTersimpan = [];
         foreach ($tersimpan['tasks'] as $task) {
+            if (isset($task['is_active']) && ! $task['is_active']) {
+                continue;
+            }
+
             $kunci = $task['teacher_id'].'|'.($task['task_code'] ?? '').'|'.($task['study_group_id'] ?? '');
             $kunciTersimpan[$kunci] = ($kunciTersimpan[$kunci] ?? 0) + 1;
         }
