@@ -62,7 +62,13 @@ class InstitutionDecreePayloadService
 
             $workUnitRow = $workUnitRows->get($teacherId);
             if ($workUnitRow) {
-                $workUnitRow->update(['jabatan' => $positionName]);
+                // position_id ikut diperbarui: halaman SK membaca relasi
+                // position lebih dulu daripada teks jabatan, sehingga tanpa
+                // ini jabatan baru tidak pernah tampil setelah disimpan.
+                $workUnitRow->update([
+                    'position_id' => $position?->id,
+                    'jabatan' => $positionName,
+                ]);
                 $updated++;
 
                 continue;
