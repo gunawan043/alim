@@ -3,13 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\SystemSetting;
 use App\Models\TwoFactorRecoveryCode;
 use App\Models\User;
 use App\Services\SecurityPolicy;
 use App\Services\TotpService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -85,10 +88,14 @@ class ProfileSecurityController extends Controller
     {
         $user = $this->authorizedUser($request, $userId);
 
-        if ((string) setting('security_2fa_enabled', '0') !== '1') {
-            return back()->with('error', 'Aktifkan 2FA terlebih dahulu sebelum memasang authenticator.');
+        if ($user->hasTotpEnabled()) {
+            return back()->with('error', 'Authenticator sudah aktif. Nonaktifkan terlebih dahulu bila ingin memasang ulang.');
         }
 
+        // Authenticator boleh dipasang sebelum 2FA global aktif. Ini jalur
+        // aman untuk admin yang tidak punya nomor WhatsApp dan emailnya
+        // kadang terputus. Setelah dikonfirmasi, akun ini langsung memakai
+        // TOTP saat login.
         $user->setTotpSecret(TotpService::generateSecret());
 
         $this->audit($request, $user, 'TOTP_SETUP_STARTED');
@@ -117,11 +124,74 @@ class ProfileSecurityController extends Controller
 
         $this->audit($request, $user, 'TOTP_ENABLED');
 
-        return back()->with('success', 'Authenticator berhasil diaktifkan. Anda bisa memakai kode 6 digit saat login.');
+        $policyEnabled = $this->enableTwoFactorPolicyWhenReady($user);
+
+        return back()->with('success', $policyEnabled
+            ? 'Authenticator berhasil diaktifkan. 2FA untuk Super Admin juga otomatis diaktifkan.'
+            : 'Authenticator berhasil diaktifkan. Anda bisa memakai kode 6 digit saat login.');
+    }
+
+    /**
+     * Aktifkan kebijakan 2FA global hanya setelah SEMUA Super Admin aktif
+     * memiliki authenticator. Ini mencegah admin terkunci saat email/WA mati.
+     */
+    private function enableTwoFactorPolicyWhenReady(User $user): bool
+    {
+        try {
+            if ((string) setting('security_2fa_enabled', '0') === '1') {
+                return false;
+            }
+
+            if (! $this->isSuperAdmin($user)) {
+                return false;
+            }
+
+            $admins = User::query()
+                ->where('is_active', true)
+                ->where(function ($query) {
+                    $query->where('is_system_admin', true)
+                        ->orWhereHas('roles', fn ($roles) => $roles->where('name', 'Super Admin'));
+                })
+                ->get();
+
+            if ($admins->isEmpty() || $admins->contains(fn (User $admin) => ! $admin->hasTotpEnabled())) {
+                return false;
+            }
+
+            SystemSetting::set('security_2fa_enabled', '1', 'security');
+            SystemSetting::set('security_2fa_scope', 'super_admin', 'security');
+            Cache::forget('system_settings_map');
+
+            Log::info('2FA global diaktifkan otomatis: semua Super Admin sudah memakai TOTP', [
+                'user_id' => $user->id,
+                'admin_count' => $admins->count(),
+            ]);
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning('Gagal mengaktifkan 2FA otomatis setelah konfirmasi TOTP', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
+    }
+
+    private function isSuperAdmin(User $user): bool
+    {
+        return (method_exists($user, 'isSystemAdmin') && $user->isSystemAdmin())
+            || $user->hasRole('Super Admin');
     }
 
     public function disableTotp(Request $request, string $userId): RedirectResponse
     {
+        // Menonaktifkan 2FA harus dikonfirmasi ulang dengan password agar sesi
+        // yang dibajak tidak bisa melemahkan keamanan akun.
+        $request->validate([
+            'current_password' => ['required', 'current_password'],
+        ]);
+
         $user = $this->authorizedUser($request, $userId);
 
         $user->clearTotp();
@@ -136,8 +206,8 @@ class ProfileSecurityController extends Controller
     {
         $user = $this->authorizedUser($request, $userId);
 
-        if ((string) setting('security_2fa_enabled', '0') !== '1') {
-            return back()->with('error', 'Aktifkan 2FA terlebih dahulu sebelum membuat kode pemulihan.');
+        if (! $user->hasTotpEnabled() && (string) setting('security_2fa_enabled', '0') !== '1') {
+            return back()->with('error', 'Aktifkan authenticator atau 2FA terlebih dahulu sebelum membuat kode pemulihan.');
         }
 
         $codes = TwoFactorRecoveryCode::generateFor($user);

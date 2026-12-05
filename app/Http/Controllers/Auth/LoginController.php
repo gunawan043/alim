@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\SeoController;
 use App\Mail\AccountCompromisedMail;
 use App\Mail\AccountLockedMail;
 use App\Mail\IpBlockedMail;
@@ -41,7 +42,7 @@ class LoginController extends Controller
     public function showLogin(Request $request)
     {
         if (str_contains(strtolower((string) $request->header('Accept')), 'text/markdown')) {
-            return app(\App\Http\Controllers\SeoController::class)->homeMarkdown();
+            return app(SeoController::class)->homeMarkdown();
         }
 
         return view('auth.login');
@@ -316,8 +317,18 @@ class LoginController extends Controller
 
     private function shouldUseTwoFactor(User $user): bool
     {
+        if (! $user->is_active) {
+            return false;
+        }
+
+        // Pengguna yang sudah memasang authenticator selalu memakai 2FA,
+        // bahkan sebelum kebijakan global diaktifkan. Ini memungkinkan
+        // rollout aman tanpa menunggu email/WhatsApp yang tidak stabil.
+        if ($user->hasTotpEnabled()) {
+            return true;
+        }
+
         if ((string) setting('security_2fa_enabled', '0') !== '1'
-            || ! $user->is_active
             || ! filled($user->email)) {
             return false;
         }
@@ -332,6 +343,23 @@ class LoginController extends Controller
 
     private function startTwoFactorChallenge(User $user, Request $request, bool $remember): RedirectResponse
     {
+        // Authenticator adalah kanal utama bila sudah terpasang; jangan
+        // menunggu pengiriman email/WhatsApp yang bisa gagal.
+        if ($user->hasTotpEnabled()) {
+            Auth::logout();
+            LoginOtp::where('user_id', $user->id)->delete();
+            $request->session()->regenerate();
+            $request->session()->put([
+                '2fa_user_id' => $user->id,
+                '2fa_remember' => $remember,
+                '2fa_started_at' => now()->timestamp,
+                '2fa_otp_channel' => 'totp',
+            ]);
+
+            return redirect()->route('two-factor.challenge')
+                ->with('status', 'Masukkan kode 6 digit dari aplikasi authenticator Anda.');
+        }
+
         $expiryMinutes = SecurityPolicy::otpExpiryMinutes();
         $record = null;
         $channel = null;

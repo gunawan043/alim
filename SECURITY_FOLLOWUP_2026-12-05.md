@@ -256,15 +256,42 @@ Tidak lagi ada `Content-Security-Policy-Report-Only` pada halaman web biasa.
    - `'unsafe-eval'` dibutuhkan oleh **LordIcon** (Lottie expression) dan **SweetAlert2** (`swal-function-param`). Menghapusnya akan merusak ikon animasi dan sebagian dialog.
    - Wildcard `https:` sudah **dihapus** dari `default-src`, `script-src`, `style-src`, `font-src`, dan `connect-src`; hanya origin yang terinventarisasi yang diizinkan.
    - Jalur penuntasan berikutnya: migrasi `<script>`/`<style>` ke nonce/hash, ganti handler `on*=` dengan `addEventListener`, lalu ganti player LordIcon/SweetAlert2 dengan versi tanpa eval. Setelah itu `'unsafe-inline'`/`'unsafe-eval'` bisa dihapus dan `script-src-attr`/`style-src-attr` dinonaktifkan.
-2. **Verifikasi patch PHP di server.** Repositori tidak dapat membuktikan status patch PHP. Jalankan `php -v` di server dan pastikan 8.4.x adalah rilis patch terbaru. CVE yang disebut laporan awal perlu dikonfirmasi ke advisory resmi PHP; angka CVE tersebut tidak dapat diverifikasi dari repositori.
-3. **2FA, backup, dan admin IP allowlist** masih berstatus "PERIKSA" pada preflight lokal. Aktifkan di produksi melalui Pengaturan Sistem.
-4. **Audit dependensi berkala.** Workflow `.github/workflows/security-audit.yml` menjalankan `composer audit` pada perubahan `composer.json`/`composer.lock`, setiap PR, dan setiap Senin 02:00 UTC. Advisory baru akan menggagalkan CI.
-5. **Rate limiting & monitoring login** sudah ada di aplikasi; pastikan log dan alert benar-benar dipantau di produksi.
-6. **Audit npm frontend** menemukan 5 advisory (1 moderate, 4 high) pada `echarts@5.6.0`, `lodash-es@4.17.21` (via simplebar), serta `socket.io-client`/`engine.io-client`/`ws` (via laravel-echo). Jalur socket.io/ws tidak dipakai karena aplikasi memakai Pusher, tetapi `echarts` dan `lodash-es` ikut ter-bundle di `public/build`. Perbaikannya memerlukan upgrade dependensi frontend **dan rebuild `public/build`** dengan pipeline aset yang ada, diikuti uji visual seluruh halaman chart/UI. Ini tidak dilakukan otomatis di sesi ini karena `npm run build` akan menghapus isi `public/build` dan hanya membangun Vite entry, sementara vendor libs disalin lewat proses terpisah.
+2. **PHP server:** terverifikasi PHP 8.4.28 (web & CLI). Tetap cek rilis patch terbaru secara berkala; CVE yang disebut laporan awal tidak dapat diverifikasi dari repositori.
+3. **2FA:** setelah admin memasang TOTP melalui Profil → Keamanan Akun, kebijakan global `super_admin` aktif otomatis (lihat §7). Preflight `2FA aktif` dan `Admin TOTP` akan hijau setelah itu. Backup sudah terjadwal dan preflight produksi OK.
+4. **Admin IP allowlist** tetap opsional. Perlindungan utama area admin kini 2FA TOTP; allowlist bisa diisi bila IP admin stabil.
+5. **Trusted proxies:** audit log produksi menunjukkan IP klien asli yang beragam, jadi `$request->ip()`/rate limit bekerja tanpa `TRUSTED_PROXIES`. Jangan isi dengan nilai yang tidak pasti karena bisa merusak deteksi IP.
+6. **Audit dependensi berkala.** Workflow `.github/workflows/security-audit.yml` menjalankan `composer audit` pada perubahan `composer.json`/`composer.lock`, setiap PR, dan setiap Senin 02:00 UTC. Advisory baru akan menggagalkan CI.
+7. **Rate limiting & monitoring login** sudah ada di aplikasi; pastikan log dan alert benar-benar dipantau di produksi.
+8. **Audit npm frontend** menemukan 5 advisory (1 moderate, 4 high) pada `echarts@5.6.0`, `lodash-es@4.17.21` (via simplebar), serta `socket.io-client`/`engine.io-client`/`ws` (via laravel-echo). Jalur socket.io/ws tidak dipakai karena aplikasi memakai Pusher, tetapi `echarts` dan `lodash-es` ikut ter-bundle di `public/build`. Perbaikannya memerlukan upgrade dependensi frontend **dan rebuild `public/build`** dengan pipeline aset yang ada, diikuti uji visual seluruh halaman chart/UI. Ini tidak dilakukan otomatis di sesi ini karena `npm run build` akan menghapus isi `public/build` dan hanya membangun Vite entry, sementara vendor libs disalin lewat proses terpisah.
 
 ---
 
-## 7. CATATAN PENTING
+## 7. 2FA TOTP-FIRST (TINDAK LANJUT LANJUTAN)
+
+Masalah: satu-satunya Super Admin aktif tidak memiliki nomor HP/WhatsApp, sehingga OTP WhatsApp tidak mungkin dikirim; email juga kadang terputus. Setup TOTP sebelumnya baru bisa dilakukan setelah 2FA global aktif — ayam-dan-telur.
+
+Perbaikan:
+
+- **TOTP bisa dipasang sebelum 2FA global aktif** (`ProfileSecurityController::setupTotp`).
+- **Login memakai TOTP sebagai kanal utama** bila authenticator sudah aktif; email/WhatsApp tidak lagi ditunggu (`LoginController::startTwoFactorChallenge`).
+- **Pengguna dengan TOTP selalu memakai 2FA**, bahkan bila kebijakan global belum aktif (`shouldUseTwoFactor`).
+- **Aktivasi otomatis dan aman**: saat semua Super Admin aktif sudah mengonfirmasi TOTP, kebijakan global otomatis diset `security_2fa_enabled=1` dan `security_2fa_scope=super_admin` (`enableTwoFactorPolicyWhenReady`).
+- **Command baru** `php artisan security:enable-2fa --scope=super_admin` menolak aktivasi bila masih ada Super Admin tanpa TOTP (kecuali `--force`).
+- **Nonaktifkan TOTP wajib konfirmasi password** untuk mencegah sesi yang dibajak melemahkan 2FA.
+- **Kode pemulihan** bisa dibuat setelah TOTP aktif, tanpa menunggu 2FA global.
+- **Preflight** menambah pemeriksaan `Admin TOTP` (semua Super Admin punya authenticator).
+
+Langkah untuk admin:
+1. Login ke ALIM.
+2. Buka menu profil (kanan atas) → **Keamanan Akun**.
+3. Klik **Aktifkan Authenticator**, scan QR dengan Google Authenticator / Microsoft Authenticator / Authy.
+4. Masukkan kode 6 digit untuk konfirmasi.
+5. Buat **Kode Pemulihan** dan simpan di tempat aman.
+6. Setelah semua Super Admin melakukannya, 2FA global `super_admin` aktif otomatis.
+
+Catatan: OTP WhatsApp untuk akun admin tetap tidak bisa dipakai selama akun belum memiliki nomor HP/WA. TOTP menghilangkan ketergantungan itu. Jika ingin WA sebagai cadangan, isi nomor WA pada profil admin.
+
+## 8. CATATAN PENTING
 
 - Perubahan ini **tidak menyentuh** `.env` berisi rahasia. Variabel baru hanya ditambahkan ke `.env.example` dan `.env.production.example`; nilai produksi harus diisi di server.
 - Worktree memiliki perubahan lain yang **bukan bagian dari tindak lanjut ini** (fitur akademik/nilai/SK). Perubahan tersebut tidak diubah atau dikembalikan.

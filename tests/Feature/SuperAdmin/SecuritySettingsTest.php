@@ -87,10 +87,10 @@ class SecuritySettingsTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('user.sa.system-settings.test-email', ['userId' => $admin->id]), [
-                'test_email_to' => 'tujuan@example.test',
+                'test_email_to' => 'tujuan@gmail.com',
             ])
             ->assertRedirect()
-            ->assertSessionHas('success', 'Email tes dikirim ke tujuan@example.test. Periksa inbox/spam. Jika tidak masuk, periksa konfigurasi MAIL_*.');
+            ->assertSessionHas('success', 'Email tes dikirim ke tujuan@gmail.com. Periksa inbox/spam. Jika tidak masuk, periksa konfigurasi MAIL_*.');
     }
 
     public function test_test_email_saves_unsaved_smtp_values_before_sending(): void
@@ -112,10 +112,10 @@ class SecuritySettingsTest extends TestCase
                 'mail_encryption' => 'tls',
                 'mail_from_address' => 'noreply@baru.test',
                 'mail_from_name' => 'ALIM Baru',
-                'test_email_to' => 'tujuan@baru.test',
+                'test_email_to' => 'tujuan@gmail.com',
             ])
             ->assertRedirect()
-            ->assertSessionHas('success', 'Email tes dikirim ke tujuan@baru.test. Periksa inbox/spam. Jika tidak masuk, periksa konfigurasi MAIL_*.');
+            ->assertSessionHas('success', 'Email tes dikirim ke tujuan@gmail.com. Periksa inbox/spam. Jika tidak masuk, periksa konfigurasi MAIL_*.');
 
         $this->assertSame('smtp.baru.test', SystemSetting::get('mail_host'));
         $this->assertSame('587', SystemSetting::get('mail_port'));

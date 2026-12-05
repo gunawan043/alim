@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\User;
 use App\Services\Arsip\BackupReminderService;
 use Illuminate\Console\Command;
 
@@ -77,14 +78,32 @@ class SecurityPreflightCommand extends Command
 
         $twoFactorEnabled = false;
         $adminAllowlist = '';
+        $adminsWithoutTotp = null;
         try {
             $twoFactorEnabled = (string) setting('security_2fa_enabled', '0') === '1';
             $adminAllowlist = trim((string) setting('security_admin_ip_allowlist', ''));
+
+            $adminsWithoutTotp = User::query()
+                ->where('is_active', true)
+                ->where(function ($query) {
+                    $query->where('is_system_admin', true)
+                        ->orWhereHas('roles', fn ($roles) => $roles->where('name', 'Super Admin'));
+                })
+                ->get()
+                ->reject(fn (User $user) => $user->hasTotpEnabled())
+                ->count();
         } catch (\Throwable) {
             // Pemeriksaan tetap berjalan meski database belum siap.
         }
 
         $this->addCheck($checks, '2FA aktif', $twoFactorEnabled, $isProduction, 'Aktifkan 2FA untuk akun berwenang.');
+        $this->addCheck(
+            $checks,
+            'Admin TOTP',
+            $adminsWithoutTotp === 0,
+            $isProduction,
+            'Pasang authenticator untuk semua Super Admin agar tidak bergantung pada email/WhatsApp.'
+        );
         $this->addCheck($checks, 'Admin IP allowlist', $adminAllowlist !== '', false, 'Pertimbangkan allowlist IP untuk area Super Admin.');
 
         $backup = app(BackupReminderService::class);

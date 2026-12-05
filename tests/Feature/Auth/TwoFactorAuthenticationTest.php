@@ -155,6 +155,37 @@ class TwoFactorAuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
+    public function test_totp_enrolled_user_requires_2fa_even_when_global_disabled(): void
+    {
+        Mail::fake();
+
+        $user = User::factory()->create([
+            'is_active' => true,
+            'is_system_admin' => true,
+        ]);
+        $secret = TotpService::generateSecret();
+        $user->setTotpSecret($secret, true);
+
+        $this->post('/login', [
+            'identity' => $user->email,
+            'password' => 'password',
+        ])->assertRedirect(route('two-factor.challenge'));
+
+        $this->assertGuest();
+        Mail::assertNotSent(LoginOtpMail::class);
+        $this->assertDatabaseCount('login_otps', 0);
+
+        $this->get(route('two-factor.challenge'))
+            ->assertOk()
+            ->assertSee('Verifikasi Authenticator');
+
+        $this->post(route('two-factor.totp'), [
+            'totp_code' => TotpService::currentCode($secret),
+        ])->assertRedirect(route('system.dashboard'));
+
+        $this->assertAuthenticatedAs($user);
+    }
+
     public function test_two_factor_scope_super_admin_skips_regular_users(): void
     {
         Mail::fake();

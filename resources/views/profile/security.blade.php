@@ -27,21 +27,30 @@
                     <h6 class="mb-0"><i class="ri-shield-keyhole-line me-1"></i>Verifikasi Dua Langkah</h6>
                     @if($twoFactorEnabled)
                         <span class="badge bg-success-subtle text-success">Aktif</span>
+                    @elseif($totpEnabled)
+                        <span class="badge bg-success-subtle text-success">Authenticator aktif</span>
                     @else
-                        <span class="badge bg-secondary-subtle text-secondary">Nonaktif</span>
+                        <span class="badge bg-secondary-subtle text-secondary">Belum aktif</span>
                     @endif
                 </div>
                 <div class="card-body">
                     <p class="text-muted small mb-3">
                         @if($twoFactorEnabled)
-                            Login web Anda dilindungi kode OTP email.
+                            Login web Anda dilindungi verifikasi dua langkah.
+                            @if($totpEnabled)
+                                Kode authenticator menjadi kanal utama; OTP email/WhatsApp tetap tersedia sebagai cadangan.
+                            @else
+                                Kode OTP dikirim ke email, lalu WhatsApp bila email gagal.
+                            @endif
                             @if($twoFactorScope === 'super_admin')
                                 Kebijakan ini berlaku untuk Super Admin / System Admin.
                             @else
                                 Kebijakan ini berlaku untuk semua pengguna web.
                             @endif
+                        @elseif($totpEnabled)
+                            Authenticator sudah aktif dan akan diminta saat login, meskipun kebijakan 2FA global belum diaktifkan.
                         @else
-                            2FA sedang dinonaktifkan oleh administrator. Aktifkan melalui Pengaturan Sistem jika diperlukan.
+                            2FA global belum diaktifkan. Anda tetap bisa memasang Authenticator sekarang; setelah dikonfirmasi, akun ini langsung meminta kode authenticator saat login.
                         @endif
                     </p>
 
@@ -52,7 +61,7 @@
 
                     <form method="POST" action="{{ route('user.profile.security.recovery-codes', ['userId' => $userId]) }}">
                         @csrf
-                        <button type="submit" class="btn btn-sm btn-soft-primary w-100" {{ $twoFactorEnabled ? '' : 'disabled' }}>
+                        <button type="submit" class="btn btn-sm btn-soft-primary w-100" {{ ($twoFactorEnabled || $totpEnabled) ? '' : 'disabled' }}>
                             <i class="ri-key-2-line me-1"></i>{{ $recoveryCodeCount ? 'Buat Ulang Kode Pemulihan' : 'Buat Kode Pemulihan' }}
                         </button>
                     </form>
@@ -72,47 +81,50 @@
                     </div>
 
                     @if($totpEnabled)
-                        <p class="text-muted small">Kode 6 digit dari Google Authenticator, Microsoft Authenticator, atau Authy dapat dipakai saat login.</p>
+                        <p class="text-muted small">Kode 6 digit dari Google Authenticator, Microsoft Authenticator, atau Authy dapat dipakai saat login. Kanal ini tidak bergantung pada email atau WhatsApp.</p>
                         <form method="POST" action="{{ route('user.profile.security.totp.disable', ['userId' => $userId]) }}">
                             @csrf
+                            <div class="mb-2">
+                                <label class="form-label small mb-1">Konfirmasi password</label>
+                                <input type="password" name="current_password" class="form-control form-control-sm" required autocomplete="current-password">
+                                @error('current_password')
+                                    <div class="text-danger small">{{ $message }}</div>
+                                @enderror
+                            </div>
                             <button class="btn btn-sm btn-outline-danger w-100" onclick="return confirm('Nonaktifkan authenticator? Kode pemulihan lama akan dihapus.')">
                                 Nonaktifkan Authenticator
                             </button>
                         </form>
-                    @elseif($twoFactorEnabled)
-                        @if($totpPending)
-                            <p class="text-muted small">Scan QR berikut, lalu masukkan kode 6 digit untuk mengonfirmasi.</p>
-                            @if($totpQr)
-                                <div class="text-center bg-white rounded p-2 mb-2" style="max-width:200px;margin:0 auto">
-                                    {!! $totpQr !!}
-                                </div>
-                            @endif
-                            <div class="mb-2">
-                                <label class="form-label small mb-1">Secret manual</label>
-                                <code class="d-block bg-body-tertiary rounded p-2 text-center">{{ $totpSecret }}</code>
+                    @elseif($totpPending)
+                        <p class="text-muted small">Scan QR berikut, lalu masukkan kode 6 digit untuk mengonfirmasi. Setelah aktif, akun ini langsung memakai authenticator saat login.</p>
+                        @if($totpQr)
+                            <div class="text-center bg-white rounded p-2 mb-2" style="max-width:200px;margin:0 auto">
+                                {!! $totpQr !!}
                             </div>
-                            <form method="POST" action="{{ route('user.profile.security.totp.confirm', ['userId' => $userId]) }}">
-                                @csrf
-                                <div class="input-group input-group-sm mb-2">
-                                    <input type="text" name="totp_code" class="form-control" maxlength="6" inputmode="numeric"
-                                           placeholder="Kode 6 digit" required>
-                                    <button class="btn btn-primary" type="submit">Konfirmasi</button>
-                                </div>
-                                @error('totp_code')
-                                    <div class="text-danger small">{{ $message }}</div>
-                                @enderror
-                            </form>
-                        @else
-                            <p class="text-muted small">Gunakan aplikasi authenticator sebagai alternatif OTP email.</p>
-                            <form method="POST" action="{{ route('user.profile.security.totp.setup', ['userId' => $userId]) }}">
-                                @csrf
-                                <button class="btn btn-sm btn-soft-primary w-100">
-                                    <i class="ri-qr-code-line me-1"></i>Aktifkan Authenticator
-                                </button>
-                            </form>
                         @endif
+                        <div class="mb-2">
+                            <label class="form-label small mb-1">Secret manual</label>
+                            <code class="d-block bg-body-tertiary rounded p-2 text-center">{{ $totpSecret }}</code>
+                        </div>
+                        <form method="POST" action="{{ route('user.profile.security.totp.confirm', ['userId' => $userId]) }}">
+                            @csrf
+                            <div class="input-group input-group-sm mb-2">
+                                <input type="text" name="totp_code" class="form-control" maxlength="6" inputmode="numeric"
+                                       placeholder="Kode 6 digit" required>
+                                <button class="btn btn-primary" type="submit">Konfirmasi</button>
+                            </div>
+                            @error('totp_code')
+                                <div class="text-danger small">{{ $message }}</div>
+                            @enderror
+                        </form>
                     @else
-                        <p class="text-muted small mb-0">Aktifkan 2FA terlebih dahulu untuk memasang authenticator.</p>
+                        <p class="text-muted small">Gunakan aplikasi authenticator sebagai kanal utama. Bisa dipasang sekarang, tanpa menunggu 2FA global.</p>
+                        <form method="POST" action="{{ route('user.profile.security.totp.setup', ['userId' => $userId]) }}">
+                            @csrf
+                            <button class="btn btn-sm btn-soft-primary w-100">
+                                <i class="ri-qr-code-line me-1"></i>Aktifkan Authenticator
+                            </button>
+                        </form>
                     @endif
                 </div>
             </div>
