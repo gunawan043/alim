@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Authorization\ValueObjects\ScopeKey;
+use App\Http\Controllers\NilaiKelasController;
 use App\Models\AcademicYear;
 use App\Models\GradeLevel;
 use App\Models\Role;
@@ -291,6 +292,105 @@ class GuruWorkspaceScopeTest extends TestCase
         $broad->assertOk();
         $broad->assertSee('Matematika');
         $broad->assertSee('Fisika');
+    }
+
+    public function test_buku_semester_tidak_aktif_tidak_tampil_di_daftar_utama(): void
+    {
+        // Buku semester genap pada TA yang sedang ganjil adalah data periode
+        // lain. Dulu baris ini ikut tampil di "Buku Nilai Saya" karena daftar
+        // hanya menyaring tahun ajaran, bukan semester aktif.
+        $sejarah = Subject::create([
+            'school_id' => $this->school->id,
+            'code' => 'SEJ',
+            'name' => 'Sejarah',
+            'credit_hours' => 2,
+            'is_active' => true,
+        ]);
+
+        $decreeId = TeachingAssignment::where('teacher_id', $this->waka->id)->value('decree_id');
+
+        // Pakai insert langsung: observer penugasan akan membuat buku ganjil,
+        // sedangkan yang diuji adalah buku genap yang sudah ada.
+        DB::table('teaching_assignments')->insert([
+            'id' => (string) Str::uuid(),
+            'decree_id' => $decreeId,
+            'teacher_id' => $this->waka->id,
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'study_group_id' => $this->groupA->id,
+            'subject_id' => $sejarah->id,
+            'weekly_hours' => 2,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $genap = TeacherAdminBook::create([
+            'teacher_id' => $this->waka->id,
+            'subject_id' => $sejarah->id,
+            'study_group_id' => $this->groupA->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'genap',
+            'school_id' => $this->school->id,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->waka)
+            ->get('/'.$this->waka->id.'/schools/guru-mapel')
+            ->assertOk()
+            ->assertDontSee('Sejarah');
+
+        // Data tidak dihapus — tetap dapat dibuka lewat tab arsip.
+        $this->actingAs($this->waka)
+            ->get('/'.$this->waka->id.'/schools/guru-mapel?arsip=1')
+            ->assertOk()
+            ->assertSee('Sejarah');
+
+        $this->assertDatabaseHas('teacher_admin_books', ['id' => $genap->id]);
+    }
+
+    public function test_leger_tidak_menyalin_buku_ke_semester_yang_tidak_aktif(): void
+    {
+        $controller = app(NilaiKelasController::class);
+        $method = new \ReflectionMethod($controller, 'ensureBooksForSemester');
+
+        $created = $method->invoke(
+            $controller,
+            $this->school->id,
+            $this->groupA->id,
+            $this->ay->id,
+            'genap',
+            $this->waka->id,
+        );
+
+        $this->assertSame(0, $created);
+        $this->assertSame(
+            0,
+            TeacherAdminBook::where('academic_year_id', $this->ay->id)
+                ->where('semester', 'genap')
+                ->count(),
+            'Semester genap tidak boleh dimaterialisasi saat periode aktif masih ganjil.'
+        );
+    }
+
+    public function test_audit_periode_menonaktifkan_buku_semester_tidak_sesuai(): void
+    {
+        $genap = TeacherAdminBook::create([
+            'teacher_id' => $this->waka->id,
+            'subject_id' => $this->math->id,
+            'study_group_id' => $this->groupA->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'genap',
+            'school_id' => $this->school->id,
+            'is_active' => true,
+        ]);
+
+        $this->artisan('akademik:audit-periode', ['--fix' => true])
+            ->assertSuccessful();
+
+        $this->assertFalse((bool) $genap->fresh()->is_active);
+        // Data tidak dihapus.
+        $this->assertDatabaseHas('teacher_admin_books', ['id' => $genap->id]);
     }
 
     public function test_waka_tanpa_penugasan_tidak_mendapat_menu_guru(): void

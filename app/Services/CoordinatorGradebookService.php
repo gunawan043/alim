@@ -47,12 +47,12 @@ class CoordinatorGradebookService
      *
      * @return Collection<int, array{group: \App\Models\SubjectGroup, rows: Collection<int, array<string, mixed>>}>
      */
-    public function rowsByGroup(User|string|null $user, ?string $schoolId, ?string $academicYearId = null): Collection
+    public function rowsByGroup(User|string|null $user, ?string $schoolId, ?string $academicYearId = null, ?string $semester = null): Collection
     {
         return $this->groupsFor($user, $schoolId)
             ->map(fn ($group) => [
                 'group' => $group,
-                'rows' => $this->rowsForGroup($group, $schoolId, $academicYearId),
+                'rows' => $this->rowsForGroup($group, $schoolId, $academicYearId, $semester),
             ])
             ->values();
     }
@@ -60,7 +60,7 @@ class CoordinatorGradebookService
     /**
      * @return Collection<int, array<string, mixed>>
      */
-    public function rowsForGroup($group, ?string $schoolId, ?string $academicYearId = null): Collection
+    public function rowsForGroup($group, ?string $schoolId, ?string $academicYearId = null, ?string $semester = null): Collection
     {
         $teacherIds = $this->teacherIdsForGroup($group, $schoolId);
         $subjectIds = $this->resolver->subjectIdsInGroup($group);
@@ -70,6 +70,7 @@ class CoordinatorGradebookService
         }
 
         $academicYearId ??= AcademicYear::where('is_active', true)->value('id');
+        $semester ??= AcademicYear::whereKey($academicYearId)->value('semester');
 
         return TeacherAdminBook::query()
             ->with(['subject:id,name', 'studyGroup:id,name', 'teacher:id,name'])
@@ -77,6 +78,7 @@ class CoordinatorGradebookService
             ->whereIn('subject_id', $subjectIds)
             ->when($schoolId, fn ($query) => $query->where('school_id', $schoolId))
             ->when($academicYearId, fn ($query) => $query->where('academic_year_id', $academicYearId))
+            ->when($semester, fn ($query) => $query->where('semester', $semester))
             ->get()
             ->unique(fn (TeacherAdminBook $book) => $book->subject_id.'|'.$book->study_group_id.'|'.$book->academic_year_id.'|'.$book->semester)
             ->sortBy(fn (TeacherAdminBook $book) => ($book->teacher?->name ?? '').'|'.($book->studyGroup?->name ?? '').'|'.($book->subject?->name ?? ''))

@@ -2829,6 +2829,21 @@ class NilaiKelasController extends Controller
             return 0;
         }
 
+        // Jangan materialisasi buku untuk semester yang tidak sedang
+        // berjalan. Dulu membuka leger semester genap pada TA ganjil
+        // menyalin buku ganjil menjadi buku genap; baris itu lalu
+        // "muncul kembali" di Buku Nilai Saya setiap kali halaman dibuka.
+        $academicYear = AcademicYear::find($ayId);
+        $activeYear = AcademicYear::where('is_active', true)->first();
+        $activeSemester = $activeYear?->semester ?: 'ganjil';
+
+        if (! $academicYear
+            || ! $activeYear
+            || (string) $academicYear->id !== (string) $activeYear->id
+            || $semester !== $activeSemester) {
+            return 0;
+        }
+
         // Buku nilai hanya boleh dibuat untuk rombel pada TA yang sama.
         $groupPeriodValid = StudyGroup::query()
             ->whereKey($studyGroupId)

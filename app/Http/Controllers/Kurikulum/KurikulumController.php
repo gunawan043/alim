@@ -330,7 +330,7 @@ class KurikulumController extends Controller
         $mapelTanpaPeta = $gradeLevelOptions
             ->map(fn ($g) => [
                 'grade' => $g->name,
-                'subjects' => $raporOrder->subjectsMissingFromPeta($g->id, $academicYearId)->pluck('name')->all(),
+                'subjects' => $raporOrder->subjectsMissingFromPeta($g->id, $academicYearId, $semester)->pluck('name')->all(),
             ])
             ->filter(fn ($row) => $row['subjects'] !== [])
             ->values();

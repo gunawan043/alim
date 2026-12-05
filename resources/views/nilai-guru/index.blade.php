@@ -87,11 +87,13 @@
 
                 <div class="card-body">
                     @if($isArsipView)
-                        {{-- BUKU NILAI LAMPAU — semester & tahun ajaran sebelumnya.
-                             Hanya daftar: nilai dibuka baca-saja lewat wizard. --}}
+                        {{-- BUKU NILAI LAMPAU — semester & tahun ajaran lain yang
+                             tidak sedang aktif. Hanya daftar: nilai dibuka
+                             baca-saja lewat wizard. --}}
                         <p class="text-muted small mb-3">
-                            Buku nilai semester dan tahun ajaran sebelumnya. Arsip — hanya dapat dilihat,
-                            tidak dapat diubah. Buku periode aktif ada di tab <strong>Nilai Saya</strong>.
+                            Buku nilai periode lain — semester atau tahun ajaran yang tidak sedang aktif.
+                            Arsip hanya dapat dilihat, tidak dapat diubah. Buku periode aktif ada di tab
+                            <strong>Nilai Saya</strong>.
                         </p>
 
                         @forelse($arsipBooks as $periode)

@@ -319,7 +319,7 @@ class RaporSubjectOrderService
      *
      * @return Collection<int, Subject>
      */
-    public function subjectsMissingFromPeta(?string $gradeLevelId, ?string $academicYearId): Collection
+    public function subjectsMissingFromPeta(?string $gradeLevelId, ?string $academicYearId, ?string $semester = null): Collection
     {
         if (! $gradeLevelId) {
             return collect();
@@ -337,6 +337,7 @@ class RaporSubjectOrderService
             ->where('is_active', true)
             ->whereHas('studyGroup', fn ($g) => $g->where('grade_level_id', $gradeLevelId))
             ->when($academicYearId, fn ($b) => $b->where('academic_year_id', $academicYearId))
+            ->when($semester, fn ($b) => $b->where('semester', $semester))
             ->distinct()
             ->pluck('subject_id')
             ->all();

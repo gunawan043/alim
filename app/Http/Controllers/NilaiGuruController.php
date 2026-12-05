@@ -62,10 +62,20 @@ class NilaiGuruController extends Controller
         // Buku yang mapelnya sudah lepas dari SK/Peta (is_active = false)
         // tidak ditampilkan di daftar, tetapi nilainya tetap tersimpan dan
         // tetap bisa dibuka lewat tautan langsung.
+        //
+        // Periode aktif = tahun ajaran aktif + semester aktif. Tahun ajaran
+        // saja tidak cukup: satu TA bisa punya buku ganjil dan genap, dan
+        // hanya semester yang sedang berjalan yang boleh muncul di menu.
+        $activeYear = AcademicYear::where('is_active', true)->first();
+        $activeSemester = $activeYear
+            ? (in_array($activeYear->semester, ['ganjil', 'genap'], true) ? $activeYear->semester : 'ganjil')
+            : null;
+
         $baseQuery = $this->applyTeacherBookScope(
             TeacherAdminBook::with(['subject', 'studyGroup', 'studyGroup.gradeLevel'])
                 ->where('is_active', true)
                 ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                ->when($activeSemester, fn ($q) => $q->where('semester', $activeSemester))
                 ->orderBy('semester')
         );
 
@@ -82,9 +92,9 @@ class NilaiGuruController extends Controller
             ->groupsFor(auth()->user(), $schoolId);
         $isCoordinatorRumpun = $coordinatorGroups->isNotEmpty();
 
-        // Tab Buku Nilai Lampau: buku semester/tahun ajaran sebelumnya.
-        // Buku TA aktif tetap hanya di tab utama; buku yang SK-nya dilepas
-        // (is_active = false) tidak ikut ke sini.
+        // Tab Buku Nilai Lampau: buku periode lain (TA/semester tidak aktif).
+        // Buku periode aktif tetap hanya di tab utama; buku yang SK-nya
+        // dilepas (is_active = false) tidak ikut ke sini.
         $arsipBooks = $this->lampauBooks((string) auth()->id(), $schoolId);
         $isArsipView = $request->boolean('arsip');
 
@@ -95,7 +105,8 @@ class NilaiGuruController extends Controller
     }
 
     /**
-     * Buku nilai semester/tahun ajaran sebelumnya milik guru ini.
+     * Buku nilai periode lain milik guru ini — TA lain atau semester lain
+     * pada TA aktif.
      *
      * Hanya untuk DIBACA: risiko tulis sudah ditolak middleware periode dan
      * loadAdminBook(), sehingga halaman wizard bisa dibuka tanpa izin ubah.
@@ -118,7 +129,19 @@ class NilaiGuruController extends Controller
             ->where('teacher_id', $teacherId)
             ->where('is_active', true)
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-            ->where('academic_year_id', '!=', $activeYear->id)
+            // Lampau = TA lain ATAU semester lain pada TA aktif. Buku
+            // semester genap pada TA yang sedang ganjil tidak boleh muncul
+            // di daftar utama, tetapi tetap bisa dibaca lewat tab arsip.
+            ->where(function ($q) use ($activeYear) {
+                $q->where('academic_year_id', '!=', $activeYear->id)
+                    ->orWhere(function ($qq) use ($activeYear) {
+                        $qq->where('academic_year_id', $activeYear->id)
+                            ->where(function ($sem) use ($activeYear) {
+                                $sem->where('semester', '!=', $activeYear->semester)
+                                    ->orWhereNull('semester');
+                            });
+                    });
+            })
             ->get();
 
         return $this->dedupeBooks($books)
@@ -172,7 +195,7 @@ class NilaiGuruController extends Controller
         return view('nilai-guru.koordinator', [
             'userId' => $userId,
             'coordinatorGroups' => $groups,
-            'rowsByGroup' => $service->rowsByGroup(auth()->user(), $schoolId, $academicYear?->id),
+            'rowsByGroup' => $service->rowsByGroup(auth()->user(), $schoolId, $academicYear?->id, $academicYear?->semester),
             'academicYear' => $academicYear,
         ]);
     }
@@ -217,10 +240,13 @@ class NilaiGuruController extends Controller
 
         // Auto-redirect to first book if no valid book selected
         if ($adminBookId === 'none' || ! is_string($adminBookId)) {
+            $activeSemester = AcademicYear::where('is_active', true)->value('semester');
+
             $firstBook = $this->dedupeBooks(
                 $this->applyTeacherBookScope(
                     TeacherAdminBook::with(['subject', 'studyGroup'])
                         ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                        ->when($activeSemester, fn ($q) => $q->where('semester', $activeSemester))
                 )->orderBy('semester')->get()
             )->first();
 

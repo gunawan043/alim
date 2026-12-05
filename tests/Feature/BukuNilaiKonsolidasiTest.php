@@ -236,6 +236,27 @@ class BukuNilaiKonsolidasiTest extends TestCase
     // RAPOR BACA-SAJA
     // ─────────────────────────────────────────────────────────────
 
+    public function test_buku_semester_lain_pada_ta_aktif_hanya_boleh_dibaca(): void
+    {
+        // TA aktif = ganjil. Buku genap pada TA yang sama bukan periode
+        // berjalan, jadi tautan langsung tidak boleh dipakai untuk menulis.
+        $genapBook = TeacherAdminBook::create([
+            'teacher_id' => $this->guruA->id,
+            'subject_id' => $this->subject->id,
+            'study_group_id' => $this->studyGroup->id,
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'genap',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->guruA)
+            ->post("/{$this->guruA->id}/schools/guru-mapel/{$genapBook->id}/autosave")
+            ->assertStatus(403);
+
+        $this->assertTrue((bool) $genapBook->fresh()->is_active, 'Buku tidak boleh dihapus/dinonaktifkan oleh middleware.');
+    }
+
     public function test_catatan_rapor_hanya_wali_atau_kurikulum(): void
     {
         $studentId = (string) Str::uuid();
