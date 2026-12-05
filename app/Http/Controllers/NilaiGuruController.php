@@ -59,8 +59,12 @@ class NilaiGuruController extends Controller
         // Menu Guru selalu bekerja pada lingkup pribadi: hanya buku untuk
         // mapel/rombel tempat guru ini ditugaskan. Akses lintas guru ada di
         // menu jabatan (Data Nilai / Leger), bukan di sini.
+        // Buku yang mapelnya sudah lepas dari SK/Peta (is_active = false)
+        // tidak ditampilkan di daftar, tetapi nilainya tetap tersimpan dan
+        // tetap bisa dibuka lewat tautan langsung.
         $baseQuery = $this->applyTeacherBookScope(
             TeacherAdminBook::with(['subject', 'studyGroup', 'studyGroup.gradeLevel'])
+                ->where('is_active', true)
                 ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
                 ->orderBy('semester')
         );
