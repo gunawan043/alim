@@ -1244,12 +1244,22 @@ class InstitutionDecreeController extends Controller
             }
         }
 
-        $kunciTersimpan = collect($tersimpan['tasks'])->map(
-            fn ($task) => $task['teacher_id'].'|'.($task['additional_task_type_id'] ?? $task['task_code']).'|'.($task['study_group_id'] ?? '')
-        )->countBy();
+        // Kunci memakai task_code di KEDUA sisi: editor tidak mengirim
+        // additional_task_type_id, sedangkan hasil simpan selalu punya id jenis
+        // tugas. Memakai id di satu sisi saja membuat semua tugas dianggap
+        // gagal padahal sync berhasil (mis. "18 isian tidak tersimpan").
+        // Array biasa, bukan Collection: $koleksi[$kunci]-- tidak mengubah isi
+        // Collection (PHP hanya memodifikasi salinan sementara) dan memicu
+        // warning yang Laravel ubah menjadi ErrorException, sehingga simpan
+        // yang sebenarnya berhasil berakhir dengan pesan gagal.
+        $kunciTersimpan = [];
+        foreach ($tersimpan['tasks'] as $task) {
+            $kunci = $task['teacher_id'].'|'.($task['task_code'] ?? '').'|'.($task['study_group_id'] ?? '');
+            $kunciTersimpan[$kunci] = ($kunciTersimpan[$kunci] ?? 0) + 1;
+        }
 
         foreach ($dikirim['tasks'] as $task) {
-            $kunci = ($task['teacher_id'] ?? '').'|'.($task['additional_task_type_id'] ?? $task['task_code'] ?? '').'|'.($task['study_group_id'] ?? '');
+            $kunci = ($task['teacher_id'] ?? '').'|'.($task['task_code'] ?? '').'|'.($task['study_group_id'] ?? '');
             if (($kunciTersimpan[$kunci] ?? 0) > 0) {
                 $kunciTersimpan[$kunci]--;
             } else {

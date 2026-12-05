@@ -57,7 +57,11 @@ class SchoolLeaderService
         $employment = $user ? GtkEmployment::where('user_id', $user->id)->first() : null;
 
         $rawName = (string) ($school->principal_name ?: $user?->name ?: '');
-        $nupy = (string) ($school->principal_nupy ?: $school->principal_nip ?: $employment?->nupy ?: '');
+        // Nilai pengisi seperti "-" bukan NUPY: kalau dibiarkan, ia menang
+        // sebagai string truthy dan menutupi NUPY asli dari data GTK.
+        $nupy = $this->bersihkanNupy($school->principal_nupy)
+            ?: $this->bersihkanNupy($school->principal_nip)
+            ?: $this->bersihkanNupy($employment?->nupy);
 
         return $this->build($rawName, $nupy, $user?->id);
     }
@@ -99,6 +103,24 @@ class SchoolLeaderService
             'nupy' => $nupy,
             'is_override' => false,
         ];
+    }
+
+    /**
+     * Buang nilai yang bukan nomor induk (pengisi "-", "/", "—", spasi).
+     *
+     * Kolom NIP/NUPY di master sekolah sering diisi tanda strip saat datanya
+     * belum ada. Tanpa penyaringan, strip itu dianggap terisi sehingga nomor
+     * dari data GTK tidak pernah dipakai.
+     */
+    private function bersihkanNupy(?string $nilai): string
+    {
+        $nilai = trim((string) $nilai);
+
+        if ($nilai === '' || preg_match('/^[-–—\/\s.]+$/u', $nilai) === 1) {
+            return '';
+        }
+
+        return $nilai;
     }
 
     /**
