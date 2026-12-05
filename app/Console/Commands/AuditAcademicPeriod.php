@@ -66,9 +66,10 @@ class AuditAcademicPeriod extends Command
         if ($mismatch->isNotEmpty()) {
             $this->newLine();
             $this->table(
-                ['ID', 'Mapel', 'Rombel', 'TA', 'Semester buku', 'Semester TA', 'Aktif'],
+                ['ID', 'Sekolah', 'Mapel', 'Rombel', 'TA', 'Semester buku', 'Semester TA', 'Aktif'],
                 $mismatch->take(40)->map(fn ($row) => [
                     substr((string) $row->id, 0, 8).'…',
+                    $row->school_name ?? '—',
                     $row->subject_name ?? '—',
                     $row->study_group_name ?? '—',
                     $row->academic_year_name ?? '—',
@@ -128,6 +129,7 @@ class AuditAcademicPeriod extends Command
             ->join('academic_years as ay', 'ay.id', '=', 'b.academic_year_id')
             ->leftJoin('subjects as s', 's.id', '=', 'b.subject_id')
             ->leftJoin('study_groups as sg', 'sg.id', '=', 'b.study_group_id')
+            ->leftJoin('schools as sc', 'sc.id', '=', 'b.school_id')
             ->when($schoolId, fn ($q) => $q->where('b.school_id', $schoolId))
             ->where(function ($q) {
                 $q->whereColumn('b.semester', '!=', 'ay.semester')
@@ -135,6 +137,7 @@ class AuditAcademicPeriod extends Command
             })
             ->orderByRaw('case when b.academic_year_id = ? then 0 else 1 end', [$activeYear->id])
             ->orderByDesc('b.is_active')
+            ->orderBy('sc.name')
             ->orderBy('s.name')
             ->get([
                 'b.id',
@@ -143,6 +146,7 @@ class AuditAcademicPeriod extends Command
                 'b.academic_year_id',
                 'ay.name as academic_year_name',
                 'ay.semester as ay_semester',
+                'sc.name as school_name',
                 's.name as subject_name',
                 'sg.name as study_group_name',
             ]);
