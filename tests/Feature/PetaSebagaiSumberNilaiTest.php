@@ -20,6 +20,7 @@ use App\Services\RaporSubjectOrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 /**
@@ -779,5 +780,90 @@ class PetaSebagaiSumberNilaiTest extends TestCase
         GradeLevelSubject::where('subject_id', $this->subjects['MTK']->id)->update(['bobot' => 1.5]);
         $pecahan = $this->actingAs($this->user)->get($mapelUrl)->assertOk()->getContent();
         $this->assertMatchesRegularExpression('/id="jml-'.$student->id.'"[^>]*>\s*150\s*</s', $pecahan);
+    }
+
+    public function test_download_leger_mengikuti_filter_dan_kolom_ui(): void
+    {
+        // Pondok: BAR; Pondok+Dinas: FQH; Dinas: MTK.
+        GradeLevelSubject::where('subject_id', $this->subjects['BAR']->id)->update(['subject_source' => 'pondok']);
+        GradeLevelSubject::where('subject_id', $this->subjects['FQH']->id)->update(['subject_source' => 'pondok_dinas']);
+        GradeLevelSubject::where('subject_id', $this->subjects['MTK']->id)->update(['subject_source' => 'dinas']);
+
+        $student = Student::create([
+            'school_id' => $this->school->id,
+            'name' => 'AHMAD UJI',
+            'name_ar' => 'أحمد',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        StudentClassHistory::create([
+            'student_id' => $student->id,
+            'study_group_id' => $this->groupA->id,
+            'academic_year_id' => $this->ay->id,
+            'attendance_number' => 1,
+            'is_active' => true,
+        ]);
+
+        foreach (['BAR' => 80, 'FQH' => 90, 'MTK' => 70] as $code => $score) {
+            NilaiSumatif::create([
+                'admin_book_id' => $this->booksA[$code]->id,
+                'student_id' => $student->id,
+                'academic_year_id' => $this->ay->id,
+                'semester' => 'ganjil',
+                'rs' => $score,
+                'sts' => $score,
+                'sas' => $score,
+                'nr_final' => $score,
+            ]);
+        }
+
+        GradeLevelSubject::where('grade_level_id', $this->grade->id)->update(['bobot' => 1]);
+
+        $download = function (string $jenis, string $sumber): array {
+            $response = $this->actingAs($this->user)->get(
+                '/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/leger/download'
+                .'?academic_year_id='.$this->ay->id.'&semester=ganjil&jenis='.$jenis.'&sumber='.$sumber
+            )->assertOk();
+
+            $path = $response->getFile()->getPathname();
+            $sheet = IOFactory::load($path)->getActiveSheet();
+
+            return collect($sheet->toArray(null, true, true, false))
+                ->flatten()
+                ->filter(fn ($v) => $v !== null && $v !== '')
+                ->map(fn ($v) => (string) $v)
+                ->values()
+                ->all();
+        };
+
+        $sasPondok = $download('sas', 'pondok');
+        $sasFlat = implode(' | ', $sasPondok);
+        $this->assertStringContainsString('PEMBIASAAN PAGI', $sasFlat);
+        $this->assertStringContainsString('TAHFIDZ', $sasFlat);
+        $this->assertStringContainsString('Nama Arab', $sasFlat);
+        $this->assertStringContainsString('أحمد', $sasFlat);
+        $this->assertStringContainsString('Jumlah B×N', $sasFlat);
+        $this->assertStringContainsString('KKTP', $sasFlat);
+        $this->assertStringContainsString('Bobot', $sasFlat);
+        $this->assertStringContainsString('AGAMA', $sasFlat);
+        $this->assertStringContainsString('Bahasa Arab', $sasFlat);
+        $this->assertStringContainsString('Fiqih', $sasFlat);
+        $this->assertStringNotContainsString('Matematika', $sasFlat);
+
+        $sasSemua = $download('sas', 'semua');
+        $sasSemuaFlat = implode(' | ', $sasSemua);
+        $this->assertStringContainsString('UMUM', $sasSemuaFlat);
+        $this->assertStringContainsString('Matematika', $sasSemuaFlat);
+
+        $stsDinas = $download('sts', 'dinas');
+        $stsFlat = implode(' | ', $stsDinas);
+        $this->assertStringContainsString('Nama Arab', $stsFlat);
+        $this->assertStringContainsString('Fiqih', $stsFlat);
+        $this->assertStringContainsString('Matematika', $stsFlat);
+        $this->assertStringNotContainsString('Bahasa Arab', $stsFlat);
+        $this->assertStringNotContainsString('PEMBIASAAN PAGI', $stsFlat);
+        $this->assertStringNotContainsString('Jumlah B×N', $stsFlat);
+        $this->assertStringNotContainsString('Bobot', $stsFlat);
     }
 }

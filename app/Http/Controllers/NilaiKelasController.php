@@ -1569,11 +1569,43 @@ class NilaiKelasController extends Controller
         $subjectMap = $orderService->filterByTrack($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
         $subjectMap = $orderService->sortSubjects($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
 
+        // Semua buku untuk kolom Pembiasaan Pagi (SAS) — sama dengan UI yang
+        // mengambil Pembiasaan dari seluruh buku mapel, bukan hanya yang difilter.
+        $allBookIds = TeacherAdminBook::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+            ->where('study_group_id', $studyGroupId)
+            ->where('academic_year_id', $selectedAyId)
+            ->where('semester', $selectedSem)
+            ->whereIn('subject_id', $subjectMap->pluck('id')->all())
+            ->pluck('id')
+            ->all();
+
+        // Filter sumber mapel harus sama dengan yang sedang aktif di UI Leger.
+        $legerFilter = in_array($request->input('sumber'), ['pondok', 'dinas'], true)
+            ? (string) $request->input('sumber')
+            : 'semua';
+
+        if ($legerFilter !== 'semua') {
+            $legerSourceMeta = $orderService->structureMeta(
+                $studyGroup->grade_level_id,
+                $selectedAyId,
+                $subjectMap->pluck('id')->all(),
+            );
+            $subjectMap = $subjectMap->filter(fn ($subject) => in_array(
+                $legerSourceMeta->get($subject->id)?->subject_source,
+                [$legerFilter, \App\Models\GradeLevelSubject::SOURCE_PONDOK_DINAS],
+                true,
+            ))->values();
+        }
+
         $bobotMap = $orderService->bobotForGradeLevel(
             $studyGroup->grade_level_id,
             $selectedAyId,
             $subjectMap->pluck('id')->all(),
         );
+
+        // KKTP yang dicetak adalah milik TINGKAT (sama dengan halaman Leger).
+        $kktpLevelMap = app(SubjectKktpService::class)
+            ->mapForGradeLevel($schoolId, $studyGroup->grade_level_id, $selectedAyId, $selectedSem);
 
         $bookMap = $subjectMap->mapWithKeys(fn ($s) => [
             $s->id => TeacherAdminBook::with('subject', 'kktp')
@@ -1588,7 +1620,7 @@ class NilaiKelasController extends Controller
         $students = StudentClassHistory::with('student')
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
-            ->where('is_active', true)
+            ->orderByDesc('is_active')
             ->orderedByStudent()->get();
 
         $nilaiMap = [];
@@ -1600,7 +1632,7 @@ class NilaiKelasController extends Controller
                     ->where('study_group_id', $studyGroupId)
                     ->where('academic_year_id', $selectedAyId)
                     ->where('semester', $selectedSem)
-                    ->where('is_active', true)->pluck('id')
+                    ->pluck('id')
             )->whereIn('student_id', $studentIds)->where('semester', $selectedSem)->get();
             foreach ($nilaiRows as $n) {
                 $nilaiMap[$n->student_id][$n->admin_book_id] = $n;
@@ -1636,6 +1668,42 @@ class NilaiKelasController extends Controller
             ->groupBy('student_id')
             ->map->count()
             ->all();
+
+        // Kolom tambahan khusus SAS: Pembiasaan Pagi + Tahfidz (sama dengan UI).
+        $pembiasaanMap = collect();
+        $tahfidzJuzMap = collect();
+        $halaqohMap = collect();
+
+        if ($jenis === 'sas' && $students->isNotEmpty()) {
+            $studentIds = $students->pluck('student_id')->all();
+
+            if ($allBookIds !== []) {
+                $pembiasaanMap = PembiasaanPagi::whereIn('admin_book_id', $allBookIds)
+                    ->whereIn('student_id', $studentIds)
+                    ->where('semester', $selectedSem)
+                    ->orderBy('updated_at')
+                    ->get()
+                    ->keyBy('student_id');
+            }
+
+            if ($selectedAyId) {
+                $tahfidzJuzMap = TahfidzJuzProgress::whereIn('student_id', $studentIds)
+                    ->where('academic_year_id', $selectedAyId)
+                    ->orderBy('juz_number')
+                    ->get()
+                    ->keyBy('student_id');
+
+                $halaqohMap = DB::table('tahfidz_group_members as m')
+                    ->join('tahfidz_groups as g', 'g.id', '=', 'm.tahfidz_group_id')
+                    ->whereIn('m.student_id', $studentIds)
+                    ->where('m.academic_year_id', $selectedAyId)
+                    ->where('m.status', 'aktif')
+                    ->orderBy('m.join_date')
+                    ->select('m.student_id', 'g.name')
+                    ->get()
+                    ->keyBy('student_id');
+            }
+        }
 
         $legerAggMap = [];
         $legerJumlahMap = [];
@@ -1684,16 +1752,23 @@ class NilaiKelasController extends Controller
             $rankMap[$sid] = $rank++;
         }
 
+        $sumberSuffix = match ($legerFilter) {
+            'pondok' => 'Pondok',
+            'dinas' => 'Dinas',
+            default => 'Semua',
+        };
+
         $ayName = str_replace(['/', ' '], '-', $selectedAy?->name ?? '');
         $filename = 'Leger-'.strtoupper($jenis).'-'.str_replace(' ', '-', $studyGroup->name)
-            .'-'.strtoupper($selectedSem)
+            .'-'.$sumberSuffix.'-'.strtoupper($selectedSem)
             .'-'.$ayName.'.xlsx';
 
         return Excel::download(new LegerExport(compact(
             'studyGroup', 'selectedAy', 'selectedSem', 'subjectMap', 'bookMap', 'bobotMap',
             'students', 'nilaiMap', 'legerAggMap', 'legerJumlahMap', 'rankMap', 'presensiMap',
-            'jenis', 'nilaiResolved', 'jumlahJuzMap', 'nilaiRounding', 'nilaiDecimals'
-        )), $filename);
+            'jenis', 'nilaiResolved', 'jumlahJuzMap', 'nilaiRounding', 'nilaiDecimals',
+            'kktpLevelMap', 'pembiasaanMap', 'tahfidzJuzMap', 'halaqohMap'
+        ) + ['sumber' => $legerFilter]), $filename);
     }
 
     /**
