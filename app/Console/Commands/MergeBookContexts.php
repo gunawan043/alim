@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\AcademicYear;
 use App\Models\TeacherAdminBook;
 use App\Support\TransaksiKunci;
 use Illuminate\Console\Command;
@@ -62,8 +63,14 @@ class MergeBookContexts extends Command
         // masih berisi nilai: dipulihkan agar nilainya kembali tampil. Tidak
         // ada yang digabung atau dihapus di sini.
         $yatim = TeacherAdminBook::query()
-            ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-            ->where('is_active', false)
+            ->select('teacher_admin_books.*')
+            ->join('academic_years', 'academic_years.id', '=', 'teacher_admin_books.academic_year_id')
+            ->when($schoolId, fn ($q) => $q->where('teacher_admin_books.school_id', $schoolId))
+            ->where('teacher_admin_books.is_active', false)
+            // Jangan memulihkan buku yang semesternya tidak sesuai dengan
+            // TA-nya. Itu justru data periode lama yang dulu muncul kembali
+            // di Buku Nilai Saya.
+            ->whereColumn('teacher_admin_books.semester', 'academic_years.semester')
             ->whereExists(function ($q) {
                 $q->select(DB::raw(1))->from('admin_nilai_sumatif as n')
                     ->whereColumn('n.admin_book_id', 'teacher_admin_books.id')
@@ -216,11 +223,15 @@ class MergeBookContexts extends Command
                     DB::table('teacher_admin_books')->where('id', $anak->id)->update($update);
                 }
 
-                // Buku induk memegang konteks ini satu-satunya, dan berisi
-                // nilai yang wajib tetap dapat dibuka — jadi harus aktif.
+                // Buku induk memegang konteks ini satu-satunya. Buku hanya
+                // diaktifkan bila semesternya memang semester TA-nya; konteks
+                // semester lain dibiarkan nonaktif agar tidak muncul lagi.
+                $periodeCocok = (string) AcademicYear::whereKey($item['induk']->academic_year_id)->value('semester')
+                    === (string) $item['induk']->semester;
+
                 if ($punyaContextKey) {
                     DB::table('teacher_admin_books')->where('id', $item['induk']->id)->update([
-                        'is_active' => true,
+                        'is_active' => $periodeCocok,
                         'context_key' => TeacherAdminBook::contextKeyFor(
                             $item['induk']->subject_id,
                             $item['induk']->study_group_id,
@@ -230,7 +241,7 @@ class MergeBookContexts extends Command
                     ]);
                 } else {
                     DB::table('teacher_admin_books')->where('id', $item['induk']->id)->update([
-                        'is_active' => true,
+                        'is_active' => $periodeCocok,
                     ]);
                 }
             }
