@@ -76,6 +76,8 @@ Migrasi `add_context_to_teacher_admin_books` sengaja tidak memasang unique index
 - unique index konteks belum terpasang;
 - perbaikan manual bisa tampak “kembali” karena buku lain pada konteks yang sama masih ada.
 
+Sebagian konteks ganda berasal dari **multi-guru**, terutama Tahfizhul Qur'an (satu rombel bisa punya 14 buku guru). Ini harus direview manual: jangan langsung `--apply` global. Gunakan `--school` per satuan pendidikan dan perhatikan kolom **multi-guru** pada laporan dry-run.
+
 Perbaikan data ini **tidak boleh otomatis** saat deploy. Jalankan `books:merge-contexts` dalam mode dry-run, review, lalu `--apply` pada jendela pemeliharaan.
 
 ### 2.7 Perintah penggabungan bisa menghidupkan lagi buku semester lama
@@ -118,6 +120,9 @@ Sudah diperbaiki: hanya buku yang semesternya sesuai TA yang dipulihkan/diaktifk
 
 ### Konsistensi periode
 
+- `app/Http/Controllers/NilaiKelasController.php`
+  - semester selalu diturunkan dari TA yang dipilih; kombinasi TA ganjil + semester genap diabaikan,
+  - penyalinan buku hanya untuk TA + semester aktif.
 - `app/Services/RaporSubjectOrderService.php`
   - peringatan “mapel tanpa Peta” memfilter semester.
 - `app/Console/Commands/MergeBookContexts.php`
@@ -126,7 +131,11 @@ Sudah diperbaiki: hanya buku yang semesternya sesuai TA yang dipulihkan/diaktifk
 ### Audit & pembersihan
 
 - `app/Console/Commands/AuditAcademicPeriod.php`
-  - perintah baru `akademik:audit-periode`.
+  - perintah baru `akademik:audit-periode`,
+  - `--alert` keluar dengan status gagal bila ada temuan,
+  - audit semester SK vs semester TA per sekolah.
+- `app/Console/Kernel.php`
+  - audit otomatis setiap Senin 06:45 dengan email hanya saat ada temuan.
 
 Contoh:
 
@@ -137,6 +146,9 @@ php artisan akademik:audit-periode
 # Menonaktifkan buku aktif di TA aktif yang semesternya tidak sesuai.
 # Data dan nilai tidak dihapus.
 php artisan akademik:audit-periode --fix
+
+# Mode untuk scheduler: status gagal bila ada temuan
+php artisan akademik:audit-periode --alert
 ```
 
 ---
@@ -153,13 +165,13 @@ php artisan akademik:audit-periode --fix
    ```bash
    php artisan akademik:audit-periode --fix
    ```
-5. Cek duplikasi konteks:
+5. Cek duplikasi konteks per sekolah (jangan langsung semua sekolah):
    ```bash
-   php artisan books:merge-contexts
+   php artisan books:merge-contexts --school=<SCHOOL_ID>
    ```
-6. Review hasil dry-run. Jika setuju, jalankan pada jendela pemeliharaan:
+6. Review hasil dry-run — terutama baris **multi-guru** (tahfidz) — lalu pada jendela pemeliharaan:
    ```bash
-   php artisan books:merge-contexts --apply
+   php artisan books:merge-contexts --school=<SCHOOL_ID> --apply
    ```
 7. Verifikasi:
    - `/schools/guru-mapel` hanya menampilkan semester aktif,

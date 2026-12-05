@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Models\AcademicYear;
+use App\Models\StudyGroup;
+use App\Models\Subject;
 use App\Models\TeacherAdminBook;
 use App\Support\TransaksiKunci;
 use Illuminate\Console\Command;
@@ -107,6 +109,16 @@ class MergeBookContexts extends Command
         $this->info(($apply ? 'MENERAPKAN' : 'DRY-RUN')." — {$groups->count()} konteks buku ganda.");
         $this->newLine();
 
+        $subjectNames = Subject::query()
+            ->whereIn('id', $groups->pluck('subject_id')->unique()->values())
+            ->pluck('name', 'id');
+
+        $groupRows = StudyGroup::query()
+            ->with('school:id,name')
+            ->whereIn('id', $groups->pluck('study_group_id')->unique()->values())
+            ->get()
+            ->keyBy('id');
+
         $rows = [];
         $bentrokTotal = 0;
         $dipindahTotal = 0;
@@ -165,11 +177,16 @@ class MergeBookContexts extends Command
                 }
             }
 
+            $group = $groupRows->get((string) $g->study_group_id);
+            $multiGuru = $books->pluck('teacher_id')->filter()->unique()->count() > 1;
+
             $rows[] = [
-                $this->singkat($induk->subject_id),
-                (string) $g->study_group_id,
+                $group?->school?->name ?? '—',
+                $subjectNames[$g->subject_id] ?? $this->singkat((string) $g->subject_id),
+                $group?->name ?? $this->singkat((string) $g->study_group_id),
                 (string) $g->semester,
                 $books->count(),
+                $multiGuru ? 'ya' : 'tidak',
                 $dipindah,
                 $bentrok,
             ];
@@ -180,9 +197,13 @@ class MergeBookContexts extends Command
         }
 
         $this->table(
-            ['mapel', 'rombel', 'semester', 'buku', 'baris dipindah', 'bentrok (dibiarkan)'],
+            ['sekolah', 'mapel', 'rombel', 'semester', 'buku', 'multi-guru', 'baris dipindah', 'bentrok (dibiarkan)'],
             $rows
         );
+
+        if (collect($rows)->contains(fn ($row) => $row[5] === 'ya')) {
+            $this->warn('Ada konteks multi-guru (mis. tahfidz). Pastikan buku per guru memang duplikat sebelum --apply.');
+        }
 
         $this->newLine();
         $this->line("Total baris dipindah: {$dipindahTotal} · bentrok dibiarkan: {$bentrokTotal}");

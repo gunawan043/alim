@@ -129,17 +129,18 @@ class NilaiKelasController extends Controller
         $requestedAyId = $request->filled('academic_year_id')
             ? (string) $request->academic_year_id
             : null;
-        $requestedSemester = in_array($request->input('semester'), ['ganjil', 'genap'], true)
-            ? $request->input('semester')
-            : null;
 
         $selectedAyId = $requestedAyId
             ?: ($activeAyId ?? $groupAyId ?? $academicYears->first()?->id);
 
+        // Semester harus mengikuti TA yang dipilih. Permintaan semester yang
+        // berbeda (mis. TA ganjil + semester genap) tidak boleh menghasilkan
+        // halaman/buku periode campuran.
+        $selectedSemester = $this->resolveSelectedSemester($request, $selectedAyId);
+
         $activeSemester = in_array($activeAy?->semester, ['ganjil', 'genap'], true)
             ? $activeAy->semester
             : 'ganjil';
-        $selectedSemester = $requestedSemester ?: $activeSemester;
 
         $isArchiveAy = $selectedAyId && $activeAyId
             && (string) $selectedAyId !== (string) $activeAyId;
@@ -866,7 +867,7 @@ class NilaiKelasController extends Controller
         abort_if($adminBook->isLocked(), 403, 'Buku nilai '.($adminBook->subject?->name ?? '').' sudah dikunci.');
 
         $academicYearId = $adminBook->academic_year_id;
-        $semester = $request->input('semester', $adminBook->semester);
+        $semester = $adminBook->semester ?: $this->resolveSelectedSemester($request, $academicYearId);
 
         $books = \App\Models\TahfidzGradebook::query()
             ->where('subject_id', $adminBook->subject_id)
@@ -1129,7 +1130,7 @@ class NilaiKelasController extends Controller
         // ── TAB LEGER: simpan STS langsung ke semua mapel ──
         if ($request->tab === 'leger' && ($request->filled('leger_sts') || $request->filled('leger_kkm') || $request->filled('leger_bobot') || $request->has('predicate_notes'))) {
             $selectedAyId = $request->academic_year_id;
-            $selectedSem = $request->semester ?? 'ganjil';
+            $selectedSem = $this->resolveSelectedSemester($request, $selectedAyId);
 
             $this->assertNotArchivedAcademicYear($selectedAyId);
 
@@ -1436,7 +1437,7 @@ class NilaiKelasController extends Controller
             ? $request->academic_year_id
             : AcademicYear::where('is_active', true)->first()?->id;
 
-        $selectedSem = $request->filled('semester') ? $request->semester : (AcademicYear::where('is_active', true)->first()?->semester === 'genap' ? 'genap' : 'ganjil');
+        $selectedSem = $this->resolveSelectedSemester($request, $selectedAyId);
 
         // Jenis dokumen: STS (tengah semester) atau SAS (akhir semester / nilai akhir).
         $jenis = $request->input('jenis') === 'sas' ? 'sas' : 'sts';
@@ -1477,7 +1478,7 @@ class NilaiKelasController extends Controller
             ? $request->academic_year_id
             : AcademicYear::where('is_active', true)->first()?->id;
 
-        $selectedSem = $request->filled('semester') ? $request->semester : (AcademicYear::where('is_active', true)->first()?->semester === 'genap' ? 'genap' : 'ganjil');
+        $selectedSem = $this->resolveSelectedSemester($request, $selectedAyId);
 
         // Jenis dokumen: STS (tengah semester) atau SAS (akhir semester / nilai akhir).
         $jenis = $request->input('jenis') === 'sas' ? 'sas' : 'sts';
@@ -1617,7 +1618,7 @@ class NilaiKelasController extends Controller
             ? $request->academic_year_id
             : AcademicYear::where('is_active', true)->first()?->id;
 
-        $selectedSem = $request->filled('semester') ? $request->semester : (AcademicYear::where('is_active', true)->first()?->semester === 'genap' ? 'genap' : 'ganjil');
+        $selectedSem = $this->resolveSelectedSemester($request, $selectedAyId);
 
         $academicYears = AcademicYear::orderByDesc('name')->get();
         $selectedAy = $academicYears->firstWhere('id', $selectedAyId);
@@ -2691,7 +2692,7 @@ class NilaiKelasController extends Controller
         $selectedAyId = $request->filled('academic_year_id')
             ? $request->academic_year_id
             : AcademicYear::where('is_active', true)->first()?->id;
-        $selectedSem = $request->filled('semester') ? $request->semester : (AcademicYear::where('is_active', true)->first()?->semester === 'genap' ? 'genap' : 'ganjil');
+        $selectedSem = $this->resolveSelectedSemester($request, $selectedAyId);
 
         $this->assertNotArchivedAcademicYear($selectedAyId);
         $this->assertStudentInGroup($studentId, $studyGroup->id, $selectedAyId);
@@ -2747,7 +2748,7 @@ class NilaiKelasController extends Controller
         $selectedAyId = $request->filled('academic_year_id')
             ? $request->academic_year_id
             : AcademicYear::where('is_active', true)->first()?->id;
-        $selectedSem = $request->filled('semester') ? $request->semester : (AcademicYear::where('is_active', true)->first()?->semester === 'genap' ? 'genap' : 'ganjil');
+        $selectedSem = $this->resolveSelectedSemester($request, $selectedAyId);
 
         // Jenis dokumen: STS (tengah semester) atau SAS (akhir semester / nilai akhir).
         $jenis = $request->input('jenis') === 'sas' ? 'sas' : 'sts';
@@ -2816,6 +2817,39 @@ class NilaiKelasController extends Controller
             'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
             'Pragma' => 'no-cache',
         ]);
+    }
+
+    /**
+     * Semester efektif untuk sebuah TA.
+     *
+     * Satu baris academic_years mewakili satu semester. Karena itu permintaan
+     * semester yang tidak sama dengan TA-nya diabaikan — mencegah kombinasi
+     * "TA ganjil + semester genap" yang dulu membuat buku periode campuran.
+     */
+    private function resolveSelectedSemester(?Request $request, ?string $academicYearId): string
+    {
+        $allowed = ['ganjil', 'genap'];
+        $requested = $request && in_array($request->input('semester'), $allowed, true)
+            ? (string) $request->input('semester')
+            : null;
+
+        $fromYear = $academicYearId
+            ? AcademicYear::whereKey($academicYearId)->value('semester')
+            : null;
+
+        $fromYear = in_array($fromYear, $allowed, true) ? $fromYear : null;
+
+        if ($requested && (! $fromYear || $requested === $fromYear)) {
+            return $requested;
+        }
+
+        if ($fromYear) {
+            return $fromYear;
+        }
+
+        $active = AcademicYear::where('is_active', true)->value('semester');
+
+        return in_array($active, $allowed, true) ? $active : 'ganjil';
     }
 
     /**
@@ -2914,7 +2948,7 @@ class NilaiKelasController extends Controller
         $selectedAyId = $request->filled('academic_year_id')
             ? $request->academic_year_id
             : AcademicYear::where('is_active', true)->first()?->id;
-        $selectedSem = $request->filled('semester') ? $request->semester : (AcademicYear::where('is_active', true)->first()?->semester === 'genap' ? 'genap' : 'ganjil');
+        $selectedSem = $this->resolveSelectedSemester($request, $selectedAyId);
         $jenis = $request->input('jenis') === 'sts' ? 'sts' : 'sas';
         $bahasa = RaporPdfService::normalizeBahasa($request->input('bahasa'));
 

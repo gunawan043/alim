@@ -3,7 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Models\AcademicYear;
+use App\Models\School;
 use App\Models\TeacherAdminBook;
+use App\Services\DecreePeriodService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -24,9 +26,12 @@ class AuditAcademicPeriod extends Command
 {
     protected $signature = 'akademik:audit-periode
                             {--fix : Nonaktifkan buku aktif di TA aktif yang semesternya tidak sesuai}
+                            {--alert : Keluar dengan kode gagal bila ada temuan}
                             {--school= : Batasi audit ke satu school_id}';
 
     protected $description = 'Audit buku nilai yang semesternya tidak sesuai dengan tahun ajarannya';
+
+    private bool $hasFindings = false;
 
     public function handle(): int
     {
@@ -46,6 +51,9 @@ class AuditAcademicPeriod extends Command
         $this->newLine();
 
         $mismatch = $this->mismatchedBooks($activeYear, $this->option('school'));
+        if ($mismatch->isNotEmpty()) {
+            $this->hasFindings = true;
+        }
         $aktifMismatch = $mismatch
             ->filter(fn ($row) => (string) $row->academic_year_id === (string) $activeYear->id && $row->is_active)
             ->values();
@@ -77,6 +85,7 @@ class AuditAcademicPeriod extends Command
 
         $this->auditDuplicateContexts($this->option('school'));
         $this->auditSubjectUsage($this->option('school'));
+        $this->auditDecreePeriods($activeYear, $this->option('school'));
 
         if (! $this->option('fix')) {
             if ($aktifMismatch->isNotEmpty()) {
@@ -85,6 +94,10 @@ class AuditAcademicPeriod extends Command
                     'Dry-run. Jalankan ulang dengan --fix untuk menonaktifkan '
                     .$aktifMismatch->count().' buku aktif yang semesternya tidak sesuai.'
                 );
+            }
+
+            if ($this->option('alert') && $this->hasFindings) {
+                return self::FAILURE;
             }
 
             return self::SUCCESS;
@@ -149,6 +162,7 @@ class AuditAcademicPeriod extends Command
         $this->line('Konteks buku ganda: <comment>'.$duplicates->count().'</comment>');
 
         if ($duplicates->isNotEmpty()) {
+            $this->hasFindings = true;
             $this->line(
                 'Total buku berlebih: <comment>'
                 .$duplicates->sum(fn ($row) => max(0, (int) $row->total - 1))
@@ -181,11 +195,70 @@ class AuditAcademicPeriod extends Command
             ->havingRaw('count(*) > 1')
             ->get();
 
+        if ($inactiveUsed > 0 || $duplicateNames->isNotEmpty()) {
+            $this->hasFindings = true;
+        }
+
         $this->line('Mapel nonaktif yang masih dipakai (buku/rombel/jadwal aktif): <comment>'.$inactiveUsed.'</comment>');
         $this->line('Nama mapel ganda dalam satu sekolah: <comment>'.$duplicateNames->count().'</comment>');
 
         if ($duplicateNames->isNotEmpty()) {
             $this->line('Gunakan menu Mapel Kembar / `SubjectDeduplicator` untuk menggabungkan mapel ganda.');
         }
+    }
+
+    /**
+     * SK pembagian tugas menentukan semester operasional di banyak halaman.
+     * Bila semester SK berbeda dari semester TA aktif, buku bisa dibuat di
+     * periode yang salah. Laporkan per sekolah agar bisa segera diselaraskan.
+     */
+    private function auditDecreePeriods(AcademicYear $activeYear, ?string $schoolId): void
+    {
+        $schools = School::query()
+            ->when($schoolId, fn ($q) => $q->whereKey($schoolId))
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        if ($schools->isEmpty()) {
+            return;
+        }
+
+        $service = app(DecreePeriodService::class);
+        $activeSemester = in_array($activeYear->semester, ['ganjil', 'genap'], true)
+            ? $activeYear->semester
+            : 'ganjil';
+
+        $conflicts = [];
+
+        foreach ($schools as $school) {
+            $period = $service->resolve($school->id, $activeYear->id);
+
+            if (($period['semester'] ?? null) !== $activeSemester) {
+                $conflicts[] = [
+                    $school->name,
+                    $period['semester'] ?? '—',
+                    $activeSemester,
+                    $period['source'] ?? '—',
+                    $period['state'] ?? '—',
+                ];
+            }
+        }
+
+        $this->newLine();
+        $this->line('Sekolah dengan semester SK berbeda dari semester TA aktif: <comment>'.count($conflicts).'</comment>');
+
+        if ($conflicts === []) {
+            return;
+        }
+
+        $this->hasFindings = true;
+
+        $this->table(
+            ['Sekolah', 'Semester SK', 'Semester TA', 'Sumber', 'Status SK'],
+            $conflicts
+        );
+
+        $this->warn('Selaraskan SK atau semester TA sebelum mengisi nilai agar buku tidak masuk periode yang salah.');
     }
 }

@@ -146,6 +146,17 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping()
             ->runInBackground();
 
+        // AUDIT PERIODE NILAI
+        // Setiap Senin pagi: laporkan buku dengan semester tidak sesuai,
+        // konteks buku ganda, atau semester SK yang berbeda dari TA aktif.
+        // Email hanya terkirim bila ada temuan (command keluar dengan status gagal).
+        \App\Support\ScheduledReport::emailIfConfigured(
+            $schedule->command('akademik:audit-periode --alert')
+                ->weeklyOn(1, '06:45')
+                ->withoutOverlapping()
+                ->runInBackground()
+        );
+
         // Pengingat operasional Sarpras: kebersihan, program, perawatan, perbaikan.
         $schedule->command('sarpras:send-reminders')
             ->dailyAt('07:15')

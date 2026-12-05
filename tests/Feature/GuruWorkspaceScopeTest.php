@@ -393,6 +393,20 @@ class GuruWorkspaceScopeTest extends TestCase
         $this->assertDatabaseHas('teacher_admin_books', ['id' => $genap->id]);
     }
 
+    public function test_semester_mengikuti_ta_bukan_request_terpisah(): void
+    {
+        $controller = app(NilaiKelasController::class);
+        $method = new \ReflectionMethod($controller, 'resolveSelectedSemester');
+
+        $request = \Illuminate\Http\Request::create('/', 'GET', ['semester' => 'genap']);
+
+        $this->assertSame(
+            'ganjil',
+            $method->invoke($controller, $request, $this->ay->id),
+            'TA ganjil tidak boleh menghasilkan semester genap hanya karena parameter request.'
+        );
+    }
+
     public function test_waka_tanpa_penugasan_tidak_mendapat_menu_guru(): void
     {
         TeachingAssignment::where('teacher_id', $this->waka->id)->delete();
