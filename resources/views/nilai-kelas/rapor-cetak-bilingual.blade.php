@@ -57,6 +57,13 @@
         ?: \App\Support\ArabicText::formatDate(\Carbon\Carbon::parse($printDate));
     $hijriDateLatin = \App\Support\ArabicText::formatHijriDateLatin(\Carbon\Carbon::parse($printDate));
     $printDateAr = \App\Support\ArabicText::formatDate(\Carbon\Carbon::parse($printDate));
+    // Penanda tahun dimasukkan ke string SEBELUM shaping: menambahkannya
+    // setelah toHtml() menaruh huruf itu di posisi visual yang salah.
+    $printDateArMasehi = $printDateAr !== '' ? $printDateAr.' م' : '';
+    // toHtml() menyisipkan spasi biasa di antara potongan hasil shaping; pada
+    // tanggal, spasi itu membuat Dompdf memecah baris (mis. angka "١٨" jatuh
+    // sendirian). Spasi diganti NBSP agar tanggal tetap satu baris.
+    $arRapat = static fn (?string $nilai): string => str_replace(' ', '&nbsp;', \App\Support\ArabicText::toHtml((string) $nilai, false));
     $waliNupy = $studyGroup->homeroomTeacher?->employment?->nupy
         ?? $studyGroup->homeroomTeacher?->gtkProfile?->nupy;
 
@@ -438,16 +445,18 @@
         }
         .place-id {
             text-align: left;
+            width: 42%;
         }
         .place-ar {
             text-align: right;
+            width: 42%;
         }
         .place-gap {
-            width: 12mm;
+            width: 6mm;
         }
         .place-grid {
             border-collapse: collapse;
-            width: auto;
+            width: 100%;
         }
         .place-grid td {
             padding: 0 0 0.5mm 0;
@@ -457,6 +466,7 @@
         .place-label {
             font-weight: bold;
             text-align: left;
+            width: 18mm;
         }
         .place-sep {
             width: 3mm;
@@ -465,9 +475,18 @@
         .place-value {
             text-align: left;
         }
-        /* Sisi Arab: arah RTL, label di kanan. */
+        /* Dompdf menghormati nowrap pada elemen inline-block, bukan pada td. */
+        .nowrap {
+            display: inline-block;
+            white-space: nowrap;
+        }
+        /* Sisi Arab: arah RTL, label di kanan. Kolom label diberi lebar tetap
+           agar kedua baris (tempat & tanggal) rata kanan pada posisi sama. */
         .place-grid-ar {
             direction: rtl;
+        }
+        .place-grid-ar .place-label-ar {
+            width: 18mm;
         }
         .place-label-ar,
         .place-value-ar {
@@ -877,13 +896,15 @@
                                     <tr>
                                         <td class="place-label-ar">{!! $ar($la('tanggal')) !!}</td>
                                         <td class="place-sep-ar">:</td>
-                                        <td class="place-value-ar"><strong>{{ $arNum($printDateAr) }} م</strong></td>
+                                        {{-- Tanggal Arab memuat beberapa potongan hasil
+                                             shaping; NBSP menahan agar angka tidak
+                                             terlempar ke baris sendiri. --}}
+                                        <td class="place-value-ar"><strong>{!! $arRapat($printDateArMasehi) !!}</strong></td>
                                     </tr>
                                     <tr>
                                         <td class="place-label-ar"></td>
                                         <td class="place-sep-ar"></td>
-                                        {{-- formatHijriDate() sudah memuat penanda "هـ". --}}
-                                        <td class="place-value-ar"><strong>{!! $ar($hijriDate) !!}</strong></td>
+                                        <td class="place-value-ar"><strong>{!! $arRapat($hijriDate) !!}</strong></td>
                                     </tr>
                                 </table>
                             </td>
