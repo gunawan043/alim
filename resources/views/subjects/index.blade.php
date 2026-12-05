@@ -363,7 +363,7 @@
                 var name = this.dataset.name;
                 Swal.fire({
                     title: 'Yakin ingin menghapus?',
-                    text: 'Mata pelajaran "' + name + '" akan dihapus permanen.',
+                    text: 'Mata pelajaran "' + name + '" akan dihapus permanen. Mapel yang sudah memiliki nilai atau riwayat pembelajaran tidak akan dihapus — nonaktifkan saja agar data siswa tetap aman.',
                     icon: 'warning',
                     showCancelButton: true,
                     confirmButtonColor: '#d33',

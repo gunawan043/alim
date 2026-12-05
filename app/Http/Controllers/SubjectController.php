@@ -17,6 +17,7 @@ use App\Services\SubjectDeduplicator;
 use App\Services\SubjectHoursSynchronizer;
 use App\Support\SubjectArabicName;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SubjectController extends Controller
 {
@@ -204,6 +205,10 @@ class SubjectController extends Controller
         $data['name_ar'] = filled($data['name_ar'] ?? null)
             ? $data['name_ar']
             : SubjectArabicName::resolve($data['name']);
+        // Checkbox yang tidak dicentang tidak dikirim browser. Tanpa baris ini
+        // mapel baru selalu aktif dan mapel yang diedit tidak pernah bisa
+        // dinonaktifkan dari form.
+        $data['is_active'] = $request->boolean('is_active');
 
         if ($schoolId) {
             $data['school_id'] = $schoolId;
@@ -540,6 +545,10 @@ class SubjectController extends Controller
         $data['name_ar'] = filled($data['name_ar'] ?? null)
             ? $data['name_ar']
             : SubjectArabicName::resolve($data['name']);
+        // Checkbox is_active tidak dikirim sama sekali saat tidak dicentang.
+        // Ambil langsung dari request agar "nonaktif" benar-benar tersimpan
+        // dan tidak kembali aktif setelah halaman dimuat ulang.
+        $data['is_active'] = $request->boolean('is_active');
 
         if ($schoolId) {
             $data['school_id'] = $schoolId;
@@ -622,10 +631,97 @@ class SubjectController extends Controller
             abort(403, 'Akses ditolak.');
         }
 
-        $subject->delete();
+        // Jalur aman: mapel yang sudah punya nilai/riwayat pembelajaran tidak
+        // dihapus. Menghapusnya akan ikut menghapus buku nilai, presensi,
+        // jurnal, dan catatan lewat cascade. Untuk mapel seperti ini,
+        // nonaktifkan saja agar data tetap utuh.
+        if ($this->subjectHasStudentRecords($subject)) {
+            return back()->with(
+                'error',
+                'Mapel "'.$subject->name.'" sudah memiliki nilai atau riwayat pembelajaran, '
+                .'jadi tidak dihapus. Gunakan tombol Edit lalu nonaktifkan mapel agar data siswa tetap aman.'
+            );
+        }
+
+        // `jadwal_kbms.subject_id` dibuat tanpa ON DELETE CASCADE (NO ACTION),
+        // sehingga menghapus mapel yang masih terjadwal gagal di level
+        // database dan tombol Hapus tampak tidak bekerja. Jadwal adalah
+        // turunan mapel, jadi ikut dibersihkan dalam transaksi yang sama.
+        DB::transaction(function () use ($subject) {
+            DB::table('jadwal_kbms')->where('subject_id', $subject->id)->delete();
+            $subject->delete();
+        });
 
         return redirect()->route('user.subjects.index', ['userId' => $userId])
             ->with('success', 'Mata pelajaran berhasil dihapus.');
+    }
+
+    /**
+     * Apakah mapel ini sudah punya data siswa yang tidak boleh hilang?
+     *
+     * Baris placeholder nilai (semua kolom skor kosong) tidak dihitung —
+     * provisioning membuatnya otomatis untuk setiap siswa. Yang dihitung
+     * hanya nilai yang benar-benar terisi, jurnal, presensi, catatan,
+     * pembiasaan, penghargaan, atau buku tahfidz.
+     */
+    private function subjectHasStudentRecords(Subject $subject): bool
+    {
+        $bookIds = DB::table('teacher_admin_books')
+            ->where('subject_id', $subject->id)
+            ->pluck('id');
+
+        if ($bookIds->isNotEmpty()) {
+            $sumatifColumns = [
+                's1', 's2', 's3', 's4', 's5', 's6', 'sumatif_harian',
+                'rs', 'sts', 'sts_components', 'sts_murni', 'raport_sts',
+                'sas', 'sas_components', 'sas_murni', 'rsa', 'rsa_manual',
+                'nr_murni', 'nr_murni_manual', 'nr_final', 'ket',
+            ];
+
+            $adaNilaiSumatif = DB::table('admin_nilai_sumatif')
+                ->whereIn('admin_book_id', $bookIds)
+                ->where(function ($q) use ($sumatifColumns) {
+                    foreach ($sumatifColumns as $column) {
+                        $q->orWhereNotNull($column);
+                    }
+                })
+                ->exists();
+
+            $formatifColumns = [
+                'skor_lkpd', 'skor_diskusi', 'skor_kuis', 'skor_antarteman',
+                'lkpd_scores', 'diskusi_scores', 'kuis_scores', 'antarteman_scores',
+                'nr_final', 'ket',
+            ];
+
+            $adaNilaiFormatif = DB::table('admin_nilai_formatif')
+                ->whereIn('admin_book_id', $bookIds)
+                ->where(function ($q) use ($formatifColumns) {
+                    foreach ($formatifColumns as $column) {
+                        $q->orWhereNotNull($column);
+                    }
+                })
+                ->exists();
+
+            if ($adaNilaiSumatif || $adaNilaiFormatif) {
+                return true;
+            }
+
+            foreach ([
+                'admin_jurnal_pembelajaran',
+                'admin_presensi_mapel',
+                'admin_catatan_guru',
+                'pembiasaan_pagi',
+                'admin_penghargaan_akademik',
+            ] as $table) {
+                if (DB::table($table)->whereIn('admin_book_id', $bookIds)->exists()) {
+                    return true;
+                }
+            }
+        }
+
+        return DB::table('tahfidz_gradebooks')
+            ->where('subject_id', $subject->id)
+            ->exists();
     }
 
     /**

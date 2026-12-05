@@ -6,12 +6,15 @@ use App\Authorization\ValueObjects\ScopeKey;
 use App\Models\AcademicYear;
 use App\Models\GradeLevel;
 use App\Models\GradeLevelSubject;
+use App\Models\JadwalKbm;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\School;
 use App\Models\StudyGroup;
 use App\Models\StudyGroupSubject;
+use App\Models\Student;
 use App\Models\Subject;
+use App\Models\TeacherAdminBook;
 use App\Models\User;
 use App\Services\TeachingHoursResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -181,6 +184,108 @@ class MapelJpPerTingkatTest extends TestCase
         // Tingkat yang sudah diatur tetap.
         $this->assertSame(4, $this->jpTingkat($this->kelas7));
         $this->assertSame(3, $this->jpTingkat($this->kelas8));
+    }
+
+    public function test_mapel_dapat_dinonaktifkan_dari_form_edit(): void
+    {
+        $this->assertTrue((bool) $this->bind->is_active);
+
+        // Checkbox yang tidak dicentang tidak dikirim browser. Permintaan ini
+        // meniru form edit dengan "Mata pelajaran aktif" dimatikan.
+        $this->actingAs($this->admin)
+            ->put(route('user.subjects.update', [
+                'userId' => $this->admin->id,
+                'id' => $this->bind->id,
+            ]), [
+                'code' => 'BIND',
+                'name' => 'Bahasa Indonesia',
+                'category' => \App\Models\Subject::CATEGORY_DINAS,
+                'kelompok' => 'bahasa',
+                'credit_hours' => 2,
+            ])
+            ->assertRedirect();
+
+        $this->assertFalse((bool) $this->bind->fresh()->is_active, 'Mapel harus benar-benar nonaktif setelah disimpan.');
+    }
+
+    public function test_hapus_mapel_yang_masih_terjadwal_berhasil(): void
+    {
+        $group = StudyGroup::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'grade_level_id' => $this->kelas7->id,
+            'name' => '7A-HAPUS', 'code' => '7A-HAPUS', 'capacity' => 30, 'is_active' => true,
+        ]);
+
+        $jadwal = JadwalKbm::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'study_group_id' => $group->id,
+            'subject_id' => $this->bind->id,
+            'teacher_id' => $this->admin->id,
+            'day_of_week' => 1,
+            'slot_index' => 1,
+            'start_time' => '07:00:00',
+            'end_time' => '07:45:00',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->delete("/{$this->admin->id}/subjects/{$this->bind->id}")
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('subjects', ['id' => $this->bind->id]);
+        $this->assertDatabaseMissing('jadwal_kbms', ['id' => $jadwal->id]);
+    }
+
+    public function test_hapus_mapel_yang_sudah_punya_nilai_siswa_ditolak(): void
+    {
+        $group = StudyGroup::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'grade_level_id' => $this->kelas7->id,
+            'name' => '7A-NILAI', 'code' => '7A-NILAI', 'capacity' => 30, 'is_active' => true,
+        ]);
+
+        $book = TeacherAdminBook::create([
+            'teacher_id' => $this->admin->id,
+            'subject_id' => $this->bind->id,
+            'study_group_id' => $group->id,
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'is_active' => true,
+        ]);
+
+        $student = Student::create([
+            'school_id' => $this->school->id,
+            'name' => 'Santri Nilai',
+            'nisn' => '7777000011',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        DB::table('admin_nilai_sumatif')->insert([
+            'id' => (string) Str::uuid(),
+            'admin_book_id' => $book->id,
+            'student_id' => $student->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'nr_final' => 80,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($this->admin)
+            ->delete("/{$this->admin->id}/subjects/{$this->bind->id}")
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('subjects', ['id' => $this->bind->id]);
+        $this->assertDatabaseHas('teacher_admin_books', ['id' => $book->id]);
+        $this->assertDatabaseHas('admin_nilai_sumatif', [
+            'admin_book_id' => $book->id,
+            'nr_final' => 80,
+        ]);
     }
 
     public function test_resolver_jp_memakai_jp_tingkat_bukan_jp_master(): void
