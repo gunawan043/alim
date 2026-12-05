@@ -22,6 +22,8 @@
         \App\Support\ArabicText::toHtml((string) $value, false)
     );
     $arNum = fn ($value) => \App\Support\ArabicText::digits((string) $value);
+    // Nomor induk tetap angka Latin di kedua bahasa (lihat acuan dokumen).
+    $num = fn ($value) => (string) ($value ?? '');
     $ketAr = fn (?string $value) => [
         'Terlampaui' => 'متجاوز',
         'Tercapai' => 'محقق',
@@ -55,10 +57,6 @@
         ?: \App\Support\ArabicText::formatDate(\Carbon\Carbon::parse($printDate));
     $hijriDateLatin = \App\Support\ArabicText::formatHijriDateLatin(\Carbon\Carbon::parse($printDate));
     $printDateAr = \App\Support\ArabicText::formatDate(\Carbon\Carbon::parse($printDate));
-    // Spasi tak terlihat (NBSP) selebar "Kota, " agar baris Hijriah sejajar
-    // dengan awal baris Masehi.
-    $NBSP = "\u{00A0}";
-    $cityIndentChars = mb_strlen($printCity.', ');
     $waliNupy = $studyGroup->homeroomTeacher?->employment?->nupy
         ?? $studyGroup->homeroomTeacher?->gtkProfile?->nupy;
 
@@ -407,51 +405,101 @@
         .approval {
             width: 100%;
             border-collapse: collapse;
-            table-layout: fixed;
             margin-top: 0.5mm;
             font-size: 6.2pt;
             line-height: 1.15;
         }
         .approval td {
-            width: 33.33%;
             vertical-align: top;
             padding: 0.8mm;
+        }
+        /* Baris 1 (tempat & tanggal) selebar halaman; ketiga kolom jabatan
+           di bawahnya dibagi rata. */
+        .approval td.approval-meta-row,
+        .approval-meta-row > td {
+            text-align: left;
+            padding-bottom: 2mm;
+        }
+        .approval td.approval-col {
+            width: 33.33%;
             text-align: center;
         }
 
+        /* Grid "label : nilai" dua bahasa. Sisi Indonesia dan sisi Arab
+           memakai tabel masing-masing, dipisah kolom kosong (place-gap). */
+        .place-wrap {
+            border-collapse: collapse;
+            width: auto;
+        }
+        .place-wrap > tr > td,
+        .place-wrap td {
+            vertical-align: top;
+            padding: 0;
+        }
+        .place-id {
+            text-align: left;
+        }
+        .place-ar {
+            text-align: right;
+        }
+        .place-gap {
+            width: 12mm;
+        }
+        .place-grid {
+            border-collapse: collapse;
+            width: auto;
+        }
+        .place-grid td {
+            padding: 0 0 0.5mm 0;
+            vertical-align: top;
+            white-space: nowrap;
+        }
+        .place-label {
+            font-weight: bold;
+            text-align: left;
+        }
+        .place-sep {
+            width: 3mm;
+            text-align: center;
+        }
+        .place-value {
+            text-align: left;
+        }
+        /* Sisi Arab: arah RTL, label di kanan. */
+        .place-grid-ar {
+            direction: rtl;
+        }
+        .place-label-ar,
+        .place-value-ar {
+            font-family: {!! \App\Services\Ljk\LjkPdfFonts::arabicStack() !!};
+        }
+        .place-label-ar {
+            font-weight: bold;
+            text-align: right;
+        }
+        .place-sep-ar {
+            width: 3mm;
+            text-align: center;
+        }
+        .place-value-ar {
+            text-align: left;
+        }
+
+        /* Judul jabatan: Arab di atas, Indonesia di bawah. Arab ditulis tebal
+           agar sepadan dengan versi Indonesianya. */
         .approval .role {
             font-weight: bold;
             line-height: 1.3;
+            text-align: center;
         }
-
         .approval .role-ar {
             font-family: {!! \App\Services\Ljk\LjkPdfFonts::arabicStack() !!};
             direction: rtl;
-            line-height: 1.3;
+            font-weight: bold;
+            line-height: 1.4;
+            text-align: center;
         }
 
-        /* Tanggal di atas nama jabatan kolom kanan. Baris kedua dijorokkan
-           selebar "Kota, " agar awal kedua baris sejajar. */
-        .approval-date {
-            width: 100%;
-            border-collapse: collapse;
-        }
-        .approval-date td {
-            width: auto;
-            padding: 0;
-            text-align: right;
-            font-size: 6.2pt;
-            line-height: 1.2;
-            white-space: nowrap;
-            vertical-align: top;
-        }
-        .approval-date-col {
-            text-align: right;
-        }
-        .approval-date-col .role,
-        .approval-date-col .role-ar {
-            text-align: right;
-        }
         .sig-area {
             display: flex;
             align-items: flex-end;
@@ -459,15 +507,37 @@
             position: relative;
         }
 
+        /* Nama Latin tebal bergaris bawah. Garis ditempel pada kotak nama
+           (bukan text-decoration) agar lebarnya persis selebar nama. */
         .sig-name {
+            display: inline-block;
             font-weight: bold;
-            text-decoration: underline;
-            line-height: 1.2;
+            border-bottom: 1px solid #000;
+            padding: 0 0.8mm 0.3mm 0.8mm;
+            line-height: 1.25;
+            white-space: nowrap;
+        }
+        .sig-name.sig-name-kosong {
+            width: 40mm;
+            height: 1.25em;
+            padding: 0;
+        }
+        /* Nama Arab di atas nama Latin. Garis nama menempel tepat di bawah
+           baris Arab, jadi huruf berdescender (ي، ج) diberi ruang agar tidak
+           tertimpa garis. */
+        .sig-name-ar {
+            font-family: {!! \App\Services\Ljk\LjkPdfFonts::arabicStack() !!};
+            direction: rtl;
+            font-weight: bold;
+            line-height: 1.6;
+            text-align: center;
+            padding-bottom: 0.8mm;
         }
 
         .sig-detail {
             font-size: 6pt;
             line-height: 1.2;
+            margin-top: 0.3mm;
         }
 
         .footer-bar {
@@ -755,7 +825,9 @@
             </tbody>
         </table>
 
-        {{-- Pengesahan --}}
+        {{-- Pengesahan: dua bahasa sejajar. Tiap kolom menampilkan judul
+             jabatan Arab di atas dan Indonesia di bawah, dengan garis nama
+             terpisah di bawah nama (bukan underline teks). --}}
         @php
             // Ruang tanda tangan mengikuti gambar yang benar-benar ada; bila
             // belum ada TTD/stempel, cukup 10mm agar tidak menyisakan ruang kosong.
@@ -764,19 +836,90 @@
                 ! empty($ttdKspBase64) ? (float) ($layout['ttd_ksp_height'] ?? 0) : 0,
                 ! empty($stampBase64) ? (float) ($layout['stamp_height'] ?? 0) : 0,
             )) ?: 9.0;
+            $waliNameFinal = $waliName ?? null;
+            $kspNameFinal = $principal['display_name'] ?? $studyGroup->school?->principal_full_name ?? null;
         @endphp
         <table class="approval">
-            <tr>
-                <td>
-                    <div class="role">{{ $li('orang_tua') }}</div>
+            {{-- Baris 1: keterangan tempat & tanggal, dua bahasa berdampingan.
+                 Berdiri sendiri di atas judul jabatan supaya ketiga kolom
+                 jabatan di bawahnya bisa sejajar sempurna. --}}
+            <tr class="approval-meta-row">
+                <td colspan="3">
+                    <table class="place-wrap">
+                        <tr>
+                            <td class="place-id">
+                                <table class="place-grid">
+                                    <tr>
+                                        <td class="place-label">{{ $li('diberikan_di') }}</td>
+                                        <td class="place-sep">:</td>
+                                        <td class="place-value">{{ $printCity }}</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="place-label">{{ $li('tanggal') }}</td>
+                                        <td class="place-sep">:</td>
+                                        <td class="place-value"><strong>{{ $printDateLatin }} M</strong></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="place-label"></td>
+                                        <td class="place-sep"></td>
+                                        <td class="place-value"><strong>{{ $hijriDateLatin }}</strong></td>
+                                    </tr>
+                                </table>
+                            </td>
+                            <td class="place-gap"></td>
+                            <td class="place-ar">
+                                <table class="place-grid place-grid-ar" dir="rtl">
+                                    <tr>
+                                        <td class="place-label-ar">{!! $ar($la('diberikan_di')) !!}</td>
+                                        <td class="place-sep-ar">:</td>
+                                        <td class="place-value-ar">{!! $ar($printCity) !!}</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="place-label-ar">{!! $ar($la('tanggal')) !!}</td>
+                                        <td class="place-sep-ar">:</td>
+                                        <td class="place-value-ar"><strong>{{ $arNum($printDateAr) }} م</strong></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="place-label-ar"></td>
+                                        <td class="place-sep-ar"></td>
+                                        {{-- formatHijriDate() sudah memuat penanda "هـ". --}}
+                                        <td class="place-value-ar"><strong>{!! $ar($hijriDate) !!}</strong></td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+
+            {{-- Baris 2: judul jabatan ketiga kolom, selalu sejajar. --}}
+            <tr class="approval-head-row">
+                <td class="approval-col">
                     <div class="role-ar">{!! $ar($la('orang_tua')) !!}</div>
+                    <div class="role">{{ $li('orang_tua') }}</div>
+                </td>
+                <td class="approval-col">
+                    <div class="role-ar">{!! $ar($la('wali_kelas')) !!}</div>
+                    <div class="role">{{ $li('wali_kelas') }}</div>
+                </td>
+                <td class="approval-col">
+                    <div class="role-ar">{!! $ar($la('mengetahui_kepala')) !!}</div>
+                    <div class="role">{{ $li('mengetahui_kepala') }}</div>
+                </td>
+            </tr>
+
+            {{-- Baris 3: ruang tanda tangan, garis nama, dan NUPY. --}}
+            <tr class="approval-sign-row">
+                <td class="approval-col">
                     <div class="sig-area" style="height: {{ $sigAreaHeight }}mm;"></div>
-                    <div class="sig-name">____________________</div>
+                    {{-- Ruang kosong sepadan dengan tinggi nama Arab + nama
+                         Latin + NUPY di kolom sebelah, agar garis ketiga
+                         kolom berada di ketinggian yang sama. --}}
+                    <div class="sig-name-ar">&nbsp;</div>
+                    <div class="sig-name sig-name-kosong">&nbsp;</div>
                     <div class="sig-detail">&nbsp;</div>
                 </td>
-                <td>
-                    <div class="role">{{ $li('wali_kelas') }}</div>
-                    <div class="role-ar">{!! $ar($la('wali_kelas')) !!}</div>
+                <td class="approval-col">
                     <div class="sig-area" style="height: {{ $sigAreaHeight }}mm;">
                         @if(! ($hideTtdStamp ?? false) && ($layout['show_ttd_wali'] ?? false) && ! empty($ttdWaliBase64))
                             <img src="{{ $ttdWaliBase64 }}"
@@ -784,31 +927,13 @@
                                  alt="TTD Wali Kelas">
                         @endif
                     </div>
-                    <div class="sig-name">{{ $waliName ?? '................................' }}</div>
-                    <div class="sig-detail">{{ $li('nip') }} {{ $waliNupy ?? '...................' }}</div>
+                    @if(filled($waliNameAr ?? null))
+                        <div class="sig-name-ar">{!! $ar($waliNameAr) !!}</div>
+                    @endif
+                    <div class="sig-name {{ filled($waliNameFinal) ? '' : 'sig-name-kosong' }}">{{ $waliNameFinal ?: '' }}</div>
+                    <div class="sig-detail">{{ $li('nip') }} {{ $num($waliNupy ?? '...................') }}</div>
                 </td>
-                <td class="approval-date-col">
-                    {{-- Tanggal (Masehi + Hijriah) diletakkan di ATAS nama
-                         jabatan; baris kedua sejajar dengan awal baris
-                         pertama. --}}
-                    {{-- Tanggal (Masehi + Hijriah) di ATAS nama jabatan.
-                         Baris kedua dijorokkan selebar "Kota, " memakai spasi
-                         tak terlihat agar awal kedua baris sejajar. --}}
-                    <table class="approval-date" dir="ltr">
-                        <tr>
-                            <td class="date-cell">
-                                <span class="date-city">{{ $printCity }},</span>
-                                {{ $printDateLatin }} M
-                            </td>
-                        </tr>
-                        <tr>
-                            <td class="date-cell">
-                                <span class="date-indent">{{ str_repeat($NBSP, $cityIndentChars) }}</span>{{ $hijriDateLatin }}
-                            </td>
-                        </tr>
-                    </table>
-                    <div class="role">{{ $li('mengetahui_kepala') }}</div>
-                    <div class="role-ar">{!! $ar($la('mengetahui_kepala')) !!}</div>
+                <td class="approval-col">
                     <div class="sig-area" style="height: {{ $sigAreaHeight }}mm;">
                         {{-- Wrapper ini sengaja absolute agar tinggi stempel/TTD
                              tidak menambah tinggi baris (sig-area sudah menyediakan ruang). --}}
@@ -825,8 +950,11 @@
                             @endif
                         </div>
                     </div>
-                    <div class="sig-name">{{ $principal['display_name'] ?? $studyGroup->school?->principal_full_name ?? '................................' }}</div>
-                    <div class="sig-detail">{{ $li('nip') }} {{ $principal['nupy'] ?? $studyGroup->school?->principal_nupy_display ?? '...................' }}</div>
+                    @if(filled($kspNameAr ?? null))
+                        <div class="sig-name-ar">{!! $ar($kspNameAr) !!}</div>
+                    @endif
+                    <div class="sig-name {{ filled($kspNameFinal) ? '' : 'sig-name-kosong' }}">{{ $kspNameFinal ?: '' }}</div>
+                    <div class="sig-detail">{{ $li('nip') }} {{ $num($principal['nupy'] ?? $studyGroup->school?->principal_nupy_display ?? '...................') }}</div>
                 </td>
             </tr>
         </table>

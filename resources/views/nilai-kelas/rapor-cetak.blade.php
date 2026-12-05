@@ -260,27 +260,31 @@
         .signature-stack .ttd-image {
             margin-top: 0;
         }
-        /* Garis tanda tangan dibuat dari batas bawah kotak berlebar tetap,
-           bukan deretan "_" yang lebarnya bergantung font. Dengan begitu
-           ketiga garis sama panjang, di tengah kolomnya, dan sejajar.
-           Tinggi kotak menjaga jarak antara garis dan nama/NUPY tetap. */
-        .signature-line {
-            width: {{ $isArabic ? 34 : 40 }}mm;
-            margin: 0 auto;
-            border-bottom: 1px solid #000;
-            height: 0;
-            font-size: 0;
-            line-height: 0;
-            overflow: hidden;
-        }
+        /* Garis tanda tangan adalah UNDERLINE nama, bukan elemen terpisah di
+           atasnya: nama yang ada bergaris selebar namanya, sedangkan kolom
+           tanpa nama (Orang Tua/Wali) tetap mendapat garis pengisi selebar
+           kolom sebagai tempat tanda tangan. */
         .ttd-grid td .signature-line {
-            margin-top: 0;
-            margin-bottom: 0;
+            display: none;
         }
-        /* Nama ditarik menempel garis: margin atas negatif disetarakan
-           dengan tinggi barisnya sendiri agar ketiga kolom tetap rata. */
+        .ttd-name-underline {
+            display: inline-block;
+            border-bottom: 1px solid #000;
+            padding: 0 0.6mm 0.6mm 0.6mm;
+            white-space: nowrap;
+        }
+        /* Kolom tanpa nama: garis pengisi di posisi yang sama dengan garis
+           nama, sehingga ketiga garis tetap sejajar. Lebarnya 40mm — sama
+           dengan garis nama sebelumnya — agar tidak lebih panjang dari
+           garis kolom yang berisi nama. */
+        .ttd-name-underline.ttd-name-kosong {
+            width: 40mm;
+            padding: 0;
+            height: 1.15em;
+        }
         .ttd-grid td .ttd-name {
-            margin-top: -0.6mm;
+            margin-top: 0;
+            margin-bottom: 0.5mm;
         }
 
         /* ── Page wrapper per siswa ── */
@@ -637,9 +641,12 @@
         }
 
         /* ── TTD ── */
+        /* Lebar kolom mengikuti isi, bukan dibagi rata 1/3: nama guru dan
+           kepala sekolah yang panjang tidak boleh turun ke baris kedua.
+           Tanpa table-layout: fixed, Dompdf melebarkan kolom sesuai nama
+           terpanjang dan menyusutkan kolom lain. */
         .ttd-grid {
             width: 100%;
-            table-layout: fixed;
             border-collapse: collapse;
             margin-top: 3mm;
         }
@@ -715,11 +722,11 @@
         /* Kolom tanda tangan: kanan (tanggal + Kepala Sekolah) diberi porsi
            lebih lebar agar dua baris tanggal tidak terpecah, dua kolom lain
            dibagi sisa lebar secara merata. */
-        /* Ketiga kolom tanda tangan berlebar sama 1/3 supaya judul, garis,
-           dan nama berada di tengah kolomnya masing-masing. */
+        /* Lebar kolom ditentukan isinya. Ketiga kolom tetap berbagi lebar
+           halaman secara merata selama nama-namanya muat; nama panjang
+           mengambil ruang lebih agar tidak terpotong. */
         .ttd-grid td.ttd-col,
         .ttd-grid td.ttd-col-head {
-            width: 33.33%;
             text-align: center;
             vertical-align: top;
         }
@@ -743,7 +750,6 @@
             margin-right: auto;
         }
         .ttd-grid td .signature-image,
-        .ttd-grid td .signature-line,
         .ttd-grid td .ttd-name,
         .ttd-grid td .ttd-nip {
             text-align: center;
@@ -1162,8 +1168,7 @@
         <tr>
             <td class="ttd-col">
                 <div class="ttd-sig-area" style="height: {{ $sigAreaHeight }}mm;"></div>
-                <div class="signature-line">&nbsp;</div>
-                <div class="ttd-name">&nbsp;</div>
+                <div class="ttd-name"><span class="ttd-name-underline ttd-name-kosong">&nbsp;</span></div>
                 <div class="ttd-nip">&nbsp;</div>
             </td>
             <td class="ttd-col">
@@ -1174,8 +1179,7 @@
                              alt="TTD Wali Kelas">
                     @endif
                 </div>
-                <div class="signature-line">&nbsp;</div>
-                <div class="ttd-name"><strong>{!! $text(($isArabic && ! empty($waliNameAr)) ? $waliNameAr : ($waliName ?? '................................')) !!}</strong></div>
+                <div class="ttd-name"><strong class="ttd-name-underline">{!! $text(($isArabic && ! empty($waliNameAr)) ? $waliNameAr : ($waliName ?? '................................')) !!}</strong></div>
                 <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($waliNupy ?? '...................') }}</div>
             </td>
             <td class="ttd-col">
@@ -1194,8 +1198,7 @@
                         @endif
                     </div>
                 </div>
-                <div class="signature-line">&nbsp;</div>
-                <div class="ttd-name"><strong>{!! $text(($isArabic && ! empty($kspNameAr)) ? $kspNameAr : ($principal['display_name'] ?? $studyGroup->school?->principal_full_name ?? '................................')) !!}</strong></div>
+                <div class="ttd-name"><strong class="ttd-name-underline">{!! $text(($isArabic && ! empty($kspNameAr)) ? $kspNameAr : ($principal['display_name'] ?? $studyGroup->school?->principal_full_name ?? '................................')) !!}</strong></div>
                 <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($principal['nupy'] ?? $studyGroup->school?->principal_nupy_display ?? '...................') }}</div>
             </td>
         </tr>
