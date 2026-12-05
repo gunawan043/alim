@@ -1745,9 +1745,21 @@ class NilaiKelasController extends Controller
             'published' => $registrations->filter(fn ($r) => $r->isPublished())->count(),
         ];
 
-        // Pengaturan tanggal pembagian, tata letak PDF, dan mapel rapor
-        // (per sekolah + TA + semester; berlaku untuk STS dan SAS).
+        // Pengaturan tanggal pembagian rapor tetap per sekolah + TA + semester
+        // (berlaku untuk semua kelas). Tata letak PDF bisa khusus satu kelas
+        // (tingkat) atau global untuk semua kelas.
         $distributionSetting = RaporDistributionSetting::forContext($studyGroup->school_id, $selectedAyId, $selectedSem);
+        $layoutSetting = RaporDistributionSetting::forContext(
+            $studyGroup->school_id,
+            $selectedAyId,
+            $selectedSem,
+            $studyGroup->grade_level_id,
+        );
+        // Cakupan yang sedang aktif: kelas ini bila sudah punya baris khusus,
+        // jika belum berarti pengaturan global (semua kelas).
+        $layoutScope = ($layoutSetting && $layoutSetting->isGradeScoped()) ? 'class' : 'all';
+        $gradeLevelName = $studyGroup->gradeLevel?->name ?? $studyGroup->name;
+
         // Varian dokumen yang sedang dipratinjau. Query string menang; bila
         // tidak ada (mis. redirect setelah simpan), pakai varian terakhir
         // di session agar preview tidak berubah sendiri.
@@ -1758,12 +1770,12 @@ class NilaiKelasController extends Controller
             ? $request->input('doc_bahasa')
             : (in_array(session('rapor_doc_bahasa'), ['id', 'ar', 'id-ar'], true) ? session('rapor_doc_bahasa') : 'id');
         session(['rapor_doc_jenis' => $docJenis, 'rapor_doc_bahasa' => $docBahasa]);
-        $layout = $distributionSetting?->variantLayoutSettings($docJenis, $docBahasa) ?? RaporDistributionSetting::defaultLayout();
+        $layout = $layoutSetting?->variantLayoutSettings($docJenis, $docBahasa) ?? RaporDistributionSetting::defaultLayout();
 
         $variantLayouts = [];
         foreach (['sts', 'sas'] as $variantJenis) {
             foreach (['id', 'ar', 'id-ar'] as $variantBahasa) {
-                $variantLayouts[$variantJenis.':'.$variantBahasa] = $distributionSetting?->variantLayoutSettings($variantJenis, $variantBahasa)
+                $variantLayouts[$variantJenis.':'.$variantBahasa] = $layoutSetting?->variantLayoutSettings($variantJenis, $variantBahasa)
                     ?? RaporDistributionSetting::defaultLayout();
             }
         }
@@ -1864,7 +1876,7 @@ class NilaiKelasController extends Controller
             'userId', 'studyGroup', 'academicYears', 'selectedAyId', 'selectedSem', 'selectedAy',
             'students', 'registrations', 'stats', 'distributionSetting', 'layout', 'variantLayouts', 'docJenis', 'docBahasa',
             'availableSubjects', 'selectedSubjectIds', 'summaries', 'canPublish', 'subjectBobotMap', 'subjectKktpMap', 'subjectArabicMap',
-            'raporSubjectIds', 'subjectSelectionPerGroup',
+            'raporSubjectIds', 'subjectSelectionPerGroup', 'layoutScope', 'gradeLevelName',
         ) + [
             // Urutan, daftar mapel, dan KKTP diatur di Peta Kurikulum untuk
             // tingkat rombel ini — bukan per rombel.
@@ -2322,6 +2334,9 @@ class NilaiKelasController extends Controller
                 'school_id' => $studyGroup->school_id,
                 'academic_year_id' => $validated['academic_year_id'],
                 'semester' => $validated['semester'],
+                // Tanggal & catatan pembagian tetap global (semua kelas), bukan
+                // milik baris pengaturan khusus satu kelas.
+                'grade_level_id' => null,
             ],
             $payload
         );
@@ -2381,6 +2396,8 @@ class NilaiKelasController extends Controller
             'paper_size' => 'required|in:a4,folio,letter',
             'doc_jenis' => 'nullable|in:sts,sas',
             'doc_bahasa' => 'nullable|in:id,ar,id-ar',
+            // Cakupan penerapan: kelas ini (tingkat) atau semua kelas.
+            'apply_scope' => 'nullable|in:class,all',
             'show_kop' => 'nullable|boolean',
             'show_ttd_ksp' => 'nullable|boolean',
             'show_ttd_wali' => 'nullable|boolean',
@@ -2402,14 +2419,26 @@ class NilaiKelasController extends Controller
             'student_name_case' => 'nullable|in:as_is,upper,title',
         ]);
 
+        // Cakupan penerapan: 'class' = hanya tingkat/kelas rombel ini,
+        // 'all' = semua kelas (baris global). Baris khusus kelas yang sudah ada
+        // dihapus saat memilih "semua kelas" agar seluruh kelas memakai nilai ini.
+        $scope = $validated['apply_scope'] ?? 'all';
+        $scopeGradeLevelId = ($scope === 'class' && filled($studyGroup->grade_level_id))
+            ? (string) $studyGroup->grade_level_id
+            : null;
+
         $context = [
             'school_id' => $studyGroup->school_id,
             'academic_year_id' => $validated['academic_year_id'],
             'semester' => $validated['semester'],
+            'grade_level_id' => $scopeGradeLevelId,
         ];
 
         $setting = RaporDistributionSetting::forContext(
-            $context['school_id'], $context['academic_year_id'], $context['semester']
+            $context['school_id'],
+            $context['academic_year_id'],
+            $context['semester'],
+            $scopeGradeLevelId,
         );
         $variantKey = RaporDistributionSetting::variantKey(
             $validated['doc_jenis'] ?? null,
@@ -2456,13 +2485,17 @@ class NilaiKelasController extends Controller
             $variants[$variantKey] = $values;
 
             if ($setting) {
-                // Jangan ubah nilai global saat menyimpan varian; varian lain
-                // yang belum diatur tetap memakai fallback global.
+                // Varian lain tetap memakai fallback. Saat menyimpan khusus
+                // kelas dan barisnya baru, salin juga nilai dasar global agar
+                // varian yang belum diatur tidak jatuh ke default pabrik.
                 $update = ['variant_layouts' => $variants, 'updated_by' => $request->user()?->id];
+
+                if ($scopeGradeLevelId && ! $setting->isGradeScoped()) {
+                    $update += $values;
+                }
             } else {
-                // Baris baru: global tetap default agar varian yang belum
-                // diatur tidak ikut berubah.
-                $update = RaporDistributionSetting::defaultLayout() + [
+                // Baris baru: simpan nilai yang sedang tampil sebagai dasar.
+                $update = $values + [
                     'variant_layouts' => $variants,
                     'updated_by' => $request->user()?->id,
                 ];
@@ -2475,7 +2508,22 @@ class NilaiKelasController extends Controller
             $update['student_name_case'] = StudentNameFormatter::normalize($validated['student_name_case']);
         }
         RaporDistributionSetting::updateOrCreate($context, $update);
+
+        // "Semua kelas": hapus override kelas lain agar seragam memakai baris global.
+        if ($scopeGradeLevelId === null) {
+            RaporDistributionSetting::query()
+                ->where('school_id', $context['school_id'])
+                ->where('academic_year_id', $context['academic_year_id'])
+                ->where('semester', $context['semester'])
+                ->whereNotNull('grade_level_id')
+                ->delete();
+        }
+
         $this->saveDocumentLeaderOverride($studyGroup->school, $request);
+
+        $scopeMessage = $scopeGradeLevelId
+            ? 'khusus kelas ini'
+            : 'untuk semua kelas';
 
         return redirect()->route('user.schools.nilai-kelas.rapor', [
             'userId' => $userId,
@@ -2484,7 +2532,7 @@ class NilaiKelasController extends Controller
             'semester' => $validated['semester'],
             'doc_jenis' => $validated['doc_jenis'] ?? 'sts',
             'doc_bahasa' => $validated['doc_bahasa'] ?? 'id',
-        ])->with('success', 'Pengaturan tata letak rapor berhasil disimpan. Preview PDF sudah memakai pengaturan baru.');
+        ])->with('success', 'Pengaturan tata letak rapor berhasil disimpan '.$scopeMessage.'. Preview PDF sudah memakai pengaturan baru.');
     }
 
     /**
@@ -2505,6 +2553,8 @@ class NilaiKelasController extends Controller
             'semester' => 'required|in:ganjil,genap',
             'doc_jenis' => 'nullable|in:sts,sas',
             'doc_bahasa' => 'nullable|in:id,ar,id-ar',
+            // Cakupan penerapan: kelas ini (tingkat) atau semua kelas.
+            'apply_scope' => 'nullable|in:class,all',
             'show_kop' => 'nullable|boolean',
             'show_ttd_ksp' => 'nullable|boolean',
             'show_ttd_wali' => 'nullable|boolean',
@@ -2524,14 +2574,24 @@ class NilaiKelasController extends Controller
             'document_leader_nupy' => 'nullable|string|max:50',
         ]);
 
+        // Cakupan penerapan: kelas ini (tingkat) atau semua kelas.
+        $scope = $validated['apply_scope'] ?? 'all';
+        $scopeGradeLevelId = ($scope === 'class' && filled($studyGroup->grade_level_id))
+            ? (string) $studyGroup->grade_level_id
+            : null;
+
         $context = [
             'school_id' => $studyGroup->school_id,
             'academic_year_id' => $validated['academic_year_id'],
             'semester' => $validated['semester'],
+            'grade_level_id' => $scopeGradeLevelId,
         ];
 
         $setting = RaporDistributionSetting::forContext(
-            $context['school_id'], $context['academic_year_id'], $context['semester']
+            $context['school_id'],
+            $context['academic_year_id'],
+            $context['semester'],
+            $scopeGradeLevelId,
         );
         $variantKey = RaporDistributionSetting::variantKey(
             $validated['doc_jenis'] ?? null,
@@ -2563,8 +2623,12 @@ class NilaiKelasController extends Controller
 
             if ($setting) {
                 $update = ['variant_layouts' => $variants, 'updated_by' => $request->user()?->id];
+
+                if ($scopeGradeLevelId && ! $setting->isGradeScoped()) {
+                    $update += $values;
+                }
             } else {
-                $update = RaporDistributionSetting::defaultLayout() + [
+                $update = $values + [
                     'variant_layouts' => $variants,
                     'updated_by' => $request->user()?->id,
                 ];
@@ -2572,7 +2636,22 @@ class NilaiKelasController extends Controller
         }
 
         RaporDistributionSetting::updateOrCreate($context, $update);
+
+        // "Semua kelas": hapus override per kelas agar semuanya seragam.
+        if ($scopeGradeLevelId === null) {
+            RaporDistributionSetting::query()
+                ->where('school_id', $context['school_id'])
+                ->where('academic_year_id', $context['academic_year_id'])
+                ->where('semester', $context['semester'])
+                ->whereNotNull('grade_level_id')
+                ->delete();
+        }
+
         $this->saveDocumentLeaderOverride($studyGroup->school, $request);
+
+        $scopeMessage = $scopeGradeLevelId
+            ? 'khusus kelas ini'
+            : 'untuk semua kelas';
 
         return redirect()->route('user.schools.nilai-kelas.rapor', [
             'userId' => $userId,
@@ -2581,7 +2660,7 @@ class NilaiKelasController extends Controller
             'semester' => $validated['semester'],
             'doc_jenis' => $validated['doc_jenis'] ?? 'sts',
             'doc_bahasa' => $validated['doc_bahasa'] ?? 'id',
-        ])->with('success', 'Pengaturan kop, TTD, dan stempel berhasil disimpan.');
+        ])->with('success', 'Pengaturan kop, TTD, dan stempel berhasil disimpan '.$scopeMessage.'.');
     }
 
     /**

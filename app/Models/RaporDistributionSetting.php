@@ -28,6 +28,7 @@ class RaporDistributionSetting extends Model
         'school_id',
         'academic_year_id',
         'semester',
+        'grade_level_id',
         'distribution_date',
         'city',
         'notes',
@@ -300,21 +301,56 @@ class RaporDistributionSetting extends Model
         return $this->belongsTo(AcademicYear::class);
     }
 
+    public function gradeLevel(): BelongsTo
+    {
+        return $this->belongsTo(GradeLevel::class);
+    }
+
     public function updater(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
     }
 
-    public static function forContext(?string $schoolId, ?string $academicYearId, ?string $semester): ?self
-    {
+    /**
+     * Ambil pengaturan untuk konteks tertentu.
+     *
+     * Bila $gradeLevelId diisi, baris khusus kelas (tingkat) diutamakan.
+     * Jika kelas itu belum punya baris sendiri, dipakai baris global
+     * (grade_level_id = null) yang berlaku untuk semua kelas.
+     */
+    public static function forContext(
+        ?string $schoolId,
+        ?string $academicYearId,
+        ?string $semester,
+        ?string $gradeLevelId = null
+    ): ?self {
         if (! $schoolId || ! $academicYearId || ! $semester) {
             return null;
         }
 
-        return static::query()
+        $query = static::query()
             ->where('school_id', $schoolId)
             ->where('academic_year_id', $academicYearId)
-            ->where('semester', $semester)
-            ->first();
+            ->where('semester', $semester);
+
+        if (filled($gradeLevelId)) {
+            $scoped = (clone $query)
+                ->where('grade_level_id', $gradeLevelId)
+                ->first();
+
+            if ($scoped) {
+                return $scoped;
+            }
+        }
+
+        return $query->whereNull('grade_level_id')->first();
+    }
+
+    /**
+     * Apakah baris ini berisi pengaturan khusus satu kelas (tingkat).
+     */
+    public function isGradeScoped(): bool
+    {
+        return filled($this->grade_level_id);
     }
 }

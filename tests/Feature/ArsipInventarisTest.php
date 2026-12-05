@@ -776,6 +776,99 @@ class ArsipInventarisTest extends TestCase
         $this->assertStringContainsString('line-height: 1.2', $html);
     }
 
+    public function test_pengaturan_tata_letak_bisa_diterapkan_hanya_untuk_kelas_ini(): void
+    {
+        $grade8 = GradeLevel::create([
+            'school_id' => $this->school->id, 'level' => 8, 'name' => 'Kelas 8', 'is_active' => true,
+        ]);
+
+        $this->actingAs($this->tu)
+            ->post("/{$this->tu->id}/schools/nilai-kelas/{$this->activeRombel->id}/rapor/layout", [
+                'academic_year_id' => $this->activeAy->id,
+                'semester' => 'ganjil',
+                'apply_scope' => 'class',
+                'margin_top' => 22,
+                'margin_right' => 12,
+                'margin_bottom' => 12,
+                'margin_left' => 12,
+                'font_size' => 10,
+                'title_font_size' => 14,
+                'table_font_size' => 9,
+                'info_font_size' => 9,
+                'footer_font_size' => 8,
+                'line_height' => 1.3,
+                'paper_size' => 'a4',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        // Baris khusus Kelas 7 tersimpan.
+        $classSetting = \App\Models\RaporDistributionSetting::query()
+            ->where('school_id', $this->school->id)
+            ->where('academic_year_id', $this->activeAy->id)
+            ->where('semester', 'ganjil')
+            ->where('grade_level_id', $this->grade->id)
+            ->firstOrFail();
+        $this->assertEquals(22.0, $classSetting->layoutSettings()['margin_top']);
+
+        // Kelas lain belum punya pengaturan sendiri dan tetap memakai default global.
+        $this->assertNull(\App\Models\RaporDistributionSetting::forContext(
+            $this->school->id, $this->activeAy->id, 'ganjil', $grade8->id
+        ));
+        $this->assertSame($this->grade->id, (string) \App\Models\RaporDistributionSetting::forContext(
+            $this->school->id, $this->activeAy->id, 'ganjil', $this->grade->id
+        )?->grade_level_id);
+    }
+
+    public function test_terapkan_ke_semua_kelas_menghapus_pengaturan_khusus_kelas(): void
+    {
+        $context = [
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->activeAy->id,
+            'semester' => 'ganjil',
+        ];
+
+        // Override khusus kelas yang sudah ada.
+        \App\Models\RaporDistributionSetting::create($context + [
+            'grade_level_id' => $this->grade->id,
+            'margin_top' => 25,
+        ]);
+
+        $this->actingAs($this->tu)
+            ->post("/{$this->tu->id}/schools/nilai-kelas/{$this->activeRombel->id}/rapor/layout", [
+                'academic_year_id' => $this->activeAy->id,
+                'semester' => 'ganjil',
+                'apply_scope' => 'all',
+                'margin_top' => 30,
+                'margin_right' => 15,
+                'margin_bottom' => 15,
+                'margin_left' => 15,
+                'font_size' => 11,
+                'title_font_size' => 14,
+                'table_font_size' => 10,
+                'info_font_size' => 10,
+                'footer_font_size' => 8,
+                'line_height' => 1.4,
+                'paper_size' => 'a4',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('rapor_distribution_settings', [
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->activeAy->id,
+            'semester' => 'ganjil',
+            'grade_level_id' => $this->grade->id,
+        ]);
+
+        $global = \App\Models\RaporDistributionSetting::forContext(
+            $this->school->id, $this->activeAy->id, 'ganjil', $this->grade->id
+        );
+        $this->assertNotNull($global);
+        $this->assertNull($global->grade_level_id);
+        $this->assertEquals(30.0, $global->layoutSettings()['margin_top']);
+    }
+
     public function test_tabel_rapor_menampilkan_nilai_predikat_dan_peringkat(): void
     {
         $url = "/{$this->tu->id}/schools/nilai-kelas/{$this->activeRombel->id}/rapor"

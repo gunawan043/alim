@@ -587,11 +587,14 @@ class RaporPdfService
         $bahasa = self::normalizeBahasa($bahasa);
         $isBilingual = $bahasa === self::BAHASA_BILINGUAL;
 
-        $setting = RaporDistributionSetting::forContext($studyGroup->school_id, $selectedAyId, $selectedSem);
-        $layout = $layout ?? ($setting?->variantLayoutSettings($jenis, $bahasa) ?? RaporDistributionSetting::defaultLayout());
+        $distributionSetting = RaporDistributionSetting::forContext($studyGroup->school_id, $selectedAyId, $selectedSem);
+        $layoutSetting = RaporDistributionSetting::forContext(
+            $studyGroup->school_id, $selectedAyId, $selectedSem, $studyGroup->grade_level_id
+        );
+        $layout = $layout ?? ($layoutSetting?->variantLayoutSettings($jenis, $bahasa) ?? RaporDistributionSetting::defaultLayout());
         $santri = $this->buildSantriData(
             $schoolId, $studyGroup, $selectedAy, $selectedAyId, $selectedSem, $jenis, $student,
-            $setting?->student_name_case,
+            $layoutSetting?->student_name_case ?? $distributionSetting?->student_name_case,
         );
 
         $resolver = app(ArabicNameResolver::class);
@@ -605,9 +608,9 @@ class RaporPdfService
             'labels' => $this->labels($isBilingual ? self::BAHASA_ID : $bahasa),
             'labelsId' => $this->labels(self::BAHASA_ID),
             'labelsAr' => $this->labels(self::BAHASA_AR),
-            'distributionDate' => $setting?->distribution_date,
-            'distributionCity' => $setting?->city,
-            'distributionNote' => $setting?->notes,
+            'distributionDate' => $distributionSetting?->distribution_date,
+            'distributionCity' => $distributionSetting?->city,
+            'distributionNote' => $distributionSetting?->notes,
             'layout' => $layout,
             'ttdKspBase64' => $this->imageDataUri($ownerSchool?->ttd_ksp_path),
             'stampBase64' => $this->imageDataUri($ownerSchool?->stamp_path),
@@ -642,8 +645,10 @@ class RaporPdfService
         Student $student,
         string $bahasa = self::BAHASA_ID,
     ): string {
-        $setting = RaporDistributionSetting::forContext($studyGroup->school_id, $selectedAyId, $selectedSem);
-        $layout = $setting?->variantLayoutSettings($jenis, $bahasa) ?? RaporDistributionSetting::defaultLayout();
+        $layoutSetting = RaporDistributionSetting::forContext(
+            $studyGroup->school_id, $selectedAyId, $selectedSem, $studyGroup->grade_level_id
+        );
+        $layout = $layoutSetting?->variantLayoutSettings($jenis, $bahasa) ?? RaporDistributionSetting::defaultLayout();
         $verification = $this->issueVerification($studyGroup, $selectedAyId, $selectedSem, $jenis, $student);
 
         $pdf = $this->renderPdf($this->renderHtml(
@@ -676,7 +681,10 @@ class RaporPdfService
         $bahasa = self::normalizeBahasa($bahasa);
         $isBilingual = $bahasa === self::BAHASA_BILINGUAL;
 
-        $setting = RaporDistributionSetting::forContext($studyGroup->school_id, $selectedAyId, $selectedSem);
+        $distributionSetting = RaporDistributionSetting::forContext($studyGroup->school_id, $selectedAyId, $selectedSem);
+        $layoutSetting = RaporDistributionSetting::forContext(
+            $studyGroup->school_id, $selectedAyId, $selectedSem, $studyGroup->grade_level_id
+        );
         $students = collect($students)->filter(fn ($student) => $student instanceof Student)->values();
         $santri = [];
 
@@ -687,11 +695,11 @@ class RaporPdfService
 
             $santri += $this->buildSantriData(
                 $schoolId, $studyGroup, $selectedAy, $selectedAyId, $selectedSem, $jenis, $student,
-                $setting?->student_name_case,
+                $layoutSetting?->student_name_case ?? $distributionSetting?->student_name_case,
             );
         }
 
-        $layout = $setting?->variantLayoutSettings($jenis, $bahasa) ?? RaporDistributionSetting::defaultLayout();
+        $layout = $layoutSetting?->variantLayoutSettings($jenis, $bahasa) ?? RaporDistributionSetting::defaultLayout();
 
         $verificationByStudent = [];
         foreach ($students as $student) {
@@ -715,9 +723,9 @@ class RaporPdfService
             'labels' => $this->labels($isBilingual ? self::BAHASA_ID : $bahasa),
             'labelsId' => $this->labels(self::BAHASA_ID),
             'labelsAr' => $this->labels(self::BAHASA_AR),
-            'distributionDate' => $setting?->distribution_date,
-            'distributionCity' => $setting?->city,
-            'distributionNote' => $setting?->notes,
+            'distributionDate' => $distributionSetting?->distribution_date,
+            'distributionCity' => $distributionSetting?->city,
+            'distributionNote' => $distributionSetting?->notes,
             'layout' => $layout,
             'ttdKspBase64' => $this->imageDataUri($ownerSchool?->ttd_ksp_path),
             'stampBase64' => $this->imageDataUri($ownerSchool?->stamp_path),

@@ -488,7 +488,13 @@
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div>
                             <h5 class="card-title mb-0"><i class="ri-settings-3-line text-success me-1"></i>Pengaturan &amp; Preview PDF</h5>
-                            <p class="text-muted mb-0 small">Pengaturan disimpan per varian dokumen: STS/SAS dan Indonesia/Arab/Bilingual.</p>
+                            <p class="text-muted mb-0 small">Pengaturan disimpan per varian dokumen: STS/SAS dan Indonesia/Arab/Bilingual, serta bisa diterapkan untuk <strong>kelas ini</strong> atau <strong>semua kelas</strong>.</p>
+                            <div class="mt-1">
+                                <span class="badge bg-{{ ($layoutScope ?? 'all') === 'class' ? 'primary' : 'secondary' }}-subtle text-{{ ($layoutScope ?? 'all') === 'class' ? 'primary' : 'secondary' }}">
+                                    <i class="ri-focus-3-line me-1"></i>
+                                    {{ ($layoutScope ?? 'all') === 'class' ? 'Berlaku: '.($gradeLevelName ?? $studyGroup->name) : 'Berlaku: semua kelas' }}
+                                </span>
+                            </div>
                             <div class="d-flex flex-wrap gap-1 mt-2">
                                 @foreach([
                                     ['sts', 'id', 'STS — Indonesia'],
@@ -763,6 +769,24 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
                     </div>
                     <div class="modal-body p-0">
+                        <div class="px-3 pt-3">
+                            <label class="form-label small fw-semibold mb-1" for="layoutApplyScope">
+                                <i class="ri-focus-3-line me-1"></i>Terapkan pengaturan ke
+                            </label>
+                            <select name="apply_scope" id="layoutApplyScope" class="form-select form-select-sm">
+                                <option value="class" @selected(old('apply_scope', $layoutScope ?? 'all') === 'class')>
+                                    Kelas ini — {{ $gradeLevelName ?? $studyGroup->name }} (semua rombel di tingkat ini)
+                                </option>
+                                <option value="all" @selected(old('apply_scope', $layoutScope ?? 'all') === 'all')>
+                                    Semua kelas (seluruh tingkat)
+                                </option>
+                            </select>
+                            <div class="form-text">
+                                Pilih <strong>Kelas ini</strong> agar pengaturan hanya dipakai rombel-rombel di tingkat
+                                {{ $gradeLevelName ?? $studyGroup->name }}. Pilih <strong>Semua kelas</strong> agar seluruh
+                                kelas memakai pengaturan ini; pengaturan khusus kelas yang pernah dibuat akan dihapus.
+                            </div>
+                        </div>
                         <ul class="nav nav-pills rapor-settings-tabs px-3 pt-3" role="tablist">
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link active" type="button" data-bs-toggle="pill" data-bs-target="#layoutTabPage" role="tab" aria-selected="true">
@@ -1051,6 +1075,25 @@
                         <input type="hidden" name="semester" value="{{ $selectedSem }}">
                         <input type="hidden" name="doc_jenis" value="{{ $docJenis }}">
                         <input type="hidden" name="doc_bahasa" value="{{ $docBahasa }}">
+
+                        <div class="mb-3 p-2 border rounded bg-light">
+                            <label class="form-label small fw-semibold mb-1" for="mediaApplyScope">
+                                <i class="ri-focus-3-line me-1"></i>Terapkan pengaturan ke
+                            </label>
+                            <select name="apply_scope" id="mediaApplyScope" class="form-select form-select-sm">
+                                <option value="class" @selected(old('apply_scope', $layoutScope ?? 'all') === 'class')>
+                                    Kelas ini — {{ $gradeLevelName ?? $studyGroup->name }} (semua rombel di tingkat ini)
+                                </option>
+                                <option value="all" @selected(old('apply_scope', $layoutScope ?? 'all') === 'all')>
+                                    Semua kelas (seluruh tingkat)
+                                </option>
+                            </select>
+                            <div class="form-text">
+                                Pilih <strong>Kelas ini</strong> untuk kop/TTD/stempel khusus tingkat
+                                {{ $gradeLevelName ?? $studyGroup->name }}, atau <strong>Semua kelas</strong> untuk
+                                seluruh kelas. Nama &amp; NUPY kepala sekolah tetap berlaku untuk sekolah.
+                            </div>
+                        </div>
 
                         <div class="row g-2 mb-3">
                             @foreach([
