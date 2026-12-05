@@ -2746,16 +2746,19 @@ class NilaiKelasController extends Controller
         $access = $this->assertLegerAccess($userId, $studyGroup);
         abort_unless($access === 'full', 403, 'Pengaturan mapel rapor hanya untuk TU/Kurikulum/Kepala.');
 
-        // Daftar mapel, urutan, dan KKTP rapor TIDAK lagi diatur per rombel:
-        // semuanya ditetapkan sekali per tingkat di Peta Kurikulum agar rapor
-        // satu tingkat memakai template yang sama. Di sini hanya bobot SAS dan
-        // nama mapel (Latin/Arab) yang disimpan.
+        // Daftar mapel, urutan, dan KKTP rapor ditetapkan per TINGKAT agar rapor
+        // satu tingkat memakai template yang sama. Halaman ini boleh mengubah
+        // urutan cetak, centang mapel, bobot SAS, dan nama mapel; KKTP tetap di
+        // Peta Kurikulum.
         $validated = $request->validate([
             'academic_year_id' => 'required|exists:academic_years,id',
             'semester' => 'required|in:ganjil,genap',
             'subject_bobot' => 'nullable|array',
             'subject_name' => 'nullable|array',
             'subject_name_ar' => 'nullable|array',
+            // Urutan cetak dari halaman Rapor: subject_order[subject_id] = nomor.
+            'subject_order' => 'nullable|array',
+            'subject_order.*' => 'nullable|numeric|min:1|max:999',
             // Centang mapel yang dicetak. Wajib dikirim agar daftar kosong
             // (semua tidak dicentang) tetap bisa disimpan.
             'rapor_subjects' => 'nullable|array',
@@ -2766,6 +2769,30 @@ class NilaiKelasController extends Controller
             ->availableSubjects($schoolId, $studyGroup, (string) $validated['academic_year_id'], (string) $validated['semester'])
             ->pluck('id')
             ->all();
+
+        // Urutan cetak dapat diatur langsung dari halaman Rapor. Nilai dari form
+        // dinomori ulang rapat 1..n lalu ditulis ke Peta Kurikulum tingkat ini,
+        // sehingga halaman Rapor dan Peta tetap sinkron.
+        $orderInput = collect((array) $request->input('subject_order', []))
+            ->filter(fn ($raw, $subjectId) => in_array($subjectId, $available, true) && is_numeric($raw))
+            ->map(fn ($raw) => (float) $raw)
+            ->all();
+
+        $orderedIds = $available;
+        if ($request->has('subject_order')) {
+            $orderedIds = collect($available)
+                ->sortBy(function ($subjectId, $index) use ($orderInput) {
+                    return (($orderInput[$subjectId] ?? 999999) * 10000) + $index;
+                })
+                ->values()
+                ->all();
+
+            app(\App\Services\RaporSubjectOrderService::class)->saveOrderGradeLevel(
+                (string) $studyGroup->grade_level_id,
+                (string) $validated['academic_year_id'],
+                $orderedIds,
+            );
+        }
 
         // Bobot rapor SAS per mapel. Bobot berlaku untuk TINGKAT (semua rombel),
         // jadi nilai dari halaman ini ditulis ke Peta Kurikulum. Kosong = JP ÷ 2.
@@ -2813,16 +2840,19 @@ class NilaiKelasController extends Controller
                 ->values()
                 ->all();
 
-            // Simpan mengikuti urutan cetak (Peta Kurikulum) agar nomor urut rapor tetap.
-            $ordered = app(\App\Services\RaporSubjectOrderService::class)
-                ->sortSubjects(
-                    \App\Models\Subject::query()->whereIn('id', $checked)->get(),
-                    $studyGroup->grade_level_id,
-                    (string) $validated['academic_year_id'],
-                    $studyGroup->peminatan,
-                )
-                ->pluck('id')
-                ->all();
+            // Simpan mengikuti urutan cetak yang dipilih (urutan baru dari form,
+            // atau Peta Kurikulum bila form lama tidak mengirim subject_order).
+            $ordered = $request->has('subject_order')
+                ? array_values(array_intersect($orderedIds, $checked))
+                : app(\App\Services\RaporSubjectOrderService::class)
+                    ->sortSubjects(
+                        \App\Models\Subject::query()->whereIn('id', $checked)->get(),
+                        $studyGroup->grade_level_id,
+                        (string) $validated['academic_year_id'],
+                        $studyGroup->peminatan,
+                    )
+                    ->pluck('id')
+                    ->all();
 
             app(\App\Services\RaporSubjectOrderService::class)->saveReportSubjects(
                 $schoolId,
@@ -2838,10 +2868,10 @@ class NilaiKelasController extends Controller
         // rombel di tingkat itu dan diatur di Peta Kurikulum.
 
         $scopeNote = app(\App\Services\RaporSubjectOrderService::class)->perStudyGroup($studyGroup->grade_level_id)
-            ? 'Daftar mapel berlaku untuk rombel ini (Kelas 11/12 punya penjurusan).'
-            : 'Daftar mapel berlaku untuk seluruh rombel di tingkat ini.';
+            ? 'Daftar mapel dan urutan berlaku untuk rombel ini (Kelas 11/12 punya penjurusan).'
+            : 'Daftar mapel dan urutan berlaku untuk seluruh rombel di tingkat ini.';
 
-        return back()->with('success', 'Pengaturan mapel rapor tersimpan. '.$scopeNote.' Urutan dan KKTP diatur di Peta Kurikulum.');
+        return back()->with('success', 'Pengaturan mapel rapor tersimpan. '.$scopeNote.' KKTP tetap diatur di Peta Kurikulum.');
     }
 
     /**

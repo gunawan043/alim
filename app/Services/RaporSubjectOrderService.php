@@ -118,6 +118,8 @@ class RaporSubjectOrderService
             ? RaporSubject::query()
                 ->forScope($schoolId, $academicYearId, $semester, $gradeLevelId)
                 ->where('study_group_id', $studyGroupId)
+                ->orderBy('sort_order')
+                ->orderBy('id')
                 ->get(['subject_id', 'sort_order'])
             : collect();
 
@@ -125,6 +127,8 @@ class RaporSubjectOrderService
             $rows = RaporSubject::query()
                 ->forScope($schoolId, $academicYearId, $semester, $gradeLevelId)
                 ->whereNull('study_group_id')
+                ->orderBy('sort_order')
+                ->orderBy('id')
                 ->get(['subject_id', 'sort_order']);
         }
 
@@ -181,11 +185,23 @@ class RaporSubjectOrderService
         // dipilih, sekaligus mencegah unik (tingkat/rombel, mapel) bentrok.
         $scope()->when($keep !== [], fn ($q) => $q->whereNotIn('subject_id', $keep))->delete();
 
-        $existing = $keep === [] ? [] : $scope()->pluck('subject_id')->all();
+        $existing = $keep === []
+            ? collect()
+            : $scope()->get(['id', 'subject_id', 'sort_order'])->keyBy('subject_id');
 
         $insert = [];
         foreach ($keep as $index => $subjectId) {
-            if (in_array($subjectId, $existing, true)) {
+            // Baris yang sudah ada tetap dipakai, tetapi nomor urutnya
+            // diperbarui agar perubahan urutan dari halaman Rapor langsung
+            // tercermin saat daftar dibaca kembali.
+            if ($existing->has($subjectId)) {
+                $row = $existing->get($subjectId);
+                if ((int) $row->sort_order !== $index + 1) {
+                    DB::table('rapor_subjects')
+                        ->where('id', $row->id)
+                        ->update(['sort_order' => $index + 1, 'updated_at' => $now]);
+                }
+
                 continue;
             }
 
@@ -206,6 +222,69 @@ class RaporSubjectOrderService
         if ($insert !== []) {
             DB::table('rapor_subjects')->insert($insert);
         }
+    }
+
+    /**
+     * Simpan urutan cetak rapor satu tingkat.
+     *
+     * Mapel pada $orderedSubjectIds ditempatkan lebih dulu sesuai urutan array,
+     * lalu mapel lain di tingkat itu mengikuti urutan lamanya. Nomor urut
+     * ditulis rapat 1..n pada baris Peta Kurikulum (semua jurusan untuk mapel
+     * yang sama), sehingga halaman Rapor dan Peta Kurikulum tetap sinkron.
+     *
+     * @param  array<int, string>  $orderedSubjectIds
+     */
+    public function saveOrderGradeLevel(string $gradeLevelId, ?string $academicYearId, array $orderedSubjectIds): int
+    {
+        $ordered = array_values(array_unique(array_filter(array_map(
+            fn ($id) => (string) $id,
+            $orderedSubjectIds
+        ))));
+
+        if ($ordered === [] || $gradeLevelId === '') {
+            return 0;
+        }
+
+        $structures = GradeLevelSubject::query()
+            ->where('grade_level_id', $gradeLevelId)
+            ->when($academicYearId, fn ($q) => $q->forAcademicYear($academicYearId))
+            ->orderByAcademicYearFirst()
+            ->get();
+
+        // Nomor urut yang sedang dipakai tiap mapel (nilai terkecil bila ada
+        // beberapa baris jurusan/TA).
+        $currentOrder = $structures
+            ->groupBy('subject_id')
+            ->map(fn ($rows) => (int) ($rows->min(fn ($row) => $row->sort_order ?? 999999)))
+            ->all();
+
+        $allSubjectIds = array_keys($currentOrder);
+        $ordered = array_values(array_intersect($ordered, $allSubjectIds));
+
+        if ($ordered === []) {
+            return 0;
+        }
+
+        // Mapel yang tidak dikirim dari halaman Rapor tetap dipertahankan,
+        // diletakkan setelah mapel yang diurutkan memakai urutan lamanya.
+        $remaining = array_values(array_diff($allSubjectIds, $ordered));
+        usort($remaining, function ($a, $b) use ($currentOrder) {
+            return [$currentOrder[$a] ?? 999999, (string) $a] <=> [$currentOrder[$b] ?? 999999, (string) $b];
+        });
+
+        $final = array_merge($ordered, $remaining);
+        $now = now();
+        $changed = 0;
+
+        foreach ($final as $index => $subjectId) {
+            $changed += GradeLevelSubject::query()
+                ->where('grade_level_id', $gradeLevelId)
+                ->where('subject_id', $subjectId)
+                ->when($academicYearId, fn ($q) => $q->forAcademicYear($academicYearId))
+                ->update(['sort_order' => $index + 1, 'updated_at' => $now]);
+        }
+
+        return $changed;
     }
 
     /**

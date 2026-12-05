@@ -188,6 +188,43 @@ class RaporMapelTerpilihTest extends TestCase
         $this->assertStringNotContainsString('checked', $barRow, 'Mapel yang tidak dipilih tidak boleh tercentang.');
     }
 
+    public function test_urutan_mapel_dapat_diubah_langsung_dari_halaman_rapor(): void
+    {
+        $grade = $this->grade(7, 'Kelas 7');
+        $group = $this->group($grade, '7A');
+        $this->books($grade, [$group]);
+
+        // Urutan awal (nama): Bahasa Arab, Fiqih, Matematika. Lalu dibalik
+        // lewat halaman Rapor menjadi Matematika, Fiqih, Bahasa Arab.
+        $this->actingAs($this->user)
+            ->post('/'.$this->user->id.'/schools/nilai-kelas/'.$group->id.'/rapor/mapel', [
+                'academic_year_id' => $this->ay->id,
+                'semester' => 'ganjil',
+                'rapor_subjects' => $this->ids(['MTK', 'FQH', 'BAR']),
+                'subject_order' => [
+                    $this->subjects['MTK']->id => 1,
+                    $this->subjects['FQH']->id => 2,
+                    $this->subjects['BAR']->id => 3,
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $service = app(RaporSubjectOrderService::class);
+
+        $sorted = $service->sortSubjects(
+            Subject::query()->whereIn('id', $this->ids(['MTK', 'FQH', 'BAR']))->get(),
+            $grade->id,
+            $this->ay->id,
+        )->pluck('code')->values()->all();
+
+        $this->assertSame(['MTK', 'FQH', 'BAR'], $sorted);
+        $this->assertSame(
+            $this->ids(['MTK', 'FQH', 'BAR']),
+            $service->reportSubjectIds($this->school->id, $this->ay->id, 'ganjil', $grade->id, $group->id),
+        );
+    }
+
     /**
      * Potongan HTML satu input centang mapel sampai penutup tagnya.
      */

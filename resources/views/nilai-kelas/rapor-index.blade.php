@@ -629,14 +629,14 @@
                                     Daftar mapel rapor ditetapkan per <strong>tingkat</strong>, sehingga rombel lain di
                                     tingkat yang sama ikut memakai pilihan yang sama.
                                 @endif
-                                Urutan, Pondok/Dinas, dan KKTP tetap di Peta Kurikulum.
+                                Urutan bisa diatur langsung di sini; Pondok/Dinas dan KKTP tetap di Peta Kurikulum.
                             </p>
                         </div>
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="badge bg-primary-subtle text-primary">{{ count($selectedSubjectIds) }} mapel dicetak</span>
                             @if($raporSettingUrl ?? null)
                                 <a href="{{ $raporSettingUrl }}" class="btn btn-outline-primary btn-sm">
-                                    <i class="ri-list-ordered me-1"></i>Atur Urutan &amp; Pondok/Dinas
+                                    <i class="ri-list-ordered me-1"></i>Pondok/Dinas &amp; KKTP di Peta
                                 </a>
                             @endif
                         </div>
@@ -648,7 +648,7 @@
                             <i class="ri-information-line me-1"></i>Belum ada buku/mapel aktif untuk rombel dan semester ini.
                         </div>
                     @else
-                        <form method="POST"
+                        <form id="raporSubjectForm" method="POST"
                               action="{{ route('user.schools.nilai-kelas.rapor.subjects', ['userId' => $userId, 'studyGroupId' => $studyGroup->id]) }}">
                             @csrf
                             <input type="hidden" name="academic_year_id" value="{{ $selectedAyId }}">
@@ -662,7 +662,7 @@
                                                 <input type="checkbox" class="form-check-input" id="raporCheckAll"
                                                        aria-label="Pilih semua mapel">
                                             </th>
-                                            <th style="width:60px;" class="text-center">No</th>
+                                            <th style="width:120px;" class="text-center">Urut</th>
                                             <th style="min-width:340px;">Mata Pelajaran <span class="text-muted fw-normal">(Latin &amp; Arab)</span></th>
                                             <th style="width:100px;" class="text-center" title="Diatur di Peta Kurikulum untuk seluruh rombel tingkat ini">KKTP</th>
                                             <th style="width:110px;" class="text-center">Bobot <span class="text-muted fw-normal">(SAS)</span></th>
@@ -686,8 +686,26 @@
                                                            @checked($isChecked)
                                                            aria-label="Cetak {{ $subject->name }} di rapor">
                                                 </td>
-                                                <td class="text-center" title="Urutan cetak, mengikuti Peta Kurikulum tingkat ini">
-                                                    <span class="badge bg-light text-dark">{{ $loop->iteration }}</span>
+                                                <td class="text-center" title="Urutan cetak rapor — bisa diketik atau digeser dengan panah">
+                                                    <div class="d-inline-flex align-items-center gap-1">
+                                                        <input type="number"
+                                                               name="subject_order[{{ $subject->id }}]"
+                                                               value="{{ old('subject_order.'.$subject->id, $loop->iteration) }}"
+                                                               min="1" max="999" step="1"
+                                                               class="form-control form-control-sm text-center subject-order-input"
+                                                               style="width:58px;"
+                                                               aria-label="Urutan {{ $subject->name }}">
+                                                        <div class="btn-group-vertical" role="group" aria-label="Geser {{ $subject->name }}">
+                                                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 js-order-move"
+                                                                    data-direction="up" title="Naikkan">
+                                                                <i class="ri-arrow-up-s-line"></i>
+                                                            </button>
+                                                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 js-order-move"
+                                                                    data-direction="down" title="Turunkan">
+                                                                <i class="ri-arrow-down-s-line"></i>
+                                                            </button>
+                                                        </div>
+                                                    </div>
                                                 </td>
                                                 <td>
                                                     <div class="d-flex align-items-start gap-1">
@@ -740,7 +758,7 @@
                             </div>
 
                             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                                <small class="text-muted"><i class="ri-information-line me-1"></i>Yang diatur di sini: mapel yang dicetak (centang), nama Latin/Arab, dan bobot. Bobot dan urutan berlaku untuk seluruh rombel di tingkat ini; bobot kosong = JP ÷ 2 (JP 1 tetap 1), boleh desimal (mis. 2,5). Nomor di kolom pertama adalah urutan cetak dari Peta Kurikulum; ubah urutan, Pondok/Dinas, daftar mapel, dan KKTP di sana.</small>
+                                <small class="text-muted"><i class="ri-information-line me-1"></i>Yang diatur di sini: urutan cetak (ketik nomor atau pakai panah), mapel yang dicetak (centang), nama Latin/Arab, dan bobot. Urutan dan bobot berlaku untuk seluruh rombel di tingkat ini; bobot kosong = JP ÷ 2 (JP 1 tetap 1), boleh desimal (mis. 2,5). Pondok/Dinas dan KKTP tetap diatur di Peta Kurikulum.</small>
                                 <button type="submit" class="btn btn-primary btn-sm">
                                     <i class="ri-save-3-line me-1"></i>Simpan Pengaturan Mapel
                                 </button>
@@ -1293,6 +1311,40 @@
 
 @push('scripts')
 <script>
+// Urutan mapel: panah menggeser baris lalu menomori ulang input secara rapat.
+(function () {
+    const form = document.getElementById('raporSubjectForm');
+    if (!form) return;
+
+    const tbody = form.querySelector('tbody');
+    if (!tbody) return;
+
+    const rows = () => Array.from(tbody.querySelectorAll('tr.subject-row'));
+
+    function renumber() {
+        rows().forEach(function (row, index) {
+            const input = row.querySelector('.subject-order-input');
+            if (input) input.value = index + 1;
+        });
+    }
+
+    form.addEventListener('click', function (event) {
+        const button = event.target.closest('.js-order-move');
+        if (!button) return;
+
+        const row = button.closest('tr.subject-row');
+        if (!row) return;
+
+        if (button.dataset.direction === 'up' && row.previousElementSibling) {
+            tbody.insertBefore(row, row.previousElementSibling);
+            renumber();
+        } else if (button.dataset.direction === 'down' && row.nextElementSibling) {
+            tbody.insertBefore(row.nextElementSibling, row);
+            renumber();
+        }
+    });
+})();
+
 (function () {
     const variantLayouts = @json($variantLayouts);
     const layoutForm = document.getElementById('layoutSettingsForm');
