@@ -71,6 +71,32 @@
         ],
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
     </script>
+    @section('schema_extra')
+    {!! json_encode([
+        [
+            '@type' => 'ItemList',
+            '@id' => url('/login').'#services',
+            'name' => 'Modul ALIM',
+            'itemListElement' => collect(config('seo.organization.services', []))->values()->map(fn ($svc, $i) => [
+                '@type' => 'ListItem',
+                'position' => $i + 1,
+                'item' => [
+                    '@type' => 'Service',
+                    'name' => $svc['name'],
+                    'description' => $svc['description'],
+                    'provider' => ['@id' => url('/').'#organization'],
+                ],
+            ])->all(),
+        ],
+        [
+            '@type' => 'BreadcrumbList',
+            '@id' => url('/login').'#breadcrumb',
+            'itemListElement' => [
+                ['@type' => 'ListItem', 'position' => 1, 'name' => 'Beranda', 'item' => url('/login')],
+            ],
+        ],
+    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
+    @endsection
     @include('public.partials.schema')
     <link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -488,6 +514,13 @@
                 <a href="{{ url('/kontak') }}">Kontak</a>
                 <a href="{{ url('/syarat') }}">Ketentuan layanan</a>
             </nav>
+            @if (! empty($org['same_as']))
+                <nav class="site-info-nav" aria-label="Profil resmi" style="margin-top:.5rem;flex-wrap:wrap">
+                    @foreach ($org['same_as'] as $profile)
+                        <a href="{{ $profile }}" rel="me noopener" target="_blank">{{ parse_url($profile, PHP_URL_HOST) ?: $profile }}</a>
+                    @endforeach
+                </nav>
+            @endif
         </section>
 
         <div class="footer-note">&copy; {{ date('Y') }} ALIM &mdash; Ponpes Abu Hurairah Mataram</div>

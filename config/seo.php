@@ -24,12 +24,27 @@ return [
         'email' => env('SEO_ORG_EMAIL', ''),
         'phone' => env('SEO_ORG_PHONE', ''),
         'address' => env('SEO_ORG_ADDRESS', 'Mataram, Nusa Tenggara Barat, Indonesia'),
+        'locality' => env('SEO_ORG_LOCALITY', 'Mataram'),
+        'region' => env('SEO_ORG_REGION', 'Nusa Tenggara Barat'),
+        'country' => env('SEO_ORG_COUNTRY', 'ID'),
         'logo' => env('SEO_ORG_LOGO', '/build/images/alim-sm-light.png'),
-        // Pisahkan dengan koma; kosongkan bila belum ada profil resmi.
+        'description' => 'ALIM (Academic Learning & Information Management) adalah sistem informasi manajemen pendidikan untuk sekolah dan pesantren: data GTK, santri, akademik, keasramaan, dan administrasi dalam satu platform.',
+        // Profil resmi di luar situs (sosial, direktori) agar agen dapat
+        // memastikan entitas yang sama. Pisahkan dengan koma; kosongkan bila
+        // belum ada profil resmi — node sameAs hanya muncul bila terisi.
         'same_as' => array_values(array_filter(array_map(
             'trim',
             explode(',', (string) env('SEO_ORG_SAME_AS', ''))
         ))),
+        // Halaman/fitur yang ditawarkan ALIM; dipakai untuk node
+        // ItemList/Service pada JSON-LD halaman masuk.
+        'services' => [
+            ['name' => 'Data GTK', 'description' => 'Profil guru dan tenaga kependidikan, jabatan, dan beban kerja.'],
+            ['name' => 'Akademik', 'description' => 'Tahun ajaran, kelas, jadwal KBM, penilaian, dan rapor.'],
+            ['name' => 'Keasramaan', 'description' => 'Santri mukim, kamar, izin, dan kegiatan asrama.'],
+            ['name' => 'Administrasi', 'description' => 'Surat, surat keputusan, arsip, dan verifikasi dokumen.'],
+            ['name' => 'Keuangan dan sarpras', 'description' => 'Tagihan, inventaris, dan pemeliharaan.'],
+        ],
     ],
 
 ];

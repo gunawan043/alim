@@ -68,6 +68,45 @@ class AgentDiscoveryTest extends TestCase
         $this->assertStringContainsString('"WebSite"', $html);
         $this->assertStringContainsString('"FAQPage"', $html);
         $this->assertStringContainsString('"WebApplication"', $html);
+        $this->assertStringContainsString('"ItemList"', $html);
+        $this->assertStringContainsString('"BreadcrumbList"', $html);
+    }
+
+    public function test_login_page_jsonld_is_valid_and_has_structured_address(): void
+    {
+        $html = $this->get('/login')->assertOk()->getContent();
+
+        preg_match_all('#<script type="application/ld\+json">(.*?)</script>#s', $html, $m);
+        $this->assertNotEmpty($m[1]);
+
+        $types = [];
+        foreach ($m[1] as $json) {
+            $data = json_decode($json, true);
+            $this->assertIsArray($data, 'JSON-LD harus valid JSON');
+            $this->assertArrayHasKey('@context', $data);
+            foreach ($data['@graph'] as $node) {
+                $types[] = $node['@type'];
+                if ($node['@type'] === 'EducationalOrganization') {
+                    $this->assertArrayHasKey('addressLocality', $node['address']);
+                    $this->assertArrayHasKey('addressRegion', $node['address']);
+                }
+                foreach (($node['itemListElement'] ?? []) as $item) {
+                    $types[] = $item['item']['@type'] ?? null;
+                }
+            }
+        }
+
+        $this->assertContains('EducationalOrganization', $types);
+        $this->assertContains('Service', $types);
+    }
+
+    public function test_mcp_server_card_declares_endpoint_and_capabilities(): void
+    {
+        $card = json_decode($this->get('/.well-known/mcp/server-card.json')->assertOk()->getContent(), true);
+
+        $this->assertStringNotContainsString('.well-known/mcp/server-card.json', $card['endpoint']);
+        $this->assertArrayHasKey('tools', $card['capabilities']);
+        $this->assertIsArray($card['sameAs']);
     }
 
     public function test_login_page_links_about_contact_and_terms(): void
