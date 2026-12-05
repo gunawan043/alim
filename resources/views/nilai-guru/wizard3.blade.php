@@ -9,6 +9,17 @@
         @slot('title') Nilai Sumatif @endslot
     @endcomponent
 
+    @if($isArsip ?? false)
+        <div class="alert alert-secondary d-flex align-items-center gap-2 mb-3">
+            <i class="ri-archive-line fs-5"></i>
+            <div class="small">
+                <strong>Buku arsip (tahun ajaran {{ $book['adminBook']->academicYear->name ?? 'lalu' }}).</strong>
+                Nilai hanya dapat dilihat. Perubahan sudah tidak dapat disimpan karena tahun ajarannya
+                telah berakhir.
+            </div>
+        </div>
+    @endif
+
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show" role="alert">
             {{ session('success') }}

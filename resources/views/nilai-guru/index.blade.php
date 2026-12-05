@@ -41,21 +41,128 @@
         ];
     @endphp
 
-    @if(($isCoordinatorRumpun ?? false))
+    @php
+        $isArsipView = $isArsipView ?? false;
+        $arsipBooks = $arsipBooks ?? collect();
+        $showTabs = ($isCoordinatorRumpun ?? false) || $arsipBooks->isNotEmpty() || $allBooks->isNotEmpty();
+    @endphp
+
+    @if($showTabs)
         <ul class="nav nav-tabs mb-3" role="tablist">
             <li class="nav-item">
-                <a class="nav-link active" href="{{ route('user.schools.guru-mapel.index', ['userId' => $userId]) }}">
+                <a class="nav-link {{ $isArsipView ? '' : 'active' }}"
+                   href="{{ route('user.schools.guru-mapel.index', ['userId' => $userId]) }}">
                     <i class="ri-book-3-line me-1"></i>Nilai Saya
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link" href="{{ route('user.schools.guru-mapel.koordinator', ['userId' => $userId]) }}">
-                    <i class="ri-team-line me-1"></i>Buku Nilai Koordinator
+                <a class="nav-link {{ $isArsipView ? 'active' : '' }}"
+                   href="{{ route('user.schools.guru-mapel.index', ['userId' => $userId, 'arsip' => 1]) }}"
+                   title="Buku nilai semester dan tahun ajaran sebelumnya">
+                    <i class="ri-archive-line me-1"></i>Buku Nilai Lampau
+                    @php $arsipTotal = $arsipBooks->sum(fn ($g) => $g['books']->count()); @endphp
+                    @if($arsipTotal > 0)
+                        <span class="badge bg-secondary-subtle text-secondary ms-1">{{ $arsipTotal }}</span>
+                    @endif
                 </a>
             </li>
+            @if($isCoordinatorRumpun ?? false)
+                <li class="nav-item">
+                    <a class="nav-link" href="{{ route('user.schools.guru-mapel.koordinator', ['userId' => $userId]) }}">
+                        <i class="ri-team-line me-1"></i>Buku Nilai Koordinator
+                    </a>
+                </li>
+            @endif
         </ul>
     @endif
 
+    @if($isArsipView)
+        <div class="alert alert-secondary d-flex align-items-center gap-2 mb-3">
+            <i class="ri-archive-line fs-5"></i>
+            <div class="small">
+                <strong>Arsip.</strong> Buku nilai semester dan tahun ajaran sebelumnya hanya dapat dilihat.
+            </div>
+        </div>
+    @endif
+
+    {{-- ============================================================
+         BUKU NILAI LAMPAU — semester & tahun ajaran sebelumnya.
+         Hanya daftar: nilai dibuka baca-saja lewat wizard.
+    ============================================================ --}}
+    @if($isArsipView)
+        <div class="row">
+            <div class="col-lg-12">
+                <div class="card">
+                    <div class="card-header border-bottom-dashed">
+                        <h5 class="card-title mb-0"><i class="ri-archive-line me-2 text-primary"></i>Buku Nilai Lampau</h5>
+                        <p class="text-muted mb-0 small">
+                            Buku nilai semester dan tahun ajaran sebelumnya. Arsip — hanya dapat dilihat,
+                            tidak dapat diubah. Buku periode aktif ada di tab <strong>Nilai Saya</strong>.
+                        </p>
+                    </div>
+                    <div class="card-body">
+                        @forelse($arsipBooks as $periode)
+                            <h6 class="text-muted text-uppercase small {{ $loop->first ? 'mt-0' : 'mt-4' }} mb-2">
+                                Tahun ajaran {{ $periode['tahun'] }} · {{ ucfirst($periode['semester']) }}
+                            </h6>
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th class="text-center" style="width:50px;">No</th>
+                                            <th>Mata Pelajaran</th>
+                                            <th>Kelas</th>
+                                            <th class="text-center">Semester</th>
+                                            <th class="text-center" style="width:90px;">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($periode['books'] as $i => $book)
+                                            <tr>
+                                                <td class="text-center text-muted">{{ $i + 1 }}</td>
+                                                <td>
+                                                    <span class="fw-semibold">{{ $book->subject->name ?? '—' }}</span>
+                                                    @if($book->subject->code)
+                                                        <span class="text-muted ms-1">{{ $book->subject->code }}</span>
+                                                    @endif
+                                                </td>
+                                                <td>
+                                                    <span class="badge bg-primary-subtle text-primary">
+                                                        <i class="ri-group-line me-1"></i>{{ $book->studyGroup->name ?? '—' }}
+                                                    </span>
+                                                </td>
+                                                <td class="text-center">
+                                                    <span class="badge bg-secondary-subtle text-secondary">
+                                                        {{ ucfirst($book->semester ?? '—') }}
+                                                    </span>
+                                                </td>
+                                                <td class="text-center">
+                                                    <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book->id]) }}"
+                                                       class="btn btn-sm btn-outline-secondary" title="Lihat nilai (arsip)">
+                                                        <i class="ri-eye-line me-1"></i> Lihat
+                                                    </a>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @empty
+                            <div class="text-center py-5">
+                                <i class="ri-archive-line fs-1 text-muted"></i>
+                                <h6 class="text-muted mb-1 mt-3">Belum ada buku nilai lampau</h6>
+                                <p class="text-muted mb-0 small">
+                                    Buku nilai dari semester atau tahun ajaran sebelumnya akan muncul di sini.
+                                </p>
+                            </div>
+                        @endforelse
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if(! $isArsipView)
     {{-- ============================================================
          BUKU HALAQAH — khusus guru tahfidz
          Berbeda dari buku mapel: dinilai per halaqah dengan kolom
@@ -247,10 +354,6 @@
                                                    class="btn btn-sm btn-outline-primary" title="Buka Buku Admin">
                                                     <i class="ri-folder-open-line me-1"></i> Buka
                                                 </a>
-                                                <a href="{{ route('user.schools.guru-mapel.cadangan', ['userId' => $userId, 'adminBookId' => $book->id]) }}"
-                                                   class="btn btn-sm btn-outline-secondary" title="Cadangan nilai buku ini">
-                                                    <i class="ri-database-2-line me-1"></i> Cadangan
-                                                </a>
                                             </div>
                                         </td>
                                     </tr>
@@ -275,5 +378,6 @@
             </div>
         </div>
     </div>
+    @endif
     @endif
 @endsection

@@ -82,9 +82,78 @@ class NilaiGuruController extends Controller
             ->groupsFor(auth()->user(), $schoolId);
         $isCoordinatorRumpun = $coordinatorGroups->isNotEmpty();
 
+        // Tab Buku Nilai Lampau: buku semester/tahun ajaran sebelumnya.
+        // Buku TA aktif tetap hanya di tab utama; buku yang SK-nya dilepas
+        // (is_active = false) tidak ikut ke sini.
+        $arsipBooks = $this->lampauBooks((string) auth()->id(), $schoolId);
+        $isArsipView = $request->boolean('arsip');
+
         return view('nilai-guru.index', compact(
-            'userId', 'adminBooks', 'subjects', 'tahfidzRows', 'isCoordinatorRumpun', 'coordinatorGroups'
+            'userId', 'adminBooks', 'subjects', 'tahfidzRows', 'isCoordinatorRumpun', 'coordinatorGroups',
+            'arsipBooks', 'isArsipView'
         ));
+    }
+
+    /**
+     * Buku nilai semester/tahun ajaran sebelumnya milik guru ini.
+     *
+     * Hanya untuk DIBACA: risiko tulis sudah ditolak middleware periode dan
+     * loadAdminBook(), sehingga halaman wizard bisa dibuka tanpa izin ubah.
+     *
+     * @return \Illuminate\Support\Collection<int, array{periode: string, tahun: string, semester: string, books: \Illuminate\Support\Collection}>
+     */
+    private function lampauBooks(string $teacherId, ?string $schoolId)
+    {
+        $activeYear = AcademicYear::where('is_active', true)->first();
+
+        if (! $activeYear) {
+            return collect();
+        }
+
+        // Scope pribadi mencocokkan buku pada TA penugasan yang masih aktif,
+        // sehingga buku TA lampau selalu tersaring habis. Untuk arsip, patokannya
+        // kepemilikan guru + mapel/rombel pada TA buku itu (penugasan sudah
+        // tidak berlaku setelah tahun ajaran berganti).
+        $books = TeacherAdminBook::with(['subject', 'studyGroup', 'academicYear'])
+            ->where('teacher_id', $teacherId)
+            ->where('is_active', true)
+            ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+            ->where('academic_year_id', '!=', $activeYear->id)
+            ->get();
+
+        return $this->dedupeBooks($books)
+            ->sortByDesc(fn (TeacherAdminBook $book) => [
+                optional($book->academicYear?->start_date)->timestamp ?? 0,
+                $book->semester === 'genap' ? 1 : 0,
+            ])
+            ->groupBy(fn (TeacherAdminBook $book) => ($book->academicYear->name ?? '—').'|'.$book->semester)
+            ->map(function ($rows) {
+                $first = $rows->first();
+                $tahun = $first->academicYear->name ?? '—';
+
+                return [
+                    'periode' => $tahun.'|'.$first->semester,
+                    'tahun' => $tahun,
+                    'semester' => $first->semester ?? '—',
+                    'books' => $rows->sortBy(fn (TeacherAdminBook $b) => ($b->studyGroup->name ?? '').'|'.($b->subject->name ?? ''))->values(),
+                ];
+            })
+            ->values();
+    }
+
+    /**
+     * Buku semester/tahun ajaran lampau hanya boleh DIBACA dari halaman wizard:
+     * server tetap menolak semua POST lewat middleware `period.book`.
+     */
+    private function isBookArsip(?TeacherAdminBook $book): bool
+    {
+        if (! $book) {
+            return false;
+        }
+
+        $activeYearId = AcademicYear::where('is_active', true)->value('id');
+
+        return $activeYearId && (string) $book->academic_year_id !== (string) $activeYearId;
     }
 
     /**
@@ -331,10 +400,11 @@ class NilaiGuruController extends Controller
         }
 
         $guruKoordinator = $guruId;
+        $isArsip = $this->isBookArsip($book['adminBook'] ?? null);
         return view('nilai-guru.wizard1', compact(
             'userId', 'book', 'books', 'students', 'meetings', 'presensiMap',
             'selectedDate', 'recapPerMonth', 'rekapStudentData', 'rekapSelectedMonth',
-            'rekapMonth', 'guruKoordinator'
+            'rekapMonth', 'guruKoordinator', 'isArsip'
         ));
     }
 
@@ -421,6 +491,7 @@ class NilaiGuruController extends Controller
             'book' => $book,
             'books' => $books,
             'guruKoordinator' => $guruId,
+            'isArsip' => $this->isBookArsip($book['adminBook'] ?? null),
             'students' => $students,
             'group' => $group,
             'groups' => $candidates,
@@ -905,10 +976,11 @@ class NilaiGuruController extends Controller
         );
 
         $guruKoordinator = $guruId;
+        $isArsip = $this->isBookArsip($adminBook);
         return view('nilai-guru.wizard3', compact(
             'userId', 'book', 'books', 'students', 'sumatifMap', 'columns', 'shMap', 'paketOptions', 'selectedPaketId', 'formatifMap',
             'guardianColumns', 'guardianVisibleColumns', 'murniOptional',
-            'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap', 'guruKoordinator',
+            'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap', 'guruKoordinator', 'isArsip',
         ));
     }
 
@@ -1126,6 +1198,7 @@ class NilaiGuruController extends Controller
             'kkm' => $kkm,
             'isRosterMode' => $gradebook === null,
             'isTahfidz' => true,
+            'isArsip' => $this->isBookArsip($adminBook),
         ]);
     }
 
@@ -1855,7 +1928,8 @@ class NilaiGuruController extends Controller
         // memakai angka yang sama agar tidak ada selisih.
         $formatifDivisors = $this->formatifDivisors($book['adminBook']->id, $book['adminBook']->semester);
 
-        return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns', 'formatifDivisors'));
+        $isArsip = $this->isBookArsip($book['adminBook']);
+        return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns', 'formatifDivisors', 'isArsip'));
     }
 
     public function wizard4Store(Request $request, string $userId, string $adminBookId)
@@ -2173,7 +2247,8 @@ class NilaiGuruController extends Controller
             ->get()
             ->keyBy('student_id');
 
-        return view('nilai-guru.wizard5', compact('userId', 'book', 'books', 'students', 'penghargaanMap'));
+        $isArsip = $this->isBookArsip($book['adminBook']);
+        return view('nilai-guru.wizard5', compact('userId', 'book', 'books', 'students', 'penghargaanMap', 'isArsip'));
     }
 
     public function wizard5Store(Request $request, string $userId, string $adminBookId)
@@ -2251,7 +2326,8 @@ class NilaiGuruController extends Controller
             ->orderBy('note_date', 'desc')
             ->get();
 
-        return view('nilai-guru.wizard6', compact('userId', 'book', 'books', 'catatan'));
+        $isArsip = $this->isBookArsip($book['adminBook']);
+        return view('nilai-guru.wizard6', compact('userId', 'book', 'books', 'catatan', 'isArsip'));
     }
 
     public function wizard6Store(Request $request, string $userId, string $adminBookId)
@@ -2539,6 +2615,7 @@ class NilaiGuruController extends Controller
             'book' => $book['adminBook'],
             'backups' => $backups,
             'guruKoordinator' => $guruId,
+            'isArsip' => $this->isBookArsip($book['adminBook']),
         ]);
     }
 
@@ -2866,7 +2943,23 @@ class NilaiGuruController extends Controller
             $teacherId
         )
             ->where('id', $bookId)
-            ->firstOrFail();
+            ->first();
+
+        // Buku TA lampau tidak cocok dengan scope penugasan aktif (penugasan
+        // tahun itu sudah tidak berlaku), padahal tab Buku Nilai Lampau
+        // menautkannya untuk dibaca. Saat membaca, patokannya kepemilikan
+        // guru + mapel/rombel pada TA buku ini. Saat menulis tetap 404 agar
+        // tidak ada jalur ubah ke arsip.
+        if (! $adminBook && ! $forWrite && ! $teacherId) {
+            $adminBook = TeacherAdminBook::with(['subject', 'studyGroup', 'studyGroup.gradeLevel', 'academicYear', 'teacher'])
+                ->where('teacher_id', auth()->id())
+                ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                ->where('academic_year_id', '!=', AcademicYear::where('is_active', true)->value('id'))
+                ->where('id', $bookId)
+                ->first();
+        }
+
+        abort_if(! $adminBook, 404);
 
         // Hak tulis: hanya pemilik buku / guru yang masih memegang konteks.
         // Pimpinan boleh membuka (karena scope di atas) tetapi tidak mengubah.
