@@ -92,10 +92,10 @@
                             </td>
                         @endforeach
                         <td class="bg-light text-center fw-bold" style="font-style:italic;color:#0d6efd;">
-                            <span id="rsts-{{ $sid }}">{{ $raporSts !== null ? number_format((float) $raporSts, 2) : '-' }}</span>
+                            <span id="rsts-{{ $sid }}">{{ $raporSts !== null ? \App\Support\NilaiRounding::formatTrimmed((float) $raporSts, $nilaiRounding ?? \App\Support\NilaiRounding::NEAREST, 2) : '-' }}</span>
                         </td>
                         <td class="bg-light text-center fw-bold" style="font-style:italic;color:#0d6efd;">
-                            <span id="rsas-{{ $sid }}">{{ $raporSas !== null ? number_format((float) $raporSas, 2) : '-' }}</span>
+                            <span id="rsas-{{ $sid }}">{{ $raporSas !== null ? \App\Support\NilaiRounding::formatTrimmed((float) $raporSas, $nilaiRounding ?? \App\Support\NilaiRounding::NEAREST, 2) : '-' }}</span>
                         </td>
                         <td class="text-center">
                             <input type="number" name="scores[{{ $sid }}][total_hafalan]"

@@ -23,6 +23,27 @@
         // Kolom nilai mapel tahfidz (tab Mapel): NPT, Ziyadah, Rabt, Tikrar, STS, SAS.
         $thfKeys = \App\Services\TahfidzGradebookCalculator::KEYS;
         $thfCols = \App\Services\TahfidzLegerColumns::COLUMNS;
+        // Satu aturan pembulatan untuk semua angka leger di halaman ini.
+        $nilaiRounding = $nilaiRounding ?? \App\Support\NilaiRounding::NEAREST;
+        $nilaiDecimals = $nilaiDecimals ?? 1;
+        $fmtNilai = fn ($value, string $empty = '—') => \App\Support\NilaiRounding::formatTrimmed(
+            $value !== null ? (float) $value : null,
+            $nilaiRounding,
+            $nilaiDecimals,
+            $empty,
+        );
+        // Nilai untuk atribut value input: presisi tetap, nol desimal dibuang.
+        $fmtInput = fn ($value) => $value !== null && $value !== ''
+            ? \App\Support\NilaiRounding::formatTrimmed((float) $value, \App\Support\NilaiRounding::DECIMAL, 2, '')
+            : '';
+        // Hasil kali Nilai × Bobot selalu 1 desimal (bobot bisa pecahan),
+        // lalu nol desimal yang tidak perlu dibuang: 100.0 → 100.
+        $fmtJumlah = fn ($value, string $empty = '—') => \App\Support\NilaiRounding::formatTrimmed(
+            $value !== null ? (float) $value : null,
+            \App\Support\NilaiRounding::DECIMAL,
+            $nilaiDecimals,
+            $empty,
+        );
     @endphp
 
     @component('components.breadcrumb')
@@ -383,14 +404,40 @@
                         @php
                             $legerFilter = $legerFilter ?? 'semua';
                         @endphp
-                        <div class="btn-group btn-group-sm" role="group" aria-label="Filter kelompok mapel leger">
-                            @foreach(['semua' => 'Semua Mapel', 'pondok' => 'Mapel Pondok', 'dinas' => 'Mapel Dinas'] as $filterKey => $filterLabel)
-                                <a href="{{ route('user.schools.nilai-kelas.sts', array_merge(['userId' => $userId, 'studyGroupId' => $studyGroup->id], request()->except('sumber'), ['tab' => 'leger', 'leger' => ($legerMode ?? 'sts'), 'sumber' => $filterKey])) }}"
-                                   class="btn {{ $legerFilter === $filterKey ? 'btn-primary' : 'btn-outline-primary' }}"
-                                   data-leger-filter="{{ $filterKey }}">
-                                    {{ $filterLabel }}
-                                </a>
-                            @endforeach
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Filter kelompok mapel leger">
+                                @foreach(['semua' => 'Semua Mapel', 'pondok' => 'Mapel Pondok', 'dinas' => 'Mapel Dinas'] as $filterKey => $filterLabel)
+                                    <a href="{{ route('user.schools.nilai-kelas.sts', array_merge(['userId' => $userId, 'studyGroupId' => $studyGroup->id], request()->except('sumber'), ['tab' => 'leger', 'leger' => ($legerMode ?? 'sts'), 'sumber' => $filterKey])) }}"
+                                       class="btn {{ $legerFilter === $filterKey ? 'btn-primary' : 'btn-outline-primary' }}"
+                                       data-leger-filter="{{ $filterKey }}">
+                                        {{ $filterLabel }}
+                                    </a>
+                                @endforeach
+                            </div>
+
+                            @if($canManageNilaiSettings ?? false)
+                                <form method="POST"
+                                      action="{{ route('user.schools.nilai-kelas.leger.pengaturan', ['userId' => $userId, 'studyGroupId' => $studyGroup->id]) }}"
+                                      class="d-flex align-items-center gap-1">
+                                    @csrf
+                                    <label class="form-label mb-0 text-muted" style="font-size:11px;white-space:nowrap;">
+                                        <i class="ri-equalizer-line me-1"></i>Pembulatan Nilai
+                                    </label>
+                                    <select name="nilai_rounding" class="form-select form-select-sm" style="width:auto;font-size:11px;"
+                                            title="Berlaku untuk seluruh rombel di satuan pendidikan ini. Nilai tersimpan tidak diubah.">
+                                        {!! \App\Support\NilaiRounding::optionsHtml($nilaiRounding ?? null) !!}
+                                    </select>
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm" title="Simpan pengaturan pembulatan">
+                                        <i class="ri-save-3-line"></i>
+                                    </button>
+                                </form>
+                            @else
+                                <span class="badge bg-light text-muted border" style="font-size:10px;"
+                                      title="Diatur oleh TU, Waka, atau Kepala Satuan Pendidikan">
+                                    <i class="ri-equalizer-line me-1"></i>
+                                    {{ \App\Support\NilaiRounding::OPTIONS[\App\Support\NilaiRounding::normalize($nilaiRounding ?? null)] ?? 'Bulatkan ke nilai terdekat' }}
+                                </span>
+                            @endif
                         </div>
 
                         @if($legerFilter !== 'semua' && ($legerSubjectMap ?? $subjectMap)->isEmpty())
@@ -502,7 +549,7 @@
                                         @if($umumCount > 0)
                                             <th colspan="{{ collect(($legerSubjectMap ?? $subjectMap)->slice($agamaCount))->sum($legerSubjectCols) }}" class="align-middle bg-primary-subtle text-primary" style="letter-spacing:0.5px;">UMUM</th>
                                         @endif
-                                        <th rowspan="{{ $headerTailSpan }}" style="background:var(--bs-secondary-bg);" class="text-dark align-middle" data-sort="total" title="{{ $isSasLeger ? 'Jumlah = Σ (Nilai × Bobot)' : 'Jumlah = jumlah nilai STS seluruh mapel (tanpa bobot)' }}">Jumlah</th>
+                                        <th rowspan="{{ $headerTailSpan }}" style="background:var(--bs-secondary-bg);" class="text-dark align-middle" data-sort="total" title="Jumlah Nilai = Σ Nilai seluruh mapel (tanpa bobot). Hasil kali bobot ada di kolom Jumlah B×N.">Jumlah</th>
                                         @if($isSasLeger)
                                             <th rowspan="{{ $headerTailSpan }}" style="background:var(--bs-secondary-bg);" class="text-dark align-middle" data-sort="total_bobot" title="Jumlah (Bobot × Nilai)">
                                                 Jumlah<br><small style="font-size:9px;font-weight:400;">B×N</small>
@@ -561,15 +608,27 @@
                                             <td colspan="6" style="background:var(--bs-tertiary-bg);"></td>
                                         @endif
                                         @foreach(($legerSubjectMap ?? $subjectMap) as $subject)
-                                            @php $book = $bookMap[$subject->id] ?? null; @endphp
+                                            @php
+                                                $book = $bookMap[$subject->id] ?? null;
+                                                $kktpVal = ($kktpLevelMap[$subject->id] ?? null)?->kkm_score
+                                                    ?? $book?->kktp?->kkm_score
+                                                    ?? 75;
+                                            @endphp
                                             <th colspan="{{ $legerSubjectCols($subject) }}" class="kktp-cell">
                                                 @if($book)
-                                                    <input type="number" class="kktp-input"
-                                                           name="leger_kkm[{{ $book->id }}]"
-                                                           value="{{ ($kktpLevelMap[$subject->id] ?? null)?->kkm_score ?? $book?->kktp?->kkm_score ?? 75 }}"
-                                                           min="0" max="100" step="0.01"
-                                                           oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"
-                                                           title="KKTP {{ $subject->name }} — berlaku untuk seluruh rombel di tingkat ini">
+                                                    @if($canManageNilaiSettings ?? false)
+                                                        <input type="number" class="kktp-input"
+                                                               name="leger_kkm[{{ $book->id }}]"
+                                                               data-subject="{{ $subject->id }}"
+                                                               value="{{ $kktpVal }}"
+                                                               min="0" max="100" step="0.01"
+                                                               oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"
+                                                               title="KKTP {{ $subject->name }} — berlaku untuk seluruh rombel di tingkat ini">
+                                                    @else
+                                                        <span class="fw-bold" title="KKTP {{ $subject->name }} — hanya TU/Waka/KSP yang dapat mengubah">
+                                                            {{ rtrim(rtrim(number_format((float) $kktpVal, 2, '.', ''), '0'), '.') }}
+                                                        </span>
+                                                    @endif
                                                 @else
                                                     <span style="font-weight:700;color:var(--bs-secondary-color);">—</span>
                                                 @endif
@@ -595,13 +654,20 @@
                                                         : '';
                                                 @endphp
                                                 <th colspan="{{ $legerSubjectCols($subject) }}" class="bobot-cell" title="Bobot {{ $subject->name }} — kosong berarti JP ÷ 2 ({{ $bobotJpText ?: '—' }}); JP 1 tetap 1">
-                                                    <input type="number" class="bobot-input"
-                                                           name="leger_bobot[{{ $subject->id }}]"
-                                                           value="{{ $bobotVal }}"
-                                                           min="0" max="99" step="0.01"
-                                                           placeholder="{{ $bobotJpText }}"
-                                                           oninput="if(this.value < 0) this.value = 0;"
-                                                           title="Bobot {{ $subject->name }}">
+                                                    @if($canManageNilaiSettings ?? false)
+                                                        <input type="number" class="bobot-input"
+                                                               name="leger_bobot[{{ $subject->id }}]"
+                                                               data-subject="{{ $subject->id }}"
+                                                               value="{{ $bobotVal }}"
+                                                               min="0" max="99" step="0.01"
+                                                               placeholder="{{ $bobotJpText }}"
+                                                               oninput="if(this.value < 0) this.value = 0;"
+                                                               title="Bobot {{ $subject->name }}">
+                                                    @else
+                                                        <span class="fw-bold" title="Bobot {{ $subject->name }} — hanya TU/Waka/KSP yang dapat mengubah">
+                                                            {{ $bobotVal !== '' ? $bobotVal : ($bobotJpText ?: '—') }}
+                                                        </span>
+                                                    @endif
                                                 </th>
                                             @endforeach
                                             <td colspan="3" style="background:var(--bs-tertiary-bg);"></td>
@@ -618,25 +684,21 @@
                                             $avgVal = $legerAggMap[$sid] ?? null;
                                             $rankVal = $rankMap[$sid] ?? null;
                                             $pres = $presensiMap[$sid] ?? null;
-                                            // Kolom Jumlah memakai nilai yang sama dengan kolom mapel.
-                                            // STS = jumlah nilai apa adanya (tanpa bobot);
-                                            // SAS = Σ (Nilai × Bobot).
-                                            $jumlahSts = 0; $countMapel = 0;
-                                            $isSasMode = ($legerMode ?? 'sts') === 'sas';
+                                            // Kolom Jumlah memakai nilai yang sama dengan kolom mapel,
+                                            // TANPA pengali bobot. Hasil kali bobot ada di kolom
+                                            // "Jumlah B×N" khusus SAS.
+                                            $jumlahSts = 0;
                                             foreach (($legerSubjectMap ?? $subjectMap) as $subject) {
                                                 $book = $bookMap[$subject->id] ?? null;
                                                 if (!$book) continue;
                                                 $val = ($legerValueMap ?? [])[$sid][$book->id] ?? null;
                                                 if ($val === null) {
                                                     $n = $nilaiMap[$sid][$book->id] ?? null;
-                                                    $col = $isSasMode ? 'sas' : 'sts';
+                                                    $col = ($legerMode ?? 'sts') === 'sas' ? 'sas' : 'sts';
                                                     $val = $n && $n->{$col} !== null ? $n->{$col} : null;
                                                 }
                                                 if ($val !== null) {
-                                                    $jumlahSts += $isSasMode
-                                                        ? (float) ($bobotMap[$subject->id] ?? 0) * (float) $val
-                                                        : (float) $val;
-                                                    $countMapel++;
+                                                    $jumlahSts += (float) $val;
                                                 }
                                             }
                                             if ($avgVal === null) $predikat = '—';
@@ -647,7 +709,7 @@
                                             elseif ($avgVal >= 75) $predikat = 'Maqbul';
                                             else $predikat = 'Roosib';
                                         @endphp
-                                        <tr data-name="{{ strtolower($student->name) }}">
+                                        <tr data-name="{{ strtolower($student->name) }}" data-student="{{ $sid }}">
                                             <td class="text-center text-muted" data-col="no">{{ $idx + 1 }}</td>
                                             <td class="text-center" data-col="nis">{{ $student->nis ?? '-' }}</td>
                                             <td class="text-start" style="white-space:nowrap;" data-col="name">
@@ -672,9 +734,9 @@
                                                     $tjuzRow = $tahfidzJuzMap[$sid] ?? null;
                                                     $hqRow = $halaqohMap[$sid] ?? null;
                                                 @endphp
-                                                <td class="text-center" style="background:var(--bs-warning-bg-subtle);" data-col="doa">{{ $pembRow && $pembRow->skor_doa !== null ? number_format($pembRow->skor_doa, 1) : '—' }}</td>
-                                                <td class="text-center" style="background:var(--bs-warning-bg-subtle);" data-col="hiwar">{{ $pembRow && $pembRow->skor_hiwar !== null ? number_format($pembRow->skor_hiwar, 1) : '—' }}</td>
-                                                <td class="text-center" style="background:var(--bs-warning-bg-subtle);" data-col="conv">{{ $pembRow && $pembRow->skor_conversation !== null ? number_format($pembRow->skor_conversation, 1) : '—' }}</td>
+                                                <td class="text-center" style="background:var(--bs-warning-bg-subtle);" data-col="doa">{{ $pembRow && $pembRow->skor_doa !== null ? $fmtNilai($pembRow->skor_doa) : '—' }}</td>
+                                                <td class="text-center" style="background:var(--bs-warning-bg-subtle);" data-col="hiwar">{{ $pembRow && $pembRow->skor_hiwar !== null ? $fmtNilai($pembRow->skor_hiwar) : '—' }}</td>
+                                                <td class="text-center" style="background:var(--bs-warning-bg-subtle);" data-col="conv">{{ $pembRow && $pembRow->skor_conversation !== null ? $fmtNilai($pembRow->skor_conversation) : '—' }}</td>
                                                 <td class="text-center" style="background:var(--bs-primary-bg-subtle);" data-col="juz">{{ $tjuzRow?->juz_number ?? '—' }}</td>
                                                 <td class="text-center fw-semibold" style="background:var(--bs-primary-bg-subtle);" data-col="jumlah_juz">{{ $jumlahJuzMap[$sid] ?? 0 }}</td>
                                                 <td class="text-center" style="background:var(--bs-primary-bg-subtle);" data-col="halaqoh">
@@ -689,7 +751,9 @@
                                                 @php
                                                     $book = $bookMap[$subject->id] ?? null;
                                                     $n = $book ? ($nilaiMap[$student->id][$book->id] ?? null) : null;
-                                                    $kkm = $book?->kktp?->kkm_score ?? 75;
+                                                    $kkm = ($kktpLevelMap[$subject->id] ?? null)?->kkm_score
+                                                        ?? $book?->kktp?->kkm_score
+                                                        ?? 75;
                                                     $stsVal = ($legerValueMap ?? [])[$student->id][$book?->id] ?? null;
                                                     if ($stsVal === null && $book) {
                                                         $stsVal = $n ? (($legerMode ?? 'sts') === 'sas' ? $n->sas : $n->sts) : null;
@@ -698,41 +762,41 @@
                                                     $bobotEfektif = (float) ($bobotMap[$subject->id] ?? 0);
                                                     $nilaiTertimbang = $stsVal !== null ? $bobotEfektif * (float) $stsVal : null;
                                                 @endphp
-                                                <td style="text-align:center;" data-col="subject-{{ $subject->id }}">
+                                                <td style="text-align:center;" data-col="subject-{{ $subject->id }}" data-subject="{{ $subject->id }}" data-nilai="{{ $stsVal ?? '' }}" data-kkm="{{ $kkm ?? 75 }}" data-bobot="{{ $bobotMap[$subject->id] ?? 0 }}">
                                                     @if($book)
                                                         <span class="fw-semibold{{ $belowKkm ? ' text-danger' : '' }}">
-                                                            {{ $stsVal !== null ? number_format($stsVal, 0, '.', '') : '---' }}
+                                                            {{ $fmtNilai($stsVal, '---') }}
                                                         </span>
                                                     @else
                                                         <span class="text-muted">—</span>
                                                     @endif
                                                 </td>
                                                 @if($isSasLeger)
-                                                    <td class="sub-bn" style="text-align:center;background:var(--bs-secondary-bg);" data-col="subject-{{ $subject->id }}-bn">
+                                                    <td class="sub-bn" style="text-align:center;background:var(--bs-secondary-bg);" data-col="subject-{{ $subject->id }}-bn" data-subject="{{ $subject->id }}">
                                                         @if($nilaiTertimbang !== null)
-                                                            <span class="fw-semibold">{{ number_format($nilaiTertimbang, 1, '.', '') }}</span>
+                                                            <span class="fw-semibold">{{ $fmtJumlah($nilaiTertimbang) }}</span>
                                                         @else
                                                             <span class="text-muted">—</span>
                                                         @endif
                                                     </td>
                                                 @endif
                                             @endforeach
-                                            {{-- Jumlah berbobot (STS & SAS) --}}
+                                            {{-- Jumlah nilai (tanpa bobot) — sama untuk STS & SAS --}}
                                             <td class="text-center fw-semibold" style="color:var(--bs-body-color);" data-col="total">
-                                                {{ $jumlahSts > 0 ? number_format($jumlahSts, 1) : '—' }}
+                                                {{ $fmtJumlah($jumlahSts > 0 ? $jumlahSts : null) }}
                                             </td>
                                             @if($isSasLeger)
                                                 {{-- Jumlah (Bobot × Nilai) --}}
                                                 <td class="text-center fw-semibold" style="color:var(--bs-body-color);" data-col="total_bobot">
-                                                    {{ isset($legerJumlahMap[$sid]) ? number_format($legerJumlahMap[$sid], 1) : '—' }}
+                                                    {{ $fmtJumlah($legerJumlahMap[$sid] ?? null) }}
                                                 </td>
                                             @endif
                                             {{-- Rata-rata --}}
                                             <td class="text-center fw-bold" style="color:var(--bs-primary);" data-col="avg">
-                                                {{ $avgVal !== null ? number_format($avgVal, 1) : '—' }}
+                                                {{ $fmtNilai($avgVal) }}
                                             </td>
                                             {{-- Peringkat --}}
-                                            <td class="text-center" data-col="rank">
+                                            <td class="text-center" data-col="rank" data-rank>
                                                 @if($rankVal)
                                                     <span class="badge {{ $rankVal == 1 ? 'bg-warning text-dark' : 'bg-secondary-subtle text-secondary' }}"
                                                           style="min-width:32px;">{{ $rankVal }}</span>
@@ -741,7 +805,7 @@
                                                 @endif
                                             </td>
                                             {{-- Predikat --}}
-                                            <td class="text-center" data-col="pred">
+                                            <td class="text-center" data-col="pred" data-pred>
                                                 <span class="badge fw-bold
                                                     @if($avgVal === null) bg-light text-muted
                                                     @elseif($avgVal >= 95) bg-success text-white
@@ -881,8 +945,11 @@
                                     @php
                                         $student = $history->student;
                                         $row = $thfRows[$student->id] ?? [];
-                                        $jumlahNilai = isset($row['nr_final']) && $row['nr_final'] !== null
-                                            ? $thfBobot * (float) $row['nr_final']
+                                        $nrFinalTampil = isset($row['nr_final']) && $row['nr_final'] !== null
+                                            ? \App\Support\NilaiRounding::round((float) $row['nr_final'], $nilaiRounding, $nilaiDecimals)
+                                            : null;
+                                        $jumlahNilai = $nrFinalTampil !== null
+                                            ? $thfBobot * $nrFinalTampil
                                             : null;
                                     @endphp
                                     <tr data-inactive="{{ (($isArchiveAy ?? false) || (! $history->is_active && ! $fallbackRoster)) ? '1' : '0' }}">
@@ -917,8 +984,8 @@
                                                        oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;">
                                             </td>
                                         @endforeach
-                                        <td class="text-center fw-bold bg-light" id="nrf-{{ $student->id }}">{{ isset($row['nr_final']) && $row['nr_final'] !== null ? number_format((float) $row['nr_final'], 1) : '---' }}</td>
-                                        <td class="text-center fw-semibold bg-light" id="jml-{{ $student->id }}" data-bobot="{{ $thfBobot }}" title="Jumlah = NR Final × Bobot ({{ $thfFmt($thfBobot) }})">{{ $jumlahNilai !== null ? number_format($jumlahNilai, 1) : '---' }}</td>
+                                        <td class="text-center fw-bold bg-light" id="nrf-{{ $student->id }}">{{ $nrFinalTampil !== null ? $fmtNilai($nrFinalTampil, '---') : '---' }}</td>
+                                        <td class="text-center fw-semibold bg-light" id="jml-{{ $student->id }}" data-bobot="{{ $thfBobot }}" title="Jumlah = NR Final × Bobot ({{ $thfFmt($thfBobot) }})">{{ $fmtJumlah($jumlahNilai, '---') }}</td>
                                         <td class="p-0">
                                             <input type="text" class="sheet-input" maxlength="100"
                                                    name="nilai[{{ $student->id }}][ket]"
@@ -1093,7 +1160,10 @@
                                     @php $existing = $nilaiMap[$student->id][$activeBook->id] ?? null; @endphp
                                     @php
                                         $bobotAktif = (float) ($bobotMap[$activeBook->subject_id] ?? 0);
-                                        $jumlahNilai = $existing?->nr_final !== null ? $bobotAktif * (float) $existing->nr_final : null;
+                                        $nrFinalTampil = $existing?->nr_final !== null
+                                            ? \App\Support\NilaiRounding::round((float) $existing->nr_final, $nilaiRounding, $nilaiDecimals)
+                                            : null;
+                                        $jumlahNilai = $nrFinalTampil !== null ? $bobotAktif * $nrFinalTampil : null;
                                     @endphp
                                     <tr data-inactive="{{ (($isArchiveAy ?? false) || (! $history->is_active && ! $fallbackRoster)) ? '1' : '0' }}">
                                         <td class="text-center text-muted fw-semibold" data-col="no">{{ $i + 1 }}</td>
@@ -1120,14 +1190,14 @@
                                                           data-rs-extra="{{ $fmtS6?->nr_final !== null ? (float) $fmtS6->nr_final : '' }}"
                                                           class="d-inline-block w-100 py-1 fw-semibold"
                                                           title="S6 otomatis = rata-rata Penilaian Asesmen Formatif">
-                                                        {{ $fmtS6?->nr_final !== null ? number_format($fmtS6->nr_final, 1) : '—' }}
+                                                        {{ $fmtNilai($fmtS6?->nr_final) }}
                                                     </span>
                                                 </td>
                                             @else
                                             <td class="p-0" style="text-align:center;" data-col="sh-{{ $col['id'] }}">
                                                 <input type="number" class="sumatif-input sh-input sheet-input"
                                                        name="nilai[{{ $student->id }}][sh][{{ $col['id'] }}]"
-                                                       value="{{ $shVal !== null ? $shVal : '' }}"
+                                                       value="{{ $fmtInput($shVal) }}"
                                                        placeholder="---"
                                                        min="0" max="100" step="0.01"
                                                        oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;">
@@ -1138,14 +1208,14 @@
                                             <span id="rs-{{ $student->id }}"
                                                   class="badge bg-primary-subtle text-primary fw-bold rs-display {{ $existing?->rs ? '' : 'bg-light text-muted' }}"
                                                   style="padding:5px 10px;min-width:60px;">
-                                                {{ $existing?->rs ? number_format($existing->rs, 1) : '-' }}
+                                                {{ $fmtNilai($existing?->rs, '-') }}
                                             </span>
                                         </td>
                                         <td class="p-0" data-col="sts-murni">
                                             <input type="number" class="sheet-input"
                                                    data-key="sts-murni"
                                                    name="nilai[{{ $student->id }}][sts_murni]"
-                                                   value="{{ $existing?->sts_murni ?? '' }}"
+                                                   value="{{ $fmtInput($existing?->sts_murni) }}"
                                                    oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"
                                                    min="0" max="100" step="0.01" placeholder="---">
                                         </td>
@@ -1154,7 +1224,7 @@
                                             <input type="number" class="sheet-input sts-input js-gated"
                                                    data-requires="sts-murni"
                                                    name="nilai[{{ $student->id }}][sts]"
-                                                   value="{{ $existing?->sts ?? '' }}"
+                                                   value="{{ $fmtInput($existing?->sts) }}"
                                                    oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"
                                                    min="0" max="100" step="0.01" placeholder="---"
                                                    @if(! ($murniOptional ?? false) && $existing?->sts_murni === null) readonly @endif>
@@ -1166,14 +1236,14 @@
                                                     <input type="number" class="sheet-input komponen-input komponen-sts"
                                                            data-jenis="sts" data-student="{{ $student->id }}"
                                                            name="nilai[{{ $student->id }}][sts_components][{{ $col['id'] }}]"
-                                                           value="{{ $stsVals[$col['id']] ?? '' }}"
+                                                           value="{{ $fmtInput($stsVals[$col['id']] ?? null) }}"
                                                            oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"
                                                            min="0" max="100" step="0.01" placeholder="---"
                                                            @if(! ($murniOptional ?? false) && $existing?->sts_murni === null) readonly @endif>
                                                 </td>
                                             @endforeach
                                             <td class="text-center fw-semibold" id="sts-final-{{ $student->id }}">
-                                                {{ $existing?->sts !== null ? number_format((float) $existing->sts, 1) : '---' }}
+                                                {{ $fmtNilai($existing?->sts, '---') }}
                                             </td>
                                         @endif
                                         @php $ph = $penghargaanMap[$student->id] ?? null; @endphp
@@ -1181,7 +1251,7 @@
                                             <input type="number" class="sheet-input"
                                                    data-key="sas-murni"
                                                    name="nilai[{{ $student->id }}][sas_murni]"
-                                                   value="{{ $existing?->sas_murni ?? '' }}"
+                                                   value="{{ $fmtInput($existing?->sas_murni) }}"
                                                    oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"
                                                    min="0" max="100" step="0.01" placeholder="---">
                                         </td>
@@ -1190,7 +1260,7 @@
                                             <input type="number" class="sheet-input sas-input js-gated"
                                                    data-requires="sas-murni"
                                                    name="nilai[{{ $student->id }}][sas]"
-                                                   value="{{ $existing?->sas ?? '' }}"
+                                                   value="{{ $fmtInput($existing?->sas) }}"
                                                    oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"
                                                    min="0" max="100" step="0.01" placeholder="---"
                                                    @if(! ($murniOptional ?? false) && $existing?->sas_murni === null) readonly @endif>
@@ -1202,22 +1272,22 @@
                                                     <input type="number" class="sheet-input komponen-input komponen-sas"
                                                            data-jenis="sas" data-student="{{ $student->id }}"
                                                            name="nilai[{{ $student->id }}][sas_components][{{ $col['id'] }}]"
-                                                           value="{{ $sasVals[$col['id']] ?? '' }}"
+                                                           value="{{ $fmtInput($sasVals[$col['id']] ?? null) }}"
                                                            oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"
                                                            min="0" max="100" step="0.01" placeholder="---"
                                                            @if(! ($murniOptional ?? false) && $existing?->sas_murni === null) readonly @endif>
                                                 </td>
                                             @endforeach
                                             <td class="text-center fw-semibold" id="sas-final-{{ $student->id }}">
-                                                {{ $existing?->sas !== null ? number_format((float) $existing->sas, 1) : '---' }}
+                                                {{ $fmtNilai($existing?->sas, '---') }}
                                             </td>
                                         @endif
                                         {{-- RSA bisa diisi manual; kosong = otomatis (rata-rata STS & SAS). --}}
                                         <td class="p-0 text-center" data-col="rsa">
                                             <input type="number" class="rsa-input" id="rsa-{{ $student->id }}" data-student="{{ $student->id }}"
                                                    name="nilai[{{ $student->id }}][rsa]"
-                                                   value="{{ $existing?->rsa_manual ? rtrim(rtrim(number_format((float) $existing->rsa, 2, '.', ''), '0'), '.') : '' }}"
-                                                   placeholder="{{ $existing?->rsa !== null ? number_format((float) $existing->rsa, 1) : '---' }}"
+                                                   value="{{ $existing?->rsa_manual ? $fmtInput($existing->rsa) : '' }}"
+                                                   placeholder="{{ $fmtNilai($existing?->rsa, '---') }}"
                                                    min="0" max="100" step="0.01"
                                                    title="RSA manual — kosongkan untuk kembali otomatis (rata-rata STS & SAS)">
                                         </td>
@@ -1225,8 +1295,8 @@
                                         <td class="p-0 text-center" data-col="nr_murni">
                                             <input type="number" class="rsa-input" id="nrm-{{ $student->id }}" data-student="{{ $student->id }}"
                                                    name="nilai[{{ $student->id }}][nr_murni]"
-                                                   value="{{ $existing?->nr_murni_manual ? rtrim(rtrim(number_format((float) $existing->nr_murni, 2, '.', ''), '0'), '.') : '' }}"
-                                                   placeholder="{{ $existing?->nr_murni !== null ? number_format((float) $existing->nr_murni, 1) : '---' }}"
+                                                   value="{{ $existing?->nr_murni_manual ? $fmtInput($existing->nr_murni) : '' }}"
+                                                   placeholder="{{ $fmtNilai($existing?->nr_murni, '---') }}"
                                                    min="0" max="100" step="0.01"
                                                    title="NR Murni manual — kosongkan untuk kembali otomatis (rata-rata RS & RSA)">
                                         </td>
@@ -1236,8 +1306,8 @@
                                         <td class="text-center">{{ $ph?->adab ?? '---' }}</td>
                                         <td class="text-center">{{ $ph?->kehadiran ?? '---' }}</td>
                                         <td class="text-center">{{ $ph?->keaktifan ?? '---' }}</td>
-                                        <td class="text-center fw-bold bg-light" id="nrf-{{ $student->id }}">{{ $existing?->nr_final !== null ? number_format($existing->nr_final, 1) : '---' }}</td>
-                                        <td class="text-center fw-semibold bg-light" id="jml-{{ $student->id }}" data-bobot="{{ $bobotAktif }}" title="Jumlah = NR Final × Bobot ({{ rtrim(rtrim(number_format($bobotAktif, 2, '.', ''), '0'), '.') }})">{{ $jumlahNilai !== null ? number_format($jumlahNilai, 1) : '---' }}</td>
+                                        <td class="text-center fw-bold bg-light" id="nrf-{{ $student->id }}">{{ $nrFinalTampil !== null ? $fmtNilai($nrFinalTampil, '---') : '---' }}</td>
+                                        <td class="text-center fw-semibold bg-light" id="jml-{{ $student->id }}" data-bobot="{{ $bobotAktif }}" title="Jumlah = NR Final × Bobot ({{ rtrim(rtrim(number_format($bobotAktif, 2, '.', ''), '0'), '.') }})">{{ $fmtJumlah($jumlahNilai, '---') }}</td>
                                         @php
                                             $fm = $formatifMap[$student->id] ?? null;
                                             $fmVals = $fm ? array_filter([$fm->skor_lkpd, $fm->skor_diskusi, $fm->skor_kuis, $fm->skor_antarteman], fn ($v) => $v !== null) : [];
@@ -1247,7 +1317,7 @@
                                         <td class="text-center">{{ $fm?->skor_diskusi ?? '---' }}</td>
                                         <td class="text-center">{{ $fm?->skor_kuis ?? '---' }}</td>
                                         <td class="text-center">{{ $fm?->skor_antarteman ?? '---' }}</td>
-                                        <td class="text-center fw-semibold">{{ $fmAvg !== null ? number_format($fmAvg, 1) : '---' }}</td>
+                                        <td class="text-center fw-semibold">{{ $fmtNilai($fmAvg, '---') }}</td>
                                     </tr>
                                 @empty
                                     <tr>
@@ -1641,6 +1711,181 @@ function syncSearchInput(val) {
     filterStudentRows(val);
 }
 
+/* ── Format nilai mengikuti pengaturan pembulatan server ── */
+var NILAI_ROUNDING = @json($nilaiRounding ?? 'nearest');
+var NILAI_DECIMALS = @json($nilaiDecimals ?? 1);
+
+function formatNilai(value, empty) {
+    if (value === null || value === undefined || value === '' || isNaN(Number(value))) {
+        return empty || '---';
+    }
+    var n = Number(value);
+    if (NILAI_ROUNDING === 'nearest') return String(Math.round(n));
+    if (NILAI_ROUNDING === 'up') return String(Math.ceil(n));
+    var d = Math.max(0, parseInt(NILAI_DECIMALS, 10) || 0);
+    var text = n.toFixed(d);
+    if (text.indexOf('.') !== -1) {
+        text = text.replace(/0+$/, '').replace(/\.$/, '');
+    }
+    return text;
+}
+
+/* Hasil kali Nilai × Bobot: 1 desimal, akhiran .0 dibuang. */
+function formatJumlah(value, empty) {
+    if (value === null || value === undefined || value === '' || isNaN(Number(value))) {
+        return empty || '---';
+    }
+    var d = Math.max(0, parseInt(NILAI_DECIMALS, 10) || 0);
+    var text = Number(value).toFixed(d);
+    if (text.indexOf('.') !== -1) {
+        text = text.replace(/0+$/, '').replace(/\.$/, '');
+    }
+    return text;
+}
+
+/* ── Hitung ulang Leger saat KKTP/Bobot berubah (tanpa refresh) ── */
+function legerRound(value) {
+    if (value === null || value === undefined || isNaN(Number(value))) return null;
+    var n = Number(value);
+    if (NILAI_ROUNDING === 'nearest') return Math.round(n);
+    if (NILAI_ROUNDING === 'up') return Math.ceil(n);
+    var d = Math.max(0, parseInt(NILAI_DECIMALS, 10) || 0);
+    var f = Math.pow(10, d);
+    return Math.round(n * f) / f;
+}
+
+function legerPredikat(avg) {
+    if (avg === null) return { text: '—', cls: 'bg-light text-muted' };
+    if (avg >= 95) return { text: "Mumtaz Murtafi'", cls: 'bg-success text-white' };
+    if (avg >= 90) return { text: 'Mumtaz', cls: 'bg-primary text-white' };
+    if (avg >= 85) return { text: 'Jayyid Jiddan', cls: 'bg-info text-white' };
+    if (avg >= 80) return { text: 'Jayyid', cls: 'bg-warning text-dark' };
+    if (avg >= 75) return { text: 'Maqbul', cls: 'bg-secondary text-white' };
+    return { text: 'Roosib', cls: 'bg-danger text-white' };
+}
+
+function recalcLeger() {
+    var table = document.getElementById('tab-leger');
+    if (!table) return;
+
+    var bobotInputs = {};
+    var kktpInputs = {};
+    table.querySelectorAll('thead input.bobot-input').forEach(function (inp) {
+        bobotInputs[inp.dataset.subject] = inp;
+    });
+    table.querySelectorAll('thead input.kktp-input').forEach(function (inp) {
+        kktpInputs[inp.dataset.subject] = inp;
+    });
+
+    var hasBobot = !!table.querySelector('td[data-col="total_bobot"]');
+    var rows = [];
+
+    table.querySelectorAll('tbody tr[data-student]').forEach(function (tr) {
+        var plainTotal = 0;
+        var plainCount = 0;
+        var weighted = 0;
+        var bobotTotal = 0;
+
+        tr.querySelectorAll('td[data-col^="subject-"]:not([data-col$="-bn"])').forEach(function (td) {
+            var subjectId = td.dataset.subject;
+            var raw = td.dataset.nilai;
+            var nilai = (raw === '' || raw === undefined || raw === null) ? null : Number(raw);
+            var span = td.querySelector('span');
+
+            if (nilai === null || isNaN(nilai)) {
+                if (span) span.classList.remove('text-danger');
+                return;
+            }
+
+            plainTotal += nilai;
+            plainCount++;
+
+            // KKTP hanya memengaruhi warna di bawah KKM, bukan angkanya.
+            var kkmInput = kktpInputs[subjectId];
+            var kkm = (kkmInput && String(kkmInput.value).trim() !== '')
+                ? parseFloat(kkmInput.value)
+                : parseFloat(td.dataset.kkm || '75');
+            if (isNaN(kkm)) kkm = 75;
+            if (span && !span.classList.contains('text-muted')) {
+                span.classList.toggle('text-danger', nilai < kkm);
+            }
+
+            if (hasBobot) {
+                var bInput = bobotInputs[subjectId];
+                var bobot = 0;
+                if (bInput) {
+                    var bv = String(bInput.value).trim();
+                    bobot = bv !== '' ? parseFloat(bv) : parseFloat(bInput.placeholder);
+                } else {
+                    // Peran tanpa akses edit: pakai bobot yang dirender server.
+                    bobot = parseFloat(td.dataset.bobot || '0');
+                }
+                if (isNaN(bobot)) bobot = 0;
+
+                bobotTotal += bobot;
+                weighted += bobot * nilai;
+
+                var bnCell = tr.querySelector('td[data-col="subject-' + subjectId + '-bn"]');
+                if (bnCell) {
+                    bnCell.innerHTML = '<span class="fw-semibold">' + formatJumlah(bobot * nilai) + '</span>';
+                }
+            }
+        });
+
+        var totalCell = tr.querySelector('td[data-col="total"]');
+        if (totalCell) totalCell.textContent = plainCount > 0 ? formatJumlah(plainTotal) : '—';
+
+        if (hasBobot) {
+            var totalBnCell = tr.querySelector('td[data-col="total_bobot"]');
+            if (totalBnCell) totalBnCell.textContent = formatJumlah(weighted);
+        }
+
+        var avg = null;
+        if (hasBobot && bobotTotal > 0) avg = legerRound(weighted / bobotTotal);
+        else if (plainCount > 0) avg = legerRound(plainTotal / plainCount);
+
+        var avgCell = tr.querySelector('td[data-col="avg"]');
+        if (avgCell) avgCell.textContent = avg === null ? '—' : formatNilai(avg);
+
+        var predBadge = tr.querySelector('td[data-pred] span');
+        if (predBadge) {
+            var pred = legerPredikat(avg);
+            predBadge.textContent = pred.text;
+            predBadge.className = 'badge fw-bold ' + pred.cls;
+        }
+
+        rows.push({ tr: tr, avg: avg });
+    });
+
+    // Peringkat mengikuti rata-rata yang baru.
+    rows.slice().sort(function (a, b) {
+        if (a.avg === null && b.avg === null) return 0;
+        if (a.avg === null) return 1;
+        if (b.avg === null) return -1;
+        return b.avg - a.avg;
+    }).forEach(function (item, index) {
+        var cell = item.tr.querySelector('td[data-rank]');
+        if (!cell) return;
+        if (item.avg === null) {
+            cell.innerHTML = '<span class="text-muted">—</span>';
+            return;
+        }
+        var rank = index + 1;
+        var cls = rank === 1 ? 'bg-warning text-dark' : 'bg-secondary-subtle text-secondary';
+        cell.innerHTML = '<span class="badge ' + cls + '" style="min-width:32px;">' + rank + '</span>';
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    var leger = document.getElementById('tab-leger');
+    if (!leger) return;
+    leger.querySelectorAll('.kktp-input, .bobot-input').forEach(function (inp) {
+        inp.addEventListener('input', recalcLeger);
+        inp.addEventListener('change', recalcLeger);
+    });
+    recalcLeger();
+});
+
 function filterStudentRows(query) {
     var q = query.toLowerCase().trim();
     document.querySelectorAll('#tab-leger tbody tr[data-name]').forEach(function(row) {
@@ -1664,14 +1909,14 @@ function updateRowCells(studentId, data) {
     var set = function (prefix, val) {
         var el = document.getElementById(prefix + studentId);
         if (!el) return;
-        el.textContent = (val === null || val === undefined || val === '') ? '-' : Number(val).toFixed(1);
+        el.textContent = (val === null || val === undefined || val === '') ? '-' : formatNilai(val, '-');
     };
     // Sel yang kini berupa input manual (RSA, NR Murni): jangan timpa isian
     // guru, cukup perbarui angka otomatis pada placeholder.
     var setPlaceholder = function (prefix, val) {
         var el = document.getElementById(prefix + studentId);
         if (!el) return;
-        var text = (val === null || val === undefined || val === '') ? '---' : Number(val).toFixed(1);
+        var text = (val === null || val === undefined || val === '') ? '---' : formatNilai(val);
         if (el.tagName === 'INPUT') {
             el.placeholder = text;
         } else {
@@ -1684,12 +1929,12 @@ function updateRowCells(studentId, data) {
     if (data.nr_final !== undefined) {
         set('nrf-', data.nr_final);
 
-        // Jumlah = NR Final × bobot mapel (dibulatkan 1 desimal).
+        // Jumlah = NR Final yang TAMPIL (sudah dibulatkan) × bobot mapel.
         var jml = document.getElementById('jml-' + studentId);
         if (jml) {
             var bobot = parseFloat(jml.dataset.bobot || '0');
-            var nrf = parseFloat(data.nr_final);
-            jml.textContent = (isNaN(nrf) || !bobot) ? '---' : (bobot * nrf).toFixed(1);
+            var nrf = parseFloat(formatNilai(data.nr_final));
+            jml.textContent = (isNaN(nrf) || !bobot) ? '---' : formatJumlah(bobot * nrf);
         }
     }
 }
@@ -1958,6 +2203,9 @@ document.addEventListener('DOMContentLoaded', function () {
         [document.getElementById('formLeger'), document.getElementById('formMapel'), document.getElementById('formMapelTahfidz')].forEach(function(form) {
             if (form) {
                 form.querySelectorAll('input').forEach(function(el) {
+                    // Presensi punya auto-save sendiri; jangan ikut dikirim ke
+                    // endpoint nilai (akan ditolak sebagai "data tidak valid").
+                    if (el.classList.contains('presensi-input')) return;
                     el.addEventListener('input', triggerSave);
                     el.addEventListener('change', triggerSave);
                 });
@@ -2376,12 +2624,14 @@ document.addEventListener('input', function (event) {
 
         const nr = totalW > 0 ? (weighted / totalW) : null;
         const out = tr.querySelector('[id^="nrf-"]');
-        if (out) out.textContent = nr !== null ? nr.toFixed(1) : '---';
+        if (out) out.textContent = nr !== null ? formatNilai(nr) : '---';
 
         const jml = tr.querySelector('[id^="jml-"]');
         if (jml && nr !== null) {
             const bobot = parseFloat(jml.getAttribute('data-bobot')) || 0;
-            jml.textContent = (bobot * nr).toFixed(1);
+            // Pakai NR Final yang tampil (sudah dibulatkan), bukan angka mentah.
+            const nrTampil = parseFloat(formatNilai(nr));
+            jml.textContent = formatJumlah(bobot * nrTampil);
             jml.classList.remove('bg-light');
         }
     }

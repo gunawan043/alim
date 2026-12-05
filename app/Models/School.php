@@ -54,6 +54,7 @@ class School extends Model
         'land_area',
         'building_area',
         'is_active',
+        'nilai_rounding',
         'min_effective_days_per_week',
         'logo_path',
         'kop_path',
@@ -242,5 +243,13 @@ class School extends Model
     public function scopeLevel($q, $l)
     {
         return $q->where('school_level', $l);
+    }
+
+    /**
+     * Mode pembulatan nilai sekolah ini (berlaku semua rombel & periode).
+     */
+    public function nilaiRounding(): string
+    {
+        return \App\Support\NilaiRounding::normalize($this->nilai_rounding ?: \App\Support\NilaiRounding::NEAREST);
     }
 }

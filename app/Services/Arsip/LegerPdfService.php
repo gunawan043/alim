@@ -13,6 +13,7 @@ use App\Models\TeacherAdminBook;
 use App\Services\RaporSubjectOrderService;
 use App\Services\TahfidzRaporService;
 use App\Support\AcademicNilai;
+use App\Support\NilaiRounding;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 
@@ -35,6 +36,8 @@ class LegerPdfService
         string $jenis
     ): array {
         $studyGroupId = $studyGroup->id;
+        $nilaiDecimals = 1;
+        $nilaiRounding = NilaiRounding::forSchool($schoolId ?? $studyGroup->school_id);
 
         $subjectMap = TeacherAdminBook::with('subject')
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
@@ -140,8 +143,12 @@ class LegerPdfService
                 if (! $book) {
                     continue;
                 }
-                $nilaiResolved[$sid][$book->id] = app(TahfidzRaporService::class)
-                    ->scoreFor($sid, $book, $selectedAyId, $selectedSem, $jenis, $nilaiMap[$sid][$book->id] ?? null);
+                $nilaiResolved[$sid][$book->id] = NilaiRounding::round(
+                    app(TahfidzRaporService::class)
+                        ->scoreFor($sid, $book, $selectedAyId, $selectedSem, $jenis, $nilaiMap[$sid][$book->id] ?? null),
+                    $nilaiRounding,
+                    $nilaiDecimals,
+                );
             }
         }
 
@@ -223,13 +230,19 @@ class LegerPdfService
                 }
             }
 
-            $legerJumlahMap[$sid] = $tertimbang;
+            $legerJumlahMap[$sid] = NilaiRounding::round(
+                $jenis === 'sas' ? $tertimbang : $total,
+                NilaiRounding::DECIMAL,
+                $nilaiDecimals,
+            );
 
             if ($jenis === 'sas' && $bobotTerisi > 0) {
                 // Rata-rata SAS berbobot, sejalan dengan rapor: Σ(bobot×nilai) ÷ Σbobot.
-                $legerAggMap[$sid] = round($tertimbang / $bobotTerisi, 1);
+                $legerAggMap[$sid] = NilaiRounding::round($tertimbang / $bobotTerisi, $nilaiRounding, $nilaiDecimals);
             } else {
-                $legerAggMap[$sid] = $count > 0 ? $total / $count : null;
+                $legerAggMap[$sid] = $count > 0
+                    ? NilaiRounding::round($total / $count, $nilaiRounding, $nilaiDecimals)
+                    : null;
             }
         }
 
@@ -269,6 +282,8 @@ class LegerPdfService
             'jenis' => $jenis,
             'nilaiResolved' => $nilaiResolved,
             'jumlahJuzMap' => $jumlahJuzMap,
+            'nilaiRounding' => $nilaiRounding,
+            'nilaiDecimals' => $nilaiDecimals,
             'componentColumns' => $componentColumns,
             'componentValues' => $componentValues,
             'predicateNotes' => $predicateNotes,

@@ -16,7 +16,13 @@
     $rekapRows = collect($rekap['rows']);
     $months = collect($rekap['months']);
     $weeks = collect($rekap['weeks']);
-    $nilai = fn ($value) => $value !== null ? rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.') : '—';
+    $nilai = fn ($value) => $value !== null
+        ? \App\Support\NilaiRounding::formatTrimmed(
+            (float) $value,
+            $nilaiRounding ?? \App\Support\NilaiRounding::NEAREST,
+            2
+        )
+        : '—';
     $kkmLabel = $legerKkm !== null ? rtrim(rtrim(number_format((float) $legerKkm, 2, '.', ''), '0'), '.') : 'belum diatur';
 
     $tahfidzTabel = [

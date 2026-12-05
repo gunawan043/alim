@@ -39,6 +39,7 @@ use App\Services\TahfidzLegerColumns;
 use App\Services\TahfidzRaporService;
 use App\Support\AcademicNilai;
 use App\Support\NilaiMurniRule;
+use App\Support\NilaiRounding;
 use App\Support\StudentNameFormatter;
 use App\Support\UserJabatan;
 use Illuminate\Database\Eloquent\Collection;
@@ -117,6 +118,7 @@ class NilaiKelasController extends Controller
         // Hak akses leger: full (KSP/Waka/Kurikulum/TU) atau wali kelas ybs; guru lain ditolak.
         $legerAccess = $this->assertLegerAccess($userId, $studyGroup);
         $isPrivileged = $legerAccess === 'full';
+        $canManageNilaiSettings = self::canManageNilaiSettings($userId);
 
         // PERIODE AKTIF — satu sumber kebenaran.
         // TA aktif (2026/2027 ganjil) selalu menjadi default untuk rombel,
@@ -137,6 +139,11 @@ class NilaiKelasController extends Controller
         // berbeda (mis. TA ganjil + semester genap) tidak boleh menghasilkan
         // halaman/buku periode campuran.
         $selectedSemester = $this->resolveSelectedSemester($request, $selectedAyId);
+
+        // Pengaturan pembulatan nilai berlaku untuk SELURUH rombel di sekolah
+        // ini (satu nilai per satuan pendidikan), bukan per rombel/per periode.
+        $nilaiRounding = NilaiRounding::forSchool($studyGroup->school_id);
+        $nilaiDecimals = 1;
 
         $activeSemester = in_array($activeAy?->semester, ['ganjil', 'genap'], true)
             ? $activeAy->semester
@@ -459,7 +466,7 @@ class NilaiKelasController extends Controller
                     $n = $nilaiMap[$sid][$book->id] ?? null;
                     $val = $n && $n->{$legerCol} !== null ? (float) $n->{$legerCol} : null;
                 }
-                $legerValueMap[$sid][$book->id] = $val;
+                $legerValueMap[$sid][$book->id] = NilaiRounding::round($val, $nilaiRounding, $nilaiDecimals);
             }
         }
 
@@ -491,13 +498,21 @@ class NilaiKelasController extends Controller
             }
 
             // STS: jumlah nilai apa adanya (tanpa bobot). SAS: Σ(bobot × nilai).
-            $legerJumlahMap[$sid] = $legerMode === 'sas' ? $tertimbang : $total;
+            // Jumlah selalu 1 desimal agar hasil kali bobot (mis. 1,5) tidak
+            // kehilangan presisi; pembulatan mode hanya untuk nilai & rata-rata.
+            $legerJumlahMap[$sid] = NilaiRounding::round(
+                $legerMode === 'sas' ? $tertimbang : $total,
+                NilaiRounding::DECIMAL,
+                $nilaiDecimals,
+            );
 
             if ($legerMode === 'sas' && $bobotTerisi > 0) {
                 // Rata-rata SAS berbobot, sejalan dengan rapor: Σ(bobot×nilai) ÷ Σbobot.
-                $legerAggMap[$sid] = round($tertimbang / $bobotTerisi, 1);
+                $legerAggMap[$sid] = NilaiRounding::round($tertimbang / $bobotTerisi, $nilaiRounding, $nilaiDecimals);
             } else {
-                $legerAggMap[$sid] = $count > 0 ? $total / $count : null;
+                $legerAggMap[$sid] = $count > 0
+                    ? NilaiRounding::round($total / $count, $nilaiRounding, $nilaiDecimals)
+                    : null;
             }
         }
 
@@ -593,6 +608,7 @@ class NilaiKelasController extends Controller
             'pembiasaanMap', 'tahfidzJuzMap', 'halaqohMap', 'jumlahJuzMap', 'nilaiTahfidzMap', 'schoolGroups', 'agamaCount', 'autoProvisionedBooks', 'rsDivisor',
             'bobotMap', 'legerJumlahMap', 'legerValueMap', 'bobotManualMap', 'bobotJpMap', 'kktpLevelMap', 'predicateNotes', 'predicateNotesAr',
             'legerFilter', 'legerSubjectMap', 'legerSubjectIds', 'legerAgamaCount',
+            'nilaiRounding', 'nilaiDecimals', 'canManageNilaiSettings',
             'isArchiveAy', 'activeAyId', 'subjectSource', 'periodNotice', 'groupAyId', 'murniOptional',
             'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap',
             'mapelIsTahfidz', 'tahfidzMapel'
@@ -844,6 +860,38 @@ class NilaiKelasController extends Controller
             'presensi' => $presensiMap,
             'message' => 'Presensi disimpan.',
         ]);
+    }
+
+    /**
+     * Simpan pengaturan pembulatan nilai untuk SELURUH rombel di sekolah ini.
+     * Hanya TU, Waka, dan KSP yang boleh mengubah.
+     */
+    public function legerSettings(Request $request, string $userId, string $studyGroupId)
+    {
+        $schoolId = $request->attributes->get('schoolContextId');
+
+        $studyGroup = StudyGroup::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+            ->findOrFail($studyGroupId);
+
+        $this->assertLegerAccess($userId, $studyGroup);
+        abort_unless(
+            self::canManageNilaiSettings($userId),
+            403,
+            'Pengaturan pembulatan nilai hanya untuk TU, Waka, dan Kepala Satuan Pendidikan.'
+        );
+
+        $validated = $request->validate([
+            'nilai_rounding' => 'required|in:'.implode(',', array_keys(NilaiRounding::OPTIONS)),
+        ]);
+
+        School::query()
+            ->whereKey($studyGroup->school_id)
+            ->update(['nilai_rounding' => $validated['nilai_rounding']]);
+
+        return back()->with(
+            'success',
+            'Pengaturan pembulatan nilai disimpan untuk seluruh rombel di satuan pendidikan ini.'
+        );
     }
 
     /**
@@ -1134,6 +1182,17 @@ class NilaiKelasController extends Controller
 
             $this->assertNotArchivedAcademicYear($selectedAyId);
 
+            // KKTP & Bobot adalah pengaturan tingkat. Hanya TU/Waka/KSP yang
+            // boleh mengubahnya; peran lain (wali/kurikulum) hanya membaca.
+            if (($request->has('leger_kkm') || $request->has('leger_bobot'))
+                && ! self::canManageNilaiSettings($userId)) {
+                $pesan = 'KKTP dan Bobot hanya dapat diubah oleh TU, Waka, atau Kepala Satuan Pendidikan.';
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $pesan], 403);
+                }
+                abort(403, $pesan);
+            }
+
             // Ambil semua admin books di kelas ini
             $allBooks = TeacherAdminBook::with('subject', 'studyGroup.gradeLevel', 'kktp')
                 ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
@@ -1157,9 +1216,10 @@ class NilaiKelasController extends Controller
                     if (! $book || $kkmVal === null) {
                         continue;
                     }
-                    abort_if($book->isLocked(), 403, 'Buku nilai '.($book->subject?->name ?? '').' sudah dikunci.');
-                    abort_if($book->isPublished(), 403, 'Nilai '.($book->subject?->name ?? 'mapel').' sudah dipublikasikan. Batalkan publikasi terlebih dahulu.');
 
+                    // KKTP adalah pengaturan TINGKAT, bukan nilai santri. Buku
+                    // yang sudah dikunci/dipublikasikan tidak boleh membuat
+                    // perubahan KKTP (dan bobot di form yang sama) ikut gagal.
                     $gradeLevelId = $book->studyGroup?->gradeLevel?->id;
                     if (! $gradeLevelId) {
                         continue;
@@ -1485,6 +1545,10 @@ class NilaiKelasController extends Controller
 
         $selectedAy = AcademicYear::orderByDesc('name')->firstWhere('id', $selectedAyId);
 
+        // Aturan pembulatan sekolah — sama dengan halaman leger & tab Mapel.
+        $nilaiRounding = NilaiRounding::forSchool($studyGroup->school_id);
+        $nilaiDecimals = 1;
+
         $subjectMap = TeacherAdminBook::with('subject')
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
             ->where('study_group_id', $studyGroupId)
@@ -1504,6 +1568,12 @@ class NilaiKelasController extends Controller
         $orderService = app(\App\Services\RaporSubjectOrderService::class);
         $subjectMap = $orderService->filterByTrack($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
         $subjectMap = $orderService->sortSubjects($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
+
+        $bobotMap = $orderService->bobotForGradeLevel(
+            $studyGroup->grade_level_id,
+            $selectedAyId,
+            $subjectMap->pluck('id')->all(),
+        );
 
         $bookMap = $subjectMap->mapWithKeys(fn ($s) => [
             $s->id => TeacherAdminBook::with('subject', 'kktp')
@@ -1548,8 +1618,12 @@ class NilaiKelasController extends Controller
                 if (! $book) {
                     continue;
                 }
-                $nilaiResolved[$sid][$book->id] = app(TahfidzRaporService::class)->scoreFor(
-                    $sid, $book, $selectedAyId, $selectedSem, $jenis, $nilaiMap[$sid][$book->id] ?? null
+                $nilaiResolved[$sid][$book->id] = NilaiRounding::round(
+                    app(TahfidzRaporService::class)->scoreFor(
+                        $sid, $book, $selectedAyId, $selectedSem, $jenis, $nilaiMap[$sid][$book->id] ?? null
+                    ),
+                    $nilaiRounding,
+                    $nilaiDecimals,
                 );
             }
         }
@@ -1564,10 +1638,13 @@ class NilaiKelasController extends Controller
             ->all();
 
         $legerAggMap = [];
+        $legerJumlahMap = [];
         foreach ($students as $history) {
             $sid = $history->student_id;
             $total = 0;
             $count = 0;
+            $bobotTerisi = 0.0;
+            $tertimbang = 0.0;
             foreach ($subjectMap as $subject) {
                 $book = $bookMap[$subject->id] ?? null;
                 if (! $book) {
@@ -1577,9 +1654,27 @@ class NilaiKelasController extends Controller
                 if ($val !== null) {
                     $total += $val;
                     $count++;
+                    if ($jenis === 'sas') {
+                        $bobot = (float) ($bobotMap[$subject->id] ?? 0);
+                        $bobotTerisi += $bobot;
+                        $tertimbang += $bobot * (float) $val;
+                    }
                 }
             }
-            $legerAggMap[$sid] = $count > 0 ? $total / $count : null;
+
+            $legerJumlahMap[$sid] = NilaiRounding::round(
+                $jenis === 'sas' ? $tertimbang : $total,
+                NilaiRounding::DECIMAL,
+                $nilaiDecimals,
+            );
+
+            if ($jenis === 'sas' && $bobotTerisi > 0) {
+                $legerAggMap[$sid] = NilaiRounding::round($tertimbang / $bobotTerisi, $nilaiRounding, $nilaiDecimals);
+            } else {
+                $legerAggMap[$sid] = $count > 0
+                    ? NilaiRounding::round($total / $count, $nilaiRounding, $nilaiDecimals)
+                    : null;
+            }
         }
 
         $rankMap = [];
@@ -1595,8 +1690,9 @@ class NilaiKelasController extends Controller
             .'-'.$ayName.'.xlsx';
 
         return Excel::download(new LegerExport(compact(
-            'studyGroup', 'selectedAy', 'selectedSem', 'subjectMap', 'bookMap',
-            'students', 'nilaiMap', 'legerAggMap', 'rankMap', 'presensiMap', 'jenis', 'nilaiResolved', 'jumlahJuzMap'
+            'studyGroup', 'selectedAy', 'selectedSem', 'subjectMap', 'bookMap', 'bobotMap',
+            'students', 'nilaiMap', 'legerAggMap', 'legerJumlahMap', 'rankMap', 'presensiMap',
+            'jenis', 'nilaiResolved', 'jumlahJuzMap', 'nilaiRounding', 'nilaiDecimals'
         )), $filename);
     }
 
@@ -3070,6 +3166,43 @@ class NilaiKelasController extends Controller
         }
 
         return 'none';
+    }
+
+    /**
+     * Hak mengubah pengaturan pembulatan nilai dari leger:
+     * hanya TU, Waka, dan Kepala Satuan Pendidikan — bukan wali kelas atau
+     * tim kurikulum yang mengatur lewat Peta Kurikulum.
+     */
+    public static function canManageNilaiSettings(string $userId): bool
+    {
+        $user = User::find($userId);
+        if (! $user) {
+            return false;
+        }
+
+        if ((method_exists($user, 'isSystemAdmin') && $user->isSystemAdmin())
+            || (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin())) {
+            return true;
+        }
+
+        if (canUserPermission($user, 'nilaikelas-admin-tu')
+            || canUserPermission($user, 'nilaikelas-wakil-kepala-sekolah')
+            || canUserPermission($user, 'nilaikelas-kepala-sekolah-pondok')
+            || canUserPermission($user, 'nilaikelas-kepala-sekolah')) {
+            return true;
+        }
+
+        return UserJabatan::hasAny($user, [
+            'kepala satuan pendidikan',
+            'wakil kepala satuan pendidikan',
+            'kepala tata usaha',
+            'tata usaha',
+            'staf tata usaha',
+            'kepala tu sekolah',
+            'tu sekolah',
+            'staf tu sekolah',
+            'tata usaha sekolah',
+        ]);
     }
 
     private function assertStudentInGroup(string $studentId, string $studyGroupId, ?string $academicYearId): void

@@ -36,6 +36,7 @@ use App\Services\TahfidzAccess;
 use App\Services\TahfidzGradebookService;
 use App\Services\TahfidzSubjectResolver;
 use App\Support\NilaiMurniRule;
+use App\Support\NilaiRounding;
 use App\Support\TransaksiKunci;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -1003,10 +1004,11 @@ class NilaiGuruController extends Controller
 
         $guruKoordinator = $guruId;
         $isArsip = $this->isBookArsip($adminBook);
+        $nilaiRounding = NilaiRounding::forSchool($adminBook->school_id ?? $schoolId);
         return view('nilai-guru.wizard3', compact(
             'userId', 'book', 'books', 'students', 'sumatifMap', 'columns', 'shMap', 'paketOptions', 'selectedPaketId', 'formatifMap',
             'guardianColumns', 'guardianVisibleColumns', 'murniOptional',
-            'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap', 'guruKoordinator', 'isArsip',
+            'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap', 'guruKoordinator', 'isArsip', 'nilaiRounding',
         ));
     }
 
@@ -1211,6 +1213,7 @@ class NilaiGuruController extends Controller
             'rekap' => $leger['rekap'] ?? null,
             'legerWeights' => $leger['legerWeights'] ?? $weights,
             'legerKkm' => $leger['legerKkm'] ?? $kkm,
+            'nilaiRounding' => NilaiRounding::forSchool($adminBook->school_id),
             'userId' => $userId,
             'book' => $book,
             'books' => $books,
@@ -1955,7 +1958,8 @@ class NilaiGuruController extends Controller
         $formatifDivisors = $this->formatifDivisors($book['adminBook']->id, $book['adminBook']->semester);
 
         $isArsip = $this->isBookArsip($book['adminBook']);
-        return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns', 'formatifDivisors', 'isArsip'));
+        $nilaiRounding = NilaiRounding::forSchool($book['adminBook']->school_id);
+        return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns', 'formatifDivisors', 'isArsip', 'nilaiRounding'));
     }
 
     public function wizard4Store(Request $request, string $userId, string $adminBookId)

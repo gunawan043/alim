@@ -215,6 +215,22 @@
 
 @push('scripts')
 <script>
+    var NILAI_ROUNDING = @json($nilaiRounding ?? 'nearest');
+
+    // Tampilan angka: mengikuti pembulatan sekolah; nol desimal berlebih dibuang.
+    function fmtBuku(value, empty) {
+        if (value === null || value === undefined || value === '' || isNaN(Number(value))) {
+            return empty || '—';
+        }
+        var n = Number(value);
+        if (NILAI_ROUNDING === 'nearest') return String(Math.round(n));
+        if (NILAI_ROUNDING === 'up') return String(Math.ceil(n));
+        let text = n.toFixed(2);
+        if (text.indexOf('.') !== -1) {
+            text = text.replace(/0+$/, '').replace(/\.$/, '');
+        }
+        return text;
+    }
 (function () {
     var weights = @json($weights);
     var table = document.getElementById('tahfidz-table');
@@ -290,10 +306,10 @@
         var rapor = hitungRapor(row);
 
         var stsEl = document.getElementById('rsts-' + sid);
-        if (stsEl) stsEl.textContent = rapor.sts !== null ? rapor.sts.toFixed(2) : '-';
+        if (stsEl) stsEl.textContent = rapor.sts !== null ? fmtBuku(rapor.sts) : '-';
 
         var sasEl = document.getElementById('rsas-' + sid);
-        if (sasEl) sasEl.textContent = rapor.sas !== null ? rapor.sas.toFixed(2) : '-';
+        if (sasEl) sasEl.textContent = rapor.sas !== null ? fmtBuku(rapor.sas) : '-';
 
         var kkmEl = document.getElementById('kkm-' + sid);
         if (kkmEl) {
@@ -370,11 +386,11 @@
                 data.saved_rows.forEach(function (row) {
                     var sts = document.getElementById('rsts-' + row.student_id);
                     if (sts) sts.textContent = (row.rapor_sts !== null && row.rapor_sts !== undefined)
-                        ? Number(row.rapor_sts).toFixed(2) : '-';
+                        ? fmtBuku(row.rapor_sts) : '-';
 
                     var sas = document.getElementById('rsas-' + row.student_id);
                     if (sas) sas.textContent = (row.rapor_sas !== null && row.rapor_sas !== undefined)
-                        ? Number(row.rapor_sas).toFixed(2) : '-';
+                        ? fmtBuku(row.rapor_sas) : '-';
 
                     var kkm = document.getElementById('kkm-' + row.student_id);
                     if (kkm) {

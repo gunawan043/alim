@@ -72,7 +72,7 @@ class LegerExport implements Export, FromCollection, ShouldAutoSize, WithHeading
             }
 
             $row->push($this->data['jumlahJuzMap'][$sid] ?? 0);
-            $row->push($count > 0 ? round($jumlah, 1) : '—');
+            $row->push($this->data['legerJumlahMap'][$sid] ?? ($count > 0 ? round($jumlah, 1) : '—'));
             $row->push($avgVal !== null ? round($avgVal, 1) : '—');
             $row->push($rankVal ?? '—');
             $row->push($this->predikatText($avgVal));

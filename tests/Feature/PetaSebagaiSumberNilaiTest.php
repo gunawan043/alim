@@ -123,7 +123,7 @@ class PetaSebagaiSumberNilaiTest extends TestCase
             'id' => (string) Str::uuid(),
             'user_id' => $this->user->id,
             'school_id' => $this->school->id,
-            'jabatan' => 'KOORDINATOR KURIKULUM',
+            'jabatan' => 'KEPALA TATA USAHA',
             'status_kepegawaian' => 'PTT',
             'created_at' => now(),
             'updated_at' => now(),
@@ -338,6 +338,12 @@ class PetaSebagaiSumberNilaiTest extends TestCase
 
     public function test_sumber_mapel_diatur_di_peta_lalu_terbaca_di_filter_leger(): void
     {
+        // Peta Kurikulum disimpan oleh koordinator kurikulum; pengguna fixture
+        // default adalah TU untuk menguji hak KKTP/Bobot.
+        DB::table('gtk_employments')
+            ->where('user_id', $this->user->id)
+            ->update(['jabatan' => 'KOORDINATOR KURIKULUM']);
+
         // Belum ada yang ditandai → kedua filter kosong.
         $this->assertSame([], $this->filteredSubjectNames('dinas'));
 
@@ -434,13 +440,16 @@ class PetaSebagaiSumberNilaiTest extends TestCase
         GradeLevelSubject::whereIn('subject_id', collect($this->booksA)->pluck('subject_id'))
             ->update(['bobot' => 2]);
 
+        // Uji mode nilai koma: nol desimal yang tidak perlu dibuang (180).
+        $this->school->forceFill(['nilai_rounding' => 'decimal'])->save();
+
         // STS tanpa pengali: 60 + 90 + 30 = 180, walaupun bobot 2.
         $sts = $this->actingAs($this->user)->get(
             '/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/sts?tab=leger&leger=sts'
         )->assertOk();
         $this->assertSame(180.0, (float) $sts->viewData('legerJumlahMap')[$student->id]);
         $this->assertMatchesRegularExpression(
-            '/data-col="total"[^>]*>\s*180,0\s*</',
+            '/data-col="total"[^>]*>\s*180\s*</',
             str_replace('.', ',', $sts->getContent())
         );
 
@@ -449,6 +458,11 @@ class PetaSebagaiSumberNilaiTest extends TestCase
             '/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/sts?tab=leger&leger=sas'
         )->assertOk();
         $this->assertSame(360.0, (float) $sas->viewData('legerJumlahMap')[$student->id]);
+
+        // Kolom "Jumlah" tetap Σ nilai (180); kolom "Jumlah B×N" yang berbobot (360).
+        $sasHtml = $sas->getContent();
+        $this->assertMatchesRegularExpression('/data-col="total"[^>]*>\s*180\s*</', $sasHtml);
+        $this->assertMatchesRegularExpression('/data-col="total_bobot"[^>]*>\s*360\s*</', $sasHtml);
     }
 
     private function filteredSubjectNames(string $sumber): array
@@ -489,5 +503,281 @@ class PetaSebagaiSumberNilaiTest extends TestCase
         )->assertOk();
 
         $response->assertDontSee('Belum ada mapel yang ditandai');
+    }
+
+    public function test_kktp_dan_bobot_tetap_tersimpan_walau_ada_buku_sudah_dipublikasikan(): void
+    {
+        // Buku nilai lain di rombel yang sama sudah dipublikasikan. Autosave
+        // leger mengirim SEMUA input KKTP/bobot, jadi satu buku terkunci tidak
+        // boleh menggagalkan perubahan pengaturan tingkat.
+        $this->booksA['MTK']->forceFill([
+            'published_at' => now(),
+            'published_by' => $this->user->id,
+        ])->save();
+
+        $response = $this->actingAs($this->user)->post(
+            '/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/sts',
+            $this->legerPayload([
+                'leger_kkm' => [
+                    $this->booksA['MTK']->id => 78,
+                    $this->booksA['FQH']->id => 80,
+                ],
+                'leger_bobot' => [
+                    $this->subjects['MTK']->id => '2',
+                ],
+            ]),
+        );
+
+        $response->assertRedirect();
+        $response->assertSessionHasNoErrors();
+
+        $this->assertSame(78.0, (float) SubjectKktp::where('subject_id', $this->subjects['MTK']->id)->first()?->kkm_score);
+        $this->assertSame(2.0, (float) GradeLevelSubject::where('subject_id', $this->subjects['MTK']->id)->first()?->bobot);
+    }
+
+    public function test_nilai_dan_jumlah_leger_sas_memakai_angka_yang_sama(): void
+    {
+        $student = Student::create([
+            'school_id' => $this->school->id,
+            'name' => 'SANTRI NILAI KOMA',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        StudentClassHistory::create([
+            'student_id' => $student->id,
+            'study_group_id' => $this->groupA->id,
+            'academic_year_id' => $this->ay->id,
+            'attendance_number' => 1,
+            'is_active' => true,
+        ]);
+
+        // Nilai akhir 100 untuk semua mapel, bobot 1.
+        foreach (['MTK', 'FQH', 'BAR'] as $code) {
+            NilaiSumatif::create([
+                'admin_book_id' => $this->booksA[$code]->id,
+                'student_id' => $student->id,
+                'academic_year_id' => $this->ay->id,
+                'semester' => 'ganjil',
+                'sas' => 100,
+                'nr_final' => 100,
+            ]);
+        }
+
+        GradeLevelSubject::where('grade_level_id', $this->grade->id)->update(['bobot' => 1]);
+
+        $response = $this->actingAs($this->user)->get(
+            '/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/sts?tab=leger&leger=sas'
+        )->assertOk();
+
+        $this->assertSame(100.0, $response->viewData('legerValueMap')[$student->id][$this->booksA['MTK']->id]);
+
+        $content = $response->getContent();
+        $this->assertMatchesRegularExpression(
+            '/data-col="subject-'.$this->subjects['MTK']->id.'-bn"[^>]*>.*?100/s',
+            $content,
+            'Jumlah B×N harus 100 saat nilai 100 dan bobot 1.'
+        );
+
+        // Hook untuk recalculation langsung di browser.
+        $this->assertStringContainsString('data-student="'.$student->id.'"', $content);
+        $this->assertStringContainsString('data-subject="'.$this->subjects['MTK']->id.'"', $content);
+        $this->assertStringContainsString('data-nilai="100"', $content);
+        $this->assertStringContainsString('function recalcLeger', $content);
+    }
+
+    public function test_pembulatan_nilai_mengikuti_pengaturan_sekolah(): void
+    {
+        $student = Student::create([
+            'school_id' => $this->school->id,
+            'name' => 'SANTRI PEMBULATAN',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        StudentClassHistory::create([
+            'student_id' => $student->id,
+            'study_group_id' => $this->groupA->id,
+            'academic_year_id' => $this->ay->id,
+            'attendance_number' => 1,
+            'is_active' => true,
+        ]);
+
+        // Nilai 98,3 dengan bobot 1.
+        foreach (['MTK', 'FQH', 'BAR'] as $code) {
+            NilaiSumatif::create([
+                'admin_book_id' => $this->booksA[$code]->id,
+                'student_id' => $student->id,
+                'academic_year_id' => $this->ay->id,
+                'semester' => 'ganjil',
+                'sas' => 98.3,
+                'nr_final' => 98.3,
+            ]);
+        }
+
+        GradeLevelSubject::where('grade_level_id', $this->grade->id)->update(['bobot' => 1]);
+
+        $setMode = function (string $mode): void {
+            $this->school->forceFill(['nilai_rounding' => $mode])->save();
+        };
+
+        $render = function (): string {
+            return $this->actingAs($this->user)->get(
+                '/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/sts?tab=leger&leger=sas'
+            )->assertOk()->getContent();
+        };
+
+        // Default / terdekat: 98,3 → 98. Jumlah B×N memakai angka yang sama.
+        $setMode('nearest');
+        $nearest = $render();
+        $this->assertMatchesRegularExpression('/data-col="subject-'.$this->subjects['MTK']->id.'"[^>]*>.*?98\s*</s', $nearest);
+        $this->assertMatchesRegularExpression('/data-col="subject-'.$this->subjects['MTK']->id.'-bn"[^>]*>.*?98(?:\.0)?\s*</s', $nearest);
+
+        // Nilai koma: 98,3 tetap 98,3 di kolom Nilai dan Jumlah.
+        $setMode('decimal');
+        $decimal = $render();
+        $this->assertMatchesRegularExpression('/data-col="subject-'.$this->subjects['MTK']->id.'"[^>]*>.*?98\.3\s*</s', $decimal);
+        $this->assertMatchesRegularExpression('/data-col="subject-'.$this->subjects['MTK']->id.'-bn"[^>]*>.*?98\.3\s*</s', $decimal);
+
+        // Ke atas: 98,3 → 99 di kedua kolom.
+        $setMode('up');
+        $up = $render();
+        $this->assertMatchesRegularExpression('/data-col="subject-'.$this->subjects['MTK']->id.'"[^>]*>.*?99\s*</s', $up);
+        $this->assertMatchesRegularExpression('/data-col="subject-'.$this->subjects['MTK']->id.'-bn"[^>]*>.*?99(?:\.0)?\s*</s', $up);
+    }
+
+    public function test_pengaturan_pembulatan_hanya_boleh_diubah_tu_waka_ksp(): void
+    {
+        $payload = [
+            'nilai_rounding' => 'up',
+        ];
+
+        // Jadikan pengguna sebagai koordinator kurikulum dulu: boleh membuka
+        // leger, tetapi TIDAK boleh mengubah KKTP/Bobot/pembulatan.
+        DB::table('gtk_employments')
+            ->where('user_id', $this->user->id)
+            ->update(['jabatan' => 'KOORDINATOR KURIKULUM']);
+
+        $this->actingAs($this->user)
+            ->post('/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/leger/pengaturan', $payload)
+            ->assertForbidden();
+
+        $this->actingAs($this->user)
+            ->post('/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/sts', $this->legerPayload([
+                'leger_kkm' => [$this->booksA['MTK']->id => 80],
+                'leger_bobot' => [$this->subjects['MTK']->id => '2'],
+            ]))
+            ->assertForbidden();
+
+        $this->actingAs($this->user)
+            ->get('/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/sts?tab=leger&leger=sas')
+            ->assertOk()
+            ->assertDontSee('name="nilai_rounding"', false)
+            ->assertDontSee('name="leger_kkm[', false)
+            ->assertDontSee('name="leger_bobot[', false);
+
+        // Ubah jabatan menjadi Kepala Tata Usaha → boleh mengubah semuanya.
+        DB::table('gtk_employments')
+            ->where('user_id', $this->user->id)
+            ->update(['jabatan' => 'KEPALA TATA USAHA']);
+
+        $this->actingAs($this->user)
+            ->get('/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/sts?tab=leger&leger=sas')
+            ->assertOk()
+            ->assertSee('name="nilai_rounding"', false)
+            ->assertSee('name="leger_kkm[', false)
+            ->assertSee('name="leger_bobot[', false)
+            ->assertSee('Pembulatan Nilai');
+
+        $this->actingAs($this->user)
+            ->post('/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/sts', $this->legerPayload([
+                'leger_kkm' => [$this->booksA['MTK']->id => 80],
+                'leger_bobot' => [$this->subjects['MTK']->id => '2'],
+            ]))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($this->user)
+            ->post('/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/leger/pengaturan', $payload)
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('schools', [
+            'id' => $this->school->id,
+            'nilai_rounding' => 'up',
+        ]);
+    }
+
+    public function test_jumlah_tab_mapel_memakai_nr_final_yang_tampil_dan_tanpa_nol_desimal(): void
+    {
+        $student = Student::create([
+            'school_id' => $this->school->id,
+            'name' => 'SANTRI MAPEL',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        StudentClassHistory::create([
+            'student_id' => $student->id,
+            'study_group_id' => $this->groupA->id,
+            'academic_year_id' => $this->ay->id,
+            'attendance_number' => 1,
+            'is_active' => true,
+        ]);
+
+        NilaiSumatif::create([
+            'admin_book_id' => $this->booksA['MTK']->id,
+            'student_id' => $student->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'rs' => 82.50,
+            'sts_murni' => 90,
+            'sts' => 90.00,
+            'sas_murni' => 100,
+            'sas' => 100.00,
+            'rsa' => 95.00,
+            'nr_murni' => 90.00,
+            'nr_final' => 98.3,
+        ]);
+
+        GradeLevelSubject::where('subject_id', $this->subjects['MTK']->id)->update(['bobot' => 1]);
+
+        $setMode = function (string $mode): void {
+            $this->school->forceFill(['nilai_rounding' => $mode])->save();
+        };
+
+        $mapelUrl = '/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id
+            .'/sts?tab=mapel&leger=sas&admin_book_id='.$this->booksA['MTK']->id
+            .'&academic_year_id='.$this->ay->id.'&semester=ganjil';
+
+        // Terdekat: NR Final tampil 98, Jumlah memakai 98 (bukan 98,3).
+        $setMode('nearest');
+        $nearest = $this->actingAs($this->user)->get($mapelUrl)->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/id="nrf-'.$student->id.'"[^>]*>\s*98\s*</s', $nearest);
+        $this->assertMatchesRegularExpression('/id="jml-'.$student->id.'"[^>]*>\s*98\s*</s', $nearest);
+
+        // Nilai koma: NR Final 98,3 dan Jumlah 98,3.
+        $setMode('decimal');
+        $decimal = $this->actingAs($this->user)->get($mapelUrl)->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/id="nrf-'.$student->id.'"[^>]*>\s*98\.3\s*</s', $decimal);
+        $this->assertMatchesRegularExpression('/id="jml-'.$student->id.'"[^>]*>\s*98\.3\s*</s', $decimal);
+
+        // Kolom lain juga tanpa akhiran nol: RS 82,50 → 82,5; STS 90,00 → 90.
+        $this->assertMatchesRegularExpression('/id="rs-'.$student->id.'"[^>]*>\s*82\.5\s*</s', $decimal);
+        $this->assertMatchesRegularExpression('/name="nilai\['.$student->id.'\]\[sts\]"[^>]*value="90"/s', $decimal);
+        $this->assertMatchesRegularExpression('/name="nilai\['.$student->id.'\]\[sas\]"[^>]*value="100"/s', $decimal);
+
+        // Nilai bulat: Jumlah 100 (bukan 100,0).
+        NilaiSumatif::where('admin_book_id', $this->booksA['MTK']->id)
+            ->where('student_id', $student->id)
+            ->update(['nr_final' => 100]);
+
+        $bulat = $this->actingAs($this->user)->get($mapelUrl)->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/id="jml-'.$student->id.'"[^>]*>\s*100\s*</s', $bulat);
+
+        // Bobot pecahan: 100 × 1,5 = 150 (tetap tanpa ,0).
+        GradeLevelSubject::where('subject_id', $this->subjects['MTK']->id)->update(['bobot' => 1.5]);
+        $pecahan = $this->actingAs($this->user)->get($mapelUrl)->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/id="jml-'.$student->id.'"[^>]*>\s*150\s*</s', $pecahan);
     }
 }

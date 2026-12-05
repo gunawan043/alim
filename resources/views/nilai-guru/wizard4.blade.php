@@ -2,6 +2,9 @@
 @section('title') Asesmen Formatif @endsection
 
 @section('content')
+    @php
+        $nilaiRounding = $nilaiRounding ?? \App\Support\NilaiRounding::NEAREST;
+    @endphp
     @component('components.breadcrumb')
         @slot('li_1') Akademik @endslot
         @slot('li_2') Buku Admin Guru @endslot
@@ -154,11 +157,11 @@
                                         @endfor
                                         <td class="text-center fw-semibold text-muted tf-avg-cell" data-aspect="{{ $aspect }}" data-divisor="{{ $div }}" style="width:64px;"
                                             title="{{ 'Semua santri dibagi '.$div.' untuk aspek ini (ada santri yang hanya mengisi '.$div.' kolom)' }}">
-                                            {{ $avg !== null ? number_format($avg, 2) : '—' }}
+                                            {{ $avg !== null ? \App\Support\NilaiRounding::formatTrimmed($avg, $nilaiRounding, 2) : '—' }}
                                         </td>
                                     @endforeach
                                     <td class="bg-light text-center fw-bold" style="vertical-align:middle;font-style:italic;color:#0d6efd;">
-                                        <span id="nrf-{{ $s->student_id }}">{{ $n->nr_final ?? '-' }}</span>
+                                        <span id="nrf-{{ $s->student_id }}">{{ $n?->nr_final !== null ? \App\Support\NilaiRounding::formatTrimmed((float) $n->nr_final, $nilaiRounding, 2) : '-' }}</span>
                                     </td>
                                     <td style="width:320px;min-width:320px;"><input type="text" name="formatif[{{ $s->student_id }}][ket]" value="{{ $n->ket ?? '' }}" placeholder="---" style="width:100%;min-width:300px;text-align:left;background:#f8f9fa00;border:none;"></td>
                                 </tr>
@@ -272,9 +275,25 @@
         setTimeout(() => setIndicator('bg-secondary', 'Menunggu perubahan…'), 4000);
     }
 
+    var NILAI_ROUNDING = @json($nilaiRounding ?? 'nearest');
+
+    function fmtAngka(value, empty) {
+        if (value === null || value === undefined || value === '' || isNaN(Number(value))) {
+            return empty || '—';
+        }
+        var n = Number(value);
+        if (NILAI_ROUNDING === 'nearest') return String(Math.round(n));
+        if (NILAI_ROUNDING === 'up') return String(Math.ceil(n));
+        let text = n.toFixed(2);
+        if (text.indexOf('.') !== -1) {
+            text = text.replace(/0+$/, '').replace(/\.$/, '');
+        }
+        return text;
+    }
+
     function updateNrFinalCell(studentId, value) {
         const el = document.getElementById('nrf-' + studentId);
-        if (el) el.textContent = (value !== null && value !== undefined) ? value : '-';
+        if (el) el.textContent = fmtAngka(value, '-');
     }
 
     function doSave() {
@@ -368,13 +387,13 @@
             var div = Math.max(1, divisors[aspect] || 1, vals.length);
             var avg = vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / div : null;
             cell.setAttribute('data-divisor', div);
-            cell.textContent = avg === null ? '—' : avg.toFixed(2);
+            cell.textContent = fmtAngka(avg, '—');
             if (avg !== null) avgs.push(avg);
         });
         var nrf = row.querySelector('span[id^="nrf-"]');
         if (nrf) {
             nrf.textContent = avgs.length
-                ? (avgs.reduce(function (a, b) { return a + b; }, 0) / avgs.length).toFixed(2)
+                ? fmtAngka(avgs.reduce(function (a, b) { return a + b; }, 0) / avgs.length, '-')
                 : '-';
         }
     }

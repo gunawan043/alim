@@ -2,6 +2,20 @@
 @section('title') Nilai Sumatif @endsection
 
 @section('content')
+    @php
+        // Tampilan angka buku nilai mengikuti pembulatan sekolah.
+        // Presisi 2 desimal; nol desimal yang tidak perlu dibuang.
+        $nilaiRounding = $nilaiRounding ?? \App\Support\NilaiRounding::NEAREST;
+        $fmtBuku = fn ($value, string $empty = '—') => \App\Support\NilaiRounding::formatTrimmed(
+            $value !== null ? (float) $value : null,
+            $nilaiRounding,
+            2,
+            $empty,
+        );
+        $fmtBukuInput = fn ($value) => $value !== null && $value !== ''
+            ? \App\Support\NilaiRounding::formatTrimmed((float) $value, \App\Support\NilaiRounding::DECIMAL, 2, '')
+            : '';
+    @endphp
     @component('components.breadcrumb')
         @slot('li_1') Akademik @endslot
         @slot('li_2') Buku Admin Guru @endslot
@@ -244,60 +258,60 @@
                                                 $s6Val = $n?->s6 ?? ($fmtS6?->nr_final !== null ? (float) $fmtS6->nr_final : null);
                                             @endphp
                                             <td class="text-center" style="font-style:italic;" title="S6 otomatis = rata-rata Penilaian Asesmen Formatif">
-                                                <span id="s6-{{ $s->student_id }}">{{ $s6Val !== null ? number_format($s6Val, 1) : '—' }}</span>
+                                                <span id="s6-{{ $s->student_id }}">{{ $fmtBuku($s6Val) }}</span>
                                             </td>
                                         @else
                                         <td>
                                             <input type="number" name="sumatif[{{ $s->student_id }}][sh][{{ $col['id'] }}]"
-                                                   value="{{ $shVals[$col['id']] ?? '' }}"
+                                                   value="{{ $fmtBukuInput($shVals[$col['id']] ?? null) }}"
                                                    min="0" max="100" placeholder="---"
                                                    style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;">
                                         </td>
                                         @endif
                                     @endforeach
                                     <td class="bg-light text-center" style="font-style:italic;color:#6c757d;">
-                                        <span id="rs-{{ $s->student_id }}" data-student="{{ $s->student_id }}">{{ $n->rs ?? '-' }}</span>
+                                        <span id="rs-{{ $s->student_id }}" data-student="{{ $s->student_id }}">{{ $fmtBuku($n?->rs, '-') }}</span>
                                     </td>
-                                    <td><input type="number" name="sumatif[{{ $s->student_id }}][sts_murni]" value="{{ $n->sts_murni ?? '' }}" min="0" max="100" placeholder="---" class="murni-sts" title="Nilai hasil ujian STS (tanpa elemen lain)" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
+                                    <td><input type="number" name="sumatif[{{ $s->student_id }}][sts_murni]" value="{{ $fmtBukuInput($n?->sts_murni) }}" min="0" max="100" placeholder="---" class="murni-sts" title="Nilai hasil ujian STS (tanpa elemen lain)" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     @if($stsColumns === [])
-                                        <td><input type="number" name="sumatif[{{ $s->student_id }}][sts]" value="{{ $n->sts ?? '' }}" min="0" max="100" placeholder="---" class="input-sts" @if(! ($murniOptional ?? false) && ($n->sts_murni ?? null) === null) readonly @endif title="{{ ($murniOptional ?? false) ? '' : 'Wajib isi Nilai Murni STS terlebih dahulu' }}" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
+                                        <td><input type="number" name="sumatif[{{ $s->student_id }}][sts]" value="{{ $fmtBukuInput($n?->sts) }}" min="0" max="100" placeholder="---" class="input-sts" @if(! ($murniOptional ?? false) && ($n->sts_murni ?? null) === null) readonly @endif title="{{ ($murniOptional ?? false) ? '' : 'Wajib isi Nilai Murni STS terlebih dahulu' }}" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     @else
                                         @php $stsVals = $stsComponentMap[$s->student_id] ?? []; @endphp
                                         @foreach($stsColumns as $col)
                                             <td><input type="number" name="sumatif[{{ $s->student_id }}][sts_components][{{ $col['id'] }}]"
-                                                       value="{{ $stsVals[$col['id']] ?? '' }}" min="0" max="100" placeholder="---"
+                                                       value="{{ $fmtBukuInput($stsVals[$col['id']] ?? null) }}" min="0" max="100" placeholder="---"
                                                        class="komponen-input komponen-sts" data-jenis="sts" data-student="{{ $s->student_id }}"
                                                        @if(! ($murniOptional ?? false) && ($n->sts_murni ?? null) === null) readonly @endif
                                                        title="{{ ($murniOptional ?? false) ? '' : 'Wajib isi Nilai Murni STS terlebih dahulu' }}"
                                                        style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                         @endforeach
                                         <td class="bg-light text-center" style="font-weight:600;color:#0d6efd;">
-                                            <span id="sts-final-{{ $s->student_id }}">{{ $n->sts ?? '—' }}</span>
+                                            <span id="sts-final-{{ $s->student_id }}">{{ $fmtBuku($n?->sts, '—') }}</span>
                                         </td>
                                     @endif
-                                    <td><input type="number" name="sumatif[{{ $s->student_id }}][sas_murni]" value="{{ $n->sas_murni ?? '' }}" min="0" max="100" placeholder="---" class="murni-sas" title="Nilai hasil ujian SAS (tanpa elemen lain)" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
+                                    <td><input type="number" name="sumatif[{{ $s->student_id }}][sas_murni]" value="{{ $fmtBukuInput($n?->sas_murni) }}" min="0" max="100" placeholder="---" class="murni-sas" title="Nilai hasil ujian SAS (tanpa elemen lain)" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     @if($sasColumns === [])
-                                        <td><input type="number" name="sumatif[{{ $s->student_id }}][sas]" value="{{ $n->sas ?? '' }}" min="0" max="100" placeholder="---" class="input-sas" @if(! ($murniOptional ?? false) && ($n->sas_murni ?? null) === null) readonly @endif title="{{ ($murniOptional ?? false) ? '' : 'Wajib isi Nilai Murni SAS terlebih dahulu' }}" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
+                                        <td><input type="number" name="sumatif[{{ $s->student_id }}][sas]" value="{{ $fmtBukuInput($n?->sas) }}" min="0" max="100" placeholder="---" class="input-sas" @if(! ($murniOptional ?? false) && ($n->sas_murni ?? null) === null) readonly @endif title="{{ ($murniOptional ?? false) ? '' : 'Wajib isi Nilai Murni SAS terlebih dahulu' }}" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     @else
                                         @php $sasVals = $sasComponentMap[$s->student_id] ?? []; @endphp
                                         @foreach($sasColumns as $col)
                                             <td><input type="number" name="sumatif[{{ $s->student_id }}][sas_components][{{ $col['id'] }}]"
-                                                       value="{{ $sasVals[$col['id']] ?? '' }}" min="0" max="100" placeholder="---"
+                                                       value="{{ $fmtBukuInput($sasVals[$col['id']] ?? null) }}" min="0" max="100" placeholder="---"
                                                        class="komponen-input komponen-sas" data-jenis="sas" data-student="{{ $s->student_id }}"
                                                        @if(! ($murniOptional ?? false) && ($n->sas_murni ?? null) === null) readonly @endif
                                                        title="{{ ($murniOptional ?? false) ? '' : 'Wajib isi Nilai Murni SAS terlebih dahulu' }}"
                                                        style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                         @endforeach
                                         <td class="bg-light text-center" style="font-weight:600;color:#0d6efd;">
-                                            <span id="sas-final-{{ $s->student_id }}">{{ $n->sas ?? '—' }}</span>
+                                            <span id="sas-final-{{ $s->student_id }}">{{ $fmtBuku($n?->sas, '—') }}</span>
                                         </td>
                                     @endif
                                     <td class="bg-light text-center" style="font-style:italic;color:#6c757d;">
                                         {{-- RSA bisa diisi manual; kosong = otomatis (rata-rata STS & SAS). --}}
                                         <input type="number" id="rsa-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
                                                name="sumatif[{{ $s->student_id }}][rsa]"
-                                               value="{{ $n?->rsa_manual ? rtrim(rtrim(number_format((float) $n->rsa, 2, '.', ''), '0'), '.') : '' }}"
-                                               placeholder="{{ $n?->rsa !== null ? number_format((float) $n->rsa, 1) : '---' }}"
+                                               value="{{ $n?->rsa_manual ? $fmtBukuInput($n->rsa) : '' }}"
+                                               placeholder="{{ $fmtBuku($n?->rsa, '---') }}"
                                                min="0" max="100" step="0.01"
                                                class="rsa-input"
                                                title="RSA manual — kosongkan untuk kembali otomatis (rata-rata STS &amp; SAS)"
@@ -307,16 +321,16 @@
                                         {{-- NR Murni bisa diisi manual; kosong = otomatis (rata-rata RS & RSA). --}}
                                         <input type="number" id="nrm-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
                                                name="sumatif[{{ $s->student_id }}][nr_murni]"
-                                               value="{{ $n?->nr_murni_manual ? rtrim(rtrim(number_format((float) $n->nr_murni, 2, '.', ''), '0'), '.') : '' }}"
-                                               placeholder="{{ $n?->nr_murni !== null ? number_format((float) $n->nr_murni, 1) : '---' }}"
+                                               value="{{ $n?->nr_murni_manual ? $fmtBukuInput($n->nr_murni) : '' }}"
+                                               placeholder="{{ $fmtBuku($n?->nr_murni, '---') }}"
                                                min="0" max="100" step="0.01"
                                                class="rsa-input"
                                                title="NR Murni manual — kosongkan untuk kembali otomatis (rata-rata RS &amp; RSA)"
                                                style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:600;">
                                     </td>
-                                    <td><input type="number" name="sumatif[{{ $s->student_id }}][raport_sts]" value="{{ $n->raport_sts ?? '' }}" min="0" max="100" placeholder="---" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
+                                    <td><input type="number" name="sumatif[{{ $s->student_id }}][raport_sts]" value="{{ $fmtBukuInput($n?->raport_sts) }}" min="0" max="100" placeholder="---" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     <td class="bg-light text-center fw-bold" style="font-style:italic;color:#0d6efd;">
-                                        <span id="nrf-{{ $s->student_id }}">{{ $n->nr_final ?? '-' }}</span>
+                                        <span id="nrf-{{ $s->student_id }}">{{ $fmtBuku($n?->nr_final, '-') }}</span>
                                     </td>
                                     <td><input type="text" name="sumatif[{{ $s->student_id }}][ket]" value="{{ $n->ket ?? '' }}" placeholder="---" style="width:100%;text-align:left;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                 </tr>
@@ -587,21 +601,37 @@
     }
 
     // ─── Per-row computed cells (auto fields) — update via stable IDs ────
+    var NILAI_ROUNDING = @json($nilaiRounding ?? 'nearest');
+
+    function fmtBuku(value, empty) {
+        if (value === null || value === undefined || value === '' || isNaN(Number(value))) {
+            return empty || '—';
+        }
+        var n = Number(value);
+        if (NILAI_ROUNDING === 'nearest') return String(Math.round(n));
+        if (NILAI_ROUNDING === 'up') return String(Math.ceil(n));
+        let text = n.toFixed(2);
+        if (text.indexOf('.') !== -1) {
+            text = text.replace(/0+$/, '').replace(/\.$/, '');
+        }
+        return text;
+    }
+
     function updateRowCells(studentId, data) {
         const set = (prefix, val) => {
             const el = document.getElementById(prefix + studentId);
-            if (el) el.textContent = (val !== null && val !== undefined) ? val : '-';
+            if (el) el.textContent = fmtBuku(val, '-');
         };
         // Sel yang kini berupa input manual (RSA, NR Murni): jangan timpa
         // isian guru, cukup perbarui angka otomatis pada placeholder.
         const setPlaceholder = (prefix, val) => {
             const el = document.getElementById(prefix + studentId);
             if (!el) return;
-            const text = (val !== null && val !== undefined) ? Number(val).toFixed(1) : '---';
+            const text = fmtBuku(val, '---');
             if (el.tagName === 'INPUT') {
                 el.placeholder = text;
             } else {
-                el.textContent = (val !== null && val !== undefined) ? val : '-';
+                el.textContent = fmtBuku(val, '-');
             }
         };
         if (data.rs !== undefined)        set('rs-', data.rs);
@@ -1031,7 +1061,7 @@ document.addEventListener('input', function (event) {
 
     const output = document.getElementById(jenis + '-final-' + studentId);
     if (output) {
-        output.textContent = count > 0 ? String(parseFloat((sum / count).toFixed(2))) : '—';
+        output.textContent = count > 0 ? fmtBuku(sum / count) : '—';
     }
 });
 

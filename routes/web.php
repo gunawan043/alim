@@ -997,6 +997,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                     Route::post('/{studyGroupId}/presensi', [NilaiKelasController::class, 'presensiStore'])->name('presensi.store')->middleware('period.book');
                     Route::post('/{studyGroupId}/sts/kolom', [NilaiKelasController::class, 'stsColumns'])->name('sts.kolom')->middleware('period.book');
                     Route::post('/{studyGroupId}/sts/komponen', [NilaiKelasController::class, 'stsKomponen'])->name('sts.komponen')->middleware('period.book');
+                    Route::post('/{studyGroupId}/leger/pengaturan', [NilaiKelasController::class, 'legerSettings'])->name('leger.pengaturan')->middleware('period.book');
                     Route::get('/{studyGroupId}/leger/cetak', [NilaiKelasController::class, 'legerCetak'])->name('leger.cetak');
                     Route::get('/{studyGroupId}/leger/download', [NilaiKelasController::class, 'legerDownload'])->name('leger.download');
                     Route::get('/{studyGroupId}/rapor', [NilaiKelasController::class, 'rapor'])->name('rapor');

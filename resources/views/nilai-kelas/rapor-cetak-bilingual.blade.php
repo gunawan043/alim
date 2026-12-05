@@ -452,7 +452,7 @@
             width: 42%;
         }
         .place-gap {
-            width: 6mm;
+            width: 70mm;
         }
         .place-grid {
             border-collapse: collapse;
@@ -871,7 +871,7 @@
                                     <tr>
                                         <td class="place-label">{{ $li('diberikan_di') }}</td>
                                         <td class="place-sep">:</td>
-                                        <td class="place-value">{{ $printCity }}</td>
+                                        <td class="place-value"><b>{{ $printCity }}</b></td>
                                     </tr>
                                     <tr>
                                         <td class="place-label">{{ $li('tanggal') }}</td>
@@ -889,22 +889,22 @@
                             <td class="place-ar">
                                 <table class="place-grid place-grid-ar" dir="rtl">
                                     <tr>
-                                        <td class="place-label-ar">{!! $ar($la('diberikan_di')) !!}</td>
+                                        <td class="place-value-ar"><b>{!! $ar($printCity) !!}</b></td>
                                         <td class="place-sep-ar">:</td>
-                                        <td class="place-value-ar">{!! $ar($printCity) !!}</td>
+                                        <td class="place-label-ar">{!! $ar($la('diberikan_di')) !!}</td>
                                     </tr>
                                     <tr>
-                                        <td class="place-label-ar">{!! $ar($la('tanggal')) !!}</td>
+                                        <td class="place-value-ar"><strong>{!! $arRapat($printDateArMasehi) !!}</strong></td>
                                         <td class="place-sep-ar">:</td>
                                         {{-- Tanggal Arab memuat beberapa potongan hasil
                                              shaping; NBSP menahan agar angka tidak
                                              terlempar ke baris sendiri. --}}
-                                        <td class="place-value-ar"><strong>{!! $arRapat($printDateArMasehi) !!}</strong></td>
+                                        <td class="place-label-ar">{!! $ar($la('tanggal')) !!}</td>
                                     </tr>
                                     <tr>
-                                        <td class="place-label-ar"></td>
-                                        <td class="place-sep-ar"></td>
                                         <td class="place-value-ar"><strong>{!! $arRapat($hijriDate) !!}</strong></td>
+                                        <td class="place-sep-ar"></td>
+                                        <td class="place-label-ar"></td>
                                     </tr>
                                 </table>
                             </td>

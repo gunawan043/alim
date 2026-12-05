@@ -1363,6 +1363,11 @@ class SumatifHarianDinamisTest extends TestCase
     {
         $this->actingAs($this->teacher);
 
+        // Sesuai aturan akses: KKTP/Bobot hanya untuk TU/Waka/KSP.
+        DB::table('gtk_employments')
+            ->where('user_id', $this->teacher->id)
+            ->update(['jabatan' => 'KEPALA TATA USAHA']);
+
         // Persis seperti autosave front-end tab leger saat KKTP diubah
         // (tanpa leger_sts — tabel leger kini baca-saja).
         $res = $this->withHeaders(['Accept' => 'application/json'])->post(

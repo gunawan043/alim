@@ -197,6 +197,20 @@
                 $avgVal = $legerAggMap[$sid] ?? null;
                 $rankVal = $rankMap[$sid] ?? null;
                 $pres = $presensiMap[$sid] ?? null;
+                $nilaiRounding = $nilaiRounding ?? \App\Support\NilaiRounding::NEAREST;
+                $nilaiDecimals = $nilaiDecimals ?? 1;
+                $fmt = fn ($value, string $empty = '—') => \App\Support\NilaiRounding::formatTrimmed(
+                    $value !== null ? (float) $value : null,
+                    $nilaiRounding,
+                    $nilaiDecimals,
+                    $empty,
+                );
+                $fmtJumlah = fn ($value, string $empty = '—') => \App\Support\NilaiRounding::formatTrimmed(
+                    $value !== null ? (float) $value : null,
+                    \App\Support\NilaiRounding::DECIMAL,
+                    $nilaiDecimals,
+                    $empty,
+                );
                 $jumlahSts = 0; $countMapel = 0;
                 foreach ($subjectMap as $subject) {
                     $book = $bookMap[$subject->id] ?? null;
@@ -221,20 +235,20 @@
                     @endphp
                     @foreach($cols as $col)
                         @php $compVal = $compVals[$col['id']] ?? null; @endphp
-                        <td class="comp">{{ $compVal !== null ? number_format((float) $compVal, 0) : '—' }}</td>
+                        <td class="comp">{{ $fmt($compVal, '—') }}</td>
                     @endforeach
                     @if($stsVal !== null)
-                        <td class="{{ $stsVal < $kkm ? 'below' : '' }}">{{ number_format($stsVal, 0) }}</td>
+                        <td class="{{ $stsVal < $kkm ? 'below' : '' }}">{{ $fmt($stsVal, '—') }}</td>
                     @else
                         <td class="empty">—</td>
                     @endif
                 @endforeach
                 <td class="aggregate">{{ $jumlahJuzMap[$sid] ?? 0 }}</td>
-                <td class="aggregate">{{ $jumlahSts > 0 ? number_format($jumlahSts, 1) : '—' }}</td>
+                <td class="aggregate">{{ $fmtJumlah($jumlahSts > 0 ? $jumlahSts : null) }}</td>
                 @if($isSas)
-                    <td class="aggregate">{{ isset($legerJumlahMap[$sid]) ? number_format($legerJumlahMap[$sid], 1) : '—' }}</td>
+                    <td class="aggregate">{{ $fmtJumlah($legerJumlahMap[$sid] ?? null) }}</td>
                 @endif
-                <td class="aggregate">{{ $avgVal !== null ? number_format($avgVal, 1) : '—' }}</td>
+                <td class="aggregate">{{ $fmt($avgVal) }}</td>
                 <td class="aggregate">{{ $rankVal ?? '—' }}</td>
                 <td class="predikat">{{ $predikat }}</td>
                 <td class="sub">{{ $pres['s'] ?? '—' }}</td>
