@@ -6,6 +6,7 @@ use App\Support\TransaksiKunci;
 
 use App\Models\AcademicYear;
 use App\Models\AuditLog;
+use App\Models\TeacherAdminBook;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -31,6 +32,78 @@ class AcademicPeriodService
     public function activeAcademicYearId(): ?string
     {
         return AcademicYear::where('is_active', true)->value('id');
+    }
+
+    public function activeAcademicYear(): ?AcademicYear
+    {
+        return AcademicYear::where('is_active', true)->first();
+    }
+
+    /**
+     * Semester yang sedang berjalan. Satu TA = satu semester.
+     */
+    public function activeSemester(): string
+    {
+        $semester = AcademicYear::where('is_active', true)->value('semester');
+
+        return in_array($semester, ['ganjil', 'genap'], true) ? $semester : 'ganjil';
+    }
+
+    /**
+     * Semester efektif untuk sebuah TA.
+     *
+     * Semester adalah atribut TA, bukan pilihan bebas. Permintaan semester
+     * yang berbeda dari TA-nya diabaikan agar tidak ada kombinasi
+     * "TA ganjil + semester genap".
+     */
+    public function semesterFor(?AcademicYear $academicYear, ?string $requested = null): string
+    {
+        $allowed = ['ganjil', 'genap'];
+        $requested = in_array($requested, $allowed, true) ? $requested : null;
+
+        $fromYear = $academicYear && in_array($academicYear->semester, $allowed, true)
+            ? $academicYear->semester
+            : null;
+
+        if ($requested && (! $fromYear || $requested === $fromYear)) {
+            return $requested;
+        }
+
+        return $fromYear ?? $this->activeSemester();
+    }
+
+    public function semesterForId(?string $academicYearId, ?string $requested = null): string
+    {
+        return $this->semesterFor(
+            $academicYearId ? AcademicYear::find($academicYearId) : null,
+            $requested,
+        );
+    }
+
+    /**
+     * Gerbang tulis buku nilai: TA harus aktif dan semester buku harus
+     * semester yang sedang berjalan.
+     */
+    public function assertBookWritable(TeacherAdminBook $book, string $context = 'Buku nilai'): void
+    {
+        $this->assertWritable($book->academic_year_id, $context);
+
+        $activeYear = $this->activeAcademicYear();
+
+        if (! $activeYear || (string) $book->academic_year_id !== (string) $activeYear->id) {
+            return;
+        }
+
+        $activeSemester = $this->activeSemester();
+
+        if ((string) $book->semester !== $activeSemester) {
+            abort(
+                403,
+                $context.' semester '.ucfirst((string) $book->semester)
+                .' bukan periode aktif (semester '.ucfirst($activeSemester).'). '
+                .'Buku ini hanya dapat dibaca.'
+            );
+        }
     }
 
     public function isLocked(?string $academicYearId): bool

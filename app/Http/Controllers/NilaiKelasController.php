@@ -2828,28 +2828,11 @@ class NilaiKelasController extends Controller
      */
     private function resolveSelectedSemester(?Request $request, ?string $academicYearId): string
     {
-        $allowed = ['ganjil', 'genap'];
-        $requested = $request && in_array($request->input('semester'), $allowed, true)
+        $requested = $request && in_array($request->input('semester'), ['ganjil', 'genap'], true)
             ? (string) $request->input('semester')
             : null;
 
-        $fromYear = $academicYearId
-            ? AcademicYear::whereKey($academicYearId)->value('semester')
-            : null;
-
-        $fromYear = in_array($fromYear, $allowed, true) ? $fromYear : null;
-
-        if ($requested && (! $fromYear || $requested === $fromYear)) {
-            return $requested;
-        }
-
-        if ($fromYear) {
-            return $fromYear;
-        }
-
-        $active = AcademicYear::where('is_active', true)->value('semester');
-
-        return in_array($active, $allowed, true) ? $active : 'ganjil';
+        return app(AcademicPeriodService::class)->semesterForId($academicYearId, $requested);
     }
 
     /**
@@ -2867,9 +2850,10 @@ class NilaiKelasController extends Controller
         // berjalan. Dulu membuka leger semester genap pada TA ganjil
         // menyalin buku ganjil menjadi buku genap; baris itu lalu
         // "muncul kembali" di Buku Nilai Saya setiap kali halaman dibuka.
+        $periods = app(AcademicPeriodService::class);
         $academicYear = AcademicYear::find($ayId);
-        $activeYear = AcademicYear::where('is_active', true)->first();
-        $activeSemester = $activeYear?->semester ?: 'ganjil';
+        $activeYear = $periods->activeAcademicYear();
+        $activeSemester = $periods->activeSemester();
 
         if (! $academicYear
             || ! $activeYear

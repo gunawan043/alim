@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Bahasa;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\TeacherAdminBook;
+use App\Services\AcademicPeriodService;
 use Illuminate\Http\Request;
 
 /**
@@ -22,7 +23,10 @@ class BahasaStandardController extends Controller
         $academicYear = AcademicYear::query()->where('is_active', true)->first()
             ?? AcademicYear::query()->orderByDesc('start_date')->first();
 
-        $semester = $request->input('semester', $academicYear?->semester === 'genap' ? 'genap' : 'ganjil');
+        $semester = app(AcademicPeriodService::class)->semesterFor(
+            $academicYear,
+            $request->filled('semester') ? (string) $request->input('semester') : null,
+        );
 
         $books = TeacherAdminBook::query()
             ->with(['subject:id,name,code', 'studyGroup:id,name', 'kktp'])

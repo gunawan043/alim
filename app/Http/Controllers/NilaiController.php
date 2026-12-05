@@ -157,16 +157,15 @@ class NilaiController extends Controller
         $isArchiveAy = $selectedAcademicYearId && $activeAcademicYearId
             && (string) $selectedAcademicYearId !== (string) $activeAcademicYearId;
 
-        // Semester mengikuti SK pembagian tugas yang berlaku, bukan kolom
-        // academic_years.semester (kolom itu hanya menyimpan satu semester
-        // untuk sepasang tahun ajaran, sehingga buku ganjil/genap tertukar).
+        // Semester mengikuti TA yang dipilih. SK dipakai sebagai peringatan
+        // periode, bukan untuk mencampur semester di luar TA tersebut.
         $period = app(DecreePeriodService::class)->resolve($schoolId, $selectedAcademicYearId);
+        $selectedAyModel = $academicYears->firstWhere('id', $selectedAcademicYearId);
 
-        // Permintaan eksplisit dari admin tetap dihormati (mis. membuka arsip
-        // semester lalu), tetapi tanpa pilihan itu SK yang menentukan.
-        $selectedSemester = $request->filled('semester')
-            ? $request->semester
-            : $period['semester'];
+        $selectedSemester = app(AcademicPeriodService::class)->semesterFor(
+            $selectedAyModel,
+            $request->filled('semester') ? (string) $request->input('semester') : (string) $period['semester'],
+        );
         $decreePeriod = $period;
 
         // Rombel = sumber daftar kelas. Buku Admin Guru hanya dipakai untuk
@@ -191,11 +190,12 @@ class NilaiController extends Controller
 
             if ($fallbackAyId) {
                 $selectedAcademicYearId = $fallbackAyId;
-                // Tahun ajaran berubah → semester ditinjau ulang dari SK.
+                // Tahun ajaran berubah → semester mengikuti TA baru.
                 $decreePeriod = app(DecreePeriodService::class)->resolve($schoolId, $selectedAcademicYearId);
-                $selectedSemester = $request->filled('semester')
-                    ? $request->semester
-                    : $decreePeriod['semester'];
+                $selectedSemester = app(AcademicPeriodService::class)->semesterFor(
+                    $academicYears->firstWhere('id', $selectedAcademicYearId),
+                    $request->filled('semester') ? (string) $request->input('semester') : (string) $decreePeriod['semester'],
+                );
                 $isArchiveAy = $activeAcademicYearId
                     && (string) $selectedAcademicYearId !== (string) $activeAcademicYearId;
                 $rombelFallback = true;

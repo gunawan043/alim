@@ -257,6 +257,25 @@ class BukuNilaiKonsolidasiTest extends TestCase
         $this->assertTrue((bool) $genapBook->fresh()->is_active, 'Buku tidak boleh dihapus/dinonaktifkan oleh middleware.');
     }
 
+    public function test_middleware_periode_memblokir_tulis_lewat_admin_book_id(): void
+    {
+        $genapBook = TeacherAdminBook::create([
+            'teacher_id' => $this->guruA->id,
+            'subject_id' => $this->subject->id,
+            'study_group_id' => $this->studyGroup->id,
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'genap',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->kurikulum)
+            ->post("/{$this->kurikulum->id}/schools/nilai-kelas/{$this->studyGroup->id}/rapor/pengaturan", [
+                'admin_book_id' => $genapBook->id,
+            ])
+            ->assertStatus(403);
+    }
+
     public function test_catatan_rapor_hanya_wali_atau_kurikulum(): void
     {
         $studentId = (string) Str::uuid();

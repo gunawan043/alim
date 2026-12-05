@@ -120,11 +120,32 @@ Sudah diperbaiki: hanya buku yang semesternya sesuai TA yang dipulihkan/diaktifk
 
 ### Konsistensi periode
 
+- `app/Services/AcademicPeriodService.php`
+  - menjadi satu sumber aturan semester: `activeSemester()`, `semesterFor()`, `assertBookWritable()`,
+  - semester selalu mengikuti TA; permintaan semester yang berbeda diabaikan.
 - `app/Http/Controllers/NilaiKelasController.php`
-  - semester selalu diturunkan dari TA yang dipilih; kombinasi TA ganjil + semester genap diabaikan,
+  - memakai service periode yang sama,
   - penyalinan buku hanya untuk TA + semester aktif.
+- `app/Http/Controllers/NilaiController.php`
+  - semester halaman Data Nilai mengikuti TA yang dipilih; SK tetap menjadi peringatan.
+- `app/Http/Controllers/NilaiGuruController.php`
+  - daftar dan arsip memakai service periode yang sama.
+- `app/Http/Controllers/Kurikulum/RealisasiPembelajaranController.php`
+  - jurnal memakai semester dari TA, bukan kombinasi bebas.
+- `app/Http/Controllers/Bahasa/BahasaStandardController.php`
+  - standar bahasa memakai semester dari TA.
+- `app/Http/Controllers/Bahasa/BahasaAcademicController.php`
+  - analisis bahasa memakai semester dari TA.
 - `app/Services/RaporSubjectOrderService.php`
   - peringatan “mapel tanpa Peta” memfilter semester.
+
+### Guard tulis semua modul nilai
+
+- `app/Http/Middleware/EnsureBookPeriodWritable.php`
+  - membaca `adminBookId` dari route **atau** `admin_book_id` dari body,
+  - memakai `AcademicPeriodService::assertBookWritable()`.
+- `routes/web.php`
+  - route tulis `nilai` dan `nilai-kelas` (simpan nilai, kolom, komponen, rapor, publish) dibungkus `period.book`.
 - `app/Console/Commands/MergeBookContexts.php`
   - tidak mengaktifkan kembali buku semester yang tidak sesuai TA.
 

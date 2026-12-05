@@ -7,6 +7,7 @@ use App\Models\AcademicYear;
 use App\Models\NilaiSumatif;
 use App\Models\StudyGroup;
 use App\Models\TeacherAdminBook;
+use App\Services\AcademicPeriodService;
 use App\Services\BahasaAccess;
 use App\Services\BahasaFilterService;
 use Illuminate\Http\Request;
@@ -59,7 +60,10 @@ class BahasaAcademicController extends Controller
         $schoolId = $this->filters->schoolId($request);
         $academicYear = AcademicYear::query()->where('is_active', true)->first()
             ?? AcademicYear::query()->orderByDesc('start_date')->first();
-        $semester = $request->input('semester', $academicYear?->semester === 'genap' ? 'genap' : 'ganjil');
+        $semester = app(AcademicPeriodService::class)->semesterFor(
+            $academicYear,
+            $request->filled('semester') ? (string) $request->input('semester') : null,
+        );
         $language = in_array($request->input('language'), ['arab', 'inggris'], true)
             ? $request->input('language')
             : 'arab';

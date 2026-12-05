@@ -5,9 +5,7 @@ namespace App\Services;
 use App\Models\AcademicYear;
 use App\Models\TeacherAdminBook;
 use App\Models\User;
-use Illuminate\Support\Collection;
-
-/**
+use Illuminate\Support\Collection;/**
  * Buku nilai milik guru rumpun yang dikoordinasikan seorang koordinator.
  *
  * Dipisah dari Menu Guru (yang selalu lingkup pribadi) agar buku nilai
@@ -70,7 +68,7 @@ class CoordinatorGradebookService
         }
 
         $academicYearId ??= AcademicYear::where('is_active', true)->value('id');
-        $semester ??= AcademicYear::whereKey($academicYearId)->value('semester');
+        $semester ??= app(AcademicPeriodService::class)->semesterForId($academicYearId);
 
         return TeacherAdminBook::query()
             ->with(['subject:id,name', 'studyGroup:id,name', 'teacher:id,name'])

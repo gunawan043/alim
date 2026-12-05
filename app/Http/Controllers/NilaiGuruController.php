@@ -25,6 +25,7 @@ use App\Models\TahfidzGroupAttendance;
 use App\Models\TeacherAdminBook;
 use App\Models\TeachingAssignment;
 use App\Models\TujuanPembelajaran;
+use App\Services\AcademicPeriodService;
 use App\Services\CoordinatorGradebookService;
 use App\Services\GuardianGradeColumnService;
 use App\Services\NilaiBookBackupService;
@@ -66,10 +67,9 @@ class NilaiGuruController extends Controller
         // Periode aktif = tahun ajaran aktif + semester aktif. Tahun ajaran
         // saja tidak cukup: satu TA bisa punya buku ganjil dan genap, dan
         // hanya semester yang sedang berjalan yang boleh muncul di menu.
-        $activeYear = AcademicYear::where('is_active', true)->first();
-        $activeSemester = $activeYear
-            ? (in_array($activeYear->semester, ['ganjil', 'genap'], true) ? $activeYear->semester : 'ganjil')
-            : null;
+        $periods = app(AcademicPeriodService::class);
+        $activeYear = $periods->activeAcademicYear();
+        $activeSemester = $activeYear ? $periods->activeSemester() : null;
 
         $baseQuery = $this->applyTeacherBookScope(
             TeacherAdminBook::with(['subject', 'studyGroup', 'studyGroup.gradeLevel'])
@@ -115,7 +115,7 @@ class NilaiGuruController extends Controller
      */
     private function lampauBooks(string $teacherId, ?string $schoolId)
     {
-        $activeYear = AcademicYear::where('is_active', true)->first();
+        $activeYear = app(AcademicPeriodService::class)->activeAcademicYear();
 
         if (! $activeYear) {
             return collect();
@@ -240,7 +240,7 @@ class NilaiGuruController extends Controller
 
         // Auto-redirect to first book if no valid book selected
         if ($adminBookId === 'none' || ! is_string($adminBookId)) {
-            $activeSemester = AcademicYear::where('is_active', true)->value('semester');
+            $activeSemester = app(AcademicPeriodService::class)->activeSemester();
 
             $firstBook = $this->dedupeBooks(
                 $this->applyTeacherBookScope(

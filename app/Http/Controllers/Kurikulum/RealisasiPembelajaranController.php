@@ -9,6 +9,7 @@ use App\Models\AlurTujuanPembelajaran;
 use App\Models\NilaiFormatif;
 use App\Models\NilaiSumatif;
 use App\Models\TeacherAdminBook;
+use App\Services\AcademicPeriodService;
 use App\Services\KurikulumAccess;
 use Illuminate\Http\Request;
 
@@ -55,10 +56,10 @@ class RealisasiPembelajaranController extends Controller
         $academicYearId = $request->input('academic_year_id', $activeAy?->id);
         $academicYear = $academicYears->firstWhere('id', $academicYearId);
 
-        $semester = $request->input('semester', $academicYear?->semester === 'genap' ? 'genap' : 'ganjil');
-        if (! in_array($semester, ['ganjil', 'genap'], true)) {
-            $semester = 'ganjil';
-        }
+        $semester = app(AcademicPeriodService::class)->semesterFor(
+            $academicYear,
+            $request->filled('semester') ? (string) $request->input('semester') : null,
+        );
 
         // Buku administrasi guru (KBM) — dasar jurnal & asesmen.
         $books = TeacherAdminBook::with([

@@ -982,35 +982,35 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::prefix('nilai')->name('nilai.')->group(function () {
                     Route::get('/', [NilaiController::class, 'index'])->name('index');
                     Route::get('/{adminBookId}/sts', [NilaiController::class, 'sts'])->name('sts');
-                    Route::post('/{adminBookId}/sts', [NilaiController::class, 'storeSts'])->name('sts.store');
+                    Route::post('/{adminBookId}/sts', [NilaiController::class, 'storeSts'])->name('sts.store')->middleware('period.book');
                     Route::get('/{adminBookId}/sas', [NilaiController::class, 'sas'])->name('sas');
-                    Route::post('/{adminBookId}/sas', [NilaiController::class, 'storeSas'])->name('sas.store');
-                    Route::post('/{adminBookId}/kunci', [NilaiController::class, 'lockBook'])->name('kunci');
-                    Route::post('/{adminBookId}/buka-kunci', [NilaiController::class, 'unlockBook'])->name('buka-kunci');
+                    Route::post('/{adminBookId}/sas', [NilaiController::class, 'storeSas'])->name('sas.store')->middleware('period.book');
+                    Route::post('/{adminBookId}/kunci', [NilaiController::class, 'lockBook'])->name('kunci')->middleware('period.book');
+                    Route::post('/{adminBookId}/buka-kunci', [NilaiController::class, 'unlockBook'])->name('buka-kunci')->middleware('period.book');
                 });
 
                 // ── NILAI KELAS — untuk Admin TU / Waka / Wali Kelas / Kepsek
                 Route::prefix('nilai-kelas')->name('nilai-kelas.')->group(function () {
                     Route::get('/', [NilaiKelasController::class, 'index'])->name('index');
                     Route::get('/{studyGroupId}/sts', [NilaiKelasController::class, 'sts'])->name('sts');
-                    Route::post('/{studyGroupId}/sts', [NilaiKelasController::class, 'stsStore'])->name('sts.store');
-                    Route::post('/{studyGroupId}/presensi', [NilaiKelasController::class, 'presensiStore'])->name('presensi.store');
-                    Route::post('/{studyGroupId}/sts/kolom', [NilaiKelasController::class, 'stsColumns'])->name('sts.kolom');
-                    Route::post('/{studyGroupId}/sts/komponen', [NilaiKelasController::class, 'stsKomponen'])->name('sts.komponen');
+                    Route::post('/{studyGroupId}/sts', [NilaiKelasController::class, 'stsStore'])->name('sts.store')->middleware('period.book');
+                    Route::post('/{studyGroupId}/presensi', [NilaiKelasController::class, 'presensiStore'])->name('presensi.store')->middleware('period.book');
+                    Route::post('/{studyGroupId}/sts/kolom', [NilaiKelasController::class, 'stsColumns'])->name('sts.kolom')->middleware('period.book');
+                    Route::post('/{studyGroupId}/sts/komponen', [NilaiKelasController::class, 'stsKomponen'])->name('sts.komponen')->middleware('period.book');
                     Route::get('/{studyGroupId}/leger/cetak', [NilaiKelasController::class, 'legerCetak'])->name('leger.cetak');
                     Route::get('/{studyGroupId}/leger/download', [NilaiKelasController::class, 'legerDownload'])->name('leger.download');
                     Route::get('/{studyGroupId}/rapor', [NilaiKelasController::class, 'rapor'])->name('rapor');
-                    Route::post('/{studyGroupId}/rapor/pengaturan', [NilaiKelasController::class, 'raporSettings'])->name('rapor.pengaturan');
-                    Route::post('/{studyGroupId}/rapor/layout', [NilaiKelasController::class, 'raporLayoutSettings'])->name('rapor.layout');
-                    Route::post('/{studyGroupId}/rapor/media', [NilaiKelasController::class, 'raporMediaSettings'])->name('rapor.media');
-                    Route::post('/{studyGroupId}/rapor/mapel', [NilaiKelasController::class, 'raporSubjectSettings'])->name('rapor.subjects');
-                    Route::post('/{studyGroupId}/rapor/ttd-wali', [NilaiKelasController::class, 'raporWaliTtd'])->name('rapor.wali-ttd');
-                    Route::post('/{studyGroupId}/rapor/{studentId}/catatan', [NilaiKelasController::class, 'raporNote'])->name('rapor.note');
-                    Route::post('/{studyGroupId}/rapor/finalize', [NilaiKelasController::class, 'raporFinalize'])->name('rapor.finalize');
-                    Route::post('/{studyGroupId}/rapor/publish', [NilaiKelasController::class, 'raporPublish'])->name('rapor.publish');
-                    Route::post('/{studyGroupId}/rapor/unpublish', [NilaiKelasController::class, 'raporUnpublish'])->name('rapor.unpublish');
-                    Route::post('/{studyGroupId}/buku/{adminBookId}/publish', [NilaiKelasController::class, 'bookPublish'])->name('buku.publish');
-                    Route::post('/{studyGroupId}/buku/{adminBookId}/unpublish', [NilaiKelasController::class, 'bookUnpublish'])->name('buku.unpublish');
+                    Route::post('/{studyGroupId}/rapor/pengaturan', [NilaiKelasController::class, 'raporSettings'])->name('rapor.pengaturan')->middleware('period.book');
+                    Route::post('/{studyGroupId}/rapor/layout', [NilaiKelasController::class, 'raporLayoutSettings'])->name('rapor.layout')->middleware('period.book');
+                    Route::post('/{studyGroupId}/rapor/media', [NilaiKelasController::class, 'raporMediaSettings'])->name('rapor.media')->middleware('period.book');
+                    Route::post('/{studyGroupId}/rapor/mapel', [NilaiKelasController::class, 'raporSubjectSettings'])->name('rapor.subjects')->middleware('period.book');
+                    Route::post('/{studyGroupId}/rapor/ttd-wali', [NilaiKelasController::class, 'raporWaliTtd'])->name('rapor.wali-ttd')->middleware('period.book');
+                    Route::post('/{studyGroupId}/rapor/{studentId}/catatan', [NilaiKelasController::class, 'raporNote'])->name('rapor.note')->middleware('period.book');
+                    Route::post('/{studyGroupId}/rapor/finalize', [NilaiKelasController::class, 'raporFinalize'])->name('rapor.finalize')->middleware('period.book');
+                    Route::post('/{studyGroupId}/rapor/publish', [NilaiKelasController::class, 'raporPublish'])->name('rapor.publish')->middleware('period.book');
+                    Route::post('/{studyGroupId}/rapor/unpublish', [NilaiKelasController::class, 'raporUnpublish'])->name('rapor.unpublish')->middleware('period.book');
+                    Route::post('/{studyGroupId}/buku/{adminBookId}/publish', [NilaiKelasController::class, 'bookPublish'])->name('buku.publish')->middleware('period.book');
+                    Route::post('/{studyGroupId}/buku/{adminBookId}/unpublish', [NilaiKelasController::class, 'bookUnpublish'])->name('buku.unpublish')->middleware('period.book');
                     Route::get('/{studyGroupId}/rapor/{studentId}/cetak', [NilaiKelasController::class, 'raporCetak'])->name('rapor.cetak');
                     Route::get('/{studyGroupId}/rapor/cetak-massal', [NilaiKelasController::class, 'raporCetakMassal'])->name('rapor.cetak-massal');
                 });
