@@ -42,7 +42,9 @@ class LegerExport implements FromArray, WithColumnWidths, WithEvents
 
     private int $totalColumns;
 
-    private int $headerStartRow = 5;
+    private int $infoMid;
+
+    private int $headerStartRow = 7;
 
     private int $headerRowCount;
 
@@ -104,6 +106,7 @@ class LegerExport implements FromArray, WithColumnWidths, WithEvents
         $this->aCol = $cursor++;
 
         $this->totalColumns = $cursor;
+        $this->infoMid = intdiv($this->totalColumns, 2);
 
         $this->headerRowCount = $this->isSas ? 5 : 3;
         $this->headerEndRow = $this->headerStartRow + $this->headerRowCount - 1;
@@ -126,16 +129,10 @@ class LegerExport implements FromArray, WithColumnWidths, WithEvents
         $rows[] = $this->padRow([
             'LEGER NILAI '.$jenis.' — '.$studyGroup->name,
         ]);
-        $rows[] = $this->padRow([
-            'Sekolah: '.$schoolName.'  |  Rombel: '.$studyGroup->name.'  |  Wali Kelas: '.$waliKelas,
-        ]);
-        $rows[] = $this->padRow([
-            'TA: '.($selectedAy?->name ?? '—')
-            .'  |  Semester: '.ucfirst((string) $selectedSem)
-            .'  |  Sumber: '.$sumberLabel
-            .'  |  Santri: '.$jumlahSantri
-            .'  |  Diunduh: '.now()->format('d/m/Y H:i'),
-        ]);
+        $rows[] = $this->infoRow('Sekolah:', $schoolName, 'Rombel:', $studyGroup->name);
+        $rows[] = $this->infoRow('Wali Kelas:', $waliKelas, 'TA:', $selectedAy?->name ?? '—');
+        $rows[] = $this->infoRow('Semester:', ucfirst((string) $selectedSem), 'Sumber:', $sumberLabel);
+        $rows[] = $this->infoRow('Jumlah Santri:', $jumlahSantri, 'Diunduh:', now()->format('d/m/Y H:i'));
         $rows[] = $this->blankRow();
 
         $groupRow = $this->blankRow();
@@ -371,34 +368,70 @@ class LegerExport implements FromArray, WithColumnWidths, WithEvents
     {
         $lastCol = $this->letter($this->totalColumns - 1);
 
-        // Info atas
-        $this->merge($sheet, 0, $this->totalColumns - 1, 1, 1);
-        $this->merge($sheet, 0, $this->totalColumns - 1, 2, 2);
-        $this->merge($sheet, 0, $this->totalColumns - 1, 3, 3);
+        // Font utama file: Cambria 11.
+        $sheet->getParent()?->getDefaultStyle()->getFont()->setName('Cambria')->setSize(11);
 
+        // Judul
+        $this->merge($sheet, 0, $this->totalColumns - 1, 1, 1);
         $sheet->getStyle('A1:'.$lastCol.'1')->applyFromArray([
-            'font' => ['bold' => true, 'size' => 14],
+            'font' => ['name' => 'Cambria', 'bold' => true, 'size' => 14],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
         ]);
-        $sheet->getStyle('A2:'.$lastCol.'3')->applyFromArray([
-            'font' => ['size' => 10],
-            'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'vertical' => Alignment::VERTICAL_CENTER],
+        $sheet->getRowDimension(1)->setRowHeight(26);
+
+        // Info ringkas 4 baris: label + nilai, dua pasang per baris.
+        // Border dipasang SEBELUM merge agar garis tabel ikut terbawa.
+        $sheet->getStyle('A2:'.$lastCol.'5')->applyFromArray([
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '999999']]],
         ]);
-        $sheet->getRowDimension(1)->setRowHeight(24);
-        $sheet->getRowDimension(2)->setRowHeight(18);
-        $sheet->getRowDimension(3)->setRowHeight(18);
-        $sheet->getRowDimension(4)->setRowHeight(8);
+
+        for ($r = 2; $r <= 5; $r++) {
+            $this->merge($sheet, 0, 1, $r, $r);
+            $this->merge($sheet, 2, $this->infoMid, $r, $r);
+            $this->merge($sheet, $this->infoMid + 1, $this->infoMid + 2, $r, $r);
+            $this->merge($sheet, $this->infoMid + 3, $this->totalColumns - 1, $r, $r);
+            $sheet->getRowDimension($r)->setRowHeight(22);
+        }
+
+        $sheet->getStyle('A2:'.$lastCol.'5')->applyFromArray([
+            'font' => ['name' => 'Cambria', 'size' => 11],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_LEFT,
+                'vertical' => Alignment::VERTICAL_CENTER,
+                'wrapText' => true,
+            ],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '999999']]],
+        ]);
+
+        $sheet->getStyle('A2:B5')->applyFromArray([
+            'font' => ['name' => 'Cambria', 'bold' => true, 'size' => 11],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F2F2F2']],
+        ]);
+
+        $label2Start = $this->letter($this->infoMid + 1);
+        $label2End = $this->letter($this->infoMid + 2);
+        $sheet->getStyle($label2Start.'2:'.$label2End.'5')->applyFromArray([
+            'font' => ['name' => 'Cambria', 'bold' => true, 'size' => 11],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F2F2F2']],
+        ]);
+
+        // Terapkan ulang setelah fill: merged cell bisa kehilangan border.
+        $sheet->getStyle('A2:'.$lastCol.'5')->applyFromArray([
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '999999']]],
+        ]);
+
+        $sheet->getRowDimension(6)->setRowHeight(8);
 
         // Header block
         $headerRange = 'A'.$this->headerStartRow.':'.$lastCol.$this->headerEndRow;
         $sheet->getStyle($headerRange)->applyFromArray([
-            'font' => ['bold' => true, 'size' => 9],
+            'font' => ['name' => 'Cambria', 'bold' => true, 'size' => 11],
             'alignment' => [
                 'horizontal' => Alignment::HORIZONTAL_CENTER,
                 'vertical' => Alignment::VERTICAL_CENTER,
                 'wrapText' => true,
             ],
-            'border' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '999999']]],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '999999']]],
         ]);
 
         $groupRow = $this->headerStartRow;
@@ -460,7 +493,7 @@ class LegerExport implements FromArray, WithColumnWidths, WithEvents
         // Subheader N/Jumlah
         if ($this->isSas && $subheadRow !== null) {
             $sheet->getStyle('A'.$subheadRow.':'.$lastCol.$subheadRow)->applyFromArray([
-                'font' => ['italic' => true, 'size' => 9],
+                'font' => ['name' => 'Cambria', 'italic' => true, 'size' => 11],
                 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FAFAFA']],
             ]);
         }
@@ -504,8 +537,8 @@ class LegerExport implements FromArray, WithColumnWidths, WithEvents
         if ($lastRow >= $this->dataStartRow) {
             $dataRange = 'A'.$this->dataStartRow.':'.$lastCol.$lastRow;
             $sheet->getStyle($dataRange)->applyFromArray([
-                'font' => ['size' => 9],
-                'border' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'BFBFBF']]],
+                'font' => ['name' => 'Cambria', 'size' => 11],
+                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'BFBFBF']]],
                 'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
             ]);
 
@@ -520,7 +553,7 @@ class LegerExport implements FromArray, WithColumnWidths, WithEvents
                 ->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
             $sheet->getStyle('D'.$this->dataStartRow.':D'.$lastRow)->applyFromArray([
                 'alignment' => ['horizontal' => Alignment::HORIZONTAL_RIGHT],
-                'font' => ['name' => 'Arial', 'size' => 10],
+                'font' => ['name' => 'Cambria', 'size' => 11],
             ]);
             $sheet->getStyle('A'.$this->dataStartRow.':C'.$lastRow)
                 ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
@@ -531,7 +564,7 @@ class LegerExport implements FromArray, WithColumnWidths, WithEvents
             }
 
             for ($r = $this->dataStartRow; $r <= $lastRow; $r++) {
-                $sheet->getRowDimension($r)->setRowHeight(20);
+                $sheet->getRowDimension($r)->setRowHeight(22);
             }
         }
 
@@ -582,6 +615,19 @@ class LegerExport implements FromArray, WithColumnWidths, WithEvents
     private function blankRow(): array
     {
         return array_fill(0, $this->totalColumns, null);
+    }
+
+    private function infoRow(string $label1, mixed $value1, string $label2, mixed $value2): array
+    {
+        $row = $this->blankRow();
+        $mid = $this->infoMid;
+
+        $row[0] = $label1;
+        $row[2] = $value1;
+        $row[$mid + 1] = $label2;
+        $row[$mid + 3] = $value2;
+
+        return $row;
     }
 
     private function padRow(array $row): array

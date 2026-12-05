@@ -21,6 +21,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Style\Border;
 use Tests\TestCase;
 
 /**
@@ -865,5 +866,41 @@ class PetaSebagaiSumberNilaiTest extends TestCase
         $this->assertStringNotContainsString('PEMBIASAAN PAGI', $stsFlat);
         $this->assertStringNotContainsString('Jumlah B×N', $stsFlat);
         $this->assertStringNotContainsString('Bobot', $stsFlat);
+    }
+
+    public function test_download_leger_memakai_font_cambria_dan_info_rapi(): void
+    {
+        $response = $this->actingAs($this->user)->get(
+            '/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/leger/download'
+            .'?academic_year_id='.$this->ay->id.'&semester=ganjil&jenis=sas&sumber=semua'
+        )->assertOk();
+
+        $spreadsheet = IOFactory::load($response->getFile()->getPathname());
+        $sheet = $spreadsheet->getActiveSheet();
+
+        $this->assertSame('Cambria', $spreadsheet->getDefaultStyle()->getFont()->getName());
+        $this->assertEquals(11, $spreadsheet->getDefaultStyle()->getFont()->getSize());
+
+        $row2 = $sheet->rangeToArray('A2:'.$sheet->getHighestColumn().'2', null, true, false)[0];
+        $row3 = $sheet->rangeToArray('A3:'.$sheet->getHighestColumn().'3', null, true, false)[0];
+        $row4 = $sheet->rangeToArray('A4:'.$sheet->getHighestColumn().'4', null, true, false)[0];
+        $row5 = $sheet->rangeToArray('A5:'.$sheet->getHighestColumn().'5', null, true, false)[0];
+
+        $this->assertContains('Sekolah:', $row2);
+        $this->assertContains('Rombel:', $row2);
+        $this->assertContains('Wali Kelas:', $row3);
+        $this->assertContains('TA:', $row3);
+        $this->assertContains('Semester:', $row4);
+        $this->assertContains('Sumber:', $row4);
+        $this->assertContains('Jumlah Santri:', $row5);
+        $this->assertContains('Diunduh:', $row5);
+
+        $this->assertNotSame(
+            Border::BORDER_NONE,
+            $sheet->getStyle('A2')->getBorders()->getTop()->getBorderStyle(),
+            'Blok informasi harus memakai garis tabel.'
+        );
+        $this->assertSame('Cambria', $sheet->getStyle('A7')->getFont()->getName());
+        $this->assertEquals(11, $sheet->getStyle('A7')->getFont()->getSize());
     }
 }
