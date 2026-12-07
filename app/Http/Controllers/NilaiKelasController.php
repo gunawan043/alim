@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exports\LegerExport;
 use App\Models\AcademicYear;
-use App\Models\AdminPresensiHarian;
+use App\Models\GradeLevelSubject;
 use App\Models\LegerPresensi;
 use App\Models\NilaiFormatif;
 use App\Models\NilaiSumatif;
@@ -20,11 +20,15 @@ use App\Models\StudyGroup;
 use App\Models\StudyGroupSubject;
 use App\Models\Subject;
 use App\Models\SubjectKktp;
+use App\Models\TahfidzGradebook;
+use App\Models\TahfidzGroup;
+use App\Models\TahfidzGroupMember;
 use App\Models\TahfidzJuzProgress;
 use App\Models\TeacherAdminBook;
 use App\Models\User;
 use App\Services\Academic\MumtazMurtafiCandidateService;
 use App\Services\AcademicPeriodService;
+use App\Services\ArabicName\ArabicNameResolver;
 use App\Services\Arsip\LegerPdfService;
 use App\Services\Arsip\RaporPdfService;
 use App\Services\Documents\SchoolLeaderService;
@@ -35,10 +39,11 @@ use App\Services\Nilai\MapelDatasetService;
 use App\Services\NilaiPublishNotificationService;
 use App\Services\NotificationUniversalService;
 use App\Services\Pdf\DocumentPdfService;
+use App\Services\RaporSubjectOrderService;
+use App\Services\SubjectKktpService;
 use App\Services\SumatifHarianService;
 use App\Services\SumatifKomponenService;
-use App\Services\SubjectKktpService;
-use App\Services\TahfidzLegerColumns;
+use App\Services\TahfidzGradebookService;
 use App\Services\TahfidzRaporService;
 use App\Support\AcademicNilai;
 use App\Support\HaditsSubject;
@@ -201,7 +206,7 @@ class NilaiKelasController extends Controller
         // Susunan kolom mengikuti pengaturan TINGKAT di Peta Kurikulum:
         // persis nomor urut yang diatur. Untuk Kelas
         // 11 & 12, kolom dibatasi mapel jurusan rombel ini saja.
-        $orderService = app(\App\Services\RaporSubjectOrderService::class);
+        $orderService = app(RaporSubjectOrderService::class);
         $subjectMap = $orderService->filterByTrack($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
         $subjectMap = $orderService->sortSubjects($subjectMap, $studyGroup->grade_level_id, $selectedAyId, $studyGroup->peminatan);
 
@@ -210,7 +215,7 @@ class NilaiKelasController extends Controller
         // leger tidak kosong; nilai tetap kosong sampai buku admin tersedia.
         $subjectSource = 'admin_book';
         if ($subjectMap->isEmpty()) {
-            $subjectMap = \App\Models\StudyGroupSubject::with('subject')
+            $subjectMap = StudyGroupSubject::with('subject')
                 ->where('study_group_id', $studyGroupId)
                 ->when($selectedAyId, fn ($q) => $q->where('academic_year_id', $selectedAyId))
                 ->where('is_active', true)
@@ -402,12 +407,12 @@ class NilaiKelasController extends Controller
         if ($legerFilter === 'semua') {
             $legerSubjectMap = $subjectMap;
         } else {
-            $legerSourceMeta = app(\App\Services\RaporSubjectOrderService::class)
+            $legerSourceMeta = app(RaporSubjectOrderService::class)
                 ->structureMeta($studyGroup->grade_level_id, $selectedAyId, $subjectMap->pluck('id')->all());
 
             $legerSubjectMap = $subjectMap->filter(fn ($subject) => in_array(
                 $legerSourceMeta->get($subject->id)?->subject_source,
-                [$legerFilter, \App\Models\GradeLevelSubject::SOURCE_PONDOK_DINAS],
+                [$legerFilter, GradeLevelSubject::SOURCE_PONDOK_DINAS],
                 true,
             ))->values();
         }
@@ -432,7 +437,7 @@ class NilaiKelasController extends Controller
 
         // Bobot per mapel (khusus SAS) — dibaca dari TINGKAT (Peta Kurikulum):
         // satu bobot untuk semua rombel. Kosong = JP ÷ 2.
-        $bobotLevelMeta = app(\App\Services\RaporSubjectOrderService::class)
+        $bobotLevelMeta = app(RaporSubjectOrderService::class)
             ->structureMeta($studyGroup->grade_level_id, $selectedAyId, $subjectMap->pluck('id')->all());
 
         // KKTP yang ditampilkan adalah milik TINGKAT (satu untuk semua rombel).
@@ -808,7 +813,7 @@ class NilaiKelasController extends Controller
         $academicYearId = $adminBook->academic_year_id;
         $semester = $adminBook->semester ?: $this->resolveSelectedSemester($request, $academicYearId);
 
-        $books = \App\Models\TahfidzGradebook::query()
+        $books = TahfidzGradebook::query()
             ->where('subject_id', $adminBook->subject_id)
             ->where('academic_year_id', $academicYearId)
             ->where('semester', $semester)
@@ -821,14 +826,14 @@ class NilaiKelasController extends Controller
                 'Belum ada halaqah yang punya buku nilai tahfidz. Buat halaqah dan tarik santri ke dalamnya terlebih dahulu.', 422);
         }
 
-        $statusByGroup = \App\Models\TahfidzGroupMember::query()
+        $statusByGroup = TahfidzGroupMember::query()
             ->whereIn('tahfidz_group_id', $books->keys())
             ->whereIn('status', ['aktif', 'active'])
             ->get(['tahfidz_group_id', 'student_id'])
             ->groupBy('student_id')
             ->map(fn ($rows) => $rows->pluck('tahfidz_group_id')->all());
 
-        $service = app(\App\Services\TahfidzGradebookService::class);
+        $service = app(TahfidzGradebookService::class);
         $nilaiData = (array) $request->input('nilai', []);
         $saved = 0;
         $tanpaHalaqah = [];
@@ -845,11 +850,12 @@ class NilaiKelasController extends Controller
 
             if (! $groupBook) {
                 $tanpaHalaqah[] = $studentId;
+
                 continue;
             }
 
             $members = $service->activeMembers(
-                \App\Models\TahfidzGroup::find($groupBook->tahfidz_group_id),
+                TahfidzGroup::find($groupBook->tahfidz_group_id),
                 $academicYearId,
             );
 
@@ -1155,7 +1161,7 @@ class NilaiKelasController extends Controller
                     ->filter(fn ($v, $subjectId) => in_array($subjectId, $subjectIds, true))
                     ->all();
 
-                $orderService = app(\App\Services\RaporSubjectOrderService::class);
+                $orderService = app(RaporSubjectOrderService::class);
                 $orderService->saveBobotGradeLevel(
                     (string) $studyGroup->grade_level_id,
                     $selectedAyId,
@@ -1568,7 +1574,7 @@ class NilaiKelasController extends Controller
 
         // Mapel yang dicetak: daftar pilihan per TINGKAT, kecuali Kelas 11 & 12
         // yang disimpan per rombel (penjurusan). Belum diatur = semua mapel.
-        $raporOrderService = app(\App\Services\RaporSubjectOrderService::class);
+        $raporOrderService = app(RaporSubjectOrderService::class);
         $subjectSelectionPerGroup = $raporOrderService->perStudyGroup($studyGroup->grade_level_id);
         $raporSubjectIds = $selectedAyId
             ? $raporOrderService->reportSubjectIds(
@@ -1586,7 +1592,7 @@ class NilaiKelasController extends Controller
         // Sumbernya sama dengan yang dipakai saat mencetak rapor.
         $subjectArabicMap = $availableSubjects
             ->mapWithKeys(fn ($subject) => [
-                $subject->id => app(\App\Services\ArabicName\ArabicNameResolver::class)->subjectName($subject),
+                $subject->id => app(ArabicNameResolver::class)->subjectName($subject),
             ])
             ->all();
 
@@ -1603,7 +1609,7 @@ class NilaiKelasController extends Controller
 
         // Bobot efektif tiap mapel — dibaca dari TINGKAT (Peta Kurikulum):
         // override tingkat bila ada, atau JP tingkat ÷ 2 sebagai default.
-        $bobotLevelMeta = app(\App\Services\RaporSubjectOrderService::class)
+        $bobotLevelMeta = app(RaporSubjectOrderService::class)
             ->structureMeta($studyGroup->grade_level_id, $selectedAyId, $selectedSubjectIds);
 
         $subjectBobotMap = collect($selectedSubjectIds)
@@ -1925,7 +1931,7 @@ class NilaiKelasController extends Controller
 
         if (! $onlyBook) {
             // Daftar mapel rapor: per TINGKAT, kecuali Kelas 11 & 12 per rombel.
-            $subjectIds = app(\App\Services\RaporSubjectOrderService::class)->reportSubjectIds(
+            $subjectIds = app(RaporSubjectOrderService::class)->reportSubjectIds(
                 $studyGroup->school_id,
                 $academicYearId,
                 $semester,
@@ -2152,8 +2158,8 @@ class NilaiKelasController extends Controller
             'table_font_size' => 'required|numeric|min:6|max:20',
             'info_font_size' => 'required|numeric|min:6|max:20',
             'footer_font_size' => 'required|numeric|min:5|max:16',
-            'line_height' => 'required|numeric|min:1|max:2.5',
-            'table_line_height' => 'nullable|numeric|min:1|max:2.5',
+            'line_height' => 'required|numeric|min:0.2|max:2.5',
+            'table_line_height' => 'nullable|numeric|min:0.2|max:2.5',
             'table_row_padding' => 'nullable|numeric|min:0|max:3',
             'table_border_width' => 'nullable|numeric|min:0|max:2',
             'bold_table_header' => 'nullable|boolean',
@@ -2167,6 +2173,12 @@ class NilaiKelasController extends Controller
             'title_margin_bottom' => 'nullable|numeric|min:0|max:30',
             'ident_line_height' => 'nullable|numeric|min:0.8|max:3',
             'ident_row_padding' => 'nullable|numeric|min:0|max:5',
+            'ident_name_width' => 'nullable|numeric|min:20|max:80',
+            'ident_to_table_gap' => 'nullable|numeric|min:0|max:30',
+            'table_to_attendance_gap' => 'nullable|numeric|min:0|max:30',
+            'attendance_to_bottom_gap' => 'nullable|numeric|min:0|max:30',
+            'date_line_gap' => 'nullable|numeric|min:-5|max:10',
+            'date_to_title_gap' => 'nullable|numeric|min:0|max:20',
             'footer_border' => 'nullable|boolean',
             'footer_padding' => 'nullable|numeric|min:0|max:20',
             'footer_left' => 'nullable|string|max:120',
@@ -2195,6 +2207,7 @@ class NilaiKelasController extends Controller
             'document_leader_nupy' => 'nullable|string|max:50',
             // Format nama santri: as_is | upper | title.
             'student_name_case' => 'nullable|in:as_is,upper,title',
+            'document_leader_name_ar' => 'nullable|string|max:255',
             // Font naskah Arab untuk rapor berbahasa Arab.
             'arabic_font' => 'nullable|in:'.implode(',', array_keys(RaporDistributionSetting::arabicFontOptions())),
         ]);
@@ -2235,7 +2248,9 @@ class NilaiKelasController extends Controller
             'footer_font_size', 'line_height', 'table_line_height', 'table_row_padding',
             'table_border_width', 'paper_size',
             'title_gap', 'title_line_height', 'title_margin_top', 'title_margin_bottom',
-            'ident_line_height', 'ident_row_padding', 'footer_padding',
+            'ident_line_height', 'ident_row_padding', 'ident_name_width',
+            'ident_to_table_gap', 'table_to_attendance_gap', 'attendance_to_bottom_gap',
+            'date_line_gap', 'date_to_title_gap', 'footer_padding',
             'kop_height', 'ttd_ksp_width', 'ttd_ksp_height', 'ttd_ksp_margin',
             'ttd_wali_width', 'ttd_wali_height', 'stamp_width', 'stamp_height',
             'ttd_ksp_margin', 'ttd_wali_margin', 'stamp_margin',
@@ -2357,6 +2372,7 @@ class NilaiKelasController extends Controller
             'stamp_margin' => 'nullable|numeric|min:0|max:30',
             'document_leader_name' => 'nullable|string|max:255',
             'document_leader_nupy' => 'nullable|string|max:50',
+            'document_leader_name_ar' => 'nullable|string|max:255',
         ]);
 
         // Cakupan penerapan: kelas ini (tingkat) atau semua kelas.
@@ -2471,6 +2487,7 @@ class NilaiKelasController extends Controller
 
         $request->validate([
             'homeroom_name' => 'nullable|string|max:150',
+            'homeroom_name_ar' => 'nullable|string|max:150',
             'ttd_wali_file' => 'nullable|image|mimes:png,jpg,jpeg|max:1024',
             'remove_ttd_wali' => 'nullable|boolean',
         ]);
@@ -2479,12 +2496,24 @@ class NilaiKelasController extends Controller
 
         // Nama wali khusus rombel (boleh dengan gelar) — hanya untuk dokumen
         // rombel ini, tidak mengubah data pribadi GTK.
-        if ($request->has('homeroom_name')) {
-            $studyGroup->update([
-                'homeroom_name' => filled($request->input('homeroom_name'))
+        if ($request->has('homeroom_name') || $request->has('homeroom_name_ar')) {
+            $changes = [];
+
+            if ($request->has('homeroom_name')) {
+                $changes['homeroom_name'] = filled($request->input('homeroom_name'))
                     ? trim((string) $request->input('homeroom_name'))
-                    : null,
-            ]);
+                    : null;
+            }
+
+            // Nama Arab untuk rapor berbahasa Arab. Kosong = transliterasi
+            // otomatis dari nama yang tercetak.
+            if ($request->has('homeroom_name_ar')) {
+                $changes['homeroom_name_ar'] = filled($request->input('homeroom_name_ar'))
+                    ? trim((string) $request->input('homeroom_name_ar'))
+                    : null;
+            }
+
+            $studyGroup->update($changes);
 
             if (! $request->hasFile('ttd_wali_file') && ! $request->boolean('remove_ttd_wali')) {
                 return back()->with('success', 'Nama wali kelas untuk rapor disimpan.');
@@ -2580,7 +2609,7 @@ class NilaiKelasController extends Controller
                 ->values()
                 ->all();
 
-            app(\App\Services\RaporSubjectOrderService::class)->saveOrderGradeLevel(
+            app(RaporSubjectOrderService::class)->saveOrderGradeLevel(
                 (string) $studyGroup->grade_level_id,
                 (string) $validated['academic_year_id'],
                 $orderedIds,
@@ -2595,7 +2624,7 @@ class NilaiKelasController extends Controller
                 ->filter(fn ($raw, $subjectId) => in_array($subjectId, $available, true))
                 ->all();
 
-            app(\App\Services\RaporSubjectOrderService::class)->saveBobotGradeLevel(
+            app(RaporSubjectOrderService::class)->saveBobotGradeLevel(
                 (string) $studyGroup->grade_level_id,
                 (string) $validated['academic_year_id'],
                 $bobotInput,
@@ -2640,9 +2669,9 @@ class NilaiKelasController extends Controller
             // mengirim subject_order).
             $ordered = ($canManageNilaiSettings && $request->has('subject_order'))
                 ? array_values(array_intersect($orderedIds, $checked))
-                : app(\App\Services\RaporSubjectOrderService::class)
+                : app(RaporSubjectOrderService::class)
                     ->sortSubjects(
-                        \App\Models\Subject::query()->whereIn('id', $checked)->get(),
+                        Subject::query()->whereIn('id', $checked)->get(),
                         $studyGroup->grade_level_id,
                         (string) $validated['academic_year_id'],
                         $studyGroup->peminatan,
@@ -2650,7 +2679,7 @@ class NilaiKelasController extends Controller
                     ->pluck('id')
                     ->all();
 
-            app(\App\Services\RaporSubjectOrderService::class)->saveReportSubjects(
+            app(RaporSubjectOrderService::class)->saveReportSubjects(
                 $schoolId,
                 (string) $validated['academic_year_id'],
                 (string) $validated['semester'],
@@ -2663,7 +2692,7 @@ class NilaiKelasController extends Controller
         // KKTP sengaja tidak diubah dari sini: nilainya satu untuk seluruh
         // rombel di tingkat itu dan diatur di Peta Kurikulum.
 
-        $scopeNote = app(\App\Services\RaporSubjectOrderService::class)->perStudyGroup($studyGroup->grade_level_id)
+        $scopeNote = app(RaporSubjectOrderService::class)->perStudyGroup($studyGroup->grade_level_id)
             ? 'Daftar mapel dan urutan berlaku untuk rombel ini (Kelas 11/12 punya penjurusan).'
             : 'Daftar mapel dan urutan berlaku untuk seluruh rombel di tingkat ini.';
 
@@ -3163,6 +3192,14 @@ class NilaiKelasController extends Controller
         $visual['leader'] = ($leaderName === $auto['display_name'] && $leaderNupy === $auto['nupy'])
             ? ['name' => '', 'nupy' => '']
             : ['name' => $leaderName, 'nupy' => $leaderNupy];
+
+        // Nama kepala sekolah berbahasa Arab untuk rapor Arab. Disimpan di
+        // pengaturan visual dokumen sekolah ini, tidak menyentuh data GTK.
+        if ($request->has('document_leader_name_ar')) {
+            $leaderNameAr = trim((string) $request->input('document_leader_name_ar', ''));
+            $visual['leader_ar'] = $leaderNameAr !== '' ? $leaderNameAr : null;
+        }
+
         $school->document_visual_settings = $visual;
         $school->save();
     }

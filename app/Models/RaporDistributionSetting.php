@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\StudentNameFormatter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -57,6 +58,12 @@ class RaporDistributionSetting extends Model
         'title_margin_bottom',
         'ident_line_height',
         'ident_row_padding',
+        'ident_name_width',
+        'ident_to_table_gap',
+        'table_to_attendance_gap',
+        'attendance_to_bottom_gap',
+        'date_line_gap',
+        'date_to_title_gap',
         'student_name_case',
         'arabic_font',
         'footer_border',
@@ -108,6 +115,12 @@ class RaporDistributionSetting extends Model
         'title_margin_bottom' => 'float',
         'ident_line_height' => 'float',
         'ident_row_padding' => 'float',
+        'ident_name_width' => 'float',
+        'ident_to_table_gap' => 'float',
+        'table_to_attendance_gap' => 'float',
+        'attendance_to_bottom_gap' => 'float',
+        'date_line_gap' => 'float',
+        'date_to_title_gap' => 'float',
         'footer_border' => 'boolean',
         'footer_padding' => 'float',
         'show_kop' => 'boolean',
@@ -159,7 +172,13 @@ class RaporDistributionSetting extends Model
             'title_margin_bottom' => 2.5,
             'ident_line_height' => 1.05,
             'ident_row_padding' => 0.15,
-            'student_name_case' => \App\Support\StudentNameFormatter::AS_IS,
+            'ident_name_width' => 52.0,
+            'ident_to_table_gap' => 3.0,
+            'table_to_attendance_gap' => 4.0,
+            'attendance_to_bottom_gap' => 5.0,
+            'date_line_gap' => -2.0,
+            'date_to_title_gap' => 1.0,
+            'student_name_case' => StudentNameFormatter::AS_IS,
             // Font naskah Arab untuk rapor berbahasa Arab. Null = otomatis
             // (Amiri). Pilihan lain lihat self::arabicFontOptions().
             'arabic_font' => null,
@@ -200,6 +219,9 @@ class RaporDistributionSetting extends Model
         return [
             'amiri' => 'Amiri (bawaan)',
             'noto-naskh' => 'Noto Naskh Arabic',
+            'lateef' => 'Lateef',
+            'arial' => 'Arial',
+            'times-new-roman' => 'Times New Roman',
         ];
     }
 
@@ -209,6 +231,9 @@ class RaporDistributionSetting extends Model
     public static function normalizeArabicFont(?string $value): ?string
     {
         $value = strtolower(trim((string) $value));
+        // Label seperti "Times New Roman" boleh diketik dengan spasi;
+        // kunci pilihannya memakai tanda hubung.
+        $value = preg_replace('/[\s_]+/', '-', $value) ?? $value;
 
         return array_key_exists($value, self::arabicFontOptions()) ? $value : null;
     }
@@ -219,7 +244,8 @@ class RaporDistributionSetting extends Model
      *
      * @return array<int, string>|null
      */
-    public function reportSubjectIds(): ?array    {
+    public function reportSubjectIds(): ?array
+    {
         if (! is_array($this->report_subject_ids)) {
             return null;
         }
@@ -247,7 +273,31 @@ class RaporDistributionSetting extends Model
         $variants = is_array($this->variant_layouts) ? $this->variant_layouts : [];
         $variant = $variants[$key] ?? null;
 
-        return is_array($variant) ? array_merge($base, $variant) : $base;
+        $merged = is_array($variant) ? array_merge($base, $variant) : $base;
+
+        // Font Arab berlaku untuk seluruh rapor berbahasa Arab sekolah ini,
+        // jadi selalu ikut nilai dasar — varian lama tidak boleh menimpanya.
+        $merged['arabic_font'] = $base['arabic_font'] ?? null;
+
+        return $merged;
+    }
+
+    /**
+     * Apakah varian dokumen (jenis + bahasa) sudah pernah disimpan eksplisit.
+     *
+     * Dipakai tampilan Arab: begitu pengguna menyimpan pengaturan varian,
+     * seluruh nilai yang tersimpan harus dipakai apa adanya — termasuk nilai
+     * yang kebetulan sama dengan default pabrik (mis. line-height 1.4).
+     */
+    public function hasVariantLayout(?string $jenis, ?string $bahasa): bool
+    {
+        $key = self::variantKey($jenis, $bahasa);
+
+        if ($key === null || ! is_array($this->variant_layouts)) {
+            return false;
+        }
+
+        return isset($this->variant_layouts[$key]) && is_array($this->variant_layouts[$key]);
     }
 
     public static function variantKey(?string $jenis, ?string $bahasa): ?string
@@ -295,9 +345,15 @@ class RaporDistributionSetting extends Model
             'title_margin_bottom' => (float) ($this->title_margin_bottom ?? $defaults['title_margin_bottom']),
             'ident_line_height' => (float) ($this->ident_line_height ?? $defaults['ident_line_height']),
             'ident_row_padding' => (float) ($this->ident_row_padding ?? $defaults['ident_row_padding']),
+            'ident_name_width' => (float) ($this->ident_name_width ?? $defaults['ident_name_width']),
+            'ident_to_table_gap' => (float) ($this->ident_to_table_gap ?? $defaults['ident_to_table_gap']),
+            'table_to_attendance_gap' => (float) ($this->table_to_attendance_gap ?? $defaults['table_to_attendance_gap']),
+            'attendance_to_bottom_gap' => (float) ($this->attendance_to_bottom_gap ?? $defaults['attendance_to_bottom_gap']),
+            'date_line_gap' => (float) ($this->date_line_gap ?? $defaults['date_line_gap']),
+            'date_to_title_gap' => (float) ($this->date_to_title_gap ?? $defaults['date_to_title_gap']),
             // Format nama santri. Disimpan di dasar (bukan per varian) agar
             // nama tampil sama di semua jenis & bahasa rapor sekolah ini.
-            'student_name_case' => \App\Support\StudentNameFormatter::normalize($this->student_name_case),
+            'student_name_case' => StudentNameFormatter::normalize($this->student_name_case),
             'arabic_font' => self::normalizeArabicFont($this->arabic_font),
             'footer_border' => (bool) ($this->footer_border ?? $defaults['footer_border']),
             'footer_padding' => (float) ($this->footer_padding ?? $defaults['footer_padding']),

@@ -24,7 +24,26 @@
         ][$value] ?? $value)
         : mb_strtoupper((string) $value);
     // Angka (nilai, KKTP, rata-rata, tanggal, dsb.) otomatis jadi angka Arab-Indik.
-    $num = fn ($value) => $isArabic ? \App\Support\ArabicText::digits((string) $value) : (string) $value;
+    // Nol desimal yang tidak perlu dibuang: 98,0 → 98. Pemisah desimal tidak
+    // memakai koma maupun pemisah desimal Arab ("٫") yang tampak seperti koma.
+    $num = function ($value) use ($isArabic) {
+        $text = (string) $value;
+
+        // Pemisah ribuan ("1.234") atau desimal berkoma ("98,5") dulu jadi
+        // titik, baru nol desimal yang tidak perlu dibuang.
+        $text = str_replace(',', '.', $text);
+
+        if (preg_match('/^\d+\.0+$/', $text) === 1) {
+            $text = substr($text, 0, (int) strpos($text, '.'));
+        }
+
+        // Titik biasa (".") di antara angka Arab-Indik mudah terbaca sebagai
+        // nol Arab ("٠") karena sama-sama titik di garis dasar. Titik tengah
+        // ("·") tetap terbaca sebagai titik desimal, tetapi tidak seperti nol.
+        return $isArabic
+            ? str_replace('٫', '·', \App\Support\ArabicText::digits($text))
+            : $text;
+    };
     $semesterText = fn (?string $value) => $isArabic
         ? $label(strtolower((string) $value) === 'genap' ? 'semester_genap' : 'semester_ganjil')
         : ucfirst((string) $value);
@@ -45,6 +64,14 @@
     $layout = array_merge(\App\Models\RaporDistributionSetting::defaultLayout(), $layout ?? []);
     // Kolom Bobot & Jumlah hanya untuk rapor SAS (nilai akhir).
     $showBobot = (($santri[array_key_first($santri)]['Jenis'] ?? 'sts') === 'sas');
+    // Lebar kolom Catatan Kehadiran disamakan dengan batas kolom KKTP pada
+    // tabel SAS: Indonesia = tepi KANAN KKTP (5,1 + 31,6 + 8,2 = 44,9%);
+    // Arab (RTL) = tepi KIRI KKTP (17 + 26 + 8 + 8 = 59% dari kiri, sehingga
+    // sel Catatan Kehadiran di kanan memakai 41%).
+    $catatanKehadiranWidth = 40.0;
+    if ($showBobot) {
+        $catatanKehadiranWidth = $isArabic ? 41.0 : 44.9;
+    }
     $borderWidth = (float) ($layout['table_border_width'] ?? 0.3);
     $boldHeader = (bool) ($layout['bold_table_header'] ?? true);
     $boldSubject = (bool) ($layout['bold_subject'] ?? true);
@@ -80,6 +107,7 @@
     // 5/10/7/10) agar 18+ mapel muat satu halaman. Bila pengguna sudah
     // mengubah nilai varian Arab di modal, nilai itu yang dipakai.
     $layoutDefaults = \App\Models\RaporDistributionSetting::defaultLayout();
+    $layoutVariantCustomized = (bool) ($layoutVariantCustomized ?? false);
     $layoutAr = [
         'font_size' => 8.5,
         'line_height' => 1.12,
@@ -87,21 +115,48 @@
         'table_font_size' => 7.5,
         'info_font_size' => 8.0,
         'footer_font_size' => 6.5,
+        'table_line_height' => 1.05,
+        'table_row_padding' => 0.2646,
+        'title_line_height' => 1.1,
+        'title_margin_top' => 2.0,
+        'title_margin_bottom' => 2.5,
+        'title_gap' => 0.5,
+        'ident_line_height' => 1.1,
+        'ident_row_padding' => 0.15,
+        'ident_name_width' => 52.0,
+        'ident_to_table_gap' => 3.0,
+        'table_to_attendance_gap' => 4.0,
+        'attendance_to_bottom_gap' => 5.0,
+        'date_line_gap' => -2.0,
+        'date_to_title_gap' => 1.0,
         'margin_top' => 5.0,
         'margin_right' => 10.0,
         'margin_bottom' => 7.0,
         'margin_left' => 10.0,
     ];
     foreach ($layoutAr as $arKey => $arDefault) {
-        // Nilai pengguna hanya dipakai bila berbeda dari default pabrik
-        // (artinya memang pernah diubah lewat modal).
         $userValue = $layout[$arKey] ?? null;
-        if ($userValue !== null && (float) $userValue !== (float) ($layoutDefaults[$arKey] ?? $arDefault)) {
+
+        if ($userValue === null) {
+            continue;
+        }
+
+        // Varian Arab yang sudah disimpan eksplisit dipakai apa adanya.
+        // Heuristik "berbeda dari default pabrik" hanya untuk varian lama
+        // yang belum pernah punya baris tersendiri, agar format padat Arab
+        // tetap menjadi bawaan.
+        if ($layoutVariantCustomized
+            || (float) $userValue !== (float) ($layoutDefaults[$arKey] ?? $arDefault)) {
             $layoutAr[$arKey] = (float) $userValue;
         }
     }
-    // Tinggi baris rapor Arab mengikuti font tabel format padat.
-    $rowHeightAr = round($layoutAr['table_font_size'] * 0.3528 * 1.05 + 2 * 0.2646, 2);
+    // Tinggi baris rapor Arab dihitung dari line-height & padding yang
+    // benar-benar dipilih pengguna.
+    $rowHeightAr = round(
+        $layoutAr['table_font_size'] * 0.3528 * $layoutAr['table_line_height']
+        + 2 * $layoutAr['table_row_padding'],
+        2
+    );
     $tableWidthAr = round($paperWidthMm - $layoutAr['margin_left'] - $layoutAr['margin_right'], 2);
 @endphp
 <!DOCTYPE html>
@@ -150,25 +205,28 @@
 
         body.ar .judul {
             font-size: {{ $layoutAr['title_font_size'] }}pt;
-            line-height: 1.1;
-            margin: 2px 0 4px;
+            line-height: {{ $layoutAr['title_line_height'] }};
+            /* Judul tunggal Arab: "Jarak Antar Judul" dipakai sebagai
+               tambahan jarak bawah (pada bilingual ia menjadi jarak antara
+               judul Arab dan Latin). */
+            margin: {{ $layoutAr['title_margin_top'] }}mm 0 {{ $layoutAr['title_margin_bottom'] + $layoutAr['title_gap'] }}mm;
         }
 
         body.ar .info-grid td {
-            padding: 0.5px 2px;
+            padding: {{ $layoutAr['ident_row_padding'] }}mm 2px;
             font-size: {{ $layoutAr['info_font_size'] }}pt;
-            line-height: 1.1;
+            line-height: {{ $layoutAr['ident_line_height'] }};
         }
 
         body.ar table.nilai {
-            margin-top: 3px;
+            margin-top: {{ $layoutAr['ident_to_table_gap'] }}mm;
         }
 
         body.ar table.nilai th,
         body.ar table.nilai td {
-            padding: 1px 3px;
+            padding: {{ $layoutAr['table_row_padding'] }}mm 3px;
             font-size: {{ $layoutAr['table_font_size'] }}pt;
-            line-height: 1.05;
+            line-height: {{ $layoutAr['table_line_height'] }};
         }
 
         /* Tinggi baris hanya di tr. Bila height juga dipasang di td, Dompdf
@@ -185,7 +243,7 @@
         body.ar .ringkasan-box td {
             padding: 1px 4px;
             font-size: {{ $layoutAr['table_font_size'] }}pt;
-            line-height: 1.1;
+            line-height: {{ $layoutAr['line_height'] }};
         }
 
         body.ar .ringkasan-box td.pred-val {
@@ -193,23 +251,28 @@
         }
 
         body.ar .catatan-box {
-            margin-top: 3px;
+            margin-top: {{ $layoutAr['table_to_attendance_gap'] }}mm;
         }
 
         body.ar .catatan-box td {
             padding: 2px 4px;
             font-size: {{ $layoutAr['table_font_size'] }}pt;
-            line-height: 1.1;
+            line-height: {{ $layoutAr['line_height'] }};
         }
 
         body.ar .ttd-grid {
-            margin-top: 4px;
+            margin-top: {{ $layoutAr['attendance_to_bottom_gap'] }}mm;
         }
 
         body.ar .ttd-grid td {
             padding: 1px 3px;
             font-size: {{ $layoutAr['footer_font_size'] + 1 }}pt;
             line-height: 1.1;
+        }
+
+        /* Jarak baris tanggal ke judul jabatan di bawahnya. */
+        body.ar .ttd-grid td.ttd-date {
+            padding-bottom: {{ $layoutAr['date_to_title_gap'] }}mm;
         }
 
         /* Ruang tanda tangan & ukuran gambar mengikuti pengaturan kop/TTD/stempel. */
@@ -234,6 +297,11 @@
         body.ar .ttd-nip {
             font-size: {{ $layoutAr['footer_font_size'] + 1 }}pt;
             line-height: 1.1;
+        }
+
+        /* Label "NUPY." dua poin lebih kecil dari angka NUPY-nya. */
+        body.ar .ttd-nip .ttd-nip-label {
+            font-size: {{ max(4, $layoutAr['footer_font_size'] - 1) }}pt;
         }
 
         body.ar .footer-bar {
@@ -269,8 +337,12 @@
         body.ar .info-grid td.colon {
             text-align: center;
         }
-        /* Lebar kolom identitas rapor Arab: label 15% / isi 55% / label 15% /
-           isi 15%, mengikuti naskah rapor Arab. */
+        /* Lebar kolom identitas rapor Arab: label 15% / isi kiri 15% /
+           label 15% / isi kanan (nama) mengikuti pengaturan. Kolom kanan
+           dibuat lebar agar nama santri panjang tidak mudah terpotong. */
+        body.ar .info-grid {
+            table-layout: fixed;
+        }
         body.ar .info-grid td.lbl {
             width: 15%;
             white-space: nowrap;
@@ -283,7 +355,7 @@
             white-space: nowrap;
         }
         body.ar .info-grid td.val-name {
-            width: 55%;
+            width: {{ $layoutAr['ident_name_width'] }}%;
             white-space: normal;
             word-wrap: break-word;
             overflow-wrap: break-word;
@@ -292,7 +364,7 @@
             width: 15%;
         }
         body.ar .info-grid td.val-empty {
-            width: 55%;
+            width: 15%;
         }
 
         .ar {
@@ -407,7 +479,7 @@
             width: 36.5%;
         }
         body:not(.ar) .info-grid td.val-name {
-            width: 66.5%;
+            width: 95%;
             white-space: normal;
             word-wrap: break-word;
             overflow-wrap: break-word;
@@ -422,7 +494,7 @@
         table.nilai {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 10px;
+            margin-top: {{ $layout['ident_to_table_gap'] ?? 3 }}mm;
         }
         table.nilai th,
         table.nilai td {
@@ -510,26 +582,24 @@
         /* Tabel Arab dipaksa LTR. Urutan kolom sudah dibalik manual di DOM
            (kolom No paling kanan), jadi dir="rtl" warisan <html> hanya membuat
            Dompdf menghitung lebar tabel jadi separuh halaman. */
+        /* === PERUBAHAN: lebar kolom Arab SAS — kolom panjang diperlebar === */
         body.ar table.nilai.with-bobot {
             direction: ltr;
             width: {{ $tableWidthAr }}mm;
             table-layout: fixed;
-            /* Dompdf tidak menggambar border vertikal tepi kanan tabel pada
-               baris data (hanya sampai baris kedua). Border luar ditulis di
-               tabel agar sisi kanan tertutup penuh. */
             border: {{ $borderWidth }}mm solid #000;
         }
         body.ar table.nilai.with-bobot th.no,
         body.ar table.nilai.with-bobot td.no {
-            width: 7%;
+            width: 6%;
         }
         body.ar table.nilai.with-bobot th.mapel,
         body.ar table.nilai.with-bobot td.mapel {
-            width: 18%;
+            width: 20%;
         }
         body.ar table.nilai.with-bobot th.kkm,
         body.ar table.nilai.with-bobot td.kkm {
-            width: 13%;
+            width: 15%;
         }
         body.ar table.nilai.with-bobot th.bobot-col,
         body.ar table.nilai.with-bobot td.bobot-col {
@@ -541,11 +611,11 @@
         }
         body.ar table.nilai.with-bobot th.jumlah-col,
         body.ar table.nilai.with-bobot td.jumlah-col {
-            width: 22%;
+            width: 26%;
         }
         body.ar table.nilai.with-bobot th.ket-col,
         body.ar table.nilai.with-bobot td.ket-col {
-            width: 24%;
+            width: 17%;
         }
         /* Kolom penutup tipis di tepi kanan. Dompdf tidak menggambar border
            vertikal tepi tabel, jadi tepi itu dibuat sebagai border antar-sel. */
@@ -698,7 +768,10 @@
         .catatan-box {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 8px;
+            margin-top: {{ $layout['table_to_attendance_gap'] ?? 4 }}mm;
+            /* SAS: lebar kolom harus dipaksa agar garis Catatan Kehadiran
+               benar-benar jatuh di batas kolom KKTP, bukan mengikuti isi. */
+            table-layout: {{ $showBobot ? 'fixed' : 'auto' }};
         }
         .catatan-box td {
             border: {{ $borderWidth }}mm solid #000;
@@ -716,7 +789,7 @@
             text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
         }
         .catatan-box td.lbl-col {
-            width: 40%;
+            width: {{ $catatanKehadiranWidth }}%;
             /* Isi catatan kehadiran rata kiri, tidak ikut rata tengah sel. */
             text-align: left;
             vertical-align: top;
@@ -779,7 +852,7 @@
         .ttd-grid {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 3mm;
+            margin-top: {{ $layout['attendance_to_bottom_gap'] ?? 5 }}mm;
         }
         .ttd-grid td {
             border: none;
@@ -800,7 +873,7 @@
             width: 33.33%;
             text-align: center;
             vertical-align: top;
-            padding: 0 8px;
+            padding: 0 8px {{ $layout['date_to_title_gap'] ?? 1 }}mm;
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
             line-height: 1.2;
         }
@@ -813,27 +886,21 @@
             width: 99%;
             border-collapse: collapse;
             margin: 0.4mm auto 0 auto;
-            line-height: 1.2;
+            line-height: 1;
         }
         /* Rapor Arab: tanggal menempel ke sisi kanan, tidak disebar selebar sel. */
         body.ar .date-lines {
             width: auto;
-            margin: 0.4mm 0 0 auto;
+            margin: 0 0 0 auto;
         }
         .date-lines td {
             border: none;
             padding: 0;
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
-            line-height: 1.2;
+            line-height: {{ $isArabic ? $layoutAr['line_height'] : $layout['line_height'] }};
             white-space: nowrap;
             vertical-align: top;
             text-align: {{ $isArabic ? 'left' : 'right' }};
-        }
-        /* Pengganjal: lebar digeser lewat padding span karena padding pada
-           td bersarang diabaikan Dompdf. */
-        .date-lines .date-gap {
-            display: inline;
-            white-space: nowrap;
         }
         /* Format Indonesia: tabel dua kolom (kota | tanggal). Kolom kota
            selebar teks kota, sehingga angka 24 dan 14 mulai di titik yang
@@ -851,6 +918,11 @@
         }
         .date-lines-auto td.date-city {
             padding-right: 1mm;
+        }
+        /* Teks kota pada baris Hijriah Arab hanya pengunci lebar agar angka
+           hari sejajar dengan baris Masehi; tidak boleh terlihat. */
+        .date-city-ghost {
+            visibility: hidden;
         }
         /* Jarak dari tanggal ke garis tanda tangan dirapatkan setinggi blok
            tanggal, supaya garis ketiga kolom tetap sejajar. */
@@ -950,23 +1022,23 @@
                  isi 15%). Kolom Arab di kanan karena naskah dibaca kanan→kiri.
                  Label ditulis tanpa harakat: shaping PHP memecah huruf berharakat
                  menjadi potongan tak tersambung. --}}
-            <tr>
-                <td class="val val-name">{!! $text(($isArabic && ! empty($data['NamaAr'])) ? $data['NamaAr'] : ($data['Nama'] ?? '-')) !!}</td>
-                <td class="colon">:</td>
-                <td class="lbl">{!! $text('اسم الطالبة') !!}</td>
+            <tr style="font-weight: bold;">
                 <td class="val">{!! $text($semesterText($data['Semester'] ?? '-')) !!}</td>
                 <td class="colon">:</td>
                 <td class="lbl">{!! $text('المستوى') !!}</td>
-            </tr>
-            <tr>
-                <td class="val">{!! $text($data['KelasAr'] ?? $data['Kelas'] ?? '-') !!}</td>
+                <td class="val val-name">{!! $text(($isArabic && ! empty($data['NamaAr'])) ? $data['NamaAr'] : ($data['Nama'] ?? '-')) !!}</td>
                 <td class="colon">:</td>
-                <td class="lbl">{!! $text('الفصل') !!}</td>
+                <td class="lbl">{!! $text('اسم الطالبة') !!}</td>
+            </tr>
+            <tr style="font-weight: bold;">
                 <td class="val">{{ $num($data['TahunAjaran'] ?? '-') }}</td>
                 <td class="colon">:</td>
                 <td class="lbl">{!! $text('العام الدراسي') !!}</td>
+                <td class="val">{!! $text($data['KelasAr'] ?? $data['Kelas'] ?? '-') !!}</td>
+                <td class="colon">:</td>
+                <td class="lbl">{!! $text('الفصل') !!}</td>
             </tr>
-            <tr>
+            <tr style="font-weight: bold;">
                 <td class="val val-empty"></td>
                 <td class="colon"></td>
                 <td class="lbl"></td>
@@ -1012,7 +1084,7 @@
                          tanpa harakat agar huruf tetap tersambung. --}}
                     <th class="ket-col">{!! $text('تحديد الغاية') !!}</th>
                     @if($showBobot)
-                        <th class="jumlah-col">({!! $text('مجموع الحصص × الدرجات') !!}) {!! $text('مجموع') !!}</th>
+                        <th class="jumlah-col">{!! $text('مجموع') !!} <br> ({!! $text('مجموع الحصص × الدرجات') !!})</th>
                     @endif
                     <th class="nilai-col">{!! $text('الدرجات') !!}</th>
                     @if($showBobot)
@@ -1082,18 +1154,18 @@
                      di tengah-tengah sel. Urutan sel mengikuti arah kolom. --}}
                 @if($isArabic)
                     <tr class="summary">
-                        <td class="summary-pred" rowspan="2" colspan="4">
-                            <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
-                            <span class="pred-label">{!! $text($label('predikat')) !!}:</span>
+                        <td style="direction: rtl; text-align: right;" class="summary-pred" rowspan="2" colspan="2">
+                            <span class="pred-value" style="font-size: {{ (float) $layout['table_font_size'] + 3 }}pt;">{!! $text($pred($data['Predikat'] ?? '-')) !!} : </span>
+                            <span class="pred-label" style="font-size: {{ (float) $layout['table_font_size'] + 3 }}pt;">{!! $text($label('predikat')) !!}</span>
                         </td>
                         <td class="summary-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
                         <td class="summary-colon">:</td>
-                        <td class="summary-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
+                        <td class="summary-label" style="text-align: right;" colspan="4">{!! $text($label('jumlah_nilai')) !!}</td>
                     </tr>
                     <tr class="summary">
                         <td class="summary-val">{{ $num($data['Rata'] ?? '-') }}</td>
                         <td class="summary-colon">:</td>
-                        <td class="summary-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
+                        <td class="summary-label" style="text-align: right;" colspan="4">{!! $text($label('rata_rata')) !!}</td>
                     </tr>
                 @else
                     {{-- Naskah Indonesia: jumlah nilai dan rata-rata memakai
@@ -1143,6 +1215,21 @@
     @endif
 
     {{-- Catatan --}}
+    @php
+        // Satu catatan saja: catatan wali/predikat dan catatan umum digabung
+        // dalam satu blok, tanpa label "Catatan Umum" terpisah.
+        $catatanWali = $isArabic
+            ? (filled($data['CatatanWaliAr'] ?? null) ? $data['CatatanWaliAr'] : ($data['CatatanWali'] ?? null))
+            : ($data['CatatanWali'] ?? null);
+        $catatanPredikat = $isArabic
+            ? (filled($data['CatatanPredikatAr'] ?? null) ? $data['CatatanPredikatAr'] : ($data['CatatanPredikat'] ?? null))
+            : ($data['CatatanPredikat'] ?? null);
+        $catatanUtama = filled($catatanWali) ? $catatanWali : $catatanPredikat;
+        $catatanSatu = trim(implode("\n", array_filter(
+            [$catatanUtama, $distributionNote ?? null],
+            fn ($value) => filled($value)
+        )));
+    @endphp
     <table class="catatan-box" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
         @if($isArabic)
             <tr>
@@ -1151,34 +1238,30 @@
             </tr>
             <tr>
                 <td>
-                    @if(filled($data['CatatanWaliAr'] ?? null) || filled($data['CatatanWali'] ?? null))
-                        {!! \App\Support\ArabicText::toHtml($data['CatatanWaliAr'] ?? $data['CatatanWali']) !!}
-                    @elseif(filled($data['CatatanPredikatAr'] ?? null) || ! empty($data['CatatanPredikat']))
-                        {!! \App\Support\ArabicText::toHtml($data['CatatanPredikatAr'] ?? $data['CatatanPredikat']) !!}
+                    @if(filled($catatanSatu))
+                        {!! \App\Support\ArabicText::toHtml($catatanSatu) !!}
                     @else
                         <span style="color:#94a3b8;">—</span>
-                    @endif
-                    @if(filled($distributionNote ?? null))
-                        <div class="catatan-umum">
-                            <strong>{!! $text($label('catatan_umum')) !!}:</strong> {!! $text($distributionNote) !!}
-                        </div>
                     @endif
                 </td>
                 <td class="lbl-col">
                     {{-- Tabel dalam sel: kolom nomor+label, kolom ":", dan
                          kolom nilai — sehingga tanda ":" semua baris sejajar. --}}
-                    <table class="kehadiran" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
-                        <tr>
-                            <td class="k-lbl">{!! $num(1) !!}. {!! $text($label('sakit')) !!}</td>
-                            <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Sakit'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                    <table class="kehadiran" dir="rtl">
+                        <tr style="text-allign:right;">
+                            <td class="k-val1" style="text-allign:center;">{!! $text($label('hari')) !!} {{ $num($data['Sakit'] ?? '-') }}<span class="k-colon">:</span></td>
+                            <td class="k-lbl1"> {!! $text($label('sakit')) !!}</td>
+                            <td style="width: 1">.{!! $num(1) !!}</td>
                         </tr>
                         <tr>
-                            <td class="k-lbl">{!! $num(2) !!}. {!! $text($label('izin')) !!}</td>
-                            <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Izin'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                            <td class="k-val1">{!! $text($label('hari')) !!} {{ $num($data['Izin'] ?? '-') }}<span class="k-colon">:</span></td>
+                            <td class="k-lbl1">{!! $text($label('izin')) !!}</td>
+                            <td>.{!! $num(2) !!}</td>
                         </tr>
                         <tr>
-                            <td class="k-lbl">{!! $num(3) !!}. {!! $text($label('alpa')) !!}</td>
-                            <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Alpa'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                            <td class="k-val1">{!! $text($label('hari')) !!} {{ $num($data['Alpa'] ?? '-') }}<span class="k-colon">:</span></td>
+                            <td class="k-lbl1">{!! $text($label('alpa')) !!}</td>
+                            <td>.{!! $num(3) !!}</td>
                         </tr>
                     </table>
                 </td>
@@ -1208,17 +1291,10 @@
                     </table>
                 </td>
                 <td>
-                    @if(! empty($data['CatatanWali']))
-                        {!! nl2br(e($data['CatatanWali'])) !!}
-                    @elseif(! empty($data['CatatanPredikat']))
-                        {!! nl2br(e($data['CatatanPredikat'])) !!}
+                    @if(filled($catatanSatu))
+                        {!! nl2br(e($catatanSatu)) !!}
                     @else
                         <span style="color:#94a3b8;">—</span>
-                    @endif
-                    @if(filled($distributionNote ?? null))
-                        <div class="catatan-umum">
-                            <strong>{!! $text($label('catatan_umum')) !!}:</strong> {!! $text($distributionNote) !!}
-                        </div>
                     @endif
                 </td>
             </tr>
@@ -1238,11 +1314,11 @@
         $waliNupy = $studyGroup->homeroomTeacher?->employment?->nupy
             ?? $studyGroup->homeroomTeacher?->gtkProfile?->nupy;
     @endphp
-    <table class="ttd-grid" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
+    <table class="ttd-grid" style="mrgin-top:20px" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
         @php
-            // Tanggal: "Kota, <Masehi>" lalu "<Hijriah>" di baris berikutnya,
-            // keduanya rata KANAN. Angka tanggal (24 dan 14) dibuat sejajar
-            // dengan padding kanan = lebar teks setelah angka pada baris itu.
+            // Tanggal: "Kota, <Masehi>" lalu "<Hijriah>" di baris berikutnya.
+            // Angka hari kedua baris dibuat sejajar seperti rapor Indonesia:
+            // baris Hijriah diberi pengunci lebar selebar kota + koma.
             $masehiDate = $printMasehiText.($isArabic ? ' مـ' : ' M');
             $hijriLine = $printHijriText;
             // Rapor Arab: tanggal dipecah per potongan. Bila satu baris campuran
@@ -1250,54 +1326,29 @@
             // dan urutan angka jadi terpencar.
             $datePartsAr = $isArabic ? \App\Support\ArabicText::dateParts($printDate) : null;
             $hijriPartsAr = $isArabic ? \App\Support\ArabicText::hijriDateParts($printDate) : null;
-            // Lebar nyata teks sesudah angka diukur dari metrik Times New
-            // Roman (font body rapor): 1pt = 1.333px pada render Dompdf.
-            $fontPt = (float) $layout['footer_font_size'] + 1;
-            $fontFile = '/System/Library/Fonts/Supplemental/Times New Roman.ttf';
-            // Skala 1.045 menyamakan lebar metrik dengan lebar tercetak Dompdf
-            // (9pt: metrik 157pt, tercetak ±164pt pada kolom 168pt).
-            $measure = static function (string $line) use ($fontPt, $fontFile): int {
-                $metric = mb_strlen($line) * $fontPt * 0.48;
-                if (function_exists('imagettfbbox') && is_file($fontFile)) {
-                    $box = imagettfbbox($fontPt, 0, $fontFile, $line);
-                    $metric = abs($box[2] - $box[0]);
-                }
-                return (int) round($metric * 1.045 * 1.333);
-            };
-            // Baris 1: angka "24" diimbangi sisa teks setelahnya.
-            $padMasehi = $measure(preg_replace('/^\s*\d+/u', '', $masehiDate) ?? '');
-            // Baris 2: angka "14" didorong selebar kota + spasi + angka
-            // baris 1 ("Mataram, 24").
             // Ruang TTD kanan mengikuti tinggi gambar; tanggal sudah di baris
             // tersendiri sehingga garis ketiga kolom tetap sejajar.
             $sigAreaRightMm = $sigAreaHeight;
         @endphp
         {{-- Baris 1: lokasi & tanggal di ATAS judul jabatan (urutan dokumen
-             resmi), di kolom Kepala Sekolah. Padding penjorok dipasang pada
-             span: padding pada td tabel bersarang diabaikan Dompdf. --}}
+             resmi), di kolom Kepala Sekolah. --}}
         <tr class="ttd-date-row">
             <td colspan="2" class="ttd-date-empty"></td>
             <td class="ttd-date">
                 @if($isArabic)
-                    @php
-                        // Dua baris tanggal diletakkan di sel tabel satu baris,
-                        // dibatasi lebar eksplisit agar dihitung Dompdf seperti
-                        // tabel biasa.
-                        $dashW = $measure('24 Rajab 1448 H');
-                        $dashGap = max(2, (int) round(($measure($masehiDate) - $dashW) / 2));
-                    @endphp
+                    {{-- Arab: penanda tahun ditulis paling awal di DOM karena
+                         tabel ber-dir="rtl" membalik urutan saat dicetak.
+                         Baris Hijriah diberi teks kota tersembunyi selebar
+                         baris Masehi, sehingga angka hari kedua baris jatuh
+                         di titik yang sama seperti rapor Indonesia. --}}
                     <table class="date-lines" dir="rtl">
                         <tr>
-                            {{-- Tabel tanggal ber-dir="rtl", jadi urutan DOM
-                                 adalah kebalikan urutan baca: "مـ" ditulis paling
-                                 awal agar tampil paling kanan. Jarak diatur
-                                 padding-right karena arah teks RTL. --}}
                             <td class="date-line">{!! $text('مـ') !!} {{ $datePartsAr['year'] }} {!! $text($datePartsAr['month']) !!} {{ $datePartsAr['day'] }}{{ '،' }} {!! $text($cityText($printCity)) !!}</td>
                         </tr>
                     </table>
-                    <table class="date-lines" dir="rtl">
+                    <table class="date-lines" dir="rtl" style="margin-top: {{ $layoutAr['date_line_gap'] }}mm;">
                         <tr>
-                            <td class="date-line">{!! $text('هـ') !!} {{ $hijriPartsAr['year'] }} {!! $text($hijriPartsAr['month']) !!} {{ $hijriPartsAr['day'] }}</td>
+                            <td class="date-line">{!! $text('هـ') !!} {{ $hijriPartsAr['year'] }} {!! $text($hijriPartsAr['month']) !!} {{ $hijriPartsAr['day'] }}<span class="date-city-ghost">{{ '،' }} {!! $text($cityText($printCity)) !!}</span></td>
                         </tr>
                     </table>
                 @else
@@ -1306,8 +1357,8 @@
                     <div style="display: inline-block; text-align: left; margin: 0 auto;">
                         <table class="date-lines date-lines-auto" dir="ltr">
                             <tr>
-                                <td class="date-city">{!! $text($cityText($printCity)) !!},</td>
-                                <td>{!! $text($masehiDate) !!}</td>
+                                <td class="date-city" style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;">{!! $text($cityText($printCity)) !!},</td>
+                                <td style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;">{!! $text($masehiDate) !!}</td>
                             </tr>
                             <tr>
                                 <td class="date-city">&nbsp;</td>
@@ -1328,7 +1379,7 @@
         <tr>
             <td class="ttd-col">
                 <div class="ttd-sig-area" style="height: {{ $sigAreaHeight }}mm;"></div>
-                <div class="ttd-name"><span class="ttd-name-underline ttd-name-kosong">&nbsp;</span></div>
+                <div class="ttd-name">...........................</div>
                 <div class="ttd-nip">&nbsp;</div>
             </td>
             <td class="ttd-col">
@@ -1340,7 +1391,7 @@
                     @endif
                 </div>
                 <div class="ttd-name"><strong class="ttd-name-underline">{!! $text(($isArabic && ! empty($waliNameAr)) ? $waliNameAr : ($waliName ?? '................................')) !!}</strong></div>
-                <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($waliNupy ?? '...................') }}</div>
+                <div class="ttd-nip"><span class="ttd-nip-label">{!! $text($label('nip')) !!}</span> {{ $num($waliNupy ?? '...................') }}</div>
             </td>
             <td class="ttd-col">
                 <div class="ttd-sig-area" style="height: {{ $sigAreaRightMm }}mm;">
@@ -1359,7 +1410,7 @@
                     </div>
                 </div>
                 <div class="ttd-name"><strong class="ttd-name-underline">{!! $text(($isArabic && ! empty($kspNameAr)) ? $kspNameAr : ($principal['display_name'] ?? $studyGroup->school?->principal_full_name ?? '................................')) !!}</strong></div>
-                <div class="ttd-nip">{!! $text($label('nip')) !!} {{ $num($principal['nupy'] ?? $studyGroup->school?->principal_nupy_display ?? '...................') }}</div>
+                <div class="ttd-nip"><span class="ttd-nip-label">{!! $text($label('nip')) !!}</span> {{ $num($principal['nupy'] ?? $studyGroup->school?->principal_nupy_display ?? '...................') }}</div>
             </td>
         </tr>
     </table>

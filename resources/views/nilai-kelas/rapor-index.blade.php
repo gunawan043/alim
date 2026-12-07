@@ -887,6 +887,11 @@
                                         <div class="form-text">
                                             Berlaku untuk seluruh rapor berbahasa Arab sekolah ini. Teks rapor Indonesia tidak terpengaruh.
                                         </div>
+                                        <div class="form-text text-warning">
+                                            <i class="ri-information-line me-1"></i>
+                                            Lateef belum memuat glyph presentasi Arab yang dibutuhkan mesin PDF.
+                                            Bila dipilih, rapor memakai <strong>Noto Naskh Arabic</strong> sebagai pengganti.
+                                        </div>
                                     </div>
                                 </div>
 
@@ -918,11 +923,11 @@
                                 <div class="row g-2">
                                     <div class="col-6 col-md-4">
                                         <label class="form-label small mb-1">Tinggi Baris Teks</label>
-                                        <input type="number" name="line_height" class="form-control form-control-sm" min="1" max="2.5" step="0.05" required value="{{ old('line_height', $layout['line_height']) }}">
+                                        <input type="number" name="line_height" class="form-control form-control-sm" min="0.2" max="2.5" step="0.05" required value="{{ old('line_height', $layout['line_height']) }}">
                                     </div>
                                     <div class="col-6 col-md-4">
                                         <label class="form-label small mb-1">Line Height Tabel</label>
-                                        <input type="number" name="table_line_height" class="form-control form-control-sm" min="1" max="2.5" step="0.05" required value="{{ old('table_line_height', $layout['table_line_height'] ?? 1.05) }}">
+                                        <input type="number" name="table_line_height" class="form-control form-control-sm" min="0.2" max="2.5" step="0.05" required value="{{ old('table_line_height', $layout['table_line_height'] ?? 1.05) }}">
                                         <div class="form-text">Jarak antarbaris teks di dalam tabel nilai.</div>
                                     </div>
                                     <div class="col-6 col-md-4">
@@ -1009,6 +1014,41 @@
                                         <input type="number" name="ident_row_padding" class="form-control form-control-sm" min="0" max="5" step="0.05"
                                                value="{{ old('ident_row_padding', $layout['ident_row_padding'] ?? 0.15) }}">
                                         <div class="form-text">Jarak baris Nama, Kelas, NIS, Semester.</div>
+                                    </div>
+                                    <div class="col-6 col-md-4">
+                                        <label class="form-label small mb-1">Lebar Kolom Nama (%)</label>
+                                        <input type="number" name="ident_name_width" class="form-control form-control-sm" min="20" max="80" step="1"
+                                               value="{{ old('ident_name_width', $layout['ident_name_width'] ?? 52) }}">
+                                        <div class="form-text">Untuk nama santri yang panjang (rapor Arab).</div>
+                                    </div>
+                                </div>
+
+                                <h6 class="mb-2 mt-3 small fw-semibold"><i class="ri-layout-row-line me-1"></i>Jarak Antar Tabel</h6>
+                                <div class="row g-2">
+                                    <div class="col-6 col-md-4">
+                                        <label class="form-label small mb-1">Identitas → Tabel Nilai (mm)</label>
+                                        <input type="number" name="ident_to_table_gap" class="form-control form-control-sm" min="0" max="30" step="0.1"
+                                               value="{{ old('ident_to_table_gap', $layout['ident_to_table_gap'] ?? 3) }}">
+                                    </div>
+                                    <div class="col-6 col-md-4">
+                                        <label class="form-label small mb-1">Tabel Nilai → Kehadiran (mm)</label>
+                                        <input type="number" name="table_to_attendance_gap" class="form-control form-control-sm" min="0" max="30" step="0.1"
+                                               value="{{ old('table_to_attendance_gap', $layout['table_to_attendance_gap'] ?? 4) }}">
+                                    </div>
+                                    <div class="col-6 col-md-4">
+                                        <label class="form-label small mb-1">Kehadiran → Bawah (mm)</label>
+                                        <input type="number" name="attendance_to_bottom_gap" class="form-control form-control-sm" min="0" max="30" step="0.1"
+                                               value="{{ old('attendance_to_bottom_gap', $layout['attendance_to_bottom_gap'] ?? 5) }}">
+                                    </div>
+                                    <div class="col-6 col-md-4">
+                                        <label class="form-label small mb-1">Baris Tanggal Hijriah–Masehi (mm)</label>
+                                        <input type="number" name="date_line_gap" class="form-control form-control-sm" min="-5" max="10" step="0.1"
+                                               value="{{ old('date_line_gap', $layout['date_line_gap'] ?? -2) }}">
+                                    </div>
+                                    <div class="col-6 col-md-4">
+                                        <label class="form-label small mb-1">Tanggal → Jabatan (mm)</label>
+                                        <input type="number" name="date_to_title_gap" class="form-control form-control-sm" min="0" max="20" step="0.1"
+                                               value="{{ old('date_to_title_gap', $layout['date_to_title_gap'] ?? 1) }}">
                                     </div>
                                 </div>
                             </div>
@@ -1187,6 +1227,15 @@
                                        placeholder="Kosongkan untuk otomatis">
                             </div>
                         </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-7">
+                                <label class="form-label small mb-1">Nama kepala sekolah — Arab (khusus rapor Arab)</label>
+                                <input type="text" name="document_leader_name_ar" class="form-control form-control-sm text-end" dir="rtl"
+                                       value="{{ old('document_leader_name_ar', $studyGroup->school?->document_visual_settings['leader_ar'] ?? '') }}"
+                                       placeholder="Kosongkan untuk otomatis">
+                                <div class="form-text">Dipakai pada rapor berbahasa Arab. Kosong = transliterasi otomatis dari nama di atas.</div>
+                            </div>
+                        </div>
                         <div class="row g-2">
                             <div class="col-6 col-md-3">
                                 <label class="form-label small mb-1">Tinggi Kop (mm)</label>
@@ -1250,6 +1299,18 @@
                         </div>
                         <div class="form-text">
                             Kosongkan untuk memakai nama GTK otomatis (kapital di awal kata). Nama ini hanya dipakai pada rapor rombel ini dan tidak mengubah data pribadi wali.
+                        </div>
+                        <label class="form-label small mb-1 mt-2" for="homeroomNameAr">Nama wali kelas — Arab (khusus rapor Arab)</label>
+                        <div class="input-group input-group-sm">
+                            <input type="text" name="homeroom_name_ar" id="homeroomNameAr" class="form-control text-end" dir="rtl" maxlength="150"
+                                   value="{{ $studyGroup->homeroom_name_ar }}"
+                                   placeholder="{{ $studyGroup->homeroomDisplayNameAr() ?? 'Nama wali kelas (Arab)' }}">
+                            <button type="submit" class="btn btn-outline-primary">
+                                <i class="ri-save-3-line me-1"></i>Simpan Nama
+                            </button>
+                        </div>
+                        <div class="form-text">
+                            Dipakai pada rapor berbahasa Arab. Kosongkan untuk transliterasi otomatis dari nama wali di atas.
                         </div>
                     </form>
 
@@ -1417,6 +1478,8 @@
             'footer_font_size', 'line_height', 'table_line_height', 'table_row_padding', 'paper_size',
             'title_text', 'title_ar_text', 'title_id_text', 'title_gap', 'title_line_height',
             'title_margin_top', 'title_margin_bottom', 'ident_line_height', 'ident_row_padding',
+            'ident_name_width', 'ident_to_table_gap', 'table_to_attendance_gap',
+            'attendance_to_bottom_gap', 'date_line_gap', 'date_to_title_gap',
             'footer_border', 'footer_padding',
             'footer_left', 'footer_center', 'bold_table_header', 'bold_subject',
             'show_kop', 'show_ttd_ksp', 'show_ttd_wali', 'show_stamp', 'show_qr',

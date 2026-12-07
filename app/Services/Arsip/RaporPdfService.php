@@ -18,11 +18,12 @@ use App\Services\ArabicName\Contracts\ArabicNameGeneratorContract;
 use App\Services\Documents\DocumentSigningService;
 use App\Services\Documents\DocumentVisualService;
 use App\Services\Documents\SchoolLeaderService;
+use App\Services\Ljk\LjkPdfFonts;
 use App\Services\RaporSubjectOrderService;
 use App\Services\SchoolUnitService;
-use App\Services\Ljk\LjkPdfFonts;
 use App\Services\TahfidzRaporService;
 use App\Support\AcademicNilai;
+use App\Support\ArabicText;
 use App\Support\NoteTemplate;
 use App\Support\StudentNameFormatter;
 use Dompdf\Dompdf;
@@ -499,7 +500,7 @@ class RaporPdfService
                 'NIS' => $student->nis ?? '-',
                 'NISN' => $student->nisn ?? '-',
                 'Kelas' => $studyGroup->name,
-                'KelasAr' => \App\Support\ArabicText::className($studyGroup->name),
+                'KelasAr' => ArabicText::className($studyGroup->name),
                 'Semester' => ucfirst($selectedSem),
                 'TahunAjaran' => $selectedAy?->name ?? '-',
                 'Jenis' => $jenis,
@@ -591,6 +592,7 @@ class RaporPdfService
         $layoutSetting = RaporDistributionSetting::forContext(
             $studyGroup->school_id, $selectedAyId, $selectedSem, $studyGroup->grade_level_id
         );
+        $layoutExplicit = $layout !== null;
         $layout = $layout ?? ($layoutSetting?->variantLayoutSettings($jenis, $bahasa) ?? RaporDistributionSetting::defaultLayout());
         LjkPdfFonts::useArabicFont($layout['arabic_font'] ?? null);
         $santri = $this->buildSantriData(
@@ -616,6 +618,8 @@ class RaporPdfService
             'distributionCity' => $distributionSetting?->city,
             'distributionNote' => $distributionSetting?->notes,
             'layout' => $layout,
+            'layoutVariantCustomized' => $layoutExplicit
+                || ($layoutSetting?->hasVariantLayout($jenis, $bahasa) ?? false),
             'ttdKspBase64' => $this->imageDataUri($ownerSchool?->ttd_ksp_path),
             'stampBase64' => $this->imageDataUri($ownerSchool?->stamp_path),
             'ttdWaliBase64' => $this->imageDataUri($studyGroup->homeroomTeacher?->ttd_path),
@@ -739,6 +743,7 @@ class RaporPdfService
             'distributionCity' => $distributionSetting?->city,
             'distributionNote' => $distributionSetting?->notes,
             'layout' => $layout,
+            'layoutVariantCustomized' => $layoutSetting?->hasVariantLayout($jenis, $bahasa) ?? false,
             'ttdKspBase64' => $this->imageDataUri($ownerSchool?->ttd_ksp_path),
             'stampBase64' => $this->imageDataUri($ownerSchool?->stamp_path),
             'ttdWaliBase64' => $this->imageDataUri($studyGroup->homeroomTeacher?->ttd_path),

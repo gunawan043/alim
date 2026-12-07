@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Ljk;
 
+use App\Authorization\ValueObjects\OrganizationContext;
+use App\Models\RaporDistributionSetting;
 use Dompdf\Options;
+use FontLib\Font;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Resolusi font PDF LJK.
@@ -45,7 +49,7 @@ final class LjkPdfFonts
      * Pola nama berkas font Arab yang dikenali. Ditambah dari waktu ke waktu
      * agar naskah tidak terpaku pada satu keluarga font saja.
      */
-    private const ARABIC_NAME_PATTERN = '/amiri|scheherazade|kfgqpc|naskh|arabic|lateef|geeza|nile|thabit|sakkal|majalla|shafigh|niloofar|riyaz|zar|noto|tajawal|almarai|cairo|changa|el-messiri|elmessiri|harmattan|jomhuria|kufi|nadeem|baghdad|diwan|deco|al\b|ae_|traditional|simpo|lotus|mcs\s*|sultan|andalus|simplified|mudir|mitral|yermia|sindibad|farah|dubai|asan|markazi|rabar|vazir|sahel/i';
+    private const ARABIC_NAME_PATTERN = '/amiri|scheherazade|kfgqpc|naskh|arabic|lateef|geeza|nile|thabit|sakkal|majalla|shafigh|niloofar|riyaz|zar|noto|tajawal|almarai|cairo|changa|el-messiri|elmessiri|harmattan|jomhuria|kufi|nadeem|baghdad|diwan|deco|al\b|ae_|traditional|simpo|lotus|mcs\s*|sultan|andalus|simplified|mudir|mitral|yermia|sindibad|farah|dubai|asan|markazi|rabar|vazir|sahel|times\s*new\s*roman|timesnr/i';
 
     /**
      * Konfigurasi Dompdf: cache metrik font wajib writable agar font baru
@@ -208,6 +212,25 @@ final class LjkPdfFonts
     private const ARABIC_PREFERENCE_PATTERNS = [
         'amiri' => '/amiri/i',
         'noto-naskh' => '/noto\s*naskh/i',
+        'lateef' => '/lateef/i',
+        // "Arial Unicode" sengaja tidak dipilih: berkasnya 22 MB dan gagal
+        // disematkan Dompdf. Yang dipakai Arial biasa (cakupan bentuk 263).
+        'arial' => '/arial(?!\s*unicode)/i',
+        'times-new-roman' => '/times(\s|_|-)*new(\s|_|-)*roman|timesnr/i',
+    ];
+
+    /**
+     * Font pengganti bila berkas pilihan tidak lolos syarat bentuk presentasi.
+     *
+     * Lateef (SIL) tidak memuat blok Arabic Presentation Forms-B — hanya huruf
+     * dasar + fitur OpenType GSUB. Dompdf tidak punya mesin OpenType, jadi
+     * naskah Arab akan tampil kotak bila berkas itu dipakai langsung. Noto
+     * Naskh dipilih sebagai pengganti karena gaya naskh-nya paling dekat.
+     *
+     * @var array<string, string>
+     */
+    private const ARABIC_FALLBACK = [
+        'lateef' => 'noto-naskh',
     ];
 
     /**
@@ -230,7 +253,7 @@ final class LjkPdfFonts
             return null;
         }
 
-        $value = \App\Models\RaporDistributionSetting::query()
+        $value = RaporDistributionSetting::query()
             ->where('school_id', $schoolId)
             ->whereNotNull('arabic_font')
             ->orderByDesc('updated_at')
@@ -248,7 +271,7 @@ final class LjkPdfFonts
         $schoolId = null;
 
         try {
-            $schoolId = app(\App\Authorization\ValueObjects\OrganizationContext::class)->schoolId;
+            $schoolId = app(OrganizationContext::class)->schoolId;
         } catch (\Throwable) {
             // Di luar request (CLI, antrean) konteks sekolah bisa kosong.
         }
@@ -270,6 +293,7 @@ final class LjkPdfFonts
         self::$arabicPreference ??= self::preferredArabicFont();
 
         $candidates = [];
+        $forcedPattern = self::ARABIC_PREFERENCE_PATTERNS[self::$arabicPreference ?? ''] ?? null;
 
         foreach ((array) config('ljk.pdf.fonts.arabic_paths', []) as $dir) {
             if (! is_string($dir) || ! is_dir($dir)) {
@@ -277,8 +301,21 @@ final class LjkPdfFonts
             }
 
             foreach (self::filesIn($dir) as $file) {
-                if (preg_match(self::ARABIC_NAME_PATTERN, basename($file))
-                    && self::hasArabicPresentationForms($file)) {
+                $name = basename($file);
+
+                if (! preg_match(self::ARABIC_NAME_PATTERN, $name)) {
+                    continue;
+                }
+
+                // Font pilihan eksplisit boleh dipakai meski cakupan bentuk
+                // presentasinya tidak selengkap Amiri. Arial hanya memuat 263
+                // bentuk; sisanya diambil dari DejaVu Sans lewat stack font.
+                // Batas 200 menjaga font yang benar-benar tidak layak (Lateef:
+                // 4 bentuk) tetap diganti font lain.
+                $isForced = $forcedPattern !== null && preg_match($forcedPattern, $name) === 1;
+
+                if (self::hasArabicPresentationForms($file)
+                    || ($isForced && self::presentationFormCoverage($file) >= 200)) {
                     $candidates[] = $file;
                 }
             }
@@ -302,6 +339,18 @@ final class LjkPdfFonts
                 $candidates,
                 static fn (string $file) => preg_match($forced, basename($file)) === 1
             ));
+
+            // Berkas pilihan tidak ada / tidak layak untuk Dompdf. Pakai font
+            // pengganti yang masih memuat bentuk presentasi Arab agar teks
+            // tidak tercetak sebagai kotak.
+            if ($matched === [] && isset(self::ARABIC_FALLBACK[self::$arabicPreference ?? ''])) {
+                $fallback = self::ARABIC_FALLBACK[self::$arabicPreference];
+                $forced = self::ARABIC_PREFERENCE_PATTERNS[$fallback] ?? null;
+                $matched = $forced === null ? [] : array_values(array_filter(
+                    $candidates,
+                    static fn (string $file) => preg_match($forced, basename($file)) === 1
+                ));
+            }
 
             if ($matched !== []) {
                 $candidates = $matched;
@@ -472,7 +521,10 @@ final class LjkPdfFonts
      */
     public static function hasArabicPresentationForms(string $ttfPath): bool
     {
-        $size = @filesize($ttfPath);
+        // filesize() pada symlink mengembalikan ukuran tautan (puluhan byte),
+        // bukan berkas aslinya. Resolve dulu agar batas ukuran benar-benar
+        // menolak font raksasa seperti "Arial Unicode.ttf" (22 MB).
+        $size = @filesize(realpath($ttfPath) ?: $ttfPath);
 
         if ($size !== false && $size > self::MAX_FONT_BYTES) {
             return false;
@@ -497,10 +549,10 @@ final class LjkPdfFonts
     public static function presentationFormCoverage(string $ttfPath): int
     {
         try {
-            return (int) \Illuminate\Support\Facades\Cache::rememberForever(
+            return (int) Cache::rememberForever(
                 'ljk:arabic-forms-count:'.sha1($ttfPath.':'.@filemtime($ttfPath)),
                 function () use ($ttfPath) {
-                    $font = \FontLib\Font::load($ttfPath);
+                    $font = Font::load($ttfPath);
                     $font->parse();
                     $map = $font->getUnicodeCharMap();
 

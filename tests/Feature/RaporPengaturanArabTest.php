@@ -1,0 +1,377 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\NilaiKelasController;
+use App\Models\AcademicYear;
+use App\Models\GradeLevel;
+use App\Models\RaporDistributionSetting;
+use App\Models\School;
+use App\Models\Student;
+use App\Models\StudyGroup;
+use App\Models\User;
+use App\Services\Arsip\RaporPdfService;
+use App\Services\Ljk\LjkPdfFonts;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+/**
+ * Pengaturan rapor berbahasa Arab: pilihan font Arab serta nama Arab
+ * wali kelas (rombel) dan kepala sekolah (dokumen).
+ */
+class RaporPengaturanArabTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private School $school;
+
+    private AcademicYear $ay;
+
+    private StudyGroup $group;
+
+    private User $user;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $workUnitId = (string) Str::uuid();
+        DB::table('work_units')->insert([
+            'id' => $workUnitId, 'name' => 'Unit Arab', 'code' => 'UAR',
+            'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->school = School::create([
+            'work_unit_id' => $workUnitId,
+            'npsn' => '99887766',
+            'name' => 'Sekolah Arab',
+        ]);
+
+        $this->ay = AcademicYear::create([
+            'name' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_active' => true,
+            'start_date' => '2026-07-01',
+            'end_date' => '2027-06-30',
+        ]);
+
+        $grade = GradeLevel::create([
+            'school_id' => $this->school->id, 'level' => 7,
+            'name' => 'Kelas VII', 'fase' => 'D', 'is_active' => true,
+        ]);
+
+        $this->group = StudyGroup::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'grade_level_id' => $grade->id,
+            'name' => '7A', 'code' => '7A-AR', 'capacity' => 30, 'is_active' => true,
+        ]);
+
+        $this->user = User::create([
+            'name' => 'Wakil Arab',
+            'email' => 'wakil.arab@test.local',
+            'password' => bcrypt('password'),
+            'is_active' => true,
+        ]);
+
+        DB::table('gtk_employments')->insert([
+            'id' => (string) Str::uuid(),
+            'user_id' => $this->user->id,
+            'school_id' => $this->school->id,
+            'status_kepegawaian' => 'GTY',
+            'jenis_gtk' => 'Tenaga Kependidikan',
+            'jabatan' => 'Wakil Kepala Satuan Pendidikan',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function layoutPayload(array $extra = []): array
+    {
+        return $extra + [
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'margin_top' => 10, 'margin_right' => 15, 'margin_bottom' => 15, 'margin_left' => 15,
+            'font_size' => 11, 'title_font_size' => 14, 'table_font_size' => 10,
+            'info_font_size' => 10, 'footer_font_size' => 8, 'line_height' => 1.4,
+            'paper_size' => 'a4',
+            'doc_jenis' => 'sas',
+            'doc_bahasa' => 'ar',
+        ];
+    }
+
+    private function postLayout(array $payload)
+    {
+        $request = Request::create(
+            route('user.schools.nilai-kelas.rapor.layout', [
+                'userId' => $this->user->id,
+                'studyGroupId' => $this->group->id,
+            ]),
+            'POST',
+            $payload
+        );
+        $request->setUserResolver(fn () => $this->user);
+        $request->attributes->set('schoolContextId', $this->school->id);
+
+        return app(NilaiKelasController::class)
+            ->raporLayoutSettings($request, $this->user->id, $this->group->id);
+    }
+
+    public function test_pilihan_font_arab_tersimpan_dan_berlaku_semua_varian(): void
+    {
+        $this->postLayout($this->layoutPayload(['arabic_font' => 'noto-naskh']));
+
+        $setting = RaporDistributionSetting::forContext($this->school->id, $this->ay->id, 'ganjil');
+
+        $this->assertSame('noto-naskh', $setting->arabic_font);
+        $this->assertSame('noto-naskh', $setting->variantLayoutSettings('sas', 'ar')['arabic_font']);
+        $this->assertSame('noto-naskh', $setting->variantLayoutSettings('sts', 'id')['arabic_font']);
+    }
+
+    public function test_font_arab_tidak_dikenal_kembali_ke_otomatis(): void
+    {
+        $this->assertSame('lateef', RaporDistributionSetting::normalizeArabicFont('Lateef'));
+        $this->assertSame('arial', RaporDistributionSetting::normalizeArabicFont('ARIAL'));
+        $this->assertSame('times-new-roman', RaporDistributionSetting::normalizeArabicFont('Times New Roman'));
+        $this->assertNull(RaporDistributionSetting::normalizeArabicFont('ngawur'));
+        $this->assertNull(RaporDistributionSetting::normalizeArabicFont(''));
+        $this->assertSame('amiri', RaporDistributionSetting::normalizeArabicFont('AMIRI'));
+        $this->assertNull(RaporDistributionSetting::defaultLayout()['arabic_font']);
+    }
+
+    public function test_font_arab_dipaksa_sesuai_pengaturan(): void
+    {
+        LjkPdfFonts::useArabicFont('amiri');
+        $this->assertStringContainsString('Amiri-Regular', (string) LjkPdfFonts::arabicFontPath());
+
+        LjkPdfFonts::useArabicFont('noto-naskh');
+        $this->assertStringContainsString('NotoNaskhArabic', (string) LjkPdfFonts::arabicFontPath());
+
+        LjkPdfFonts::useArabicFont('arial');
+        $this->assertStringEndsWith('Arial.ttf', (string) LjkPdfFonts::arabicFontPath());
+
+        LjkPdfFonts::useArabicFont('times-new-roman');
+        $this->assertStringContainsString('TimesNewRoman', (string) LjkPdfFonts::arabicFontPath());
+
+        // Lateef belum memuat bentuk presentasi Arab; berkas itu tidak boleh
+        // dipakai langsung oleh Dompdf. Penggantinya Noto Naskh.
+        LjkPdfFonts::useArabicFont('lateef');
+        $this->assertStringContainsString('NotoNaskhArabic', (string) LjkPdfFonts::arabicFontPath());
+
+        // Varian tebal harus dari berkas yang sama (bukan Amiri-Bold).
+        $this->assertStringNotContainsString('Amiri-Bold', LjkPdfFonts::arabicFaceCss());
+
+        LjkPdfFonts::useArabicFont(null);
+    }
+
+    public function test_line_height_dan_tinggi_tabel_arab_tersimpan_di_varian(): void
+    {
+        $this->postLayout($this->layoutPayload([
+            'line_height' => 0.8,
+            'table_line_height' => 0.5,
+            'table_row_padding' => 0.2,
+        ]));
+
+        $setting = RaporDistributionSetting::forContext($this->school->id, $this->ay->id, 'ganjil');
+        $layout = $setting->variantLayoutSettings('sas', 'ar');
+
+        $this->assertTrue($setting->hasVariantLayout('sas', 'ar'));
+        $this->assertEqualsWithDelta(0.8, $layout['line_height'], 0.001);
+        $this->assertEqualsWithDelta(0.5, $layout['table_line_height'], 0.001);
+        $this->assertEqualsWithDelta(0.2, $layout['table_row_padding'], 0.001);
+    }
+
+    public function test_line_height_di_bawah_0_2_ditolak(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        $this->postLayout($this->layoutPayload([
+            'line_height' => 0.1,
+            'table_line_height' => 0.1,
+        ]));
+    }
+
+    public function test_tampilan_pdf_arab_memakai_line_height_varian(): void
+    {
+        $student = Student::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $this->school->id,
+            'name' => 'Santri Arab',
+            'nis' => 'AR-01',
+            'nisn' => '1234500001',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        $this->postLayout($this->layoutPayload([
+            'line_height' => 0.8,
+            'table_line_height' => 0.5,
+            'table_row_padding' => 0.2,
+        ]));
+
+        $html = app(RaporPdfService::class)->renderHtml(
+            $this->school->id, $this->group, $this->ay,
+            (string) $this->ay->id, 'ganjil', 'sas', $student, 'ar',
+        );
+
+        $this->assertStringContainsString('line-height: 0.8', $html);
+        $this->assertStringContainsString('line-height: 0.5', $html);
+        $this->assertStringContainsString('padding: 0.2mm 3px', $html);
+        $this->assertStringContainsString('height: 2.16mm', $html);
+    }
+
+    public function test_tampilan_pdf_arab_memakai_pengaturan_judul_dan_identitas(): void
+    {
+        $student = Student::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $this->school->id,
+            'name' => 'Santri Judul',
+            'nis' => 'AR-02',
+            'nisn' => '1234500002',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        $layout = array_merge(RaporDistributionSetting::defaultLayout(), [
+            'title_margin_top' => 7.0,
+            'title_margin_bottom' => 9.0,
+            'title_gap' => 3.0,
+            'title_line_height' => 1.8,
+            'title_font_size' => 17.0,
+            'ident_row_padding' => 1.2,
+            'ident_line_height' => 2.0,
+            'info_font_size' => 12.0,
+            'paper_size' => 'a4',
+        ]);
+
+        $html = app(RaporPdfService::class)->renderHtml(
+            $this->school->id, $this->group, $this->ay,
+            (string) $this->ay->id, 'ganjil', 'sas', $student, 'ar', $layout,
+        );
+
+        $this->assertStringContainsString('font-size: 17pt', $html);
+        $this->assertStringContainsString('line-height: 1.8', $html);
+        $this->assertStringContainsString('margin: 7mm 0 12mm', $html);
+        $this->assertStringContainsString('padding: 1.2mm 2px', $html);
+        $this->assertStringContainsString('font-size: 12pt', $html);
+        $this->assertStringContainsString('line-height: 2', $html);
+    }
+
+    public function test_jarak_antar_tabel_dan_lebar_nama_arab_tersimpan_dan_dipakai(): void
+    {
+        $student = Student::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $this->school->id,
+            'name' => 'Santri Jarak',
+            'nis' => 'AR-03',
+            'nisn' => '1234500003',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        $this->postLayout($this->layoutPayload([
+            'ident_name_width' => 60,
+            'ident_to_table_gap' => 6,
+            'table_to_attendance_gap' => 7,
+            'attendance_to_bottom_gap' => 8,
+            'date_line_gap' => 0.5,
+            'date_to_title_gap' => 2,
+        ]));
+
+        $setting = RaporDistributionSetting::forContext($this->school->id, $this->ay->id, 'ganjil');
+        $layout = $setting->variantLayoutSettings('sas', 'ar');
+
+        $this->assertEqualsWithDelta(60, $layout['ident_name_width'], 0.001);
+        $this->assertEqualsWithDelta(6, $layout['ident_to_table_gap'], 0.001);
+        $this->assertEqualsWithDelta(7, $layout['table_to_attendance_gap'], 0.001);
+        $this->assertEqualsWithDelta(8, $layout['attendance_to_bottom_gap'], 0.001);
+        $this->assertEqualsWithDelta(0.5, $layout['date_line_gap'], 0.001);
+        $this->assertEqualsWithDelta(2, $layout['date_to_title_gap'], 0.001);
+
+        $html = app(RaporPdfService::class)->renderHtml(
+            $this->school->id, $this->group, $this->ay,
+            (string) $this->ay->id, 'ganjil', 'sas', $student, 'ar',
+        );
+
+        $this->assertStringContainsString('width: 60%', $html);
+        $this->assertStringContainsString('margin-top: 6mm', $html);
+        $this->assertStringContainsString('margin-top: 7mm', $html);
+        $this->assertStringContainsString('margin-top: 8mm', $html);
+        $this->assertStringContainsString('margin-top: 0.5mm', $html);
+        $this->assertStringContainsString('padding-bottom: 2mm', $html);
+    }
+
+    public function test_nama_arab_wali_kelas_tersimpan_di_rombel(): void
+    {
+        $request = Request::create(
+            route('user.schools.nilai-kelas.rapor.wali-ttd', [
+                'userId' => $this->user->id,
+                'studyGroupId' => $this->group->id,
+            ]),
+            'POST',
+            ['homeroom_name' => 'Ust. Ahmad', 'homeroom_name_ar' => 'الأستاذ أحمد']
+        );
+        $request->setUserResolver(fn () => $this->user);
+        $request->attributes->set('schoolContextId', $this->school->id);
+
+        app(NilaiKelasController::class)
+            ->raporWaliTtd($request, $this->user->id, $this->group->id);
+
+        $group = $this->group->fresh();
+
+        $this->assertSame('Ust. Ahmad', $group->homeroom_name);
+        $this->assertSame('الأستاذ أحمد', $group->homeroom_name_ar);
+        $this->assertSame('الأستاذ أحمد', $group->homeroomDisplayNameAr());
+    }
+
+    public function test_nama_arab_wali_kosong_kembali_otomatis(): void
+    {
+        $this->group->update(['homeroom_name_ar' => 'الأستاذ أحمد']);
+
+        $request = Request::create(
+            route('user.schools.nilai-kelas.rapor.wali-ttd', [
+                'userId' => $this->user->id,
+                'studyGroupId' => $this->group->id,
+            ]),
+            'POST',
+            ['homeroom_name_ar' => '']
+        );
+        $request->setUserResolver(fn () => $this->user);
+        $request->attributes->set('schoolContextId', $this->school->id);
+
+        app(NilaiKelasController::class)
+            ->raporWaliTtd($request, $this->user->id, $this->group->id);
+
+        $this->assertNull($this->group->fresh()->homeroomDisplayNameAr());
+    }
+
+    public function test_nama_arab_kepala_sekolah_tersimpan_di_pengaturan_dokumen(): void
+    {
+        $this->postLayout($this->layoutPayload([
+            'document_leader_name_ar' => 'الأستاذ الحاج محمد',
+        ]));
+
+        $visual = $this->school->fresh()->document_visual_settings;
+
+        $this->assertSame('الأستاذ الحاج محمد', $visual['leader_ar']);
+    }
+
+    public function test_nama_arab_kepala_sekolah_kosong_tidak_menimpa_nama_sekolah(): void
+    {
+        $this->school->update([
+            'principal_name_ar' => 'مدير المدرسة',
+            'document_visual_settings' => ['leader_ar' => 'الأستاذ الحاج محمد'],
+        ]);
+
+        $this->postLayout($this->layoutPayload(['document_leader_name_ar' => '']));
+
+        $school = $this->school->fresh();
+
+        $this->assertNull($school->document_visual_settings['leader_ar'] ?? null);
+        $this->assertSame('مدير المدرسة', $school->principal_name_ar);
+    }
+}
