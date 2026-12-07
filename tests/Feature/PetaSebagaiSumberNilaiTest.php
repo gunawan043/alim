@@ -937,4 +937,100 @@ class PetaSebagaiSumberNilaiTest extends TestCase
         $this->assertContains('M8:N8', $merged);
         $this->assertContains('O8:P8', $merged);
     }
+
+    public function test_header_leger_sas_sejajar_tiap_baris(): void
+    {
+        $data = app(\App\Services\Arsip\LegerPdfService::class)->buildData(
+            $this->school->id,
+            $this->groupA,
+            $this->ay,
+            $this->ay->id,
+            'ganjil',
+            'sas',
+        );
+
+        // Render hanya blok <thead> leger: sidebar butuh konteks route yang
+        // tidak tersedia di sini, dan yang diuji hanyalah kesejajaran kolom.
+        $source = file_get_contents(resource_path('views/nilai-kelas/sts.blade.php'));
+        $lines = explode("\n", $source);
+
+        // Cari tabel leger (#tab-leger) dulu, baru <thead>-nya.
+        $tableStart = null;
+        foreach ($lines as $i => $line) {
+            if (str_contains($line, 'id="tab-leger"')) {
+                $tableStart = $i;
+                break;
+            }
+        }
+
+        $this->assertNotNull($tableStart, 'Tabel #tab-leger tidak ditemukan.');
+
+        $start = null;
+        $end = null;
+        foreach ($lines as $i => $line) {
+            if ($i < $tableStart) {
+                continue;
+            }
+            if ($start === null && str_contains($line, '<thead')) {
+                $start = $i;
+            }
+            if ($start !== null && $i > $start && str_contains($line, '</thead>')) {
+                $end = $i;
+                break;
+            }
+        }
+
+        $this->assertNotNull($start, 'Blok thead leger tidak ditemukan.');
+
+        $fragment = implode("\n", array_slice($lines, $start, $end - $start + 1));
+        $path = resource_path('views/nilai-kelas/__thead_test.blade.php');
+        file_put_contents($path, $fragment);
+
+        try {
+            $html = view('nilai-kelas.__thead_test', $data + ['legerMode' => 'sas'])->render();
+        } finally {
+            @unlink($path);
+        }
+
+        $doc = new \DOMDocument();
+        libxml_use_internal_errors(true);
+        $doc->loadHTML('<?xml encoding="utf-8"?>'.$html);
+        libxml_clear_errors();
+
+        $xpath = new \DOMXPath($doc);
+        $rows = $xpath->query('//tr');
+        $grid = [];
+
+        foreach ($rows as $rowIndex => $tr) {
+            $col = 0;
+
+            foreach ($tr->childNodes as $cell) {
+                if (! $cell instanceof \DOMElement || ! in_array($cell->tagName, ['th', 'td'], true)) {
+                    continue;
+                }
+
+                while (isset($grid[$rowIndex][$col])) {
+                    $col++;
+                }
+
+                $colspan = max(1, (int) ($cell->getAttribute('colspan') ?: 1));
+                $rowspan = max(1, (int) ($cell->getAttribute('rowspan') ?: 1));
+
+                for ($r = $rowIndex; $r < $rowIndex + $rowspan; $r++) {
+                    for ($k = 0; $k < $colspan; $k++) {
+                        $grid[$r][$col + $k] = true;
+                    }
+                }
+
+                $col += $colspan;
+            }
+        }
+
+        $widths = [];
+        foreach ($rows as $rowIndex => $tr) {
+            $widths[] = count($grid[$rowIndex] ?? []);
+        }
+
+        $this->assertCount(1, array_unique($widths), 'Semua baris header leger SAS harus selebar sama: '.json_encode($widths));
+    }
 }

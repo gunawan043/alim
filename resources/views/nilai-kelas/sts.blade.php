@@ -571,7 +571,8 @@
                                             @endforeach
                                         @endif
                                         @foreach(($legerSubjectMap ?? $subjectMap) as $subject)
-                                            <th style="background:var(--bs-tertiary-bg);" title="{{ $subject->name }}" data-sort="subject-{{ $subject->id }}">
+                                            {{-- SAS: nama mapel membentang dua kolom (N dan Jumlah B×N). --}}
+                                            <th colspan="{{ $legerSubjectCols($subject) }}" style="background:var(--bs-tertiary-bg);" title="{{ $subject->name }}" data-sort="subject-{{ $subject->id }}">
                                                 <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:0.2px;">
                                                     {{ \App\Support\AcademicNilai::shortSubjectName($subject->name) }}
                                                 </div>
