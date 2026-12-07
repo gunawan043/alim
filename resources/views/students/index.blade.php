@@ -834,6 +834,7 @@
                                 <th>Nama</th>
                                 <th>Nama Arab</th>
                                 <th>NISN</th>
+                                <th>NIS</th>
                                 <th>Rombel
                                     @if (($rombelDisplayAyId ?? null) && ($ay = ($academicYears ?? collect())->firstWhere('id', $rombelDisplayAyId)))
                                         <div class="text-muted fw-normal" style="font-size:10px;">
@@ -916,6 +917,13 @@
                                         @endif
                                     </td>
                                     <td><code>{{ $s->nisn }}</code></td>
+                                    <td>
+                                        @if($s->nis)
+                                            <code>{{ $s->nis }}</code>
+                                        @else
+                                            <span class="text-muted">—</span>
+                                        @endif
+                                    </td>
                                     @php
                                         // ARSIP PERIODE: rombel mengikuti TA yang ditampilkan (bukan rombel saat ini).
                                         $rombelHistory = ($rombelDisplayAyId ?? null)
@@ -1037,7 +1045,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <x-empty-state colspan="{{ 10 + (($showSchoolColumn ?? false) ? 1 : 0) }}"
+                                <x-empty-state colspan="{{ 11 + (($showSchoolColumn ?? false) ? 1 : 0) }}"
                                     title="{{ request('arsip') ? 'Tidak ada data di arsip' : 'Belum ada data santri' }}"
                                     message="{{ request('arsip') ? 'Data santri yang diarsipkan akan tampil di sini dan dapat dipulihkan.' : 'Data santri yang ditambahkan akan tampil di sini.' }}">
                                     @unless(($isDormitoryUser ?? false) || ($readOnlySumberDaya ?? false) || request('arsip'))
