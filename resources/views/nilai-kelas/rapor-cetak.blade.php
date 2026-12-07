@@ -54,6 +54,14 @@
         'letter' => 'letter',
         default => 'A4',
     };
+    // Lebar tabel Arab dalam mm. Dompdf mengabaikan width:100% pada tabel
+    // fixed-layout di dalam dokumen RTL (tabel dirender separuh halaman),
+    // jadi lebarnya dihitung dari lebar kertas dikurangi margin kiri+kanan.
+    $paperWidthMm = match ($paperSize) {
+        'folio' => 215.0,
+        'letter' => 215.9,
+        default => 210.0,
+    };
     // Tinggi baris body dikunci agar seragam di semua baris; header dibiarkan
     // menyesuaikan isinya sendiri.
     $tableRowPad = (float) ($layout['table_row_padding'] ?? 0.5);
@@ -94,6 +102,7 @@
     }
     // Tinggi baris rapor Arab mengikuti font tabel format padat.
     $rowHeightAr = round($layoutAr['table_font_size'] * 0.3528 * 1.05 + 2 * 0.2646, 2);
+    $tableWidthAr = round($paperWidthMm - $layoutAr['margin_left'] - $layoutAr['margin_right'], 2);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ $isArabic ? 'ar' : 'id' }}" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
@@ -493,17 +502,20 @@
         table.nilai.with-bobot td.ket-col {
             width: 25.4%;
         }
-        /* Lebar kolom rapor Arab mengikuti naskah Arab: 5/15/13/8/8/22/23.
-           Ditaruh terpisah agar lebar SAS Indonesia di atas tidak berubah.
-           Jumlahnya 94%; sisa 6% dibagi ke kolom mapel (15→18) dan keterangan
-           (23→26) agar tabel tepat 100% dan border kanan tidak tampak hilang. */
+        /* Lebar kolom rapor Arab (total 100%). Kolom No diberi 7% agar angka
+           tidak menempel ke border; sisa 2% diambil dari kolom keterangan.
+           Ditaruh terpisah agar lebar SAS Indonesia di atas tidak berubah. */
+        /* Tabel Arab dipaksa LTR. Urutan kolom sudah dibalik manual di DOM
+           (kolom No paling kanan), jadi dir="rtl" warisan <html> hanya membuat
+           Dompdf menghitung lebar tabel jadi separuh halaman. */
         body.ar table.nilai.with-bobot {
-            width: 100%;
+            direction: ltr;
+            width: {{ $tableWidthAr }}mm;
             table-layout: fixed;
         }
         body.ar table.nilai.with-bobot th.no,
         body.ar table.nilai.with-bobot td.no {
-            width: 5%;
+            width: 7%;
         }
         body.ar table.nilai.with-bobot th.mapel,
         body.ar table.nilai.with-bobot td.mapel {
@@ -527,7 +539,7 @@
         }
         body.ar table.nilai.with-bobot th.ket-col,
         body.ar table.nilai.with-bobot td.ket-col {
-            width: 26%;
+            width: 24%;
         }
         table.nilai td.ket-col {
             text-align: center;
