@@ -1721,7 +1721,7 @@ class NilaiGuruController extends Controller
             'sumatif.*.raport_sts' => 'nullable|numeric|min:0|max:100',
             'sumatif.*.rsa' => 'nullable|numeric|min:0|max:100',
             'sumatif.*.nr_murni' => 'nullable|numeric|min:0|max:100',
-            'sumatif.*.jumlah_hafalan' => 'nullable|numeric|min:0|max:999999',
+            'sumatif.*.jumlah_hafalan' => 'nullable|string|max:100',
             // Kompatibilitas form lama (tanpa sh[])
             'sumatif.*.s1' => 'nullable|numeric|min:0|max:100',
             'sumatif.*.s2' => 'nullable|numeric|min:0|max:100',

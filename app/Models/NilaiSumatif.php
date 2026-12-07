@@ -67,7 +67,7 @@ class NilaiSumatif extends Model
         'nr_murni' => 'decimal:2',
         'nr_murni_manual' => 'bool',
         'nr_final' => 'decimal:2',
-        'jumlah_hafalan' => 'decimal:2',
+        // Jumlah Hafalan berupa teks bebas ("Juz 1–5", "30 surat"), bukan angka.
     ];
 
     public function adminBook(): BelongsTo

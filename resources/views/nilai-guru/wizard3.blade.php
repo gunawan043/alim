@@ -259,11 +259,11 @@
 <td><span class="">{{ mb_strtoupper($s->student->name) }}</span>                                    </td>
                                     @if($isHadits ?? false)
                                         <td class="p-0" style="background:#fdf3d7;">
-                                            <input type="number" class="hafalan-input"
+                                            <input type="text" class="hafalan-input"
                                                    name="sumatif[{{ $s->student_id }}][jumlah_hafalan]"
-                                                   value="{{ $n?->jumlah_hafalan !== null ? $fmtBukuInput($n->jumlah_hafalan) : '' }}"
-                                                   min="0" max="999999" step="1" placeholder="---"
-                                                   title="Jumlah hafalan santri — tidak ikut rata-rata nilai"
+                                                   value="{{ $n?->jumlah_hafalan !== null ? $n->jumlah_hafalan : '' }}"
+                                                   maxlength="100" placeholder="---"
+                                                   title="Jumlah hafalan santri (angka atau teks) — tidak ikut rata-rata nilai"
                                                    style="width:100%;text-align:center;background:transparent;border:none;text-align-last:center;font-weight:600;">
                                         </td>
                                     @endif

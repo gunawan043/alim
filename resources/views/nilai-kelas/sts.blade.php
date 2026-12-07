@@ -1315,11 +1315,11 @@
                                         <td class="text-center fw-bold bg-light" id="nrf-{{ $student->id }}">{{ $nrFinalTampil !== null ? $fmtNilai($nrFinalTampil, '---') : '---' }}</td>
                                         @if($isHaditsMapel ?? false)
                                             <td class="p-0" style="background:#fdf3d7;" data-col="jumlah_hafalan">
-                                                <input type="number" class="sheet-input hafalan-input"
+                                                <input type="text" class="sheet-input hafalan-input"
                                                        name="nilai[{{ $student->id }}][jumlah_hafalan]"
-                                                       value="{{ $fmtInput($existing?->jumlah_hafalan) }}"
-                                                       min="0" max="999999" step="1" placeholder="---"
-                                                       title="Jumlah hafalan santri — tidak ikut rata-rata nilai">
+                                                       value="{{ $existing?->jumlah_hafalan ?? '' }}"
+                                                       maxlength="100" placeholder="---"
+                                                       title="Jumlah hafalan santri (angka atau teks) — tidak ikut rata-rata nilai">
                                             </td>
                                         @endif
                                         <td class="text-center fw-semibold bg-light" id="jml-{{ $student->id }}" data-bobot="{{ $bobotAktif }}" title="Jumlah = NR Final × Bobot ({{ rtrim(rtrim(number_format($bobotAktif, 2, '.', ''), '0'), '.') }})">{{ $fmtJumlah($jumlahNilai, '---') }}</td>

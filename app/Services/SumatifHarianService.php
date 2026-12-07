@@ -342,9 +342,11 @@ class SumatifHarianService
             $row->ket = $ket !== '' ? $ket : null;
         }
 
-        // Jumlah hafalan — hanya untuk mapel Hadits.
+        // Jumlah hafalan — hanya untuk mapel Hadits. Isian bebas (teks),
+        // jadi tidak dibulatkan maupun dipaksa angka.
         if (array_key_exists('jumlah_hafalan', $input)) {
-            $row->jumlah_hafalan = $this->numericOrNull($input['jumlah_hafalan']);
+            $hafalan = trim((string) ($input['jumlah_hafalan'] ?? ''));
+            $row->jumlah_hafalan = $hafalan !== '' ? $hafalan : null;
         }
 
         $this->applyDerived($row, $book, $values);
