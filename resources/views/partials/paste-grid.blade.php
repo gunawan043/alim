@@ -21,7 +21,9 @@
     }
 
     function bodyRows(table) {
-        return Array.prototype.slice.call(table.querySelectorAll('tbody tr'));
+        return Array.prototype.slice.call(table.querySelectorAll('tbody tr')).filter(function (tr) {
+            return tr.querySelector('td');
+        });
     }
 
     function toast(message) {

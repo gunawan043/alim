@@ -275,3 +275,4 @@
 </script>
 
 @include('partials.paste-grid')
+@include('partials.select-grid')

@@ -514,7 +514,7 @@
                         <input type="hidden" name="leger_mode" value="{{ $legerMode ?? 'sts' }}">
 
                         <div class="table-responsive leger-scroll">
-                            <table id="tab-leger" class="table table-bordered table-hover align-middle mb-0" style="min-width: max-content;">
+                            <table id="tab-leger" class="table table-bordered table-hover align-middle mb-0" style="min-width: max-content;" data-paste-grid>
                                 <thead class="table-light text-center">
                                     @php
                                         $isSasLeger = ($legerMode ?? 'sts') === 'sas';
@@ -2684,4 +2684,5 @@ document.addEventListener('input', function (event) {
 </script>
 @endif
 @include('partials.paste-grid')
+@include('partials.select-grid')
 @endsection
