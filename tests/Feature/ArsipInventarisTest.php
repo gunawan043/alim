@@ -513,7 +513,12 @@ class ArsipInventarisTest extends TestCase
         $this->assertStringContainsString(ArabicText::shape('الأستاذ'), $html, 'Nama wali kelas Arab harus dipakai.');
         $this->assertStringContainsString(ArabicText::shape('أحمد'), $html, 'Nama wali kelas Arab harus dipakai.');
         $this->assertStringContainsString(ArabicText::shape('المدير'), $html, 'Nama KSP Arab harus dipakai.');
-        $this->assertStringContainsString('٢٠ أكتوبر ٢٠٢٦', $html, 'Tanggal pembagian rapor dipakai & berformat Arab.');
+        // Tanggal Arab dipecah per potongan (hari / bulan / tahun) agar angka
+        // tidak terpencar saat barisnya juga memuat nama kota. Yang diuji:
+        // ketiga potongan ada dan nama bulan sudah di-shape.
+        $this->assertStringContainsString('٢٠ ', $html, 'Tanggal pembagian rapor dipakai & berformat Arab.');
+        $this->assertStringContainsString(ArabicText::shape('أكتوبر'), $html, 'Nama bulan Arab dipakai.');
+        $this->assertStringContainsString(' ٢٠٢٦', $html, 'Tahun pada tanggal Arab dipakai.');
         $this->assertStringContainsString('٨٥', $html, 'Nilai otomatis menjadi angka Arab-Indik.');
         $this->assertStringContainsString('٧٥', $html, 'KKTP otomatis menjadi angka Arab-Indik.');
 
@@ -1107,7 +1112,7 @@ class ArsipInventarisTest extends TestCase
         );
 
         $this->assertStringContainsString('<table class="nilai">', $html);
-        $this->assertStringContainsString('body.ar table', $html);
+        $this->assertStringContainsString('body.ar table.nilai', $html);
         $this->assertStringContainsString('LJK-Arabic', $html);
         $this->assertLessThan(
             strpos($html, '<th class="no">'),
