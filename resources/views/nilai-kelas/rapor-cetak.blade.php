@@ -258,6 +258,31 @@
         body.ar .info-grid td.colon {
             text-align: center;
         }
+        /* Lebar kolom identitas rapor Arab: label 15% / isi 55% / label 15% /
+           isi 15%, mengikuti naskah rapor Arab. */
+        body.ar .info-grid td.lbl {
+            width: 15%;
+            white-space: nowrap;
+        }
+        body.ar .info-grid td.colon {
+            width: 1.5%;
+        }
+        body.ar .info-grid td.val {
+            width: 15%;
+            white-space: nowrap;
+        }
+        body.ar .info-grid td.val-name {
+            width: 55%;
+            white-space: normal;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+        body.ar .info-grid td.val-wide {
+            width: 15%;
+        }
+        body.ar .info-grid td.val-empty {
+            width: 55%;
+        }
 
         .ar {
             font-family: {!! \App\Services\Ljk\LjkPdfFonts::arabicStack() !!};
@@ -467,6 +492,36 @@
         table.nilai.with-bobot th.ket-col,
         table.nilai.with-bobot td.ket-col {
             width: 25.4%;
+        }
+        /* Lebar kolom rapor Arab mengikuti naskah Arab: 5/15/13/8/8/22/23.
+           Ditaruh terpisah agar lebar SAS Indonesia di atas tidak berubah. */
+        body.ar table.nilai.with-bobot th.no,
+        body.ar table.nilai.with-bobot td.no {
+            width: 5%;
+        }
+        body.ar table.nilai.with-bobot th.mapel,
+        body.ar table.nilai.with-bobot td.mapel {
+            width: 15%;
+        }
+        body.ar table.nilai.with-bobot th.kkm,
+        body.ar table.nilai.with-bobot td.kkm {
+            width: 13%;
+        }
+        body.ar table.nilai.with-bobot th.bobot-col,
+        body.ar table.nilai.with-bobot td.bobot-col {
+            width: 8%;
+        }
+        body.ar table.nilai.with-bobot th.nilai-col,
+        body.ar table.nilai.with-bobot td.nilai-col {
+            width: 8%;
+        }
+        body.ar table.nilai.with-bobot th.jumlah-col,
+        body.ar table.nilai.with-bobot td.jumlah-col {
+            width: 22%;
+        }
+        body.ar table.nilai.with-bobot th.ket-col,
+        body.ar table.nilai.with-bobot td.ket-col {
+            width: 23%;
         }
         table.nilai td.ket-col {
             text-align: center;
@@ -846,26 +901,33 @@
     {{-- Info Santri --}}
     <table class="info-grid">
         @if($isArabic)
+            {{-- Identitas rapor Arab: 4 kolom (label 15% / isi 55% / label 15% /
+                 isi 15%). Kolom Arab di kanan karena naskah dibaca kanan→kiri.
+                 Label ditulis tanpa harakat: shaping PHP memecah huruf berharakat
+                 menjadi potongan tak tersambung. --}}
             <tr>
+                <td class="val val-name">{!! $text(($isArabic && ! empty($data['NamaAr'])) ? $data['NamaAr'] : ($data['Nama'] ?? '-')) !!}</td>
+                <td class="colon">:</td>
+                <td class="lbl">{!! $text('اسم الطالبة') !!}</td>
                 <td class="val">{!! $text($semesterText($data['Semester'] ?? '-')) !!}</td>
                 <td class="colon">:</td>
-                <td class="lbl">{!! $text($label('semester')) !!}</td>
-                <td class="val">{!! $text(($isArabic && ! empty($data['NamaAr'])) ? $data['NamaAr'] : ($data['Nama'] ?? '-')) !!}</td>
-                <td class="colon">:</td>
-                <td class="lbl">{!! $text($label('nama')) !!}</td>
+                <td class="lbl">{!! $text('المستوى') !!}</td>
             </tr>
             <tr>
-                <td class="val">{{ $num($data['TahunAjaran'] ?? '-') }}</td>
-                <td class="colon">:</td>
-                <td class="lbl">{!! $text($label('tahun_ajaran')) !!}</td>
                 <td class="val">{!! $text($data['KelasAr'] ?? $data['Kelas'] ?? '-') !!}</td>
                 <td class="colon">:</td>
-                <td class="lbl">{!! $text($label('kelas')) !!}</td>
+                <td class="lbl">{!! $text('الفصل') !!}</td>
+                <td class="val">{{ $num($data['TahunAjaran'] ?? '-') }}</td>
+                <td class="colon">:</td>
+                <td class="lbl">{!! $text('العام الدراسي') !!}</td>
             </tr>
             <tr>
-                <td class="val" colspan="4">{{ $num($data['NIS'] ?? '-') }} / {{ $num($data['NISN'] ?? '-') }}</td>
+                <td class="val val-empty"></td>
+                <td class="colon"></td>
+                <td class="lbl"></td>
+                <td class="val val-wide">{{ $num($data['NIS'] ?? '-') }} / {{ $num($data['NISN'] ?? '-') }}</td>
                 <td class="colon">:</td>
-                <td class="lbl">{!! $text($label('nis_nisn')) !!}</td>
+                <td class="lbl">{!! $text('رقم السجل العام') !!}</td>
             </tr>
         @else
             <tr>
@@ -900,17 +962,20 @@
         <thead>
             <tr>
                 @if($isArabic)
-                    <th class="ket-col">{!! $text($label('keterangan')) !!}</th>
+                    {{-- Judul kolom mengikuti naskah rapor Arab. Urutan DOM
+                         dibalik karena Dompdf menggambar kiri→kanan. Ditulis
+                         tanpa harakat agar huruf tetap tersambung. --}}
+                    <th class="ket-col">{!! $text('تحديد الغاية') !!}</th>
                     @if($showBobot)
-                        <th class="jumlah-col">{!! $text($label('jumlah_bobot_nilai')) !!}</th>
+                        <th class="jumlah-col">{!! $text('مجموع (مجموع الحصص × الدرجات)') !!}</th>
                     @endif
-                    <th class="nilai-col">{!! $text($label('nilai')) !!}</th>
+                    <th class="nilai-col">{!! $text('الدرجات') !!}</th>
                     @if($showBobot)
-                        <th class="bobot-col">{!! $text($label('bobot')) !!}</th>
+                        <th class="bobot-col">{!! $text('مجموع الحصص') !!}</th>
                     @endif
-                    <th class="kkm">{!! $text($label('kktp')) !!}</th>
-                    <th class="mapel">{!! $text($label('mapel')) !!}</th>
-                    <th class="no">{!! $text($label('no')) !!}</th>
+                    <th class="kkm">{!! $text('تحديد المواصفات للنجاح') !!}</th>
+                    <th class="mapel">{!! $text('المواد الدراسية') !!}</th>
+                    <th class="no">{!! $text('الرقم') !!}</th>
                 @else
                     <th class="no">{!! $text($label('no')) !!}</th>
                     <th class="mapel">{!! $text($label('mapel')) !!}</th>
