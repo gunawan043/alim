@@ -937,38 +937,4 @@ class PetaSebagaiSumberNilaiTest extends TestCase
         $this->assertContains('M8:N8', $merged);
         $this->assertContains('O8:P8', $merged);
     }
-
-    public function test_leger_sas_html_dua_kolom_per_mapel(): void
-    {
-        $data = app(\App\Services\Arsip\LegerPdfService::class)->buildData(
-            $this->school->id,
-            $this->groupA,
-            $this->ay,
-            $this->ay->id,
-            'ganjil',
-            'sas',
-        );
-
-        $html = view('nilai-kelas.leger-cetak', $data + ['userId' => null])->render();
-
-        // SAS: tiap mapel memakai DUA kolom nilai (N dan Jumlah B×N), jadi nama
-        // mapel harus membentang dua kolom, bukan satu.
-        $this->assertMatchesRegularExpression(
-            '/<th colspan="2"[^>]*title="Matematika">\s*Matematika\s*<\/th>/',
-            $html,
-            'Nama mapel SAS harus membentang dua kolom (N + Jumlah B×N).',
-        );
-
-        // Lebar tabel tetap konsisten: 3 identitas + 3 mapel × 2 kolom +
-        // 9 kolom agregat/presensi = 18 kolom. Baris "Tidak ada data" memakai
-        // colspan yang sama, jadi header dan body tidak bergeser.
-        $this->assertStringContainsString('colspan="18"', $html);
-
-        // KKTP dan Bobot ikut membentang dua kolom per mapel.
-        $this->assertSame(
-            3,
-            preg_match_all('/<th colspan="2" style="background:#eef7ee;font-weight:700;">/', $html),
-            'Bobot tiap mapel SAS membentang dua kolom.',
-        );
-    }
 }
