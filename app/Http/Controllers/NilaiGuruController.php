@@ -1529,7 +1529,12 @@ class NilaiGuruController extends Controller
                 $score->kkm = $kkm;
                 // nr_final, rapor STS/SAS, dan status KKM dihitung oleh
                 // kalkulator yang sama dengan buku halaqah.
+                $manualNrFinal = $score->nr_final_manual ? $score->nr_final : null;
                 $calculator->apply($score, $template);
+                if ($manualNrFinal !== null) {
+                    $score->nr_final = (float) $manualNrFinal;
+                    $score->rapor_sas = (float) $manualNrFinal;
+                }
 
                 // Total hafalan (halaman ziyadah) boleh diisi guru; bila
                 // dikosongkan, angka yang ada dipertahankan.
@@ -1724,6 +1729,7 @@ class NilaiGuruController extends Controller
             'sumatif.*.raport_sts' => 'nullable|numeric|min:0|max:100',
             'sumatif.*.rsa' => 'nullable|numeric|min:0|max:100',
             'sumatif.*.nr_murni' => 'nullable|numeric|min:0|max:100',
+            'sumatif.*.nr_final' => 'nullable|numeric|min:0|max:100',
             'sumatif.*.jumlah_hafalan' => 'nullable|string|max:100',
             // Kompatibilitas form lama (tanpa sh[])
             'sumatif.*.s1' => 'nullable|numeric|min:0|max:100',
@@ -1825,6 +1831,11 @@ class NilaiGuruController extends Controller
             // NR Murni manual (boleh dikosongkan → kembali otomatis).
             if (array_key_exists('nr_murni', $data)) {
                 $input['nr_murni'] = $data['nr_murni'];
+            }
+
+            // NR Final manual (boleh dikosongkan → kembali otomatis).
+            if (array_key_exists('nr_final', $data)) {
+                $input['nr_final'] = $data['nr_final'];
             }
 
             // Jumlah hafalan — hanya untuk mapel Hadits.
@@ -2155,6 +2166,7 @@ class NilaiGuruController extends Controller
             'formatif.*.skor_diskusi' => 'nullable|numeric|min:0|max:100',
             'formatif.*.skor_kuis' => 'nullable|numeric|min:0|max:100',
             'formatif.*.skor_antarteman' => 'nullable|numeric|min:0|max:100',
+            'formatif.*.nr_final' => 'nullable|numeric|min:0|max:100',
             'formatif.*.lkpd_scores' => 'array',
             'formatif.*.lkpd_scores.*' => 'nullable|numeric|min:0|max:100',
             'formatif.*.diskusi_scores' => 'array',
@@ -2338,7 +2350,11 @@ class NilaiGuruController extends Controller
             }
 
             $filled = array_values(array_filter($averages, fn ($v) => $v !== null));
-            $nrFinal = count($filled) > 0 ? round(array_sum($filled) / count($filled), 2) : null;
+            $computedNrFinal = count($filled) > 0 ? round(array_sum($filled) / count($filled), 2) : null;
+            $manualNrFinal = is_numeric($data['nr_final'] ?? null)
+                ? round((float) $data['nr_final'], 2)
+                : null;
+            $nrFinal = $manualNrFinal ?? $computedNrFinal;
 
             NilaiFormatif::updateOrCreate(
                 [
@@ -2357,6 +2373,7 @@ class NilaiGuruController extends Controller
                     'kuis_scores' => $this->isEmptyColumnList($columns['kuis']) ? null : $columns['kuis'],
                     'antarteman_scores' => $this->isEmptyColumnList($columns['antarteman']) ? null : $columns['antarteman'],
                     'nr_final' => $nrFinal,
+                    'nr_final_manual' => $manualNrFinal !== null,
                     'ket' => $data['ket'] ?? null,
                 ]
             );
@@ -2470,6 +2487,7 @@ class NilaiGuruController extends Controller
             'penghargaan.*.adab' => 'nullable|integer|min:0|max:100',
             'penghargaan.*.kehadiran' => 'nullable|integer|min:0|max:100',
             'penghargaan.*.keaktifan' => 'nullable|integer|min:0|max:100',
+            'penghargaan.*.nr_final' => 'nullable|numeric|min:0|max:100',
         ]);
 
         $this->catatCadanganSebelum($book['adminBook']);
@@ -2480,7 +2498,11 @@ class NilaiGuruController extends Controller
                 ->filter(fn ($v) => is_numeric($v))
                 ->values()
                 ->toArray();
-            $nrFinal = count($scores) > 0 ? round(array_sum($scores) / count($scores), 2) : null;
+            $computedNrFinal = count($scores) > 0 ? round(array_sum($scores) / count($scores), 2) : null;
+            $manualNrFinal = is_numeric($data['nr_final'] ?? null)
+                ? round((float) $data['nr_final'], 2)
+                : null;
+            $nrFinal = $manualNrFinal ?? $computedNrFinal;
 
             PenghargaanAkademik::updateOrCreate(
                 [
@@ -2497,6 +2519,7 @@ class NilaiGuruController extends Controller
                     'kehadiran' => $data['kehadiran'] ?? null,
                     'keaktifan' => $data['keaktifan'] ?? null,
                     'nr_final' => $nrFinal,
+                    'nr_final_manual' => $manualNrFinal !== null,
                     'ket' => $data['ket'] ?? null,
                 ]
             );
@@ -2664,6 +2687,11 @@ class NilaiGuruController extends Controller
                             $input['nr_murni'] = $flds['nr_murni'];
                         }
 
+                        // NR Final manual (boleh dikosongkan → kembali otomatis).
+                        if (array_key_exists('nr_final', $flds)) {
+                            $input['nr_final'] = $flds['nr_final'];
+                        }
+
                         // Jumlah hafalan — hanya untuk mapel Hadits.
                         if ($isHadits && array_key_exists('jumlah_hafalan', $flds)) {
                             $input['jumlah_hafalan'] = $flds['jumlah_hafalan'];
@@ -2757,13 +2785,18 @@ class NilaiGuruController extends Controller
                             continue;
                         }
 
-                        // NR Final = rata-rata komponen yang terisi
+                        // NR Final = rata-rata komponen yang terisi, kecuali
+                        // guru mengetik angka manual.
                         $scores = collect(['jujur', 'disiplin', 'peduli', 'adab', 'kehadiran', 'keaktifan'])
                             ->map(fn ($k) => $flds[$k] ?? null)
                             ->filter(fn ($v) => is_numeric($v))
                             ->values()
                             ->toArray();
-                        $nrFinal = count($scores) > 0 ? round(array_sum($scores) / count($scores), 2) : null;
+                        $computedNrFinal = count($scores) > 0 ? round(array_sum($scores) / count($scores), 2) : null;
+                        $manualNrFinal = is_numeric($flds['nr_final'] ?? null)
+                            ? round((float) $flds['nr_final'], 2)
+                            : null;
+                        $nrFinal = $manualNrFinal ?? $computedNrFinal;
 
                         PenghargaanAkademik::updateOrCreate(
                             ['admin_book_id' => $book['adminBook']->id, 'student_id' => $sid, 'semester' => $semester],
@@ -2776,6 +2809,7 @@ class NilaiGuruController extends Controller
                                 'kehadiran' => $flds['kehadiran'] ?? null,
                                 'keaktifan' => $flds['keaktifan'] ?? null,
                                 'nr_final' => $nrFinal,
+                                'nr_final_manual' => $manualNrFinal !== null,
                                 'ket' => $flds['ket'] ?? null,
                             ]
                         );

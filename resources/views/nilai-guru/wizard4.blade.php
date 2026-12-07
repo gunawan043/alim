@@ -161,7 +161,14 @@
                                         </td>
                                     @endforeach
                                     <td class="bg-light text-center fw-bold" style="vertical-align:middle;font-style:italic;color:#0d6efd;">
-                                        <span id="nrf-{{ $s->student_id }}">{{ $n?->nr_final !== null ? \App\Support\NilaiRounding::formatTrimmed((float) $n->nr_final, $nilaiRounding, 2) : '-' }}</span>
+                                        {{-- NR Final bisa ditimpa manual; kosong = otomatis. --}}
+                                        <input type="number" id="nrf-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
+                                               name="formatif[{{ $s->student_id }}][nr_final]"
+                                               value="{{ $n?->nr_final_manual ? \App\Support\NilaiRounding::formatTrimmed((float) $n->nr_final, $nilaiRounding, 2) : '' }}"
+                                               placeholder="{{ $n?->nr_final !== null ? \App\Support\NilaiRounding::formatTrimmed((float) $n->nr_final, $nilaiRounding, 2) : '-' }}"
+                                               min="0" max="100" step="0.01" class="tf-nr-final"
+                                               title="NR Final manual — kosongkan untuk kembali otomatis (rata-rata rata aspek)"
+                                               style="width:100%;text-align:center;background:transparent;border:0;font-style:italic;font-weight:700;color:#0d6efd;">
                                     </td>
                                     <td style="width:320px;min-width:320px;"><input type="text" name="formatif[{{ $s->student_id }}][ket]" value="{{ $n->ket ?? '' }}" placeholder="---" style="width:100%;min-width:300px;text-align:left;background:#f8f9fa00;border:none;"></td>
                                 </tr>
@@ -173,7 +180,7 @@
                     </div>
                     <div class="card-footer border-top-dashed bg-light">
                         <div class="d-flex justify-content-between align-items-center">
-                            <span class="text-muted" style="font-size:.75rem;">Tiap aspek minimal 4 kolom — tambah dengan tombol <i class="ri-add-circle-line"></i> di header aspek &bull; Rata per aspek hanya dari kolom yang terisi &rarr; NR Final &bull; S6 otomatis tersinkron</span>
+                            <span class="text-muted" style="font-size:.75rem;">Tiap aspek minimal 4 kolom — tambah dengan tombol <i class="ri-add-circle-line"></i> di header aspek &bull; Rata per aspek hanya dari kolom yang terisi &rarr; NR Final (boleh dikoreksi manual) &bull; S6 otomatis tersinkron</span>
                             <div class="d-flex align-items-center gap-2">
                                 <span id="save-status" class="text-muted" style="font-size:.8rem;"></span>
                                 <button type="submit" class="btn btn-primary">
@@ -200,7 +207,6 @@
         </div>
     </div>
     @include('nilai-guru.partials.table-tools')
-@endsection
 
     {{-- Modal konfirmasi hapus kolom (konsep lord-icon) --}}
     <x-modal-confirm id="hapusKolomModal" class="zoomIn"
@@ -213,6 +219,7 @@
         submitId="hapusKolomConfirm">
         <p class="text-center text-muted mb-0" id="hapusKolomBody">Kolom akan dihapus.</p>
     </x-modal-confirm>
+@endsection
 
 @push('scripts')
 
@@ -224,13 +231,24 @@
         position: sticky; top: 0; z-index: 3;
         background: var(--bs-tertiary-bg); font-weight: 600;
     }
-    #formatif-table th:nth-child(-n+3), #formatif-table td:nth-child(-n+3) {
+    /* Hanya tiga kolom identitas di baris pertama header (rowspan) + seluruh
+       sel isi yang dibekukan. Baris header kedua berisi kolom skor, jadi tidak
+       boleh ikut diposisikan sticky — kalau ikut, angka 1/2/3 menumpuk di atas
+       kolom #/NIS/Nama. */
+    #formatif-table thead tr:first-child th:nth-child(-n+3),
+    #formatif-table tbody td:nth-child(-n+3) {
         position: sticky; z-index: 2; background: var(--bs-body-bg);
     }
-    #formatif-table thead th:nth-child(-n+3) { z-index: 4; }
-    #formatif-table th:nth-child(1), #formatif-table td:nth-child(1) { left: 0; width: 44px; min-width: 44px; }
-    #formatif-table th:nth-child(2), #formatif-table td:nth-child(2) { left: 44px; width: 82px; min-width: 82px; }
-    #formatif-table th:nth-child(3), #formatif-table td:nth-child(3) { left: 126px; min-width: 190px; white-space: nowrap; }
+    #formatif-table thead tr:first-child th:nth-child(-n+3) { z-index: 4; }
+    #formatif-table thead tr:first-child th:nth-child(1),
+    #formatif-table tbody td:nth-child(1) { left: 0; width: 44px; min-width: 44px; }
+    #formatif-table thead tr:first-child th:nth-child(2),
+    #formatif-table tbody td:nth-child(2) { left: 44px; width: 82px; min-width: 82px; }
+    #formatif-table thead tr:first-child th:nth-child(3),
+    #formatif-table tbody td:nth-child(3) { left: 126px; min-width: 190px; white-space: nowrap; }
+    /* NIS panjang (mis. 18 digit) tidak boleh melebarkan kolom sticky dan
+       menabrak kolom Nama. Biarkan turun baris di dalam lebar 82px. */
+    #formatif-table tbody td:nth-child(2) code { white-space: normal; word-break: break-all; }
     #formatif-table tbody tr:hover td { background: rgba(var(--bs-primary-rgb), .05); }
     #formatif-table tbody tr:hover td:nth-child(-n+3) { background: var(--bs-secondary-bg); }
     #formatif-table td.p-0 { padding: 0; }
@@ -293,7 +311,13 @@
 
     function updateNrFinalCell(studentId, value) {
         const el = document.getElementById('nrf-' + studentId);
-        if (el) el.textContent = fmtAngka(value, '-');
+        if (!el) return;
+        const text = fmtAngka(value, '-');
+        if (el.tagName === 'INPUT') {
+            el.placeholder = text;
+        } else {
+            el.textContent = text;
+        }
     }
 
     function doSave() {
@@ -390,11 +414,16 @@
             cell.textContent = fmtAngka(avg, '—');
             if (avg !== null) avgs.push(avg);
         });
-        var nrf = row.querySelector('span[id^="nrf-"]');
+        var nrf = row.querySelector('input[id^="nrf-"], span[id^="nrf-"]');
         if (nrf) {
-            nrf.textContent = avgs.length
+            var autoText = avgs.length
                 ? fmtAngka(avgs.reduce(function (a, b) { return a + b; }, 0) / avgs.length, '-')
                 : '-';
+            if (nrf.tagName === 'INPUT') {
+                nrf.placeholder = autoText;
+            } else {
+                nrf.textContent = autoText;
+            }
         }
     }
 

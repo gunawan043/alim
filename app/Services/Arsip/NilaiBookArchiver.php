@@ -68,9 +68,10 @@ class NilaiBookArchiver
                     'rsa' => $num($row?->rsa),
                     'nr_murni' => $num($row?->nr_murni),
                     'nr_final' => $num($row?->nr_final),
+                    'nr_final_manual' => (bool) ($row?->nr_final_manual),
                     'ket' => $row?->ket,
                 ],
-                'formatif' => $fmt?->only(['skor_lkpd', 'skor_diskusi', 'skor_kuis', 'skor_antarteman', 'nr_final']),
+                'formatif' => $fmt?->only(['skor_lkpd', 'skor_diskusi', 'skor_kuis', 'skor_antarteman', 'nr_final', 'nr_final_manual']),
             ];
         })->values()->all();
 

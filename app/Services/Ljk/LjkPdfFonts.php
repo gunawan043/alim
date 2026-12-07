@@ -195,6 +195,68 @@ final class LjkPdfFonts
     private static ?array $arabicFaces = null;
 
     /**
+     * Pilihan font Arab eksplisit dari pengaturan rapor
+     * (lihat RaporDistributionSetting::arabicFontOptions()).
+     */
+    private static ?string $arabicPreference = null;
+
+    /**
+     * Pola nama berkas untuk setiap pilihan font Arab.
+     *
+     * @var array<string, string>
+     */
+    private const ARABIC_PREFERENCE_PATTERNS = [
+        'amiri' => '/amiri/i',
+        'noto-naskh' => '/noto\s*naskh/i',
+    ];
+
+    /**
+     * Paksa font Arab tertentu untuk render berikutnya. Null = otomatis.
+     */
+    public static function useArabicFont(?string $id): void
+    {
+        $id = strtolower(trim((string) $id));
+
+        self::$arabicPreference = $id === '' ? null : $id;
+        self::$arabicFaces = null;
+    }
+
+    /**
+     * Font Arab untuk rapor satu sekolah. Null = belum diatur.
+     */
+    public static function schoolArabicFont(?string $schoolId): ?string
+    {
+        if (! filled($schoolId)) {
+            return null;
+        }
+
+        $value = \App\Models\RaporDistributionSetting::query()
+            ->where('school_id', $schoolId)
+            ->whereNotNull('arabic_font')
+            ->orderByDesc('updated_at')
+            ->value('arabic_font');
+
+        return filled($value) ? strtolower((string) $value) : null;
+    }
+
+    /**
+     * Font Arab pilihan sekolah (pengaturan rapor). Null bila belum ada
+     * pengaturan — dipakai urutan preferensi bawaan.
+     */
+    private static function preferredArabicFont(): ?string
+    {
+        $schoolId = null;
+
+        try {
+            $schoolId = app(\App\Authorization\ValueObjects\OrganizationContext::class)->schoolId;
+        } catch (\Throwable) {
+            // Di luar request (CLI, antrean) konteks sekolah bisa kosong.
+        }
+
+        return self::schoolArabicFont($schoolId);
+    }
+
+    /**
      * @return array{normal: ?string, bold: ?string}
      */
     public static function arabicFaces(): array
@@ -202,6 +264,10 @@ final class LjkPdfFonts
         if (self::$arabicFaces !== null) {
             return self::$arabicFaces;
         }
+
+        // Font pilihan pengaturan rapor selalu dihormati; urutan preferensi
+        // hanya dipakai bila pengaturan tidak memilih font tertentu.
+        self::$arabicPreference ??= self::preferredArabicFont();
 
         $candidates = [];
 
@@ -223,6 +289,29 @@ final class LjkPdfFonts
         }
 
         $preferred = (array) config('ljk.pdf.fonts.arabic_preferred', []);
+
+        // Pengaturan rapor bisa memaksa satu keluarga font. Saat dipaksa,
+        // berkas keluarga itu saja yang boleh dipakai (urutan preferensi
+        // bawaan diabaikan) supaya tidak terselip font lain — mis. Noto
+        // Naskh menang atas Amiri hanya karena kata "naskh" lebih awal di
+        // daftar preferensi. Bila berkasnya tidak ada, kembali ke otomatis.
+        $forced = self::ARABIC_PREFERENCE_PATTERNS[self::$arabicPreference ?? ''] ?? null;
+
+        if ($forced !== null) {
+            $matched = array_values(array_filter(
+                $candidates,
+                static fn (string $file) => preg_match($forced, basename($file)) === 1
+            ));
+
+            if ($matched !== []) {
+                $candidates = $matched;
+                $preferred = array_map(
+                    static fn (string $file) => mb_strtolower(pathinfo($file, PATHINFO_FILENAME)),
+                    $matched
+                );
+            }
+        }
+
         usort($candidates, function (string $a, string $b) use ($preferred) {
             $score = function (string $file) use ($preferred): int {
                 $name = mb_strtolower(basename($file));
@@ -252,6 +341,22 @@ final class LjkPdfFonts
             if (! $isItalic && $isBold && $bold === null) {
                 $bold = $file;
             }
+        }
+
+        // Bila pengaturan meminta satu keluarga font, jangan biarkan varian
+        // tebal dari keluarga lain menyelip (mis. Amiri-Bold saat memilih
+        // Noto Naskh yang hanya punya satu berkas).
+        $forced = self::ARABIC_PREFERENCE_PATTERNS[self::$arabicPreference ?? ''] ?? null;
+
+        if ($forced !== null && $normal !== null && preg_match($forced, basename($normal)) === 1) {
+            if ($bold !== null && preg_match($forced, basename($bold)) !== 1) {
+                $bold = null;
+            }
+
+            $candidates = array_values(array_filter(
+                $candidates,
+                static fn (string $file) => preg_match($forced, basename($file)) === 1
+            ));
         }
 
         $normal ??= $candidates[0];
@@ -320,9 +425,11 @@ final class LjkPdfFonts
 
         $css = "@font-face { font-family: 'LJK-Arabic'; src: url('file://".$normal."') format('truetype'); font-weight: normal; font-style: normal; }\n";
 
-        if ($bold !== null && $bold !== $normal) {
-            $css .= "@font-face { font-family: 'LJK-Arabic'; src: url('file://".$bold."') format('truetype'); font-weight: bold; font-style: normal; }\n";
-        }
+        // Varian tebal: berkas tebal sekeluarga bila ada, selain itu berkas
+        // yang sama. Tanpa entri tebal, teks tebal jatuh ke font Latin
+        // (Times) dan huruf Arabnya hilang.
+        $boldFile = $bold ?? $normal;
+        $css .= "@font-face { font-family: 'LJK-Arabic'; src: url('file://".$boldFile."') format('truetype'); font-weight: bold; font-style: normal; }\n";
 
         return $css;
     }

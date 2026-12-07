@@ -58,6 +58,7 @@ class RaporDistributionSetting extends Model
         'ident_line_height',
         'ident_row_padding',
         'student_name_case',
+        'arabic_font',
         'footer_border',
         'footer_padding',
         'footer_left',
@@ -159,6 +160,9 @@ class RaporDistributionSetting extends Model
             'ident_line_height' => 1.05,
             'ident_row_padding' => 0.15,
             'student_name_case' => \App\Support\StudentNameFormatter::AS_IS,
+            // Font naskah Arab untuk rapor berbahasa Arab. Null = otomatis
+            // (Amiri). Pilihan lain lihat self::arabicFontOptions().
+            'arabic_font' => null,
             'footer_border' => false,
             'footer_padding' => 2.0,
             'footer_left' => null,
@@ -183,13 +187,39 @@ class RaporDistributionSetting extends Model
     }
 
     /**
+     * Pilihan font naskah Arab untuk rapor berbahasa Arab.
+     *
+     * Hanya font yang memuat bentuk presentasi Arab (U+FE70–FEFC) yang boleh
+     * dipakai: teks di-shape di PHP lalu dicetak Dompdf tanpa mesin OpenType,
+     * jadi font tanpa glyph bentuk presentasi akan tercetak kotak.
+     *
+     * @return array<string, string> id => label
+     */
+    public static function arabicFontOptions(): array
+    {
+        return [
+            'amiri' => 'Amiri (bawaan)',
+            'noto-naskh' => 'Noto Naskh Arabic',
+        ];
+    }
+
+    /**
+     * Nilai font Arab yang sah; selain itu kembali ke null (otomatis).
+     */
+    public static function normalizeArabicFont(?string $value): ?string
+    {
+        $value = strtolower(trim((string) $value));
+
+        return array_key_exists($value, self::arabicFontOptions()) ? $value : null;
+    }
+
+    /**
      * ID mapel yang masuk rapor, sesuai urutan tampil.
      * Null berarti semua mapel tersedia.
      *
      * @return array<int, string>|null
      */
-    public function reportSubjectIds(): ?array
-    {
+    public function reportSubjectIds(): ?array    {
         if (! is_array($this->report_subject_ids)) {
             return null;
         }
@@ -268,6 +298,7 @@ class RaporDistributionSetting extends Model
             // Format nama santri. Disimpan di dasar (bukan per varian) agar
             // nama tampil sama di semua jenis & bahasa rapor sekolah ini.
             'student_name_case' => \App\Support\StudentNameFormatter::normalize($this->student_name_case),
+            'arabic_font' => self::normalizeArabicFont($this->arabic_font),
             'footer_border' => (bool) ($this->footer_border ?? $defaults['footer_border']),
             'footer_padding' => (float) ($this->footer_padding ?? $defaults['footer_padding']),
             'footer_left' => $this->footer_left,

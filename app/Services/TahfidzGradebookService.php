@@ -345,9 +345,19 @@ class TahfidzGradebookService
                 ->first();
 
             $hasValue = collect($values)->contains(fn ($v) => $v !== null);
-            $hasExistingValue = $existing && collect(
-                array_map(fn ($key) => $existing->{$key}, TahfidzGradebookCalculator::KEYS)
-            )->contains(fn ($v) => $v !== null);
+
+            // NR Final boleh ditimpa manual (pertimbangan guru). Bila kolom
+            // tidak dikirim dari form lain, isian manual yang sudah ada
+            // dipertahankan — jangan dihitung ulang oleh kalkulator.
+            $hasManualInput = array_key_exists('nr_final', $row);
+            $manualNrFinal = $hasManualInput ? $this->numberOrNull($row['nr_final']) : null;
+
+            $hasValue = $hasValue || $manualNrFinal !== null;
+            $hasExistingValue = $existing && (
+                collect(array_map(fn ($key) => $existing->{$key}, TahfidzGradebookCalculator::KEYS))
+                    ->contains(fn ($v) => $v !== null)
+                || (bool) $existing->nr_final_manual
+            );
 
             if (! $hasValue && ! $hasExistingValue) {
                 continue;
@@ -358,11 +368,28 @@ class TahfidzGradebookService
                 'student_id' => $studentId,
             ]);
 
+            $wasManual = (bool) $score->nr_final_manual;
+            $previousNrFinal = $score->nr_final;
+
             $score->fill($values);
             $score->study_group_id = $member['study_group_id'] ?? $score->study_group_id;
             $score->ket = $this->stringOrNull($row['ket'] ?? null);
 
             $calculator->apply($score, $book);
+
+            if ($hasManualInput) {
+                $score->nr_final_manual = $manualNrFinal !== null;
+
+                if ($manualNrFinal !== null) {
+                    $score->nr_final = $manualNrFinal;
+                    // SAS rapor memakai NR Final, sejalan dengan mapel umum
+                    // yang memakai nr_final sebagai nilai tampil SAS.
+                    $score->rapor_sas = $manualNrFinal;
+                }
+            } elseif ($wasManual && $previousNrFinal !== null) {
+                $score->nr_final = (float) $previousNrFinal;
+                $score->rapor_sas = (float) $previousNrFinal;
+            }
 
             // Angka rapor & status KKM disimpan bersama nilai agar rapor tidak
             // perlu menghitung ulang saat bobot departemen berubah.

@@ -108,7 +108,15 @@
                                     <td><input type="number" name="penghargaan[{{ $s->student_id }}][kehadiran]" value="{{ $p->kehadiran ?? '' }}" min="0" max="100" placeholder="---" style="width:100%;min-width:70px;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     <td><input type="number" name="penghargaan[{{ $s->student_id }}][keaktifan]" value="{{ $p->keaktifan ?? '' }}" min="0" max="100" placeholder="---" style="width:100%;min-width:70px;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     <td class="bg-light text-center fw-bold" style="vertical-align:middle;font-style:italic;color:#0d6efd;">
-                                        <span id="nrf-{{ $s->student_id }}">{{ $p->nr_final ?? '-' }}</span>
+                                        {{-- NR Final bisa ditimpa manual; kosong = otomatis. --}}
+                                        <input type="number" id="nrf-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
+                                               name="penghargaan[{{ $s->student_id }}][nr_final]"
+                                               value="{{ $p?->nr_final_manual ? $p->nr_final : '' }}"
+                                               placeholder="{{ $p->nr_final ?? '-' }}"
+                                               min="0" max="100" step="0.01"
+                                               class="nr-final-input"
+                                               title="NR Final manual — kosongkan untuk kembali otomatis (rata-rata komponen)"
+                                               style="width:100%;min-width:70px;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:700;color:#0d6efd;">
                                     </td>
                                     {{-- <td><input class="form-control form-control-sm" type="text" name="penghargaan[{{ $s->student_id }}][ket]" value="{{ $p->ket ?? '' }}" placeholder="---"></td> --}}
                                 </tr>
@@ -120,7 +128,7 @@
                     </div>
                     <div class="card-footer border-top-dashed bg-light">
                         <div class="d-flex justify-content-between align-items-center">
-                            <span class="text-muted" style="font-size:.75rem;">NR Final = rata-rata komponen yang terisi &bull; Kosong = belum dinilai</span>
+                            <span class="text-muted" style="font-size:.75rem;">NR Final = rata-rata komponen yang terisi; isian manual dipakai apa adanya &bull; Kosong = belum dinilai</span>
                             <div class="d-flex align-items-center gap-2">
                                 <span id="save-status" class="text-muted" style="font-size:.8rem;"></span>
                                 <button type="submit" class="btn btn-primary">
@@ -139,7 +147,7 @@
                 <div class="card-body" style="font-size:.75rem;">
                     <ol class="mb-0 ps-3">
                         <li class="mb-2">Isi skor <strong>Jujur</strong>, <strong>Disiplin</strong>, <strong>Peduli</strong>, <strong>Adab</strong>, <strong>Kehadiran</strong>, dan <strong>Keaktifan</strong> untuk setiap siswa (0–100).</li>
-                        <li class="mb-2">Kolom <strong>NR Final</strong> dihitung otomatis. <strong>Ket.</strong> bisa diisi manual.</li>
+                        <li class="mb-2">Kolom <strong>NR Final</strong> dihitung otomatis; isi manual bila perlu dikoreksi. <strong>Ket.</strong> bisa diisi manual.</li>
                         <li class="mb-2">Nilai kosong berarti <strong>belum dinilai</strong>.</li>
                         <li>Klik <strong>Simpan Penghargaan</strong> untuk menyimpan data.</li>
                     </ol>
@@ -186,7 +194,13 @@
     // Update NR Final cell by student_id
     function updateNrFinalCell(studentId, value) {
         const el = document.getElementById('nrf-' + studentId);
-        if (el) el.textContent = (value !== null && value !== undefined) ? value : '-';
+        if (!el) return;
+        const text = (value !== null && value !== undefined) ? value : '-';
+        if (el.tagName === 'INPUT') {
+            el.placeholder = text;
+        } else {
+            el.textContent = text;
+        }
     }
 
     function doSave() {

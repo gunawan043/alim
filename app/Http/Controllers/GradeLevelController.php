@@ -134,6 +134,9 @@ class GradeLevelController extends Controller
             ->get()
             ->keyBy('subject_id');
 
+        // KKTP adalah pengaturan angka yang hanya dapat diubah TU, KSP, dan Waka.
+        $canManageNilaiSettings = \App\Http\Controllers\NilaiKelasController::canManageNilaiSettings((string) $request->user()?->id);
+
         // Rombel tingkat ini — jurusan diisi dari sini.
         $studyGroups = StudyGroup::with('homeroomTeacher')
             ->where('grade_level_id', $id)
@@ -145,7 +148,7 @@ class GradeLevelController extends Controller
         return view('grade-levels.show', compact(
             'gradeLevel', 'userId', 'gradeLevelSubjects', 'availableSubjects',
             'kktpMap', 'activeAy', 'selectedAy', 'semester', 'academicYears',
-            'studyGroups', 'isArchive'
+            'studyGroups', 'isArchive', 'canManageNilaiSettings'
         ));
     }
 
@@ -457,6 +460,12 @@ class GradeLevelController extends Controller
 
     public function saveKktp(Request $request, string $userId, string $id)
     {
+        abort_unless(
+            \App\Http\Controllers\NilaiKelasController::canManageNilaiSettings((string) $request->user()?->id),
+            403,
+            'KKTP hanya dapat diatur oleh TU, KSP, atau Waka.'
+        );
+
         $gradeLevel = GradeLevel::findOrFail($id);
         $schoolId = $request->attributes->get('schoolContextId');
         if ($schoolId && $gradeLevel->school_id !== $schoolId) {

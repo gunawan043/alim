@@ -154,6 +154,7 @@ class TahfidzPenilaianController extends Controller
             'scores.*.rabt' => 'nullable|numeric|min:0|max:100',
             'scores.*.sts' => 'nullable|numeric|min:0|max:100',
             'scores.*.sas' => 'nullable|numeric|min:0|max:100',
+            'scores.*.nr_final' => 'nullable|numeric|min:0|max:100',
             'scores.*.ket' => 'nullable|string|max:100',
             'materi.sts.surah_start' => 'nullable|string|max:100',
             'materi.sts.ayah_start' => 'nullable|integer|min:1',
@@ -383,6 +384,7 @@ class TahfidzPenilaianController extends Controller
                 'sts' => $score->sts,
                 'sas' => $score->sas,
                 'nr_final' => $score->nr_final,
+                'nr_final_manual' => (bool) $score->nr_final_manual,
                 'weighted' => $score->nr_final !== null
                     ? round((float) $score->nr_final * $book->totalWeight() / 100, 2)
                     : null,

@@ -337,7 +337,7 @@
 
     document.addEventListener('DOMContentLoaded', init);
     window.addEventListener('load', init);
-    // Halaman yang memuat partial ini di akhir @section('script') sudah
+    // Halaman yang memuat partial ini di akhir bagian script sudah
     // melewati DOMContentLoaded saat skrip dijalankan.
     init();
 })();

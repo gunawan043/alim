@@ -54,6 +54,7 @@ class MapelDatasetService
             'sts' => $score->sts,
             'sas' => $score->sas,
             'nr_final' => $score->nr_final,
+            'nr_final_manual' => (bool) $score->nr_final_manual,
             'ket' => $score->ket,
             'group_id' => $score->gradebook?->tahfidz_group_id,
         ])->all();

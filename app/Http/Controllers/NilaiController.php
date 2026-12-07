@@ -476,6 +476,7 @@ class NilaiController extends Controller
             // ── Nilai Sumatif: update SAS (parsial) — aturan kalkulasi tunggal ──
             app(SumatifHarianService::class)->upsertSumatif($adminBook, (string) $studentId, [
                 'sas' => array_key_exists('sas', $data) ? $data['sas'] : null,
+                'nr_final' => array_key_exists('nr_final', $data) ? $data['nr_final'] : null,
                 'ket' => $data['ket'] ?? null,
             ]);
 

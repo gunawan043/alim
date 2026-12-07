@@ -48,19 +48,19 @@ class NilaiBookBackupService
         'sumatif_harian', 'rs',
         'sts', 'sts_components', 'sts_murni', 'raport_sts',
         'sas', 'sas_components', 'sas_murni',
-        'rsa', 'rsa_manual', 'nr_murni', 'nr_murni_manual', 'nr_final',
+        'rsa', 'rsa_manual', 'nr_murni', 'nr_murni_manual', 'nr_final', 'nr_final_manual',
         'ket', 'paket_soal_id',
     ];
 
     private const FORMATIF_FIELDS = [
         'skor_lkpd', 'skor_diskusi', 'skor_kuis', 'skor_antarteman',
         'lkpd_scores', 'diskusi_scores', 'kuis_scores', 'antarteman_scores',
-        'nr_final', 'ket',
+        'nr_final', 'nr_final_manual', 'ket',
     ];
 
     private const TAHFIDZ_SCORE_FIELDS = [
         'npt', 'ziyadah', 'rabt', 'tikrar', 'sts', 'sas',
-        'nr_final', 'ket', 'rapor_sts', 'rapor_sas',
+        'nr_final', 'nr_final_manual', 'ket', 'rapor_sts', 'rapor_sas',
         'total_hafalan', 'kkm', 'status_lulus',
     ];
 

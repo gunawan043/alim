@@ -493,36 +493,43 @@
                                     @endif
                                     <td class="text-center">
                                         @if($canEditRapor ?? false)
-                                            <div class="rapor-order-control">
-                                                <a href="{{ route('user.kurikulum.struktur.move', ['userId' => $userId, 'grade_level_id' => $row['grade_level_id'], 'subject_id' => $row['subject_id'], 'direction' => 'up', 'academic_year_id' => $academicYearId, 'semester' => $semester]) }}"
-                                                   class="rapor-order-btn rapor-order-up"
-                                                   data-order-move="up"
-                                                   data-grade="{{ $row['grade_level_id'] }}"
-                                                   data-subject="{{ $row['subject_id'] }}"
-                                                   title="Naikkan urutan {{ $row['subject'] }}"
-                                                   aria-label="Naikkan urutan rapor {{ $row['subject'] }} tingkat {{ $row['grade'] }}">
-                                                    <i class="ri-arrow-up-s-line"></i>
-                                                </a>
-                                                <input type="number"
-                                                       form="petaForm"
-                                                       name="struktur[{{ $row['grade_level_id'] }}][{{ $row['subject_id'] }}][urutan]"
-                                                   data-order-field="urutan"
-                                                       value="{{ $row['sort_order'] }}"
-                                                       min="-99" max="999" step="1"
-                                                       placeholder="—"
-                                                       class="form-control form-control-sm text-center rapor-order-input"
-                                                       onfocus="this.select()"
-                                                       aria-label="Urutan rapor {{ $row['subject'] }} tingkat {{ $row['grade'] }}">
-                                                <a href="{{ route('user.kurikulum.struktur.move', ['userId' => $userId, 'grade_level_id' => $row['grade_level_id'], 'subject_id' => $row['subject_id'], 'direction' => 'down', 'academic_year_id' => $academicYearId, 'semester' => $semester]) }}"
-                                                   class="rapor-order-btn rapor-order-down"
-                                                   data-order-move="down"
-                                                   data-grade="{{ $row['grade_level_id'] }}"
-                                                   data-subject="{{ $row['subject_id'] }}"
-                                                   title="Turunkan urutan {{ $row['subject'] }}"
-                                                   aria-label="Turunkan urutan rapor {{ $row['subject'] }} tingkat {{ $row['grade'] }}">
-                                                    <i class="ri-arrow-down-s-line"></i>
-                                                </a>
-                                            </div>
+                                            @if($canManageNilaiSettings ?? false)
+                                                <div class="rapor-order-control">
+                                                    <a href="{{ route('user.kurikulum.struktur.move', ['userId' => $userId, 'grade_level_id' => $row['grade_level_id'], 'subject_id' => $row['subject_id'], 'direction' => 'up', 'academic_year_id' => $academicYearId, 'semester' => $semester]) }}"
+                                                       class="rapor-order-btn rapor-order-up"
+                                                       data-order-move="up"
+                                                       data-grade="{{ $row['grade_level_id'] }}"
+                                                       data-subject="{{ $row['subject_id'] }}"
+                                                       title="Naikkan urutan {{ $row['subject'] }}"
+                                                       aria-label="Naikkan urutan rapor {{ $row['subject'] }} tingkat {{ $row['grade'] }}">
+                                                        <i class="ri-arrow-up-s-line"></i>
+                                                    </a>
+                                                    <input type="number"
+                                                           form="petaForm"
+                                                           name="struktur[{{ $row['grade_level_id'] }}][{{ $row['subject_id'] }}][urutan]"
+                                                           data-order-field="urutan"
+                                                           value="{{ $row['sort_order'] }}"
+                                                           min="-99" max="999" step="1"
+                                                           placeholder="—"
+                                                           class="form-control form-control-sm text-center rapor-order-input"
+                                                           onfocus="this.select()"
+                                                           aria-label="Urutan rapor {{ $row['subject'] }} tingkat {{ $row['grade'] }}">
+                                                    <a href="{{ route('user.kurikulum.struktur.move', ['userId' => $userId, 'grade_level_id' => $row['grade_level_id'], 'subject_id' => $row['subject_id'], 'direction' => 'down', 'academic_year_id' => $academicYearId, 'semester' => $semester]) }}"
+                                                       class="rapor-order-btn rapor-order-down"
+                                                       data-order-move="down"
+                                                       data-grade="{{ $row['grade_level_id'] }}"
+                                                       data-subject="{{ $row['subject_id'] }}"
+                                                       title="Turunkan urutan {{ $row['subject'] }}"
+                                                       aria-label="Turunkan urutan rapor {{ $row['subject'] }} tingkat {{ $row['grade'] }}">
+                                                        <i class="ri-arrow-down-s-line"></i>
+                                                    </a>
+                                                </div>
+                                            @else
+                                                <span class="badge bg-light text-dark"
+                                                      title="Nomor urut hanya dapat diubah oleh TU, KSP, atau Waka">
+                                                    {{ $row['sort_order'] ?? '—' }}
+                                                </span>
+                                            @endif
                                             <input type="hidden"
                                                    form="petaForm"
                                                    name="struktur[{{ $row['grade_level_id'] }}][{{ $row['subject_id'] }}][rapor]"
@@ -597,6 +604,7 @@
                             <i class="ri-information-line me-1"></i>
                             JP, urutan, Pondok/Dinas, dan N-KKTP di sini adalah sumber utama: perubahannya ikut ke
                             rombel, buku nilai, dan rapor semua rombel pada tingkat yang sama.
+                            <strong>Nomor urut dan N-KKTP hanya dapat diubah oleh TU, KSP, dan Waka.</strong>
                         </span>
                         <button type="submit" form="petaForm" class="btn btn-primary btn-sm">
                             <i class="ri-save-line me-1"></i>Simpan Peta

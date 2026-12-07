@@ -24,7 +24,7 @@ class StudyGroup extends Model
 
     protected $fillable = [
         'school_id', 'unit_type', 'data_owner_school_id', 'academic_year_id', 'grade_level_id', 'peminatan',
-        'homeroom_teacher_id', 'homeroom_name', 'name', 'code',
+        'homeroom_teacher_id', 'homeroom_name', 'homeroom_name_ar', 'name', 'code',
         'capacity', 'room', 'curriculum_type', 'shift',
         'is_active', 'notes',
     ];
@@ -113,9 +113,18 @@ class StudyGroup extends Model
      * Memakai nama khusus rombel bila diisi (mis. lengkap dengan gelar), atau
      * nama GTK dengan kapital di awal kata. Tidak mengubah data pribadi wali.
      */
-    public function homeroomDisplayName(): ?string
+    /**
+     * Nama wali kelas berbahasa Arab untuk rapor berbahasa Arab.
+     *
+     * Kosong berarti otomatis: transliterasi dari nama yang tampil di rapor.
+     */
+    public function homeroomDisplayNameAr(): ?string
     {
-        if (filled($this->homeroom_name)) {
+        return filled($this->homeroom_name_ar) ? trim((string) $this->homeroom_name_ar) : null;
+    }
+
+    public function homeroomDisplayName(): ?string
+    {        if (filled($this->homeroom_name)) {
             return trim((string) $this->homeroom_name);
         }
 

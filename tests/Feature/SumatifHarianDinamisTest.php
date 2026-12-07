@@ -1689,4 +1689,114 @@ class SumatifHarianDinamisTest extends TestCase
             ->get("/{$tu->id}/schools/nilai-kelas")
             ->assertRedirect();
     }
+
+    // ─────────────────────────────────────────────────────────────
+    // NR FINAL MANUAL
+    // ─────────────────────────────────────────────────────────────
+
+    public function test_nr_final_manual_dari_tab_mapel_dan_reset_ke_otomatis(): void
+    {
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+
+        $payload = [
+            'tab' => 'mapel',
+            'admin_book_id' => $this->book->id,
+            'nilai' => [
+                $sid => [
+                    'sh' => ['s1' => 80, 's2' => 90],
+                    'sts_murni' => 80,
+                    'sts' => 80,
+                    'sas_murni' => 90,
+                    'sas' => 90,
+                    'nr_final' => 78.5,
+                ],
+            ],
+        ];
+
+        $this->post("/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts", $payload)
+            ->assertRedirect();
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+
+        $this->assertSame(78.5, (float) $row->nr_final);
+        $this->assertTrue((bool) $row->nr_final_manual);
+
+        // Isi ulang tanpa nr_final (kosong) → kembali ke rumus otomatis.
+        $payload['nilai'][$sid]['nr_final'] = '';
+        $this->post("/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts", $payload)
+            ->assertRedirect();
+
+        $row->refresh();
+        $this->assertFalse((bool) $row->nr_final_manual);
+        // RS = 85; NR Final = 85×50% + 80×25% + 90×25% = 85
+        $this->assertSame(85.0, (float) $row->nr_final);
+    }
+
+    public function test_nr_final_manual_dari_buku_nilai_dan_formatif_penghargaan(): void
+    {
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+
+        $this->post("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3", [
+            'sumatif' => [
+                $sid => [
+                    'sh' => ['s1' => 80, 's2' => 90],
+                    'sts_murni' => 80,
+                    'sts' => 80,
+                    'sas_murni' => 90,
+                    'sas' => 90,
+                    'nr_final' => 81.25,
+                ],
+            ],
+        ])->assertRedirect();
+
+        $sumatif = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+        $this->assertSame(81.25, (float) $sumatif->nr_final);
+        $this->assertTrue((bool) $sumatif->nr_final_manual);
+
+        $this->post("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w4", [
+            'formatif' => [
+                $sid => [
+                    'lkpd_scores' => [80, 90, 70, 100],
+                    'diskusi_scores' => [90, 90],
+                    'kuis_scores' => [100, 80, 60],
+                    'antarteman_scores' => [70, 70, 70, 70],
+                    'nr_final' => 92.5,
+                ],
+            ],
+        ])->assertRedirect();
+
+        $formatif = NilaiFormatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+        $this->assertSame(92.5, (float) $formatif->nr_final);
+        $this->assertTrue((bool) $formatif->nr_final_manual);
+        // S6 ikut NR Final manual agar seluruh turunan konsisten.
+        $this->assertSame(92.5, (float) $sumatif->fresh()->s6);
+
+        $this->post("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w5", [
+            'penghargaan' => [
+                $sid => [
+                    'jujur' => 90,
+                    'disiplin' => 80,
+                    'peduli' => 85,
+                    'adab' => 95,
+                    'kehadiran' => 100,
+                    'keaktifan' => 90,
+                    'nr_final' => 88.75,
+                ],
+            ],
+        ])->assertRedirect();
+
+        $penghargaan = PenghargaanAkademik::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+        $this->assertSame(88.75, (float) $penghargaan->nr_final);
+        $this->assertTrue((bool) $penghargaan->nr_final_manual);
+    }
 }

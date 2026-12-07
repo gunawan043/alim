@@ -592,6 +592,7 @@ class RaporPdfService
             $studyGroup->school_id, $selectedAyId, $selectedSem, $studyGroup->grade_level_id
         );
         $layout = $layout ?? ($layoutSetting?->variantLayoutSettings($jenis, $bahasa) ?? RaporDistributionSetting::defaultLayout());
+        LjkPdfFonts::useArabicFont($layout['arabic_font'] ?? null);
         $santri = $this->buildSantriData(
             $schoolId, $studyGroup, $selectedAy, $selectedAyId, $selectedSem, $jenis, $student,
             $layoutSetting?->student_name_case ?? $distributionSetting?->student_name_case,
@@ -599,6 +600,9 @@ class RaporPdfService
 
         $resolver = app(ArabicNameResolver::class);
         $ownerSchool = app(SchoolUnitService::class)->dataOwnerSchool($studyGroup->school_id) ?? $studyGroup->school;
+
+        // Nama kepala sekolah berbahasa Arab khusus dokumen (pengaturan rapor).
+        $documentLeaderNameAr = $ownerSchool?->document_visual_settings['leader_ar'] ?? null;
 
         return view($isBilingual ? 'nilai-kelas.rapor-cetak-bilingual' : 'nilai-kelas.rapor-cetak', [
             'santri' => $santri,
@@ -616,12 +620,16 @@ class RaporPdfService
             'stampBase64' => $this->imageDataUri($ownerSchool?->stamp_path),
             'ttdWaliBase64' => $this->imageDataUri($studyGroup->homeroomTeacher?->ttd_path),
             'waliName' => $studyGroup->homeroomDisplayName(),
+            // Nama Arab khusus rombel menang; bila kosong, nama GTK Arab,
+            // lalu transliterasi otomatis dari nama yang tercetak.
             'waliNameAr' => $this->arabicName(
-                $studyGroup->homeroomTeacher?->name_ar,
-                $studyGroup->homeroomTeacher?->name
+                $studyGroup->homeroomDisplayNameAr() ?? $studyGroup->homeroomTeacher?->name_ar,
+                $studyGroup->homeroomDisplayName() ?? $studyGroup->homeroomTeacher?->name
             ),
+            // Nama Arab khusus dokumen (pengaturan rapor) menang; bila kosong,
+            // nama Arab sekolah, lalu transliterasi otomatis.
             'kspNameAr' => $this->arabicName(
-                $ownerSchool?->principal_name_ar,
+                $documentLeaderNameAr ?? $ownerSchool?->principal_name_ar,
                 app(SchoolLeaderService::class)->forSchool($ownerSchool)['display_name']
                     ?? $ownerSchool?->principal_full_name
             ),
@@ -649,8 +657,8 @@ class RaporPdfService
             $studyGroup->school_id, $selectedAyId, $selectedSem, $studyGroup->grade_level_id
         );
         $layout = $layoutSetting?->variantLayoutSettings($jenis, $bahasa) ?? RaporDistributionSetting::defaultLayout();
+        LjkPdfFonts::useArabicFont($layout['arabic_font'] ?? null);
         $verification = $this->issueVerification($studyGroup, $selectedAyId, $selectedSem, $jenis, $student);
-
         $pdf = $this->renderPdf($this->renderHtml(
             $schoolId, $studyGroup, $selectedAy, $selectedAyId, $selectedSem, $jenis, $student, $bahasa, $layout,
             $verification ? [$student->id => $verification] : []
@@ -700,6 +708,7 @@ class RaporPdfService
         }
 
         $layout = $layoutSetting?->variantLayoutSettings($jenis, $bahasa) ?? RaporDistributionSetting::defaultLayout();
+        LjkPdfFonts::useArabicFont($layout['arabic_font'] ?? null);
 
         $verificationByStudent = [];
         foreach ($students as $student) {
@@ -714,6 +723,9 @@ class RaporPdfService
 
         $resolver = app(ArabicNameResolver::class);
         $ownerSchool = app(SchoolUnitService::class)->dataOwnerSchool($studyGroup->school_id) ?? $studyGroup->school;
+
+        // Nama kepala sekolah berbahasa Arab khusus dokumen (pengaturan rapor).
+        $documentLeaderNameAr = $ownerSchool?->document_visual_settings['leader_ar'] ?? null;
 
         $html = view($isBilingual ? 'nilai-kelas.rapor-cetak-bilingual' : 'nilai-kelas.rapor-cetak', [
             'santri' => $santri,
@@ -731,12 +743,16 @@ class RaporPdfService
             'stampBase64' => $this->imageDataUri($ownerSchool?->stamp_path),
             'ttdWaliBase64' => $this->imageDataUri($studyGroup->homeroomTeacher?->ttd_path),
             'waliName' => $studyGroup->homeroomDisplayName(),
+            // Nama Arab khusus rombel menang; bila kosong, nama GTK Arab,
+            // lalu transliterasi otomatis dari nama yang tercetak.
             'waliNameAr' => $this->arabicName(
-                $studyGroup->homeroomTeacher?->name_ar,
-                $studyGroup->homeroomTeacher?->name
+                $studyGroup->homeroomDisplayNameAr() ?? $studyGroup->homeroomTeacher?->name_ar,
+                $studyGroup->homeroomDisplayName() ?? $studyGroup->homeroomTeacher?->name
             ),
+            // Nama Arab khusus dokumen (pengaturan rapor) menang; bila kosong,
+            // nama Arab sekolah, lalu transliterasi otomatis.
             'kspNameAr' => $this->arabicName(
-                $ownerSchool?->principal_name_ar,
+                $documentLeaderNameAr ?? $ownerSchool?->principal_name_ar,
                 app(SchoolLeaderService::class)->forSchool($ownerSchool)['display_name']
                     ?? $ownerSchool?->principal_full_name
             ),

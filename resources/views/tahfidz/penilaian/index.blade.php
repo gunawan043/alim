@@ -292,7 +292,8 @@
                                 @endforeach
                                 <td class="text-center" data-label="NR Final">
                                     <span class="badge {{ $score?->nr_final !== null ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' }} fs-6"
-                                          data-nr="{{ $sid }}">
+                                          data-nr="{{ $sid }}"
+                                          title="{{ $score?->nr_final_manual ? 'NR Final dikoreksi manual' : 'NR Final otomatis' }}">
                                         {{ $score?->nr_final !== null ? number_format((float) $score->nr_final, 1) : '—' }}
                                     </span>
                                 </td>
@@ -306,6 +307,8 @@
                                             data-name="{{ $member['name'] }}"
                                             data-nis="{{ $member['nis'] ?? '' }}"
                                             data-rombel="{{ $member['study_group_name'] ?? '' }}"
+                                            data-nr-value="{{ $score?->nr_final }}"
+                                            data-nr-manual="{{ $score?->nr_final_manual ? '1' : '0' }}"
                                             data-filled="{{ $filledCount }}">
                                         <i class="ri-edit-2-line"></i>
                                         <span class="d-none d-lg-inline ms-1">Nilai</span>
@@ -321,7 +324,7 @@
                     <span>
                         <i class="ri-information-line me-1"></i>
                         NR Final = jumlah (nilai × bobot) dibagi total bobot kolom yang terisi.
-                        Bobot diatur Departemen Tahfidz.
+                        Bobot diatur Departemen Tahfidz. NR Final dapat dikoreksi manual di modal; kosongkan untuk kembali otomatis.
                     </span>
                     <span><i class="ri-lock-line me-1"></i>Perubahan tersimpan otomatis saat modal ditutup.</span>
                 </div>
@@ -477,10 +480,13 @@
                             </div>
                         </div>
 
-                        <div class="d-flex align-items-center justify-content-between mt-3 p-3 rounded bg-success-subtle">
+                        <div class="d-flex align-items-center justify-content-between mt-3 p-3 rounded bg-success-subtle gap-3">
                             <div>
-                                <div class="text-muted" style="font-size:11px;">NR Final (otomatis)</div>
-                                <div class="fw-bold fs-4 text-success" id="modalNr">—</div>
+                                <label class="text-muted d-block" style="font-size:11px;" for="inp-nr_final">NR Final (otomatis — isi untuk koreksi)</label>
+                                <input type="number" step="0.01" min="0" max="100" inputmode="decimal"
+                                       class="form-control form-control-sm text-center fw-bold fs-5 text-success"
+                                       id="inp-nr_final" placeholder="—"
+                                       style="max-width:130px;background:transparent;border-color:rgba(var(--bs-success-rgb),.35);">
                             </div>
                             <div class="text-end" style="font-size:12px;">
                                 <div class="text-muted">Jumlah (NR × bobot)</div>
@@ -554,7 +560,7 @@
         var modal = bootstrap.Modal.getOrCreateInstance(modalEl);
         var namaEl = document.getElementById('modalSantriNama');
         var infoEl = document.getElementById('modalSantriInfo');
-        var nrEl = document.getElementById('modalNr');
+        var nrEl = document.getElementById('inp-nr_final');
         var jmlEl = document.getElementById('modalJumlah');
         var statusEl = document.getElementById('modalStatus');
         var inputs = Array.prototype.slice.call(modalEl.querySelectorAll('.nilai-input'));
@@ -591,6 +597,9 @@
                 input.value = eksisting[input.dataset.key];
             });
             ketInput.value = btn.getAttribute('data-ket') || '';
+            nrEl.value = btn.getAttribute('data-nr-manual') === '1'
+                ? (btn.getAttribute('data-nr-value') || '')
+                : '';
             hitung();
             // Fokus ke kolom pertama yang masih kosong supaya guru bisa
             // langsung mengetik.
@@ -617,9 +626,12 @@
                 sum += semua[k] * w;
                 wsum += w;
             });
-            if (wsum === 0) { nrEl.textContent = '—'; jmlEl.textContent = '—'; return; }
-            var nr = sum / wsum;
-            nrEl.textContent = nr.toFixed(1);
+            var manual = nrEl.value.trim() === '' ? null : parseFloat(nrEl.value);
+            var nr = (manual !== null && !isNaN(manual))
+                ? manual
+                : (wsum > 0 ? sum / wsum : null);
+            if (nr === null) { nrEl.placeholder = '—'; jmlEl.textContent = '—'; return; }
+            nrEl.placeholder = wsum > 0 ? (sum / wsum).toFixed(1) : '—';
             jmlEl.textContent = (nr * TOTAL_WEIGHT / 100).toFixed(1);
         }
 
@@ -637,6 +649,16 @@
             });
         });
         ketInput.addEventListener('input', function () { setStatus('Belum disimpan', 'text-warning'); });
+        if (nrEl) {
+            nrEl.addEventListener('input', function () {
+                if (this.value !== '' && !isNaN(this.value)) {
+                    if (parseFloat(this.value) > 100) this.value = '100';
+                    if (parseFloat(this.value) < 0) this.value = '0';
+                }
+                hitung();
+                setStatus('Belum disimpan', 'text-warning');
+            });
+        }
 
         // ── Kirim satu santri lewat endpoint yang sama dengan autosave ──
         function payload(extra) {
@@ -650,6 +672,7 @@
             } else {
                 var row = { ket: ketInput.value };
                 inputs.forEach(function (i) { row[i.dataset.key] = i.value === '' ? null : i.value; });
+                row.nr_final = nrEl && nrEl.value !== '' ? nrEl.value : null;
                 body.scores = {};
                 body.scores[currentStudent] = row;
                 body.materi = bacaMateri();
@@ -698,17 +721,20 @@
             if (nr) {
                 nr.textContent = fmt(row.nr_final);
                 nr.className = 'badge fs-6 ' + (row.nr_final !== null ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary');
+                nr.title = row.nr_final_manual ? 'NR Final dikoreksi manual' : 'NR Final otomatis';
             }
-            var jml = document.querySelector('[data-jml="' + studentId + '"]');
-            if (jml) jml.textContent = fmt(row.weighted);
-
             var btn = document.querySelector('#tab-santri button[data-student="' + studentId + '"]');
             if (btn) {
+                btn.setAttribute('data-nr-value', row.nr_final ?? '');
+                btn.setAttribute('data-nr-manual', row.nr_final_manual ? '1' : '0');
                 var adaNilai = ['ziyadah', 'rabt', 'sts', 'sas'].filter(function (k) {
                     return row[k] !== null && row[k] !== undefined;
                 }).length;
                 btn.className = 'btn btn-sm ' + (adaNilai > 0 ? 'btn-outline-primary' : 'btn-primary');
             }
+            var jml = document.querySelector('[data-jml="' + studentId + '"]');
+            if (jml) jml.textContent = fmt(row.weighted);
+
         }
 
         // Simpan saat modal ditutup bila ada perubahan.

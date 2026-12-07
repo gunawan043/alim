@@ -34,6 +34,7 @@ class PenghargaanAkademik extends Model
         'kehadiran',
         'keaktifan',
         'nr_final',
+        'nr_final_manual',
         'ket',
     ];
 
@@ -45,6 +46,7 @@ class PenghargaanAkademik extends Model
         'kehadiran' => 'integer',
         'keaktifan' => 'integer',
         'nr_final' => 'decimal:2',
+        'nr_final_manual' => 'bool',
     ];
 
     public function adminBook(): BelongsTo

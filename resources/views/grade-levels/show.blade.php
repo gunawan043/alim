@@ -424,12 +424,14 @@
                             <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#jpModal">
                                 <i class="ri-time-line me-1"></i>Atur JP
                             </button>
-                            <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#kktpModal">
-                                <i class="ri-bar-chart-line me-1"></i>Atur KKTP
-                            </button>
+                            @if($canManageNilaiSettings ?? false)
+                                <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#kktpModal">
+                                    <i class="ri-bar-chart-line me-1"></i>Atur KKTP
+                                </button>
+                            @endif
                             <span class="text-muted ms-auto" style="font-size:0.75rem">
                                 <i class="ri-information-line me-1"></i>
-                                Urutan &amp; asal mapel diatur di
+                                KKTP hanya dapat diubah TU, KSP, dan Waka. Urutan &amp; asal mapel diatur di
                                 <a href="{{ route('user.kurikulum.index', ['userId' => $userId, 'grade_level_id' => $gradeLevel->id]) }}" class="link-primary">Peta Kurikulum</a>.
                             </span>
                         </div>

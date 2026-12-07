@@ -129,7 +129,7 @@ class PetaRaporStrukturTest extends TestCase
             'id' => (string) Str::uuid(),
             'user_id' => $this->kurikulum->id,
             'school_id' => $this->school->id,
-            'jabatan' => 'KOORDINATOR KURIKULUM',
+            'jabatan' => 'WAKIL KEPALA SATUAN PENDIDIKAN',
             'status_kepegawaian' => 'PTT',
             'created_at' => now(),
             'updated_at' => now(),
@@ -446,5 +446,61 @@ class PetaRaporStrukturTest extends TestCase
         $this->assertNotFalse($positions['BAR']);
         $this->assertTrue($positions['BAR'] < $positions['FQH'], 'Bahasa Arab (nomor 1) harus tampil sebelum Fiqih');
         $this->assertTrue($positions['FQH'] < $positions['MTK'], 'Fiqih harus tampil sebelum Matematika');
+    }
+
+    public function test_koordinator_kurikulum_tidak_bisa_mengatur_kkpt_dan_nomor_urut(): void
+    {
+        $koor = User::create([
+            'name' => 'Uji Koor Peta',
+            'email' => 'koor-peta-'.random_int(1000, 9999).'@test.local',
+            'password' => bcrypt('password'),
+            'is_active' => true,
+            'is_system_admin' => false,
+        ]);
+        $koor->assignRole(Role::firstOrCreate(['name' => 'Satuan Pendidikan', 'guard_name' => 'web']));
+
+        DB::table('gtk_employments')->insert([
+            'id' => (string) Str::uuid(),
+            'user_id' => $koor->id,
+            'school_id' => $this->school->id,
+            'jabatan' => 'KOORDINATOR KURIKULUM',
+            'status_kepegawaian' => 'PTT',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Panah nomor urut ditolak.
+        $this->actingAs($koor)
+            ->getJson(route('user.kurikulum.struktur.move', [
+                'userId' => $koor->id,
+                'academic_year_id' => $this->ay->id,
+                'semester' => 'ganjil',
+                'grade_level_id' => $this->grade->id,
+                'subject_id' => $this->subjects['MTK']->id,
+                'direction' => 'up',
+            ]))
+            ->assertForbidden();
+
+        // Simpan KKTP ditolak.
+        $this->actingAs($koor)
+            ->post('/'.$koor->id.'/kurikulum/kktp', [
+                'academic_year_id' => $this->ay->id,
+                'semester' => 'ganjil',
+                'kktp' => [
+                    $this->grade->id => [
+                        $this->subjects['MTK']->id => 75,
+                    ],
+                ],
+            ])
+            ->assertForbidden();
+
+        // Halaman tetap bisa dibuka, tetapi input angka tidak dirender.
+        $html = $this->actingAs($koor)
+            ->get('/'.$koor->id.'/kurikulum?grade_level_id='.$this->grade->id)
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('name="kktp[', $html);
+        $this->assertStringNotContainsString('[urutan]', $html);
     }
 }

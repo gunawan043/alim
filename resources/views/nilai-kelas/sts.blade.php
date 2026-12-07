@@ -847,7 +847,7 @@
                         <div class="card-footer border-top-dashed px-4 py-3">
                             <small class="text-muted" style="font-size:12px;">
                                 <i class="ri-information-line me-1"></i>
-                                Leger bersifat <strong>baca-saja</strong> — nilai diambil otomatis dari <strong>tab Mapel</strong>. Input nilai (termasuk Nilai Murni STS/SAS) dilakukan di tab Mapel. Nilai Murni wajib diisi sebelum kolom STS/SAS.
+                                Leger bersifat <strong>baca-saja</strong> — nilai diambil otomatis dari <strong>tab Mapel</strong>. Input nilai (termasuk Nilai Murni STS/SAS) dilakukan di tab Mapel. Nilai Murni wajib diisi sebelum kolom STS/SAS. <strong>NR Final</strong> dapat dikoreksi manual di tab Mapel; kosongkan isiannya untuk kembali ke rumus otomatis.
                                 @if(collect(($legerSubjectMap ?? $subjectMap))->contains(fn ($s) => app(\App\Services\TahfidzRaporService::class)->isTahfidzSubject($s)))
                                     <br><i class="ri-book-open-line me-1"></i>
                                     Mapel tahfidz menampilkan <strong>NR Final</strong> dari buku nilai halaqah; rincian NPT · Ziyadah · Rabt · Tikrar · STS · SAS ada di tab Mapel.
@@ -984,7 +984,16 @@
                                                        oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;">
                                             </td>
                                         @endforeach
-                                        <td class="text-center fw-bold bg-light" id="nrf-{{ $student->id }}">{{ $nrFinalTampil !== null ? $fmtNilai($nrFinalTampil, '---') : '---' }}</td>
+                                        {{-- NR Final bisa ditimpa manual; kosong = otomatis dari komponen berbobot. --}}
+                                        <td class="p-0 text-center" data-col="nr_final">
+                                            <input type="number" class="sheet-input nr-final-input" id="nrf-{{ $student->id }}" data-student="{{ $student->id }}"
+                                                   name="nilai[{{ $student->id }}][nr_final]"
+                                                   value="{{ !empty($row['nr_final_manual']) ? $thfFmt($row['nr_final'] ?? '') : '' }}"
+                                                   placeholder="{{ $nrFinalTampil !== null ? $fmtNilai($nrFinalTampil, '---') : '---' }}"
+                                                   min="0" max="100" step="0.01"
+                                                   oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"
+                                                   title="NR Final manual — kosongkan untuk kembali otomatis dari komponen berbobot">
+                                        </td>
                                         <td class="text-center fw-semibold bg-light" id="jml-{{ $student->id }}" data-bobot="{{ $thfBobot }}" title="Jumlah = NR Final × Bobot ({{ $thfFmt($thfBobot) }})">{{ $fmtJumlah($jumlahNilai, '---') }}</td>
                                         <td class="p-0">
                                             <input type="text" class="sheet-input" maxlength="100"
@@ -1007,7 +1016,7 @@
                         <div class="d-flex justify-content-between align-items-center">
                             <div class="d-flex align-items-center gap-3 flex-wrap" style="font-size:12px;">
                                 <span class="badge bg-success-subtle text-success">Tahfidz</span>
-                                <span class="text-muted">= NPT, Ziyadah, Rabt, Tikrar, STS, SAS per halaqah. Bobot NR Final ditetapkan Departemen Tahfidz. Tersimpan otomatis saat mengetik.</span>
+                                <span class="text-muted">= NPT, Ziyadah, Rabt, Tikrar, STS, SAS per halaqah. Bobot NR Final ditetapkan Departemen Tahfidz. Tersimpan otomatis saat mengetik. NR Final dapat dikoreksi manual; kosongkan untuk kembali otomatis.</span>
                                 <span class="text-muted">NPT &amp; Tikrar terisi otomatis dari target &amp; setoran — boleh dikoreksi.</span>
                             </div>
                         </div>
@@ -1312,7 +1321,15 @@
                                         <td class="text-center">{{ $ph?->adab ?? '---' }}</td>
                                         <td class="text-center">{{ $ph?->kehadiran ?? '---' }}</td>
                                         <td class="text-center">{{ $ph?->keaktifan ?? '---' }}</td>
-                                        <td class="text-center fw-bold bg-light" id="nrf-{{ $student->id }}">{{ $nrFinalTampil !== null ? $fmtNilai($nrFinalTampil, '---') : '---' }}</td>
+                                        {{-- NR Final bisa ditimpa manual; kosong = otomatis. --}}
+                                        <td class="p-0 text-center" data-col="nr_final">
+                                            <input type="number" class="rsa-input nr-final-input" id="nrf-{{ $student->id }}" data-student="{{ $student->id }}"
+                                                   name="nilai[{{ $student->id }}][nr_final]"
+                                                   value="{{ $existing?->nr_final_manual ? $fmtInput($existing->nr_final) : '' }}"
+                                                   placeholder="{{ $fmtNilai($existing?->nr_final, '---') }}"
+                                                   min="0" max="100" step="0.01"
+                                                   title="NR Final manual — kosongkan untuk kembali otomatis (RS×bobot + STS×bobot + SAS×bobot)">
+                                        </td>
                                         @if($isHaditsMapel ?? false)
                                             <td class="p-0" style="background:#fdf3d7;" data-col="jumlah_hafalan">
                                                 <input type="text" class="sheet-input hafalan-input"
@@ -1350,8 +1367,8 @@
                             <div class="d-flex align-items-center gap-3" style="font-size:12px;">
                                 <span class="badge bg-primary-subtle text-primary">RS</span>
                                 <span class="text-muted">= Rata-rata Asesmen Harian × 50%</span>
-                                <span class="badge bg-warning-subtle text-warning">STS</span>
-                                <span class="text-muted">= Sumatif Tengah Semester × 25%. Tersimpan otomatis saat mengetik.</span>
+                                <span class="badge bg-success-subtle text-success">NR Final</span>
+                                <span class="text-muted">boleh dikoreksi manual (kosongkan untuk kembali otomatis) &bull; tersimpan otomatis saat mengetik.</span>
                             </div>
                         </div>
                     </div>
@@ -1942,16 +1959,36 @@ function updateRowCells(studentId, data) {
     if (data.rsa !== undefined) setPlaceholder('rsa-', data.rsa);
     if (data.nr_murni !== undefined) setPlaceholder('nrm-', data.nr_murni);
     if (data.nr_final !== undefined) {
-        set('nrf-', data.nr_final);
+        setPlaceholder('nrf-', data.nr_final);
 
-        // Jumlah = NR Final yang TAMPIL (sudah dibulatkan) × bobot mapel.
+        // Jumlah = NR Final yang TAMPIL (manual bila diisi, selain itu
+        // angka otomatis dari server) × bobot mapel.
         var jml = document.getElementById('jml-' + studentId);
         if (jml) {
+            var nrfEl = document.getElementById('nrf-' + studentId);
+            var manualNrf = nrfEl && nrfEl.tagName === 'INPUT' && String(nrfEl.value).trim() !== ''
+                ? parseFloat(nrfEl.value)
+                : null;
             var bobot = parseFloat(jml.dataset.bobot || '0');
-            var nrf = parseFloat(formatNilai(data.nr_final));
+            var nrf = manualNrf !== null && !isNaN(manualNrf)
+                ? manualNrf
+                : parseFloat(formatNilai(data.nr_final));
             jml.textContent = (isNaN(nrf) || !bobot) ? '---' : formatJumlah(bobot * nrf);
         }
     }
+}
+
+/* ── NR Final manual: perbarui Jumlah saat guru mengetik ── */
+function recalcJumlahFromNrFinal(input) {
+    var row = input.closest('tr');
+    if (!row) return;
+    var jml = row.querySelector('td[id^="jml-"]');
+    if (!jml) return;
+    var bobot = parseFloat(jml.dataset.bobot || '0');
+    var manual = String(input.value).trim() !== '' ? parseFloat(input.value) : null;
+    var autoText = input.placeholder !== '---' ? parseFloat(input.placeholder) : NaN;
+    var nrf = (manual !== null && !isNaN(manual)) ? manual : autoText;
+    jml.textContent = (isNaN(nrf) || !bobot) ? '---' : formatJumlah(bobot * nrf);
 }
 
 /* ── Header multi-baris: hitung posisi sticky tiap baris ── */
@@ -2225,6 +2262,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     el.addEventListener('change', triggerSave);
                 });
             }
+        });
+
+        // NR Final manual: Jumlah (NR × bobot) ikut berubah saat diketik.
+        document.querySelectorAll('.nr-final-input').forEach(function (el) {
+            el.addEventListener('input', function () { recalcJumlahFromNrFinal(el); });
         });
     })();
 
@@ -2637,9 +2679,21 @@ document.addEventListener('input', function (event) {
             }
         });
 
-        const nr = totalW > 0 ? (weighted / totalW) : null;
+        const autoNr = totalW > 0 ? (weighted / totalW) : null;
         const out = tr.querySelector('[id^="nrf-"]');
-        if (out) out.textContent = nr !== null ? formatNilai(nr) : '---';
+        if (out) {
+            // Angka otomatis menjadi placeholder; isian guru tidak ditimpa.
+            const autoText = autoNr !== null ? formatNilai(autoNr) : '---';
+            if (out.tagName === 'INPUT') out.placeholder = autoText;
+            else out.textContent = autoText;
+        }
+
+        // Manual menang atas hitungan otomatis selama kolomnya terisi.
+        const manualInput = tr.querySelector('.nr-final-input');
+        const manualNr = manualInput && String(manualInput.value).trim() !== ''
+            ? parseFloat(manualInput.value)
+            : null;
+        const nr = (manualNr !== null && ! isNaN(manualNr)) ? manualNr : autoNr;
 
         const jml = tr.querySelector('[id^="jml-"]');
         if (jml && nr !== null) {
@@ -2687,7 +2741,8 @@ document.addEventListener('input', function (event) {
     }
 
     form.addEventListener('input', function (e) {
-        if (e.target.classList.contains('tahfidz-score-input')) {
+        if (e.target.classList.contains('tahfidz-score-input')
+            || e.target.classList.contains('nr-final-input')) {
             recalcRow(e.target.closest('tr'));
         }
         triggerSave();

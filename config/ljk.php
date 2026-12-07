@@ -232,9 +232,15 @@ return [
             // Catatan: cakupan bentuk presentasi Arial hanya ~263 (Amiri 750),
             // jadi huruf yang tidak ada di Arial otomatis diambil dari
             // DejaVu Sans lewat `arabicStack()` — naskah tetap utuh.
+            //
+            // Amiri di urutan pertama: berkasnya disertakan di
+            // resources/fonts sehingga selalu tersedia. Pilihan font di
+            // pengaturan rapor (arabic_font) menimpa urutan ini lewat
+            // LjkPdfFonts::useArabicFont().
             'arabic_preferred' => [
+                'amiri',
                 'arial', 'tahoma', 'scheherazade', 'kfgqpc', 'naskh', 'noto',
-                'lateef', 'sakkal', 'majalla', 'amiri',
+                'lateef', 'sakkal', 'majalla',
                 'shafigh', 'niloofar', 'riyaz', 'zar', 'arabic', 'geeza', 'nile', 'thabit',
             ],
             // Font Arab opsional (Sakkal Majalla/XB/Amiri/Scheherazade/KFGQPC/Noto Naskh).

@@ -217,6 +217,7 @@ class SumatifHarianService
      *     sts?: float|int|string|null,
      *     sas?: float|int|string|null,
      *     raport_sts?: float|int|string|null,
+     *     nr_final?: float|int|string|null,
      *     ket?: string|null
      * }  $input
      */
@@ -337,6 +338,17 @@ class SumatifHarianService
             }
         }
 
+        // NR Final manual — pertimbangan akhir guru. Isian kosong = kembali
+        // ke rumus otomatis (RS × wRs + STS × wSts + SAS × wSas).
+        if (array_key_exists('nr_final', $input)) {
+            $nrFinalManual = $this->numericOrNull($input['nr_final']);
+            $row->nr_final_manual = $nrFinalManual !== null;
+
+            if ($nrFinalManual !== null) {
+                $row->nr_final = $nrFinalManual;
+            }
+        }
+
         if (array_key_exists('ket', $input)) {
             $ket = trim((string) ($input['ket'] ?? ''));
             $row->ket = $ket !== '' ? $ket : null;
@@ -447,7 +459,8 @@ class SumatifHarianService
      *  RS = rata-rata SH terisi
      *  RSA = (raport_sts|sts + sas) / 2 — kecuali diisi manual (rsa_manual)
      *  NR Murni = (RS + RSA) / 2 — kecuali diisi manual (nr_murni_manual)
-     *  NR Final = (RS×wRs + raport_sts|sts×wSts + SAS×wSas) / 100
+     *  NR Final = (RS×wRs + raport_sts|sts×wSts + SAS×wSas) / 100 — kecuali
+     *             diisi manual (nr_final_manual)
      *
      * @param  array<string, float|null>  $values
      */
@@ -478,7 +491,10 @@ class SumatifHarianService
         if (! $row->nr_murni_manual) {
             $row->nr_murni = NilaiSumatif::calcNrMurni($rs, $row->rsa !== null ? (float) $row->rsa : null);
         }
-        $row->nr_final = NilaiSumatif::calcNrFinal($rs, $sts, $sas, $wRs, $wSts, $wSas, $raportSts);
+        // NR Final manual tidak boleh ditimpa rumus.
+        if (! $row->nr_final_manual) {
+            $row->nr_final = NilaiSumatif::calcNrFinal($rs, $sts, $sas, $wRs, $wSts, $wSas, $raportSts);
+        }
     }
 
     protected function numericOrNull(mixed $value): ?float

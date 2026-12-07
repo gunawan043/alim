@@ -79,7 +79,7 @@ class RaporMapelTerpilihTest extends TestCase
             'id' => (string) Str::uuid(),
             'user_id' => $this->user->id,
             'school_id' => $this->school->id,
-            'jabatan' => 'KOORDINATOR KURIKULUM',
+            'jabatan' => 'WAKIL KEPALA SATUAN PENDIDIKAN',
             'status_kepegawaian' => 'PTT',
             'created_at' => now(),
             'updated_at' => now(),
@@ -223,6 +223,52 @@ class RaporMapelTerpilihTest extends TestCase
             $this->ids(['MTK', 'FQH', 'BAR']),
             $service->reportSubjectIds($this->school->id, $this->ay->id, 'ganjil', $grade->id, $group->id),
         );
+    }
+
+    public function test_koordinator_kurikulum_tidak_bisa_mengubah_nomor_urut_dan_bobot(): void
+    {
+        $grade = $this->grade(7, 'Kelas 7');
+        $group = $this->group($grade, '7A');
+        $this->books($grade, [$group]);
+
+        $koor = User::create([
+            'name' => 'Uji Koordinator',
+            'email' => 'koor-'.random_int(1000, 9999).'@test.local',
+            'password' => bcrypt('password'),
+            'is_active' => true,
+            'is_system_admin' => false,
+        ]);
+        $koor->assignRole(Role::firstOrCreate(['name' => 'Satuan Pendidikan', 'guard_name' => 'web']));
+
+        DB::table('gtk_employments')->insert([
+            'id' => (string) Str::uuid(),
+            'user_id' => $koor->id,
+            'school_id' => $this->school->id,
+            'jabatan' => 'KOORDINATOR KURIKULUM',
+            'status_kepegawaian' => 'PTT',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Halaman tetap bisa dibuka, tetapi input angka tidak dirender.
+        $html = $this->actingAs($koor)->get(
+            '/'.$koor->id.'/schools/nilai-kelas/'.$group->id.'/rapor'
+            .'?academic_year_id='.$this->ay->id.'&semester=ganjil'
+        )->assertOk()->getContent();
+
+        $this->assertStringNotContainsString('name="subject_order[', $html);
+        $this->assertStringNotContainsString('name="subject_bobot[', $html);
+
+        // Request langsung tetap ditolak di server.
+        $this->actingAs($koor)
+            ->post('/'.$koor->id.'/schools/nilai-kelas/'.$group->id.'/rapor/mapel', [
+                'academic_year_id' => $this->ay->id,
+                'semester' => 'ganjil',
+                'rapor_subjects' => $this->ids(['MTK']),
+                'subject_order' => [$this->subjects['MTK']->id => 1],
+                'subject_bobot' => [$this->subjects['MTK']->id => '2,5'],
+            ])
+            ->assertForbidden();
     }
 
     /**

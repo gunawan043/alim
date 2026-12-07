@@ -351,7 +351,15 @@
                                     </td>
                                     <td><input type="number" name="sumatif[{{ $s->student_id }}][raport_sts]" value="{{ $fmtBukuInput($n?->raport_sts) }}" min="0" max="100" placeholder="---" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     <td class="bg-light text-center fw-bold" style="font-style:italic;color:#0d6efd;">
-                                        <span id="nrf-{{ $s->student_id }}">{{ $fmtBuku($n?->nr_final, '-') }}</span>
+                                        {{-- NR Final bisa ditimpa manual; kosong = otomatis. --}}
+                                        <input type="number" id="nrf-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
+                                               name="sumatif[{{ $s->student_id }}][nr_final]"
+                                               value="{{ $n?->nr_final_manual ? $fmtBukuInput($n->nr_final) : '' }}"
+                                               placeholder="{{ $fmtBuku($n?->nr_final, '-') }}"
+                                               min="0" max="100" step="0.01"
+                                               class="rsa-input nr-final-input"
+                                               title="NR Final manual — kosongkan untuk kembali otomatis (RS×wRs + STS×wSts + SAS×wSas)"
+                                               style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:700;">
                                     </td>
                                     <td><input type="text" name="sumatif[{{ $s->student_id }}][ket]" value="{{ $n->ket ?? '' }}" placeholder="---" style="width:100%;text-align:left;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                 </tr>
@@ -363,7 +371,7 @@
                     </div>
                     <div class="card-footer border-top-dashed bg-light">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                            <span class="text-muted">RS = Rata-rata SH &bull; STS = Sumatif Tengah Semester &bull; SAS = Sumatif Akhir Semester &bull; RSA = auto &bull; NR Final = RS×wRs + STS×wSts + SAS×wSas</span>
+                            <span class="text-muted">RS = Rata-rata SH &bull; STS = Sumatif Tengah Semester &bull; SAS = Sumatif Akhir Semester &bull; RSA = auto &bull; NR Final = RS×wRs + STS×wSts + SAS×wSas (boleh dikoreksi manual)</span>
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <div class="d-flex align-items-center gap-2">
                                     <label class="text-muted small mb-0" style="white-space:nowrap;"><i class="ri-stack-line me-1"></i>Paket Soal Final</label>
@@ -400,7 +408,7 @@
                         <li class="mb-2">Isi nilai <strong>Sumatif Harian</strong> (kolom dapat ditambah melalui tombol <strong>Kelola Kolom</strong>), <strong>STS</strong>, dan <strong>SAS</strong> untuk setiap siswa (0–100).</li>
                         <li class="mb-2"><strong>RS</strong> = rata-rata semua kolom Sumatif Harian yang terisi; <strong>RSA</strong> dan <strong>NR Murni</strong> dihitung otomatis.</li>
                         <li class="mb-2"><strong>Nilai Murni STS/SAS</strong> = nilai <em>hasil ujian</em> (tanpa ditambah elemen penilaian lain). Kolom <strong>STS</strong> &amp; <strong>SAS</strong> terkunci sampai Nilai Murni terisi.</li>
-                        <li class="mb-2"><strong>NR Final</strong> = RS×bobot RS + STS×bobot STS + SAS×bobot SAS (aturan sama dengan Leger & Rapor).</li>
+                        <li class="mb-2"><strong>NR Final</strong> = RS×bobot RS + STS×bobot STS + SAS×bobot SAS (aturan sama dengan Leger & Rapor). Isian manual akan dipakai sebagai nilai akhir; kosongkan untuk kembali otomatis.</li>
                         <li>Klik <strong>Simpan Nilai</strong> atau biarkan tersimpan otomatis (autosave) saat berpindah sel.</li>
                     </ol>
                 </div>
@@ -658,7 +666,7 @@
         if (data.rs !== undefined)        set('rs-', data.rs);
         if (data.rsa !== undefined)       setPlaceholder('rsa-', data.rsa);
         if (data.nr_murni !== undefined)  setPlaceholder('nrm-', data.nr_murni);
-        if (data.nr_final !== undefined)  set('nrf-', data.nr_final);
+        if (data.nr_final !== undefined)  setPlaceholder('nrf-', data.nr_final);
     }
 
     // Legacy column-index fallback (unused, kept for safety)

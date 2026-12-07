@@ -42,6 +42,7 @@ class NilaiSumatif extends Model
         'nr_murni',
         'nr_murni_manual',
         'nr_final',
+        'nr_final_manual',
         'ket',
         'jumlah_hafalan',
         'paket_soal_id',
@@ -67,6 +68,7 @@ class NilaiSumatif extends Model
         'nr_murni' => 'decimal:2',
         'nr_murni_manual' => 'bool',
         'nr_final' => 'decimal:2',
+        'nr_final_manual' => 'bool',
         // Jumlah Hafalan berupa teks bebas ("Juz 1–5", "30 surat"), bukan angka.
     ];
 

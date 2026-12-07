@@ -29,6 +29,7 @@ use App\Services\Arsip\LegerPdfService;
 use App\Services\Arsip\RaporPdfService;
 use App\Services\Documents\SchoolLeaderService;
 use App\Services\KurikulumAccess;
+use App\Services\Ljk\LjkPdfFonts;
 use App\Services\Nilai\LegerDatasetService;
 use App\Services\Nilai\MapelDatasetService;
 use App\Services\NilaiPublishNotificationService;
@@ -1009,6 +1010,10 @@ class NilaiKelasController extends Controller
                 if (array_key_exists('nr_murni', $data)) {
                     $input['nr_murni'] = $data['nr_murni'];
                 }
+                // NR Final manual (boleh dikosongkan → kembali otomatis).
+                if (array_key_exists('nr_final', $data)) {
+                    $input['nr_final'] = $data['nr_final'];
+                }
                 // Jumlah hafalan — hanya untuk mapel Hadits.
                 if (HaditsSubject::isForBook($adminBook) && array_key_exists('jumlah_hafalan', $data)) {
                     $input['jumlah_hafalan'] = $data['jumlah_hafalan'];
@@ -1543,6 +1548,7 @@ class NilaiKelasController extends Controller
             : (in_array(session('rapor_doc_bahasa'), ['id', 'ar', 'id-ar'], true) ? session('rapor_doc_bahasa') : 'id');
         session(['rapor_doc_jenis' => $docJenis, 'rapor_doc_bahasa' => $docBahasa]);
         $layout = $layoutSetting?->variantLayoutSettings($docJenis, $docBahasa) ?? RaporDistributionSetting::defaultLayout();
+        LjkPdfFonts::useArabicFont($layout['arabic_font'] ?? null);
 
         $variantLayouts = [];
         foreach (['sts', 'sas'] as $variantJenis) {
@@ -2189,6 +2195,8 @@ class NilaiKelasController extends Controller
             'document_leader_nupy' => 'nullable|string|max:50',
             // Format nama santri: as_is | upper | title.
             'student_name_case' => 'nullable|in:as_is,upper,title',
+            // Font naskah Arab untuk rapor berbahasa Arab.
+            'arabic_font' => 'nullable|in:'.implode(',', array_keys(RaporDistributionSetting::arabicFontOptions())),
         ]);
 
         // Cakupan penerapan: 'class' = hanya tingkat/kelas rombel ini,
@@ -2278,6 +2286,11 @@ class NilaiKelasController extends Controller
         // ditulis ke kolom dasar — bukan ke dalam blob varian.
         if (! empty($validated['student_name_case'])) {
             $update['student_name_case'] = StudentNameFormatter::normalize($validated['student_name_case']);
+        }
+
+        // Font Arab juga berlaku untuk seluruh rapor berbahasa Arab sekolah ini.
+        if (array_key_exists('arabic_font', $validated)) {
+            $update['arabic_font'] = RaporDistributionSetting::normalizeArabicFont($validated['arabic_font']);
         }
         RaporDistributionSetting::updateOrCreate($context, $update);
 

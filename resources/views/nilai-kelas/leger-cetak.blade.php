@@ -90,6 +90,9 @@
 
     // Hitung slot kolom: 1 kolom nilai akhir + kolom komponen (bila ada).
     // Mapel tahfidz memakai slot yang sama; nilainya mengikuti periode dokumen.
+    // SAS menambah satu kolom "Jumlah B×N" per mapel, sehingga tiap mapel
+    // memakai dua kolom nilai (N dan Jumlah).
+    $sasValueCols = $isSas ? 2 : 1;
     $subjectSlots = [];
     $slotCount = 0;
     $hasAnyComponent = false;
@@ -98,7 +101,7 @@
         $cols = $componentColumns[$subject->id][$jenis] ?? [];
         $subjectSlots[$subject->id] = $cols;
 
-        $slotCount += 1 + count($cols);
+        $slotCount += $sasValueCols + count($cols);
         if ($cols !== []) {
             $hasAnyComponent = true;
         }
@@ -132,7 +135,8 @@
             @foreach($subjectMap as $subject)
                 @php
                     $cols = $subjectSlots[$subject->id];
-                    $span = 1 + count($cols);
+                    // SAS: nama mapel membentang dua kolom (N dan Jumlah B×N).
+                    $span = $sasValueCols + count($cols);
                 @endphp
                 <th colspan="{{ $span }}" style="width:{{ round($slotPct * $span, 3) }}%;background:#f5f5f5;" title="{{ $subject->name }}">
                     {{ \App\Support\AcademicNilai::shortSubjectName($subject->name, 20) }}
@@ -158,12 +162,21 @@
                         $cols = $subjectSlots[$subject->id];
                     @endphp
                     @if($cols === [])
-                        <th></th>
+                        {{-- SAS: kolom N dan Jumlah B×N; STS: satu kolom nilai. --}}
+                        @if($isSas)
+                            <th title="Nilai akhir {{ strtoupper($jenis) }}">N</th>
+                            <th title="Jumlah (Bobot × Nilai)">Jumlah</th>
+                        @else
+                            <th></th>
+                        @endif
                     @else
                         @foreach($cols as $col)
                             <th title="Komponen {{ strtoupper($jenis) }} — {{ $col['label'] }}">{{ $col['label'] }}</th>
                         @endforeach
                         <th title="Nilai akhir {{ strtoupper($jenis) }} (rata-rata komponen)">Nilai</th>
+                        @if($isSas)
+                            <th title="Jumlah (Bobot × Nilai)">Jumlah</th>
+                        @endif
                     @endif
                 @endforeach
                 <th colspan="{{ $aggColspan }}"></th>
@@ -172,7 +185,7 @@
         <tr class="row-kktp">
             <th colspan="3" class="name" style="background:#f0f0f0;text-align:center;">KKTP</th>
             @foreach($subjectMap as $subject)
-                @php $span = 1 + count($subjectSlots[$subject->id]); @endphp
+                @php $span = $sasValueCols + count($subjectSlots[$subject->id]); @endphp
                 <th colspan="{{ $span }}" style="background:#f0f0f0;font-weight:700;">{{ \App\Support\AcademicNilai::kkmLabel($bookMap[$subject->id] ?? null) }}</th>
             @endforeach
             <th class="aggregate" colspan="{{ $aggColspan }}"></th>
@@ -181,7 +194,7 @@
             <tr class="row-bobot">
                 <th colspan="3" class="name" style="background:#eef7ee;text-align:center;">Bobot</th>
                 @foreach($subjectMap as $subject)
-                    @php $span = 1 + count($subjectSlots[$subject->id]); @endphp
+                    @php $span = $sasValueCols + count($subjectSlots[$subject->id]); @endphp
                     <th colspan="{{ $span }}" style="background:#eef7ee;font-weight:700;">{{ $bobotOf($subject->id) }}</th>
                 @endforeach
                 <th class="aggregate" colspan="{{ $aggColspan }}"></th>
@@ -241,6 +254,16 @@
                         <td class="{{ $stsVal < $kkm ? 'below' : '' }}">{{ $fmt($stsVal, '—') }}</td>
                     @else
                         <td class="empty">—</td>
+                    @endif
+                    @if($isSas)
+                        {{-- Jumlah B×N per mapel, sama dengan kolom kedua di Excel. --}}
+                        @php
+                            $bobotVal = (float) ($bobotMap[$subject->id] ?? 0);
+                            $jumlahBn = $stsVal !== null
+                                ? \App\Support\NilaiRounding::round($bobotVal * (float) $stsVal, \App\Support\NilaiRounding::DECIMAL, $nilaiDecimals)
+                                : null;
+                        @endphp
+                        <td class="aggregate">{{ $fmtJumlah($jumlahBn) }}</td>
                     @endif
                 @endforeach
                 <td class="aggregate">{{ $jumlahJuzMap[$sid] ?? 0 }}</td>

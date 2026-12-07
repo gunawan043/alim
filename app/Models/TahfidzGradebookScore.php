@@ -25,7 +25,7 @@ class TahfidzGradebookScore extends Model
 
     protected $fillable = [
         'tahfidz_gradebook_id', 'student_id', 'study_group_id', 'academic_year_id',
-        'npt', 'ziyadah', 'rabt', 'tikrar', 'sts', 'sas', 'nr_final', 'ket',
+        'npt', 'ziyadah', 'rabt', 'tikrar', 'sts', 'sas', 'nr_final', 'nr_final_manual', 'ket',
         'rapor_sts', 'rapor_sas', 'total_hafalan', 'kkm', 'status_lulus',
     ];
 
@@ -37,6 +37,7 @@ class TahfidzGradebookScore extends Model
         'sts' => 'float',
         'sas' => 'float',
         'nr_final' => 'float',
+        'nr_final_manual' => 'bool',
         'rapor_sts' => 'float',
         'rapor_sas' => 'float',
         'total_hafalan' => 'float',

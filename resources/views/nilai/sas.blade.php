@@ -153,7 +153,7 @@
                                             <td class="text-center bg-success-subtle">{{ $sumatif?->rs ?? '-' }}</td>
                                             <td class="text-center bg-success-subtle">{{ $sumatif?->rsa ?? '-' }}</td>
                                             <td class="text-center bg-success-subtle fw-semibold">{{ $sumatif?->nr_murni ?? '-' }}</td>
-                                            <td><input type="number" class="form-control form-control-sm text-center bg-success-subtle" name="sumatif[{{ $student->id }}][nr_final]" value="{{ $sumatif?->nr_final ?? '' }}" min="0" max="100" step="0.01" placeholder="-"></td>
+                                            <td><input type="number" class="form-control form-control-sm text-center bg-success-subtle" name="sumatif[{{ $student->id }}][nr_final]" value="{{ $sumatif?->nr_final_manual ? $sumatif->nr_final : '' }}" placeholder="{{ $sumatif?->nr_final ?? '-' }}" min="0" max="100" step="0.01" title="NR Final manual — kosongkan untuk kembali otomatis"></td>
 
                                             {{-- Penghargaan Akademik (skala 1-5) --}}
                                             <td><input type="number" class="form-control form-control-sm text-center" name="penghargaan[{{ $student->id }}][jujur]" value="{{ $phg?->jujur ?? '' }}" min="1" max="5" placeholder="-"></td>

@@ -20,6 +20,7 @@ use App\Services\RaporSubjectOrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use Tests\TestCase;
@@ -755,13 +756,13 @@ class PetaSebagaiSumberNilaiTest extends TestCase
         // Terdekat: NR Final tampil 98, Jumlah memakai 98 (bukan 98,3).
         $setMode('nearest');
         $nearest = $this->actingAs($this->user)->get($mapelUrl)->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/id="nrf-'.$student->id.'"[^>]*>\s*98\s*</s', $nearest);
+        $this->assertMatchesRegularExpression('/id="nrf-'.$student->id.'"[^>]*placeholder="98"/s', $nearest);
         $this->assertMatchesRegularExpression('/id="jml-'.$student->id.'"[^>]*>\s*98\s*</s', $nearest);
 
         // Nilai koma: NR Final 98,3 dan Jumlah 98,3.
         $setMode('decimal');
         $decimal = $this->actingAs($this->user)->get($mapelUrl)->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/id="nrf-'.$student->id.'"[^>]*>\s*98\.3\s*</s', $decimal);
+        $this->assertMatchesRegularExpression('/id="nrf-'.$student->id.'"[^>]*placeholder="98\.3"/s', $decimal);
         $this->assertMatchesRegularExpression('/id="jml-'.$student->id.'"[^>]*>\s*98\.3\s*</s', $decimal);
 
         // Kolom lain juga tanpa akhiran nol: RS 82,50 → 82,5; STS 90,00 → 90.
@@ -902,5 +903,65 @@ class PetaSebagaiSumberNilaiTest extends TestCase
         );
         $this->assertSame('Cambria', $sheet->getStyle('A7')->getFont()->getName());
         $this->assertEquals(11, $sheet->getStyle('A7')->getFont()->getSize());
+    }
+
+    public function test_leger_sas_merge_dua_kolom_per_mapel(): void
+    {
+        $response = $this->actingAs($this->user)->get(
+            '/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/leger/download'
+            .'?academic_year_id='.$this->ay->id.'&semester=ganjil&jenis=sas&sumber=semua'
+        )->assertOk();
+
+        $sheet = IOFactory::load($response->getFile()->getPathname())->getActiveSheet();
+
+        // SAS: tiap mapel memakai DUA kolom — N dan Jumlah (Bobot × N).
+        // Nama mapel, KKTP, dan Bobot harus satu sel gabungan selebar dua
+        // kolom itu; bila tidak, kolom "Jumlah" tampak sebagai mapel tak
+        // berjudul dan angka KKTP/Bobot jatuh di kolom yang salah.
+        $merged = $sheet->getMergeCells();
+
+        // Baris header SAS: 7 grup, 8 nama mapel, 9 N/Jumlah, 10 KKTP, 11 Bobot.
+        $this->assertSame('N', $sheet->getCell('K9')->getValue(), 'Kolom pertama tiap mapel berisi N.');
+        $this->assertSame('Jumlah', $sheet->getCell('L9')->getValue(), 'Kolom kedua tiap mapel berisi Jumlah.');
+        $this->assertSame('Bahasa Arab', $sheet->getCell('K8')->getValue(), 'Nama mapel di sel kiri pasangan.');
+
+        foreach (['K8:L8', 'K10:L10', 'K11:L11'] as $range) {
+            $this->assertContains($range, $merged, "Header mapel {$range} harus di-merge selebar dua kolom.");
+        }
+
+        // Bobot menempel di sel kiri (top-left) sel gabungan, bukan di kolom Jumlah.
+        $this->assertNotNull($sheet->getCell('K11')->getValue(), 'Bobot harus tampil di sel gabungan, bukan kolom N.');
+        $this->assertNull($sheet->getCell('L11')->getValue(), 'Kolom Jumlah tidak boleh memuat bobot.');
+
+        // Pasangan berikutnya juga tergabung: Fiqih di M/N, Matematika di O/P.
+        $this->assertContains('M8:N8', $merged);
+        $this->assertContains('O8:P8', $merged);
+    }
+
+    public function test_probe_leger_sas_html(): void
+    {
+        $html = $this->actingAs($this->user)->get(
+            '/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/leger/cetak'
+            .'?academic_year_id='.$this->ay->id.'&semester=ganjil&jenis=sas&sumber=semua'
+        )->assertOk()->getContent();
+
+        $doc = new \DOMDocument();
+        libxml_use_internal_errors(true);
+        $doc->loadHTML($html);
+        libxml_clear_errors();
+
+        $table = $doc->getElementsByTagName('table')->item(0);
+        $out = [];
+        foreach ($table->getElementsByTagName('tr') as $i => $tr) {
+            $n = 0;
+            foreach ($tr->childNodes as $c) {
+                if ($c instanceof \DOMElement && in_array($c->tagName, ['th','td'], true)) {
+                    $n += max(1, (int) ($c->getAttribute('colspan') ?: 1));
+                }
+            }
+            $out[] = "r$i=$n";
+        }
+        fwrite(STDERR, "\n@@COLS ".implode(' ', $out)."@@\n");
+        $this->assertTrue(true);
     }
 }

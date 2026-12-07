@@ -687,25 +687,30 @@
                                                            aria-label="Cetak {{ $subject->name }} di rapor">
                                                 </td>
                                                 <td class="text-center" title="Urutan cetak rapor — bisa diketik atau digeser dengan panah">
-                                                    <div class="d-inline-flex align-items-center gap-1">
-                                                        <input type="number"
-                                                               name="subject_order[{{ $subject->id }}]"
-                                                               value="{{ old('subject_order.'.$subject->id, $loop->iteration) }}"
-                                                               min="1" max="999" step="1"
-                                                               class="form-control form-control-sm text-center subject-order-input"
-                                                               style="width:58px;"
-                                                               aria-label="Urutan {{ $subject->name }}">
-                                                        <div class="btn-group-vertical" role="group" aria-label="Geser {{ $subject->name }}">
+                                                    @if($canManageNilaiSettings ?? false)
+                                                        <div class="d-inline-flex align-items-center gap-1">
                                                             <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 js-order-move"
-                                                                    data-direction="up" title="Naikkan">
-                                                                <i class="ri-arrow-up-s-line"></i>
+                                                                    data-direction="up" title="Naikkan urutan" aria-label="Naikkan urutan {{ $subject->name }}">
+                                                                <i class="ri-arrow-left-s-line"></i>
                                                             </button>
+                                                            <input type="number"
+                                                                   name="subject_order[{{ $subject->id }}]"
+                                                                   value="{{ old('subject_order.'.$subject->id, $loop->iteration) }}"
+                                                                   min="1" max="999" step="1"
+                                                                   class="form-control form-control-sm text-center subject-order-input"
+                                                                   style="width:58px;"
+                                                                   aria-label="Urutan {{ $subject->name }}">
                                                             <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 js-order-move"
-                                                                    data-direction="down" title="Turunkan">
-                                                                <i class="ri-arrow-down-s-line"></i>
+                                                                    data-direction="down" title="Turunkan urutan" aria-label="Turunkan urutan {{ $subject->name }}">
+                                                                <i class="ri-arrow-right-s-line"></i>
                                                             </button>
                                                         </div>
-                                                    </div>
+                                                    @else
+                                                        <span class="badge bg-light text-dark"
+                                                              title="Nomor urut hanya dapat diubah oleh TU, KSP, atau Waka">
+                                                            {{ $loop->iteration }}
+                                                        </span>
+                                                    @endif
                                                 </td>
                                                 <td>
                                                     <div class="d-flex align-items-start gap-1">
@@ -743,13 +748,20 @@
                                                         // jatuh ke `jp` agar tetap aman di versi lama.
                                                         $bobotDefault = $bobotRow['default'] ?? $bobotRow['jp'] ?? null;
                                                     @endphp
-                                                    <input type="text" inputmode="decimal"
-                                                           name="subject_bobot[{{ $subject->id }}]"
-                                                           value="{{ old('subject_bobot.'.$subject->id, $bobotVal) }}"
-                                                           placeholder="{{ $bobotDefault !== null ? rtrim(rtrim(number_format((float) $bobotDefault, 2, '.', ''), '0'), '.') : '0' }}"
-                                                           class="form-control form-control-sm text-center mx-auto"
-                                                           style="max-width:90px;"
-                                                           aria-label="Bobot {{ $subject->name }}">
+                                                    @if($canManageNilaiSettings ?? false)
+                                                        <input type="text" inputmode="decimal"
+                                                               name="subject_bobot[{{ $subject->id }}]"
+                                                               value="{{ old('subject_bobot.'.$subject->id, $bobotVal) }}"
+                                                               placeholder="{{ $bobotDefault !== null ? rtrim(rtrim(number_format((float) $bobotDefault, 2, '.', ''), '0'), '.') : '0' }}"
+                                                               class="form-control form-control-sm text-center mx-auto"
+                                                               style="max-width:90px;"
+                                                               aria-label="Bobot {{ $subject->name }}">
+                                                    @else
+                                                        <span class="badge bg-light text-dark"
+                                                              title="Bobot hanya dapat diubah oleh TU, KSP, atau Waka">
+                                                            {{ $bobotVal !== '' ? $bobotVal : ($bobotDefault !== null ? rtrim(rtrim(number_format((float) $bobotDefault, 2, '.', ''), '0'), '.') : '—') }}
+                                                        </span>
+                                                    @endif
                                                 </td>
                                             </tr>
                                         @endforeach
@@ -758,7 +770,7 @@
                             </div>
 
                             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                                <small class="text-muted"><i class="ri-information-line me-1"></i>Yang diatur di sini: urutan cetak (ketik nomor atau pakai panah), mapel yang dicetak (centang), nama Latin/Arab, dan bobot. Urutan dan bobot berlaku untuk seluruh rombel di tingkat ini; bobot kosong = JP ÷ 2 (JP 1 tetap 1), boleh desimal (mis. 2,5). Pondok/Dinas dan KKTP tetap diatur di Peta Kurikulum.</small>
+                                <small class="text-muted"><i class="ri-information-line me-1"></i>Yang diatur di sini: urutan cetak, mapel yang dicetak (centang), nama Latin/Arab, dan bobot. Nomor urut dan bobot hanya dapat diubah oleh <strong>TU, KSP, dan Waka</strong>. Urutan dan bobot berlaku untuk seluruh rombel di tingkat ini; bobot kosong = JP ÷ 2 (JP 1 tetap 1), boleh desimal (mis. 2,5). Pondok/Dinas dan KKTP tetap diatur di Peta Kurikulum.</small>
                                 <button type="submit" class="btn btn-primary btn-sm">
                                     <i class="ri-save-3-line me-1"></i>Simpan Pengaturan Mapel
                                 </button>
@@ -861,6 +873,23 @@
 
                             {{-- Tab 2: ukuran font & tinggi baris --}}
                             <div class="tab-pane fade" id="layoutTabFont" role="tabpanel">
+                                <h6 class="mb-2 small fw-semibold"><i class="ri-font-family me-1"></i>Jenis Font Arab</h6>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label small mb-1">Font naskah rapor berbahasa Arab</label>
+                                        <select name="arabic_font" class="form-select form-select-sm">
+                                            @foreach(\App\Models\RaporDistributionSetting::arabicFontOptions() as $fontValue => $fontLabel)
+                                                <option value="{{ $fontValue }}" {{ \App\Models\RaporDistributionSetting::normalizeArabicFont(old('arabic_font', $layout['arabic_font'] ?? null)) === $fontValue ? 'selected' : '' }}>
+                                                    {{ $fontLabel }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        <div class="form-text">
+                                            Berlaku untuk seluruh rapor berbahasa Arab sekolah ini. Teks rapor Indonesia tidak terpengaruh.
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <h6 class="mb-2 small fw-semibold"><i class="ri-font-size-2 me-1"></i>Ukuran Font (pt)</h6>
                                 <div class="row g-2 mb-3">
                                     <div class="col-6 col-md-4">

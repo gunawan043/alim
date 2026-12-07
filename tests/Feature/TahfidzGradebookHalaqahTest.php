@@ -212,6 +212,54 @@ class TahfidzGradebookHalaqahTest extends TestCase
         $this->assertArrayHasKey('total', $errors);
     }
 
+    public function test_nr_final_dapat_dikoreksi_manual_dan_reset_ke_otomatis(): void
+    {
+        $group = $this->makeGroup('Halaqah Manual');
+        $kelas = $this->makeClass('7B');
+        $santri = $this->makeStudent('Santri Manual', 'MM-1', $kelas);
+        $this->addMember($group, $santri, 'aktif');
+
+        \App\Models\TahfidzWeightSetting::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'semester' => 'ganjil',
+            'weight_npt' => 25, 'weight_ziyadah' => 20, 'weight_rabt' => 20,
+            'weight_tikrar' => 10, 'weight_sts' => 25, 'weight_sas' => 0,
+        ]);
+
+        $service = app(TahfidzGradebookService::class);
+        $book = $service->booksForTeacher($this->teacher->id, $this->school->id, $this->year->id)->flatten()->first();
+        $members = $service->activeMembers($group, $this->year->id);
+
+        // Koreksi manual: NR Final dan rapor SAS memakai angka guru.
+        $service->saveScores($book, [
+            $santri->id => ['ziyadah' => 80, 'rabt' => 70, 'sts' => 90, 'sas' => 85, 'nr_final' => 88.5],
+        ], $members);
+
+        $score = $book->scores()->first()->fresh();
+        $this->assertSame(88.5, $score->nr_final);
+        $this->assertTrue($score->nr_final_manual);
+        $this->assertSame(88.5, $score->rapor_sas);
+
+        // Simpan komponen lain tanpa menyertakan nr_final → koreksi dipertahankan.
+        $service->saveScores($book, [
+            $santri->id => ['ziyadah' => 81, 'rabt' => 70, 'sts' => 90, 'sas' => 85],
+        ], $members);
+
+        $score->refresh();
+        $this->assertSame(88.5, $score->nr_final);
+        $this->assertTrue($score->nr_final_manual);
+
+        // Mengosongkan isian mengembalikan NR Final ke rumus otomatis.
+        $service->saveScores($book, [
+            $santri->id => ['ziyadah' => 80, 'rabt' => 70, 'sts' => 90, 'sas' => 85, 'nr_final' => ''],
+        ], $members);
+
+        $score->refresh();
+        $this->assertFalse($score->nr_final_manual);
+        $this->assertSame(80.77, $score->nr_final);
+    }
+
     private function makeGroup(string $name): TahfidzGroup
     {
         return TahfidzGroup::create([

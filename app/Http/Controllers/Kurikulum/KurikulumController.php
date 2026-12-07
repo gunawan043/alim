@@ -291,11 +291,10 @@ class KurikulumController extends Controller
             )->map(fn (Subject $subject) => $gradeRows->firstWhere('subject_id', $subject->id))->filter()->values())
             ->values();
 
-        // Izin atur KKTP: tim kurikulum atau koordinator mapel.
-        $isKoorMapelUser = (bool) optional($request->user()?->tugasTambahan)
-            ->pluck('nama')
-            ->contains(fn ($n) => str_contains(mb_strtolower((string) $n), 'koordinator guru'));
-        $canEditKktp = $access->isKurikulumTeam($request->user()) || $isKoorMapelUser;
+        // Izin atur KKTP: hanya TU, KSP, dan Waka. Koordinator mapel/tim
+        // kurikulum tetap bisa mengatur struktur lain, tetapi tidak angka KKTP.
+        $canManageNilaiSettings = \App\Http\Controllers\NilaiKelasController::canManageNilaiSettings((string) $request->user()?->id);
+        $canEditKktp = $canManageNilaiSettings;
 
         // JP adalah struktur operasional, bukan dokumen guru: tim/koordinator
         // kurikulum DAN Kepala/Wakil Satuan Pendidikan boleh mengubahnya.
@@ -359,6 +358,7 @@ class KurikulumController extends Controller
             'canEditKktp',
             'canEditJp',
             'canEditRapor',
+            'canManageNilaiSettings',
             'canPrepare',
             'taughtSubjectIds',
             'taughtPairs',
@@ -1034,9 +1034,9 @@ class KurikulumController extends Controller
         $user = $request->user();
 
         abort_unless(
-            app(KurikulumAccess::class)->isKurikulumTeam($user),
+            \App\Http\Controllers\NilaiKelasController::canManageNilaiSettings((string) $user?->id),
             403,
-            'Hanya tim kurikulum (termasuk Waka/Kepala) yang dapat mengatur urutan dan status mapel rapor.'
+            'Nomor urut rapor hanya dapat diatur oleh TU, KSP, atau Waka.'
         );
 
         $data = $request->validate([
@@ -1340,14 +1340,10 @@ class KurikulumController extends Controller
      */
     private function simpanKktp(Request $request, ?string $schoolId, $user, string $academicYearId, string $semester, array $kktp): array
     {
-        $isKoorMapelUser = (bool) optional($user->tugasTambahan)
-            ->pluck('nama')
-            ->contains(fn ($n) => str_contains(mb_strtolower((string) $n), 'koordinator guru'));
-
         abort_unless(
-            app(KurikulumAccess::class)->isKurikulumTeam($user) || $isKoorMapelUser,
+            \App\Http\Controllers\NilaiKelasController::canManageNilaiSettings((string) $user?->id),
             403,
-            'Hanya tim kurikulum atau koordinator mapel yang dapat mengatur KKTP.'
+            'KKTP hanya dapat diatur oleh TU, KSP, atau Waka.'
         );
 
         $gradeLevelIds = GradeLevel::query()
@@ -1384,8 +1380,9 @@ class KurikulumController extends Controller
     }
 
     /**
-     * Inti penyimpanan susunan rapor per tingkat: nomor urut, asal mapel
-     * (Pondok/Dinas/Pondok + Dinas), dan daftar mapel yang dicetak.
+     * Inti penyimpanan susunan rapor per tingkat: asal mapel
+     * (Pondok/Dinas/Pondok + Dinas) dan daftar mapel yang dicetak.
+     * Nomor urut hanya ditulis bila pengguna TU/KSP/Waka.
      *
      * @param  array<string, array<string, array<string, mixed>>>  $struktur
      * @return int jumlah mapel-tingkat yang diproses
@@ -1395,7 +1392,7 @@ class KurikulumController extends Controller
         abort_unless(
             app(KurikulumAccess::class)->isKurikulumTeam($user),
             403,
-            'Hanya tim kurikulum (termasuk Waka/Kepala) yang dapat mengatur urutan dan status mapel rapor.'
+            'Hanya tim kurikulum (termasuk Waka/Kepala) yang dapat mengatur asal dan pilihan mapel rapor.'
         );
 
         $gradeLevelIds = GradeLevel::query()
@@ -1407,6 +1404,7 @@ class KurikulumController extends Controller
         abort_if($struktur !== [] && $gradeLevelIds === [], 403, 'Tingkat yang dikirim bukan milik satuan pendidikan Anda.');
 
         $orderService = app(RaporSubjectOrderService::class);
+        $canManageNilaiSettings = \App\Http\Controllers\NilaiKelasController::canManageNilaiSettings((string) $user?->id);
         $diubah = 0;
 
         foreach ($struktur as $gradeLevelId => $subjects) {
@@ -1438,9 +1436,14 @@ class KurikulumController extends Controller
                 $structure->subject_source = array_key_exists((string) $source, GradeLevelSubject::SOURCE_OPTIONS)
                     ? $source
                     : null;
-                $structure->sort_order = isset($input['urutan']) && $input['urutan'] !== ''
-                    ? (int) $input['urutan']
-                    : null;
+
+                // Nomor urut hanya boleh diubah TU/KSP/Waka. Peran lain tetap
+                // bisa menyimpan asal mapel dan pilihan mapel rapor.
+                if ($canManageNilaiSettings && array_key_exists('urutan', (array) $input)) {
+                    $structure->sort_order = isset($input['urutan']) && $input['urutan'] !== ''
+                        ? (int) $input['urutan']
+                        : null;
+                }
 
                 if ($structure->isDirty()) {
                     $structure->save();

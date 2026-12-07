@@ -203,11 +203,20 @@ class TahfidzGradebook extends Model
                 'sas' => $score->sas,
             ];
 
+            // Koreksi manual NR Final harus bertahan walau bobot departemen
+            // berubah; hanya komponen yang dihitung ulang.
+            $manualNrFinal = $score->nr_final_manual ? $score->nr_final : null;
+
             $calculator->apply($score, $this);
             $score->rapor_sts = $calculator->raporSts($values, $weights);
             $score->rapor_sas = $calculator->raporSas($values, $weights);
             $score->kkm = $kkm;
             $score->status_lulus = $calculator->statusFor($score->rapor_sts, $kkm);
+
+            if ($manualNrFinal !== null) {
+                $score->nr_final = (float) $manualNrFinal;
+                $score->rapor_sas = (float) $manualNrFinal;
+            }
 
             if ($score->isDirty()) {
                 $score->save();

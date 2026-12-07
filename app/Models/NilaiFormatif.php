@@ -36,6 +36,7 @@ class NilaiFormatif extends Model
         'kuis_scores',
         'antarteman_scores',
         'nr_final',
+        'nr_final_manual',
         'ket',
     ];
 
@@ -45,6 +46,7 @@ class NilaiFormatif extends Model
         'skor_kuis' => 'decimal:2',
         'skor_antarteman' => 'decimal:2',
         'nr_final' => 'decimal:2',
+        'nr_final_manual' => 'bool',
         'lkpd_scores' => 'array',
         'diskusi_scores' => 'array',
         'kuis_scores' => 'array',
