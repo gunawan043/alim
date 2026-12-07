@@ -320,6 +320,71 @@ final class ArabicText
     }
 
     /**
+     * Potongan tanggal Masehi untuk dicetak satu per satu.
+     *
+     * Baris tanggal seperti "١٩ ديسمبر ٢٠٢٦" tidak boleh di-shape utuh:
+     * toHtml membalik seluruh segmen baris, sehingga angka hari dan tahun
+     * berpindah tempat ketika barisnya juga memuat nama kota. Memecahnya
+     * menjadi hari / bulan / tahun memungkinkan tiap potongan dirender
+     * dengan urutan yang benar.
+     *
+     * @return array{day: string, month: string, year: string}
+     */
+    public static function dateParts(\DateTimeInterface|string|null $date): array
+    {
+        if (! $date) {
+            return ['day' => '', 'month' => '', 'year' => ''];
+        }
+
+        $carbon = $date instanceof \DateTimeInterface
+            ? Carbon::instance($date)
+            : Carbon::parse($date);
+
+        $months = [
+            1 => 'يناير', 2 => 'فبراير', 3 => 'مارس', 4 => 'أبريل',
+            5 => 'مايو', 6 => 'يونيو', 7 => 'يوليو', 8 => 'أغسطس',
+            9 => 'سبتمبر', 10 => 'أكتوبر', 11 => 'نوفمبر', 12 => 'ديسمبر',
+        ];
+
+        return [
+            'day' => self::digits($carbon->format('j')),
+            'month' => $months[(int) $carbon->format('n')],
+            'year' => self::digits($carbon->format('Y')),
+        ];
+    }
+
+    /**
+     * Potongan tanggal Hijriah, sejalan dengan dateParts().
+     *
+     * @return array{day: string, month: string, year: string}
+     */
+    public static function hijriDateParts(\DateTimeInterface|string|null $date): array
+    {
+        if (! $date) {
+            return ['day' => '', 'month' => '', 'year' => ''];
+        }
+
+        try {
+            Hijri::getInstance();
+            $hijri = Hijri::parse($date);
+
+            $months = [
+                1 => 'مُحرَّم', 2 => 'صفَر', 3 => 'ربيع الأول', 4 => 'ربيع الآخر',
+                5 => 'جمادى الأولى', 6 => 'جمادى الآخرة', 7 => 'رجب', 8 => 'شعبان',
+                9 => 'رمضان', 10 => 'شوّال', 11 => 'ذو القِعدة', 12 => 'ذو الحِجّة',
+            ];
+
+            return [
+                'day' => self::digits((string) $hijri->day),
+                'month' => $months[(int) $hijri->month] ?? '',
+                'year' => self::digits((string) $hijri->year),
+            ];
+        } catch (\Throwable) {
+            return ['day' => '', 'month' => '', 'year' => ''];
+        }
+    }
+
+    /**
      * Ubah teks Arab menjadi bentuk visual siap-render (shaping + susunan RTL).
      */
     public static function shape(string $text): string

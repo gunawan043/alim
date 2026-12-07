@@ -34,6 +34,14 @@ final class LjkPdfFonts
     private const MIN_PRESENTATION_COVERAGE = 600;
 
     /**
+     * Batas ukuran berkas font Arab. Dompdf membangun tabel glyph penuh saat
+     * menyematkan font; berkas di atas batas ini gagal disematkan dan seluruh
+     * teks Arab tercetak sebagai "?" (kasus "Arial Unicode.ttf", 23 MB).
+     * Font Arab naskah normal berada di bawah 1 MB.
+     */
+    private const MAX_FONT_BYTES = 8 * 1024 * 1024;
+
+    /**
      * Pola nama berkas font Arab yang dikenali. Ditambah dari waktu ke waktu
      * agar naskah tidak terpaku pada satu keluarga font saja.
      */
@@ -249,7 +257,44 @@ final class LjkPdfFonts
         $normal ??= $candidates[0];
         $bold ??= $normal;
 
+        // Normal & bold HARUS satu keluarga font. Bila berbeda, harakat dan
+        // bentuk huruf berubah di tengah naskah (teks tebal memakai metrik
+        // font lain). Bila pasangan sepadan tidak ada, pakai satu file untuk
+        // keduanya agar bentuk huruf tetap seragam.
+        if (! self::sameFontFamily($normal, $bold)) {
+            $family = self::fontFamilyStem($normal);
+            $paired = null;
+
+            foreach ($candidates as $file) {
+                if (str_contains(mb_strtolower(basename($file)), 'bold')
+                    && self::fontFamilyStem($file) === $family) {
+                    $paired = $file;
+
+                    break;
+                }
+            }
+
+            $bold = $paired ?? $normal;
+        }
+
         return self::$arabicFaces = ['normal' => $normal, 'bold' => $bold];
+    }
+
+    /**
+     * Nama keluarga font tanpa penanda tebal/miring, mis. "Amiri-Bold.ttf"
+     * dan "Amiri-Regular.ttf" sama-sama menjadi "amiri".
+     */
+    private static function fontFamilyStem(string $path): string
+    {
+        $stem = mb_strtolower(pathinfo($path, PATHINFO_FILENAME));
+        $stem = preg_replace('/[-_ ]?(bold|regular|normal|italic|oblique|light|medium|semibold|black|thin)+$/i', '', $stem) ?? $stem;
+
+        return trim($stem, '-_ ');
+    }
+
+    private static function sameFontFamily(string $a, string $b): bool
+    {
+        return self::fontFamilyStem($a) === self::fontFamilyStem($b);
     }
 
     /**
@@ -311,9 +356,21 @@ final class LjkPdfFonts
 
     /**
      * Cek apakah berkas font memuat bentuk presentasi Arab (ctx: U+FEE0/U+FEFB).
+     *
+     * Cakupan cmap saja tidak cukup: Dompdf membangun tabel glyph sendiri saat
+     * menyematkan font. Berkas yang terlalu besar gagal disematkan dan
+     * Dompdf diam-diam mengganti seluruh teks Arab dengan "?" — persis yang
+     * terjadi pada "Arial Unicode.ttf" (23 MB, cakupan 790, tetapi tidak
+     * dapat disematkan). Karena itu ukuran berkas juga dibatasi.
      */
     public static function hasArabicPresentationForms(string $ttfPath): bool
     {
+        $size = @filesize($ttfPath);
+
+        if ($size !== false && $size > self::MAX_FONT_BYTES) {
+            return false;
+        }
+
         return self::presentationFormCoverage($ttfPath) >= self::MIN_PRESENTATION_COVERAGE;
     }
 
