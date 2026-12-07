@@ -171,7 +171,9 @@
             line-height: 1.05;
         }
 
-        body.ar table.nilai tbody td,
+        /* Tinggi baris hanya di tr. Bila height juga dipasang di td, Dompdf
+           menggambar tabel dalam dua lintasan dan border vertikal tepi kanan
+           baris data tidak ikut tergambar. */
         body.ar table.nilai tbody tr {
             height: {{ $rowHeightAr }}mm;
         }
@@ -512,6 +514,10 @@
             direction: ltr;
             width: {{ $tableWidthAr }}mm;
             table-layout: fixed;
+            /* Dompdf tidak menggambar border vertikal tepi kanan tabel pada
+               baris data (hanya sampai baris kedua). Border luar ditulis di
+               tabel agar sisi kanan tertutup penuh. */
+            border: {{ $borderWidth }}mm solid #000;
         }
         body.ar table.nilai.with-bobot th.no,
         body.ar table.nilai.with-bobot td.no {
@@ -540,6 +546,22 @@
         body.ar table.nilai.with-bobot th.ket-col,
         body.ar table.nilai.with-bobot td.ket-col {
             width: 24%;
+        }
+        /* Kolom penutup tipis di tepi kanan. Dompdf tidak menggambar border
+           vertikal tepi tabel, jadi tepi itu dibuat sebagai border antar-sel. */
+        body.ar table.nilai.with-bobot th.edge-col,
+        body.ar table.nilai.with-bobot td.edge-col {
+            width: 0.1mm;
+            padding: 0;
+            border-left: none;
+        }
+        /* Dompdf tidak menggambar border kanan tepi tabel pada baris data
+           (border hanya muncul di baris ringkasan). Border ditulis ulang
+           penuh pada kolom terakhir, yaitu kolom No, agar tepi kanan tertutup
+           di setiap baris. */
+        body.ar table.nilai.with-bobot th.no,
+        body.ar table.nilai.with-bobot td.no {
+            border: {{ $borderWidth }}mm solid #000;
         }
         table.nilai td.ket-col {
             text-align: center;
@@ -793,6 +815,11 @@
             margin: 0.4mm auto 0 auto;
             line-height: 1.2;
         }
+        /* Rapor Arab: tanggal menempel ke sisi kanan, tidak disebar selebar sel. */
+        body.ar .date-lines {
+            width: auto;
+            margin: 0.4mm 0 0 auto;
+        }
         .date-lines td {
             border: none;
             padding: 0;
@@ -994,6 +1021,10 @@
                     <th class="kkm">{!! $text('تحديد المواصفات للنجاح') !!}</th>
                     <th class="mapel">{!! $text('المواد الدراسية') !!}</th>
                     <th class="no">{!! $text('الرقم') !!}</th>
+                    {{-- Dompdf tidak menggambar border vertikal tepi kanan
+                         tabel; kolom penutup tipis memaksa tepi itu tergambar
+                         sebagai border antar-sel. --}}
+                    <th class="edge-col"></th>
                 @else
                     <th class="no">{!! $text($label('no')) !!}</th>
                     <th class="mapel">{!! $text($label('mapel')) !!}</th>
@@ -1024,6 +1055,7 @@
                     <td class="kkm">{{ $num($row['kkm']) }}</td>
                     <td class="mapel">{!! $text(($isArabic && ! empty($row['mapel_ar'])) ? $row['mapel_ar'] : $row['mapel']) !!}</td>
                     <td class="no">{{ $num($row['no']) }}</td>
+                    <td class="edge-col"></td>
                 @else
                     <td class="no">{{ $num($row['no']) }}</td>
                     <td class="mapel">{!! $text(($isArabic && ! empty($row['mapel_ar'])) ? $row['mapel_ar'] : $row['mapel']) !!}</td>
@@ -1256,12 +1288,16 @@
                     @endphp
                     <table class="date-lines" dir="rtl">
                         <tr>
-                            <td class="date-line">{!! $text($cityText($printCity)) !!}،<span class="date-gap" style="padding-left: {{ $padMasehi }}px;">&nbsp;</span>{{ $datePartsAr['day'] }} {!! $text($datePartsAr['month']) !!} {{ $datePartsAr['year'] }} {!! $text('مـ') !!}</td>
+                            {{-- Tabel tanggal ber-dir="rtl", jadi urutan DOM
+                                 adalah kebalikan urutan baca: "مـ" ditulis paling
+                                 awal agar tampil paling kanan. Jarak diatur
+                                 padding-right karena arah teks RTL. --}}
+                            <td class="date-line">{!! $text('مـ') !!} {{ $datePartsAr['year'] }} {!! $text($datePartsAr['month']) !!} {{ $datePartsAr['day'] }}{{ '،' }} {!! $text($cityText($printCity)) !!}</td>
                         </tr>
                     </table>
                     <table class="date-lines" dir="rtl">
                         <tr>
-                            <td class="date-line"><span class="date-gap" style="padding-left: {{ $dashGap }}px;">&nbsp;</span>{{ $hijriPartsAr['day'] }} {!! $text($hijriPartsAr['month']) !!} {{ $hijriPartsAr['year'] }} {!! $text('هـ') !!}</td>
+                            <td class="date-line">{!! $text('هـ') !!} {{ $hijriPartsAr['year'] }} {!! $text($hijriPartsAr['month']) !!} {{ $hijriPartsAr['day'] }}</td>
                         </tr>
                     </table>
                 @else
