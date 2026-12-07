@@ -914,11 +914,11 @@ class NilaiGuruController extends Controller
     // WIZARD 3 — INPUT NILAI SUMATIF
     // ══════════════════════════════════════════════════════════════════
 
-    public function wizard3(Request $request, string $userId, string $adminBookId)
+    public function wizard3(Request $request, string $userId, string $adminBookId, bool $allowLegerRead = false)
     {
         $guruId = $this->guruKoordinator($request);
         $this->assertBolehBacaBuku($userId, $guruId);
-        $book = $this->loadAdminBook($userId, $adminBookId, false, $guruId);
+        $book = $this->loadAdminBook($userId, $adminBookId, false, $guruId, $allowLegerRead);
         $schoolId = $request->attributes->get('schoolContextId');
 
         // Mapel bertanda tahfidz memakai kolom buku halaqah (NPT, Ziyadah,
@@ -3160,7 +3160,7 @@ class NilaiGuruController extends Controller
         }
     }
 
-    private function loadAdminBook(string $userId, string $adminBookId, bool $forWrite = false, ?string $teacherId = null): array
+    private function loadAdminBook(string $userId, string $adminBookId, bool $forWrite = false, ?string $teacherId = null, bool $allowLegerRead = false): array
     {
         $schoolId = request()->attributes->get('schoolContextId');
 
@@ -3205,6 +3205,23 @@ class NilaiGuruController extends Controller
                 ->where('academic_year_id', '!=', AcademicYear::where('is_active', true)->value('id'))
                 ->where('id', $bookId)
                 ->first();
+        }
+
+        // Export Buku Nilai untuk wali/TU/waka/kepsek membaca seluruh mapel
+        // dalam rombel, termasuk buku milik guru lain (lewat hak baca leger).
+        // Jangan longgarkan scope wizard biasa: hanya jalur ini yang memakai
+        // izin leger, dan buku harus benar-benar berada di rombel yang boleh
+        // dibaca pengguna.
+        if (! $adminBook && ! $forWrite && $allowLegerRead) {
+            $adminBook = TeacherAdminBook::with(['subject', 'studyGroup', 'studyGroup.gradeLevel', 'academicYear', 'teacher'])
+                ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                ->where('id', $bookId)
+                ->first();
+
+            if ($adminBook
+                && NilaiKelasController::legerAccessFor($userId, $adminBook->studyGroup) === 'none') {
+                $adminBook = null;
+            }
         }
 
         abort_if(! $adminBook, 404);

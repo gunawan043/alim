@@ -267,6 +267,19 @@ class BukuNilaiExportTest extends TestCase
         );
     }
 
+    public function test_wali_kelas_tetap_bisa_export_saat_mapel_lain_diampu_guru_lain(): void
+    {
+        // Wali kelas boleh membaca seluruh mapel rombel lewat leger. Buku
+        // milik guru mapel lain tidak boleh membuat export 404.
+        $guruLain = $this->buatGuru('guru.mapel.lain@test.local', 'Guru Mapel Lain');
+        TeacherAdminBook::whereKey($this->books['HDS']->id)->update(['teacher_id' => $guruLain->id]);
+
+        $workbook = $this->export($this->books['MTK']);
+
+        $this->assertContains('Mapel 1 Hadits', $workbook['names']);
+        $this->assertContains('Mapel 2 Matematika', $workbook['names']);
+    }
+
     public function test_mapel_hadits_mendapat_kolom_jumlah_hafalan(): void
     {
         NilaiSumatif::where('admin_book_id', $this->books['HDS']->id)->update(['jumlah_hafalan' => 120]);

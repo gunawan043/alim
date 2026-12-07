@@ -185,7 +185,9 @@ class BukuNilaiDatasetService
      */
     private function sumatif(TeacherAdminBook $book, Request $request, string $userId): array
     {
-        return $this->controller->wizard3($request, $userId, $book->id)->getData();
+        // Sheet Mapel ikut rombel yang boleh dibaca lewat leger, termasuk
+        // buku milik guru mapel lain. Wizard biasa tetap memakai scope guru.
+        return $this->controller->wizard3($request, $userId, $book->id, true)->getData();
     }
 
     /**
@@ -193,7 +195,7 @@ class BukuNilaiDatasetService
      */
     private function tahfidz(TeacherAdminBook $book, Request $request, string $userId): array
     {
-        return $this->controller->wizard3($request, $userId, $book->id)->getData();
+        return $this->controller->wizard3($request, $userId, $book->id, true)->getData();
     }
 
     /**
