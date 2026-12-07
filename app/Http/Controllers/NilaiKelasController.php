@@ -604,6 +604,9 @@ class NilaiKelasController extends Controller
             );
         }
 
+        // Mapel Hadits: tab Mapel punya kolom Jumlah Hafalan setelah NR Final.
+        $isHaditsMapel = $activeBook && HaditsSubject::isForBook($activeBook);
+
         return view('nilai-kelas.sts', compact(
             'userId', 'studyGroup', 'academicYears', 'subjectMap', 'bookMap',
             'students', 'nilaiMap', 'selectedAyId', 'selectedSemester',
@@ -615,7 +618,7 @@ class NilaiKelasController extends Controller
             'nilaiRounding', 'nilaiDecimals', 'canManageNilaiSettings',
             'isArchiveAy', 'activeAyId', 'subjectSource', 'periodNotice', 'groupAyId', 'murniOptional',
             'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap',
-            'mapelIsTahfidz', 'tahfidzMapel'
+            'mapelIsTahfidz', 'tahfidzMapel', 'isHaditsMapel'
         ));
     }
 

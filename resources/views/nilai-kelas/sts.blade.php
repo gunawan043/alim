@@ -518,14 +518,10 @@
                                 <thead class="table-light text-center">
                                     @php
                                         $isSasLeger = ($legerMode ?? 'sts') === 'sas';
-                                        // Mapel Hadits memakai penanda yang sama dengan Buku Nilai.
-                                        $haditsCheck = fn (string $name) => \App\Support\HaditsSubject::is($name);
                                         // Mapel tahfidz tampil seperti mapel umum: satu kolom
                                         // nilai (NR Final). Rincian NPT/Ziyadah/Rabt/Tikrar/STS/SAS
                                         // ada di tab Mapel, bukan di leger.
-                                        $legerSubjectCols = fn ($subject) => $isSasLeger
-                                            ? 2
-                                            : ($haditsCheck((string) $subject->name) ? 2 : 1);
+                                        $legerSubjectCols = fn ($subject) => $isSasLeger ? 2 : 1;
                                         // Grup AGAMA/UMUM mengikuti filter sumber: hitungannya
                                         // diambil dari controller agar colspan tidak melenceng.
                                         $agamaCount = $legerAgamaCount ?? ($agamaCount ?? 0);
@@ -575,17 +571,11 @@
                                             @endforeach
                                         @endif
                                         @foreach(($legerSubjectMap ?? $subjectMap) as $subject)
-                                            @php $hafalanCol = ! $isSasLeger && $haditsCheck((string) $subject->name); @endphp
-                                            {{-- Mapel Hadits: kolom nilai (1) + sub-kolom Jumlah Hafalan (1). --}}
-                                            <th @if($hafalanCol) colspan="2" @endif style="background:var(--bs-tertiary-bg);" title="{{ $subject->name }}" data-sort="subject-{{ $subject->id }}">
+                                            <th style="background:var(--bs-tertiary-bg);" title="{{ $subject->name }}" data-sort="subject-{{ $subject->id }}">
                                                 <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:0.2px;">
                                                     {{ \App\Support\AcademicNilai::shortSubjectName($subject->name) }}
                                                 </div>
                                             </th>
-                                            @if($hafalanCol)
-                                                {{-- Hadits: sub-kolom Jumlah Hafalan — isian guru, tidak ikut rata-rata. --}}
-                                                <th class="sub-hafalan" style="background:#fdf3d7;font-size:9px;" title="Jumlah hafalan santri — isian guru, tidak ikut rata-rata/peringkat">Hafalan</th>
-                                            @endif
                                         @endforeach
                                         <th class="bg-success-subtle text-success" data-sort="s">S</th>
                                         <th class="bg-warning-subtle text-warning" data-sort="i">I</th>
@@ -643,13 +633,10 @@
                                                     <span style="font-weight:700;color:var(--bs-secondary-color);">—</span>
                                                 @endif
                                             </th>
-                                            @if(! $isSasLeger && $haditsCheck((string) $subject->name))
-                                                {{-- Sub-kolom Jumlah Hafalan tidak punya KKTP. --}}
-                                                <th class="kktp-cell sub-hafalan" style="background:#fdf3d7;"></th>
-                                            @endif
                                         @endforeach
-                                        {{-- Kolom S/I/A di bawah PRESENSI — bagian dari tail yang sama. --}}
-                                        <th colspan="3" class="kktp-cell"></th>
+                                        @if($isSasLeger)
+                                            <td colspan="3" style="background:var(--bs-tertiary-bg);"></td>
+                                        @endif
                                     </tr>
                                     @if($isSasLeger)
                                         {{-- Baris 5 (SAS): Bobot per mapel — label melanjutkan sel KKTP di atas --}}
@@ -775,7 +762,7 @@
                                                     $bobotEfektif = (float) ($bobotMap[$subject->id] ?? 0);
                                                     $nilaiTertimbang = $stsVal !== null ? $bobotEfektif * (float) $stsVal : null;
                                                 @endphp
-                                                <td style="text-align:center;" data-col="subject-{{ $subject->id }}" data-subject="{{ $subject->id }}" data-nilai="{{ $stsVal ?? '' }}" data-kkm="{{ $kkm ?? 75 }}" data-bobot="{{ $bobotMap[$subject->id] ?? 0 }}" @if(! $isSasLeger && $haditsCheck((string) $subject->name)) data-hafalan-sibling="{{ $stsVal ?? '' }}" @endif>
+                                                <td style="text-align:center;" data-col="subject-{{ $subject->id }}" data-subject="{{ $subject->id }}" data-nilai="{{ $stsVal ?? '' }}" data-kkm="{{ $kkm ?? 75 }}" data-bobot="{{ $bobotMap[$subject->id] ?? 0 }}">
                                                     @if($book)
                                                         <span class="fw-semibold{{ $belowKkm ? ' text-danger' : '' }}">
                                                             {{ $fmtNilai($stsVal, '---') }}
@@ -791,16 +778,6 @@
                                                         @else
                                                             <span class="text-muted">—</span>
                                                         @endif
-                                                    </td>
-                                                @elseif($haditsCheck((string) $subject->name))
-                                                    {{-- Hadits: jumlah hafalan tersimpan di buku nilai mapel ini. --}}
-                                                    @php $hafalanVal = $n?->jumlah_hafalan; @endphp
-                                                    <td class="p-0" style="text-align:center;background:#fdf3d7;" data-col="subject-{{ $subject->id }}-hafalan" data-subject="{{ $subject->id }}">
-                                                        <input type="number" class="sheet-input hafalan-input"
-                                                               name="nilai[{{ $student->id }}][jumlah_hafalan]"
-                                                               value="{{ $hafalanVal !== null ? $fmtInput($hafalanVal) : '' }}"
-                                                               min="0" max="999999" step="1" placeholder="---"
-                                                               title="Jumlah hafalan {{ $subject->name }} — tidak ikut rata-rata/peringkat">
                                                     </td>
                                                 @endif
                                             @endforeach
@@ -858,7 +835,7 @@
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td colspan="{{ collect($legerSubjectMap ?? $subjectMap)->sum($legerSubjectCols) + ($isSasLeger ? 17 : 10 + ($haditsSubjectMap ?? collect())->count()) }}" class="text-center text-muted py-4">
+                                            <td colspan="{{ collect($legerSubjectMap ?? $subjectMap)->sum($legerSubjectCols) + ($isSasLeger ? 17 : 10) }}" class="text-center text-muted py-4">
                                                 <i class="ri-group-line me-1"></i>Tidak ada Santri.
                                             </td>
                                         </tr>
@@ -1139,6 +1116,12 @@
                                     <th rowspan="2" class="align-middle bg-info-subtle" width="80">NR<br>Murni</th>
                                     <th colspan="6" class="align-middle bg-success-subtle">Penghargaan Akademik</th>
                                     <th rowspan="2" class="align-middle bg-success-subtle" width="80">NR Final</th>
+                                    @if($isHaditsMapel ?? false)
+                                        <th rowspan="2" class="align-middle" width="90" style="background:#fdf3d7;"
+                                            title="Jumlah hafalan santri — isian guru, tidak ikut rata-rata/peringkat">
+                                            <i class="ri-book-read-line"></i> Jumlah<br>Hafalan
+                                        </th>
+                                    @endif
                                     <th rowspan="2" class="align-middle bg-secondary-subtle" width="80" title="Jumlah = NR Final × Bobot">Jumlah</th>
                                     <th colspan="4" class="align-middle bg-secondary-subtle">Penilaian Asesmen Formatif</th>
                                     <th rowspan="2" class="align-middle bg-secondary-subtle" width="80">RATA-<br>RATA</th>
@@ -1330,6 +1313,15 @@
                                         <td class="text-center">{{ $ph?->kehadiran ?? '---' }}</td>
                                         <td class="text-center">{{ $ph?->keaktifan ?? '---' }}</td>
                                         <td class="text-center fw-bold bg-light" id="nrf-{{ $student->id }}">{{ $nrFinalTampil !== null ? $fmtNilai($nrFinalTampil, '---') : '---' }}</td>
+                                        @if($isHaditsMapel ?? false)
+                                            <td class="p-0" style="background:#fdf3d7;" data-col="jumlah_hafalan">
+                                                <input type="number" class="sheet-input hafalan-input"
+                                                       name="nilai[{{ $student->id }}][jumlah_hafalan]"
+                                                       value="{{ $fmtInput($existing?->jumlah_hafalan) }}"
+                                                       min="0" max="999999" step="1" placeholder="---"
+                                                       title="Jumlah hafalan santri — tidak ikut rata-rata nilai">
+                                            </td>
+                                        @endif
                                         <td class="text-center fw-semibold bg-light" id="jml-{{ $student->id }}" data-bobot="{{ $bobotAktif }}" title="Jumlah = NR Final × Bobot ({{ rtrim(rtrim(number_format($bobotAktif, 2, '.', ''), '0'), '.') }})">{{ $fmtJumlah($jumlahNilai, '---') }}</td>
                                         @php
                                             $fm = $formatifMap[$student->id] ?? null;
@@ -1344,7 +1336,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="{{ 23 + count($columns) + count($stsColumns) + count($sasColumns) }}" class="text-center text-muted py-4">
+                                        <td colspan="{{ 23 + count($columns) + count($stsColumns) + count($sasColumns) + (($isHaditsMapel ?? false) ? 1 : 0) }}" class="text-center text-muted py-4">
                                             <i class="ri-group-line me-1"></i>Tidak ada Santri.
                                         </td>
                                     </tr>
@@ -1551,9 +1543,6 @@
     #tab-leger td[data-col^="subject-"] { width: 64px; min-width: 64px; max-width: 64px; }
     #tab-leger th.sub-n { width: 64px; min-width: 64px; max-width: 64px; }
     #tab-leger th.sub-bn, #tab-leger td.sub-bn { width: 68px; min-width: 68px; max-width: 68px; }
-    /* Hadits: sub-kolom Jumlah Hafalan (isian guru, bukan nilai). */
-    #tab-leger th.sub-hafalan { width: 72px; min-width: 72px; max-width: 72px; }
-    #tab-leger td[data-col$="-hafalan"] { width: 72px; min-width: 72px; max-width: 72px; }
     /* PEMBIASAAN PAGI (Do'a/Hiwar/Conversation) & TAHFIDZ (Juz/Jml Juz/Halaqoh):
        lebar seragam + isi rata tengah (horizontal & vertikal). */
     #tab-leger th[data-sort="doa"], #tab-leger td[data-col="doa"],
@@ -1566,9 +1555,6 @@
         text-align: center; vertical-align: middle;
     }
     #tab-leger td[data-col="halaqoh"] { overflow: hidden; text-overflow: ellipsis; }
-    /* Sub-kolom Jumlah Hafalan tidak memiliki data-col subject-…, sehingga
-       aturan lebar di atas tidak ikut — lebar khususnya sudah ditetapkan. */
-    #tab-leger thead th[data-sort^="subject-"] + th.sub-hafalan { width: 72px; }
     #tab-leger th[data-sort="total"], #tab-leger td[data-col="total"] { width: 76px; min-width: 76px; max-width: 76px; }
     #tab-leger th[data-sort="total_bobot"], #tab-leger td[data-col="total_bobot"] { width: 76px; min-width: 76px; max-width: 76px; }
     #tab-leger th[data-sort="avg"], #tab-leger td[data-col="avg"] { width: 82px; min-width: 82px; max-width: 82px; }
@@ -1926,9 +1912,6 @@ function filterStudentRows(query) {
 /* ── Urutkan kolom: klik header ── */
 function _cellVal(cell) {
     if (!cell) return null;
-    // Sub-kolom Jumlah Hafalan tidak pernah kosong di sisi Hadits: sel nilai
-    // Hadits ditandai supaya pengurutan memakai nilai mapel, bukan hafalan.
-    if (cell.hasAttribute('data-hafalan-sibling')) return cell.getAttribute('data-hafalan-sibling');
     var inp = cell.querySelector('input, select');
     var raw = (inp ? inp.value : cell.textContent).trim();
     if (raw === '' || raw === '—' || raw === '-' || raw === '---') return null;
