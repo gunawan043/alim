@@ -494,14 +494,20 @@
             width: 25.4%;
         }
         /* Lebar kolom rapor Arab mengikuti naskah Arab: 5/15/13/8/8/22/23.
-           Ditaruh terpisah agar lebar SAS Indonesia di atas tidak berubah. */
+           Ditaruh terpisah agar lebar SAS Indonesia di atas tidak berubah.
+           Jumlahnya 94%; sisa 6% dibagi ke kolom mapel (15→18) dan keterangan
+           (23→26) agar tabel tepat 100% dan border kanan tidak tampak hilang. */
+        body.ar table.nilai.with-bobot {
+            width: 100%;
+            table-layout: fixed;
+        }
         body.ar table.nilai.with-bobot th.no,
         body.ar table.nilai.with-bobot td.no {
             width: 5%;
         }
         body.ar table.nilai.with-bobot th.mapel,
         body.ar table.nilai.with-bobot td.mapel {
-            width: 15%;
+            width: 18%;
         }
         body.ar table.nilai.with-bobot th.kkm,
         body.ar table.nilai.with-bobot td.kkm {
@@ -521,7 +527,7 @@
         }
         body.ar table.nilai.with-bobot th.ket-col,
         body.ar table.nilai.with-bobot td.ket-col {
-            width: 23%;
+            width: 26%;
         }
         table.nilai td.ket-col {
             text-align: center;
@@ -967,11 +973,11 @@
                          tanpa harakat agar huruf tetap tersambung. --}}
                     <th class="ket-col">{!! $text('تحديد الغاية') !!}</th>
                     @if($showBobot)
-                        <th class="jumlah-col">{!! $text('مجموع (مجموع الحصص × الدرجات)') !!}</th>
+                        <th class="jumlah-col">({!! $text('مجموع الحصص × الدرجات') !!}) {!! $text('مجموع') !!}</th>
                     @endif
                     <th class="nilai-col">{!! $text('الدرجات') !!}</th>
                     @if($showBobot)
-                        <th class="bobot-col">{!! $text('مجموع الحصص') !!}</th>
+                        <th class="bobot-col">{!! $text('الحصص') !!}</th>
                     @endif
                     <th class="kkm">{!! $text('تحديد المواصفات للنجاح') !!}</th>
                     <th class="mapel">{!! $text('المواد الدراسية') !!}</th>

@@ -441,10 +441,31 @@ final class ArabicText
 
             $out .= $isArabic
                 ? '<span class="ar">'.e(self::shape($segment)).'</span>'
-                : e($segment);
+                : e(self::mirrorBrackets($segment));
         }
 
         return $out;
+    }
+
+    /**
+     * Cerminkan tanda kurung pada baris Arab.
+     *
+     * Saat urutan dibalik untuk RTL, "(" ikut pindah ke sisi kanan sehingga
+     * tampil sebagai kurung tutup. Tanda kurung harus dicerminkan agar tetap
+     * mengapit teks dengan benar: "(مجموع الحصص × الدرجات)".
+     */
+    private static function mirrorBrackets(string $text): string
+    {
+        return strtr($text, [
+            '(' => ')',
+            ')' => '(',
+            '[' => ']',
+            ']' => '[',
+            '{' => '}',
+            '}' => '{',
+            '«' => '»',
+            '»' => '«',
+        ]);
     }
 
     /**
