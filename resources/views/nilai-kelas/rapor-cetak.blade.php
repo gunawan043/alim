@@ -59,8 +59,6 @@
     $tableRowPad = (float) ($layout['table_row_padding'] ?? 0.5);
     $tableLineHeight = (float) ($layout['table_line_height'] ?? 1.05);
     $rowHeight = round((float) $layout['table_font_size'] * 0.3528 * $tableLineHeight + 2 * $tableRowPad, 2);
-    // Tinggi baris rapor Arab mengikuti ukuran font tabel dari pengaturan.
-    $rowHeightAr = round((float) $layout['table_font_size'] * 0.3528 * $tableLineHeight + 2 * $tableRowPad, 2);
     // Ruang & ukuran tanda tangan rapor Arab, mengikuti pengaturan kop/TTD/stempel.
     $sigAreaHeightAr = max(
         ! empty($ttdWaliBase64) ? (float) ($layout['ttd_wali_height'] ?? 0) : 0,
@@ -69,6 +67,33 @@
     ) ?: 10.0;
     $sigStackWidthAr = max((float) ($layout['ttd_ksp_width'] ?? 30), (float) ($layout['stamp_width'] ?? 30));
     $sigStackHeightAr = max((float) ($layout['ttd_ksp_height'] ?? 15), (float) ($layout['stamp_height'] ?? 15));
+
+    // Tata letak rapor Arab: memakai format padat produksi (8.5pt, margin
+    // 5/10/7/10) agar 18+ mapel muat satu halaman. Bila pengguna sudah
+    // mengubah nilai varian Arab di modal, nilai itu yang dipakai.
+    $layoutDefaults = \App\Models\RaporDistributionSetting::defaultLayout();
+    $layoutAr = [
+        'font_size' => 8.5,
+        'line_height' => 1.12,
+        'title_font_size' => 11.0,
+        'table_font_size' => 7.5,
+        'info_font_size' => 8.0,
+        'footer_font_size' => 6.5,
+        'margin_top' => 5.0,
+        'margin_right' => 10.0,
+        'margin_bottom' => 7.0,
+        'margin_left' => 10.0,
+    ];
+    foreach ($layoutAr as $arKey => $arDefault) {
+        // Nilai pengguna hanya dipakai bila berbeda dari default pabrik
+        // (artinya memang pernah diubah lewat modal).
+        $userValue = $layout[$arKey] ?? null;
+        if ($userValue !== null && (float) $userValue !== (float) ($layoutDefaults[$arKey] ?? $arDefault)) {
+            $layoutAr[$arKey] = (float) $userValue;
+        }
+    }
+    // Tinggi baris rapor Arab mengikuti font tabel format padat.
+    $rowHeightAr = round($layoutAr['table_font_size'] * 0.3528 * 1.05 + 2 * 0.2646, 2);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ $isArabic ? 'ar' : 'id' }}" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
@@ -96,18 +121,18 @@
             color: #000;
         }
 
-        /* Nilai margin/font/baris rapor Arab mengikuti pengaturan tata letak
-           per varian (modal "Margin, Font & Kertas"). Jangan hardcode di sini:
-           angka tetap akan menimpa pilihan pengguna. */
+        /* Rapor Arab dibuat padat agar STS/SAS (18+ mapel) muat satu halaman,
+           seperti format produksi. Angka di bawah adalah bawaan varian Arab;
+           bila pengguna mengubahnya di modal, nilai $layout yang dipakai. */
         body.ar {
             font-family: {!! \App\Services\Ljk\LjkPdfFonts::arabicStack() !!};
             direction: rtl;
-            font-size: {{ $layout['font_size'] }}pt;
-            line-height: {{ $layout['line_height'] }};
+            font-size: {{ $layoutAr['font_size'] }}pt;
+            line-height: {{ $layoutAr['line_height'] }};
         }
 
         body.ar .page {
-            padding: {{ $layout['margin_top'] }}mm {{ $layout['margin_right'] }}mm {{ $layout['margin_bottom'] }}mm {{ $layout['margin_left'] }}mm;
+            padding: {{ $layoutAr['margin_top'] }}mm {{ $layoutAr['margin_right'] }}mm {{ $layoutAr['margin_bottom'] }}mm {{ $layoutAr['margin_left'] }}mm;
         }
 
         body.ar .kop-surat {
@@ -115,16 +140,15 @@
         }
 
         body.ar .judul {
-            /* Ukuran judul mengikuti pengaturan (title_font_size); hanya
-               tinggi baris dan jaraknya yang dirapatkan. */
-            line-height: {{ $layout['title_line_height'] ?? 1.2 }};
-            margin: {{ $layout['title_margin_top'] ?? 0.8 }}mm 0 {{ $layout['title_margin_bottom'] ?? 1.2 }}mm 0;
+            font-size: {{ $layoutAr['title_font_size'] }}pt;
+            line-height: 1.1;
+            margin: 2px 0 4px;
         }
 
         body.ar .info-grid td {
-            padding: {{ $layout['ident_row_padding'] ?? 0.15 }}mm 2px;
-            font-size: {{ $layout['info_font_size'] }}pt;
-            line-height: {{ $layout['ident_line_height'] ?? 1.05 }};
+            padding: 0.5px 2px;
+            font-size: {{ $layoutAr['info_font_size'] }}pt;
+            line-height: 1.1;
         }
 
         body.ar table.nilai {
@@ -133,9 +157,9 @@
 
         body.ar table.nilai th,
         body.ar table.nilai td {
-            padding: {{ $tableRowPad }}mm 3px;
-            font-size: {{ $layout['table_font_size'] }}pt;
-            line-height: {{ $tableLineHeight }};
+            padding: 1px 3px;
+            font-size: {{ $layoutAr['table_font_size'] }}pt;
+            line-height: 1.05;
         }
 
         body.ar table.nilai tbody td,
@@ -149,12 +173,12 @@
 
         body.ar .ringkasan-box td {
             padding: 1px 4px;
-            font-size: {{ $layout['table_font_size'] }}pt;
+            font-size: {{ $layoutAr['table_font_size'] }}pt;
             line-height: 1.1;
         }
 
         body.ar .ringkasan-box td.pred-val {
-            font-size: {{ (float) $layout['table_font_size'] + 2 }}pt;
+            font-size: {{ $layoutAr['table_font_size'] + 2 }}pt;
         }
 
         body.ar .catatan-box {
@@ -163,7 +187,7 @@
 
         body.ar .catatan-box td {
             padding: 2px 4px;
-            font-size: {{ $layout['table_font_size'] }}pt;
+            font-size: {{ $layoutAr['table_font_size'] }}pt;
             line-height: 1.1;
         }
 
@@ -173,7 +197,7 @@
 
         body.ar .ttd-grid td {
             padding: 1px 3px;
-            font-size: {{ (float) $layout['footer_font_size'] + 1 }}pt;
+            font-size: {{ $layoutAr['footer_font_size'] + 1 }}pt;
             line-height: 1.1;
         }
 
@@ -197,7 +221,7 @@
         body.ar .ttd-title,
         body.ar .ttd-name,
         body.ar .ttd-nip {
-            font-size: {{ (float) $layout['footer_font_size'] + 1 }}pt;
+            font-size: {{ $layoutAr['footer_font_size'] + 1 }}pt;
             line-height: 1.1;
         }
 
