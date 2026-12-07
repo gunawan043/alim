@@ -140,6 +140,32 @@ class ArabicNameImportService
     }
 
     /**
+     * Batas jumlah nama per request. Driver AI dibatasi karena setiap nama
+     * adalah satu panggilan jaringan; tanpa batas, generate massal bisa
+     * melewati batas waktu server dan berakhir 500.
+     */
+    public function generationLimit(): ?int
+    {
+        return $this->generator->driver() === 'ai'
+            ? max(1, (int) config('arabic_names.ai.batch_limit', 20))
+            : null;
+    }
+
+    /**
+     * Batas waktu (detik) khusus driver AI agar request tidak menggantung.
+     */
+    private function generationDeadline(): ?float
+    {
+        if ($this->generator->driver() !== 'ai') {
+            return null;
+        }
+
+        $budget = max(1, (int) config('arabic_names.ai.time_budget', 20));
+
+        return microtime(true) + $budget;
+    }
+
+    /**
      * Isi otomatis nama Arab santri (default: hanya yang kosong).
      */
     public function generateStudents(string $schoolId, bool $overwrite = false, ?int $limit = null): int
@@ -156,6 +182,7 @@ class ArabicNameImportService
             $query->limit(max(1, $limit));
         }
 
+        $deadline = $this->generationDeadline();
         $count = 0;
 
         foreach ($query->cursor() as $student) {
@@ -169,6 +196,10 @@ class ArabicNameImportService
                     'name_ar_reviewed_by' => null,
                 ]);
                 $count++;
+            }
+
+            if ($deadline !== null && microtime(true) >= $deadline) {
+                break;
             }
         }
 
@@ -193,6 +224,7 @@ class ArabicNameImportService
             $query->limit(max(1, $limit));
         }
 
+        $deadline = $this->generationDeadline();
         $count = 0;
 
         foreach ($query->cursor() as $user) {
@@ -206,6 +238,10 @@ class ArabicNameImportService
                     'name_ar_reviewed_by' => null,
                 ]);
                 $count++;
+            }
+
+            if ($deadline !== null && microtime(true) >= $deadline) {
+                break;
             }
         }
 

@@ -15,6 +15,14 @@ use Illuminate\Support\Facades\Log;
  */
 class AiArabicNameGenerator implements ArabicNameGeneratorContract
 {
+    /**
+     * Setelah satu panggilan AI gagal (rate limit, timeout, koneksi), jangan
+     * ulangi panggilan untuk nama berikutnya dalam request yang sama. Tanpa
+     * ini, generator massal bisa menunggu timeout berkali-kali sampai request
+     * melewati batas waktu server (500).
+     */
+    private bool $aiUnavailable = false;
+
     public function __construct(
         private readonly ArabicNameGenerator $fallback,
         private readonly AiProviderService $ai,
@@ -33,6 +41,10 @@ class AiArabicNameGenerator implements ArabicNameGeneratorContract
             return '';
         }
 
+        if ($this->aiUnavailable) {
+            return $this->fallback->generate($name);
+        }
+
         $provider = $this->ai->resolveProvider();
 
         if (! $provider) {
@@ -47,6 +59,7 @@ class AiArabicNameGenerator implements ArabicNameGeneratorContract
 
             if (! $result['ok']) {
                 Log::warning('Generator nama Arab AI gagal: '.($result['error'] ?? '-'));
+                $this->aiUnavailable = true;
 
                 return $this->fallback->generate($name);
             }
@@ -56,6 +69,7 @@ class AiArabicNameGenerator implements ArabicNameGeneratorContract
             return $arabic !== '' ? $arabic : $this->fallback->generate($name);
         } catch (\Throwable $e) {
             Log::warning('Generator nama Arab AI exception: '.$e->getMessage());
+            $this->aiUnavailable = true;
 
             return $this->fallback->generate($name);
         }

@@ -168,11 +168,10 @@ class GtkArabicNameController extends Controller
         $schoolId = $request->attributes->get('schoolContextId');
 
         $overwrite = $request->boolean('overwrite');
-        $limit = config('arabic_names.driver') === 'ai'
-            ? max(1, (int) config('arabic_names.ai.batch_limit', 20))
-            : null;
+        $service = app(ArabicNameImportService::class);
+        $limit = $service->generationLimit();
 
-        $count = app(ArabicNameImportService::class)->generateGtk($schoolId, $overwrite, $limit);
+        $count = $service->generateGtk($schoolId, $overwrite, $limit);
 
         $batchNote = $limit ? " (batch AI maks {$limit} nama — jalankan lagi untuk sisanya)" : '';
 

@@ -28,5 +28,7 @@ return [
         'model' => env('ARABIC_NAME_AI_MODEL', 'gpt-4o-mini'),
         'timeout' => (int) env('ARABIC_NAME_AI_TIMEOUT', 20),
         'batch_limit' => (int) env('ARABIC_NAME_AI_BATCH_LIMIT', 20),
+        // Batas total waktu generate per request agar tidak kena timeout server.
+        'time_budget' => (int) env('ARABIC_NAME_AI_TIME_BUDGET', 20),
     ],
 ];

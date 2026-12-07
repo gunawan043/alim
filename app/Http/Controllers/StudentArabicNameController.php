@@ -151,11 +151,10 @@ class StudentArabicNameController extends Controller
         abort_unless($schoolId, 403, 'Generator memerlukan konteks satuan pendidikan.');
 
         $overwrite = $request->boolean('overwrite');
-        $limit = config('arabic_names.driver') === 'ai'
-            ? max(1, (int) config('arabic_names.ai.batch_limit', 20))
-            : null;
+        $service = app(ArabicNameImportService::class);
+        $limit = $service->generationLimit();
 
-        $count = app(ArabicNameImportService::class)->generateStudents($schoolId, $overwrite, $limit);
+        $count = $service->generateStudents($schoolId, $overwrite, $limit);
 
         $batchNote = $limit ? " (batch AI maks {$limit} nama — jalankan lagi untuk sisanya)" : '';
 

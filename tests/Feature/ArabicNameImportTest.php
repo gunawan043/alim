@@ -7,6 +7,7 @@ use App\Exports\StudentArabicNameTemplateExport;
 use App\Http\Controllers\GtkArabicNameController;
 use App\Http\Controllers\StudentArabicNameController;
 use App\Http\Controllers\StudentController;
+use App\Models\AiProviderSetting;
 use App\Models\GtkEmployment;
 use App\Models\Permission;
 use App\Models\Role;
@@ -19,6 +20,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -167,6 +169,81 @@ class ArabicNameImportTest extends TestCase
         $this->assertSame('أحمد المخصوص', $filled->fresh()->name_ar, 'Nama Arab yang sudah ada tidak ditimpa.');
         $this->assertSame('محمد فوزان', $empty->fresh()->name_ar);
         $this->assertSame('pending', $empty->fresh()->name_ar_status);
+    }
+
+    public function test_batas_batch_mengikuti_driver_ai_yang_benar_benar_dipakai(): void
+    {
+        // Driver config masih "rule", tetapi provider AI aktif membuat
+        // container memakai AiArabicNameGenerator. Batas batch harus tetap
+        // berlaku agar generate massal tidak menunggu AI untuk semua santri.
+        config()->set('arabic_names.driver', 'rule');
+        config()->set('arabic_names.ai.batch_limit', 2);
+
+        AiProviderSetting::create([
+            'name' => 'Provider Aktif',
+            'provider' => 'openai',
+            'endpoint' => 'https://ai.test/v1/chat/completions',
+            'api_key' => 'sk-test',
+            'model' => 'test-model',
+            'is_default' => true,
+            'is_active' => true,
+        ]);
+
+        $service = app(ArabicNameImportService::class);
+
+        // null berarti driver rule (tanpa batas); angka berarti AI dibatasi.
+        $this->assertSame(2, $service->generationLimit());
+    }
+
+    public function test_generate_otomatis_menghormati_batas_jumlah(): void
+    {
+        $this->makeStudent(['name' => 'Ahmad']);
+        $this->makeStudent(['name' => 'Muhammad Fauzan']);
+        $this->makeStudent(['name' => 'Siti Aminah']);
+
+        $count = app(ArabicNameImportService::class)->generateStudents($this->school->id, false, 2);
+
+        $this->assertSame(2, $count);
+        $this->assertSame(1, Student::where('school_id', $this->school->id)
+            ->where(fn ($q) => $q->whereNull('name_ar')->orWhere('name_ar', ''))
+            ->count());
+    }
+
+    public function test_controller_generate_santri_membatasi_batch_ai(): void
+    {
+        config()->set('arabic_names.driver', 'rule');
+        config()->set('arabic_names.ai.batch_limit', 2);
+
+        AiProviderSetting::create([
+            'name' => 'Provider Aktif',
+            'provider' => 'openai',
+            'endpoint' => 'https://ai.test/v1/chat/completions',
+            'api_key' => 'sk-test',
+            'model' => 'test-model',
+            'is_default' => true,
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'ai.test/*' => Http::response([
+                'choices' => [['message' => ['content' => 'أحمد']]],
+            ]),
+        ]);
+
+        $this->makeStudent(['name' => 'Ahmad']);
+        $this->makeStudent(['name' => 'Muhammad Fauzan']);
+        $this->makeStudent(['name' => 'Siti Aminah']);
+
+        $request = Request::create('/students/import-nama-arab/generate', 'POST');
+        $request->attributes->set('schoolContextId', $this->school->id);
+        $request->setUserResolver(fn () => null);
+
+        app(StudentArabicNameController::class)->generate($request, (string) Str::uuid());
+
+        $this->assertSame(2, Student::where('school_id', $this->school->id)
+            ->whereNotNull('name_ar')
+            ->where('name_ar', '!=', '')
+            ->count(), 'Hanya batch AI pertama yang diproses; sisanya untuk request berikutnya.');
     }
 
     public function test_halaman_import_nama_arab_santri_dan_template(): void

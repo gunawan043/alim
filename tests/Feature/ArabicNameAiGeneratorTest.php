@@ -97,6 +97,24 @@ class ArabicNameAiGeneratorTest extends TestCase
         $this->assertSame('محمد فوزان', $result, 'Fallback kamus harus dipakai saat AI gagal.');
     }
 
+    public function test_setelah_ai_gagal_nama_berikutnya_langsung_memakai_fallback(): void
+    {
+        $this->configureAi();
+
+        Http::fake([
+            'api.openai.test/*' => Http::response('rate limited', 429),
+        ]);
+
+        $generator = app(AiArabicNameGenerator::class);
+
+        $this->assertSame('محمد فوزان', $generator->generate('Muhammad Fauzan'));
+        $this->assertSame('أحمد', $generator->generate('Ahmad'));
+
+        // Panggilan kedua tidak boleh menunggu AI lagi setelah panggilan
+        // pertama gagal; inilah yang membuat generate massal lambat/500.
+        Http::assertSentCount(1);
+    }
+
     public function test_ai_tanpa_kunci_tetap_dipakai_untuk_endpoint_lokal(): void
     {
         $this->configureAi();
