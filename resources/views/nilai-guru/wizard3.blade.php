@@ -108,6 +108,11 @@
                     <a class="btn btn-outline-primary btn-sm" data-bs-toggle="collapse" href="#collapseBobotNR" role="button" aria-expanded="false" aria-controls="collapseBobotNR">
                         <i class="ri-settings-3-line me-1"></i> Pengaturan NR Final
                     </a>
+                    <a href="{{ route('user.schools.guru-mapel.export', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}"
+                       class="btn btn-outline-secondary btn-sm"
+                       title="Unduh seluruh tab Buku Nilai sebagai sheet Excel">
+                        <i class="ri-file-excel-2-line me-1"></i> Export Excel
+                    </a>
                     <button type="button" class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#guardianColumnsModal">
                         <i class="ri-eye-line me-1"></i> Kolom Wali &amp; API
                         <span class="badge bg-success-subtle text-success ms-1" id="guardian-visible-count">{{ count($guardianVisibleColumns) }}</span>

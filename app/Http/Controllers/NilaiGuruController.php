@@ -18,6 +18,7 @@ use App\Models\PerangkatPembelajaran;
 use App\Models\Prosem;
 use App\Models\ProsemItem;
 use App\Models\StudentClassHistory;
+use App\Models\StudyGroup;
 use App\Models\Subject;
 use App\Models\TahfidzGradebook;
 use App\Models\TahfidzGroup;
@@ -35,12 +36,14 @@ use App\Services\SumatifKomponenService;
 use App\Services\TahfidzAccess;
 use App\Services\TahfidzGradebookService;
 use App\Services\TahfidzSubjectResolver;
+use Maatwebsite\Excel\Facades\Excel;
 use App\Support\HaditsSubject;
 use App\Support\NilaiMurniRule;
 use App\Support\NilaiRounding;
 use App\Support\TransaksiKunci;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
@@ -1970,6 +1973,170 @@ class NilaiGuruController extends Controller
         $isArsip = $this->isBookArsip($book['adminBook']);
         $nilaiRounding = NilaiRounding::forSchool($book['adminBook']->school_id);
         return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns', 'formatifDivisors', 'isArsip', 'nilaiRounding'));
+    }
+
+    /**
+     * Export Excel Buku Nilai: setiap tab menjadi satu sheet.
+     *
+     * Sheet Leger dan Mapel hanya disertakan bila akun ini memang punya akses
+     * leger untuk rombel buku tersebut — guru mapel biasa tetap mendapat
+     * sheet wizard-nya.
+     */
+    public function exportExcel(Request $request, string $userId, string $adminBookId)
+    {
+        $guruId = $this->guruKoordinator($request);
+        $this->assertBolehBacaBuku($userId, $guruId);
+        $book = $this->loadAdminBook($userId, $adminBookId, false, $guruId);
+
+        $adminBook = $book['adminBook'];
+        $studyGroup = $adminBook->studyGroup;
+
+        $service = app(\App\Services\Nilai\BukuNilaiDatasetService::class);
+        $dataset = $service->forBook($adminBook, $request, $userId);
+
+        $nilaiRounding = $dataset['nilaiRounding'];
+
+        $info = [
+            'subject' => $adminBook->subject?->name ?? '',
+            'studyGroup' => $studyGroup?->name ?? '',
+            'teacher' => $adminBook->teacher?->name ?? '',
+            'semester' => ucfirst((string) $adminBook->semester),
+            'academicYear' => $adminBook->academicYear?->name ?? '',
+            'school' => $studyGroup?->school?->name ?? '',
+            'studentCount' => count($dataset['penghargaan']['students'] ?? []),
+            'isTahfidz' => $dataset['isTahfidz'],
+            'nilaiRounding' => $nilaiRounding,
+        ];
+
+        $info['lines'] = [
+            ['Sekolah:', $info['school'], 'Mapel:', $info['subject']],
+            ['Guru:', $info['teacher'], 'Kelas:', $info['studyGroup']],
+            ['Semester:', $info['semester'], 'TA:', $info['academicYear']],
+            ['Jumlah Santri:', $info['studentCount'], 'Diunduh:', now()->format('d/m/Y H:i')],
+        ];
+
+        $leger = null;
+        $mapel = [];
+
+        if ($studyGroup && NilaiKelasController::legerAccessFor($userId, $studyGroup) !== 'none') {
+            $schoolId = $request->attributes->get('schoolContextId');
+            $legerService = app(\App\Services\Nilai\LegerDatasetService::class);
+
+            $group = StudyGroup::with('gradeLevel', 'homeroomTeacher', 'school')->find($studyGroup->id);
+
+            if ($group) {
+                $leger = [
+                    'sts' => $legerService->forGroup($group, $adminBook->academic_year_id, $adminBook->semester, 'sts', 'semua', $schoolId),
+                    'sas' => $legerService->forGroup($group, $adminBook->academic_year_id, $adminBook->semester, 'sas', 'semua', $schoolId),
+                ];
+            }
+
+            $mapel = $this->mapelSheets($adminBook, $request, $userId);
+        }
+
+        $filename = 'Buku-Nilai-'
+            .Str::slug($adminBook->subject?->name ?? 'mapel').'-'
+            .Str::slug($studyGroup?->name ?? '').'-'
+            .strtoupper((string) $adminBook->semester).'-'
+            .str_replace(['/', ' '], '-', $adminBook->academicYear?->name ?? '')
+            .'.xlsx';
+
+        return Excel::download(new \App\Exports\BukuNilai\BukuNilaiExport([
+            'wizard' => $dataset + ['info' => $info],
+            'leger' => $leger,
+            'mapel' => $mapel,
+        ]), $filename);
+    }
+
+    /**
+     * Satu entri sheet per mapel pada rombel ini, mengikuti tab Mapel.
+     *
+     * @return list<array{data: array<string, mixed>, title: string}>
+     */
+    private function mapelSheets(TeacherAdminBook $adminBook, Request $request, string $userId): array
+    {
+        $service = app(\App\Services\Nilai\BukuNilaiDatasetService::class);
+
+        $books = TeacherAdminBook::with(['subject', 'studyGroup', 'academicYear'])
+            ->where('study_group_id', $adminBook->study_group_id)
+            ->where('academic_year_id', $adminBook->academic_year_id)
+            ->where('semester', $adminBook->semester)
+            ->get()
+            ->sortBy(fn ($b) => mb_strtolower((string) $b->subject?->name))
+            ->values();
+
+        $rows = [];
+        $used = [];
+
+        foreach ($books as $index => $row) {
+            $name = trim((string) ($row->subject?->name ?? 'Mapel'));
+            $title = 'Mapel '.($index + 1).' '.$name;
+
+            // Excel menolak nama sheet kembar — beri sufiks urut.
+            $base = $title;
+            $suffix = 2;
+            while (in_array(mb_strtolower($title), $used, true)) {
+                $title = $base.' ('.$suffix++ .')';
+            }
+            $used[] = mb_strtolower($title);
+
+            $data = $service->mapelForBook($row, $request, $userId);
+            $data['isHadits'] = HaditsSubject::isForBook($row);
+            $data['bobot'] = (float) (app(\App\Services\RaporSubjectOrderService::class)
+                ->bobotForGradeLevel(
+                    $adminBook->studyGroup?->grade_level_id,
+                    $adminBook->academic_year_id,
+                    [$row->subject_id],
+                )[$row->subject_id] ?? 0);
+
+            if ($service->isTahfidz($row)) {
+                $data['tahfidzMap'] = $this->tahfidzRowsFor($row, $data);
+            } else {
+                $data['penghargaanMap'] = PenghargaanAkademik::where('admin_book_id', $row->id)
+                    ->where('semester', $row->semester)
+                    ->get()
+                    ->keyBy('student_id');
+            }
+
+            $rows[] = ['data' => $data, 'title' => $title];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Baris nilai tahfidz per santri untuk sheet Mapel.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function tahfidzRowsFor(TeacherAdminBook $book, array $data): array
+    {
+        $map = [];
+
+        foreach ($data['rows'] ?? [] as $row) {
+            $member = $row['member'] ?? [];
+            $sid = $member['id'] ?? $member['student_id'] ?? null;
+
+            if (! $sid) {
+                continue;
+            }
+
+            $score = $row['score'] ?? null;
+            $auto = $row['auto'] ?? [];
+
+            $map[$sid] = [
+                'npt' => $score?->npt ?? ($auto['npt'] ?? null),
+                'ziyadah' => $score?->ziyadah,
+                'rabt' => $score?->rabt,
+                'tikrar' => $score?->tikrar ?? ($auto['tikrar'] ?? null),
+                'sts' => $score?->sts,
+                'sas' => $score?->sas,
+                'nr_final' => $score?->nr_final,
+                'ket' => $score?->ket,
+            ];
+        }
+
+        return $map;
     }
 
     public function wizard4Store(Request $request, string $userId, string $adminBookId)

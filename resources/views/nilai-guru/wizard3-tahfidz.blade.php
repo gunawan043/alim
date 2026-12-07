@@ -91,6 +91,11 @@
                     <a class="btn btn-outline-primary btn-sm" data-bs-toggle="collapse" href="#collapseBobotTahfidz" role="button" aria-expanded="false" aria-controls="collapseBobotTahfidz">
                         <i class="ri-settings-3-line me-1"></i> Pengaturan NR Final
                     </a>
+                    <a href="{{ route('user.schools.guru-mapel.export', ['userId' => $userId, 'adminBookId' => $ab->id]) }}"
+                       class="btn btn-outline-secondary btn-sm"
+                       title="Unduh seluruh tab Buku Nilai sebagai sheet Excel">
+                        <i class="ri-file-excel-2-line me-1"></i> Export Excel
+                    </a>
                     <select class="form-select form-select-sm" style="width:auto;" onchange="location.href=this.value">
                         @foreach($books as $b)
                             <option value="{{ route('user.schools.guru-mapel.w3', ['userId' => $userId, 'adminBookId' => $b->id]) }}" {{ $b->id == $ab->id ? 'selected' : '' }}>

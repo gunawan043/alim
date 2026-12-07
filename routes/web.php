@@ -1030,6 +1030,8 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                     Route::get('/{adminBookId}/w4', [NilaiGuruController::class, 'wizard4'])->name('w4');
                     Route::get('/{adminBookId}/w5', [NilaiGuruController::class, 'wizard5'])->name('w5');
                     Route::get('/{adminBookId}/w6', [NilaiGuruController::class, 'wizard6'])->name('w6');
+                    // Export Excel: setiap tab Buku Nilai menjadi satu sheet.
+                    Route::get('/{adminBookId}/export', [NilaiGuruController::class, 'exportExcel'])->name('export');
 
                     Route::middleware('period.book')->group(function () {
                         Route::post('/{adminBookId}/autosave', [NilaiGuruController::class, 'autoSave'])->name('autosave');
