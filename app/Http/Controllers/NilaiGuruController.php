@@ -35,6 +35,7 @@ use App\Services\SumatifKomponenService;
 use App\Services\TahfidzAccess;
 use App\Services\TahfidzGradebookService;
 use App\Services\TahfidzSubjectResolver;
+use App\Support\HaditsSubject;
 use App\Support\NilaiMurniRule;
 use App\Support\NilaiRounding;
 use App\Support\TransaksiKunci;
@@ -1005,9 +1006,11 @@ class NilaiGuruController extends Controller
         $guruKoordinator = $guruId;
         $isArsip = $this->isBookArsip($adminBook);
         $nilaiRounding = NilaiRounding::forSchool($adminBook->school_id ?? $schoolId);
+        // Kolom "Jumlah Hafalan" hanya untuk mapel Hadits.
+        $isHadits = HaditsSubject::isForBook($adminBook);
         return view('nilai-guru.wizard3', compact(
             'userId', 'book', 'books', 'students', 'sumatifMap', 'columns', 'shMap', 'paketOptions', 'selectedPaketId', 'formatifMap',
-            'guardianColumns', 'guardianVisibleColumns', 'murniOptional',
+            'guardianColumns', 'guardianVisibleColumns', 'murniOptional', 'isHadits',
             'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap', 'guruKoordinator', 'isArsip', 'nilaiRounding',
         ));
     }
@@ -1718,6 +1721,7 @@ class NilaiGuruController extends Controller
             'sumatif.*.raport_sts' => 'nullable|numeric|min:0|max:100',
             'sumatif.*.rsa' => 'nullable|numeric|min:0|max:100',
             'sumatif.*.nr_murni' => 'nullable|numeric|min:0|max:100',
+            'sumatif.*.jumlah_hafalan' => 'nullable|numeric|min:0|max:999999',
             // Kompatibilitas form lama (tanpa sh[])
             'sumatif.*.s1' => 'nullable|numeric|min:0|max:100',
             'sumatif.*.s2' => 'nullable|numeric|min:0|max:100',
@@ -1730,6 +1734,7 @@ class NilaiGuruController extends Controller
         // Aturan: Nilai Murni STS/SAS (hasil ujian) WAJIB diisi sebelum kolom STS/SAS diisi.
         // Pengecualian: Tahfidz, Hadits, dan Bahasa Inggris kelas 1–3 SD.
         $murniOptional = NilaiMurniRule::optionalForAdminBook($book['adminBook']);
+        $isHadits = HaditsSubject::isForBook($book['adminBook']);
 
         $policyErrors = [];
         foreach ((array) $request->input('sumatif', []) as $studentId => $row) {
@@ -1817,6 +1822,11 @@ class NilaiGuruController extends Controller
             // NR Murni manual (boleh dikosongkan → kembali otomatis).
             if (array_key_exists('nr_murni', $data)) {
                 $input['nr_murni'] = $data['nr_murni'];
+            }
+
+            // Jumlah hafalan — hanya untuk mapel Hadits.
+            if ($isHadits && array_key_exists('jumlah_hafalan', $data)) {
+                $input['jumlah_hafalan'] = $data['jumlah_hafalan'];
             }
 
             // S6 otomatis = rata-rata Penilaian Asesmen Formatif (wizard 4).
@@ -2433,6 +2443,8 @@ class NilaiGuruController extends Controller
                     $savedRows = [];
                     // Pengecualian: Tahfidz, Hadits, dan Bahasa Inggris kelas 1–3 SD.
                     $murniOptional = NilaiMurniRule::optionalForAdminBook($book['adminBook']);
+                    // Kolom Jumlah Hafalan hanya berlaku untuk mapel Hadits.
+                    $isHadits = HaditsSubject::isForBook($book['adminBook']);
 
                     foreach ($data['sumatif'] ?? [] as $sid => $flds) {
                         $hasAny = collect($flds)->filter(fn ($v) => ! is_array($v) && $v !== '' && is_numeric(trim((string) $v)))->isNotEmpty()
@@ -2483,6 +2495,11 @@ class NilaiGuruController extends Controller
                         // NR Murni manual (boleh dikosongkan → kembali otomatis).
                         if (array_key_exists('nr_murni', $flds)) {
                             $input['nr_murni'] = $flds['nr_murni'];
+                        }
+
+                        // Jumlah hafalan — hanya untuk mapel Hadits.
+                        if ($isHadits && array_key_exists('jumlah_hafalan', $flds)) {
+                            $input['jumlah_hafalan'] = $flds['jumlah_hafalan'];
                         }
 
                         // Pertahankan S6 otomatis (rata-rata formatif) agar tidak terhapus saat autosave SH.

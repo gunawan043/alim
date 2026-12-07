@@ -342,6 +342,11 @@ class SumatifHarianService
             $row->ket = $ket !== '' ? $ket : null;
         }
 
+        // Jumlah hafalan — hanya untuk mapel Hadits.
+        if (array_key_exists('jumlah_hafalan', $input)) {
+            $row->jumlah_hafalan = $this->numericOrNull($input['jumlah_hafalan']);
+        }
+
         $this->applyDerived($row, $book, $values);
 
         $row->save();

@@ -43,6 +43,7 @@ class NilaiSumatif extends Model
         'nr_murni_manual',
         'nr_final',
         'ket',
+        'jumlah_hafalan',
         'paket_soal_id',
         'ljk_exam_id',
     ];
@@ -66,6 +67,7 @@ class NilaiSumatif extends Model
         'nr_murni' => 'decimal:2',
         'nr_murni_manual' => 'bool',
         'nr_final' => 'decimal:2',
+        'jumlah_hafalan' => 'decimal:2',
     ];
 
     public function adminBook(): BelongsTo

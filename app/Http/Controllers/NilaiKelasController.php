@@ -38,6 +38,7 @@ use App\Services\SubjectKktpService;
 use App\Services\TahfidzLegerColumns;
 use App\Services\TahfidzRaporService;
 use App\Support\AcademicNilai;
+use App\Support\HaditsSubject;
 use App\Support\NilaiMurniRule;
 use App\Support\NilaiRounding;
 use App\Support\StudentNameFormatter;
@@ -470,6 +471,9 @@ class NilaiKelasController extends Controller
             }
         }
 
+        // Mapel Hadits punya kolom tambahan "Jumlah Hafalan" di leger.
+        $haditsSubjectMap = $legerSubjectMap->filter(fn ($subject) => HaditsSubject::is((string) $subject->name))->values();
+
         $legerAggMap = [];
         $legerJumlahMap = [];
         foreach ($students as $history) {
@@ -607,7 +611,7 @@ class NilaiKelasController extends Controller
             'presensiMap', 'presensiManualMap', 'legerAggMap', 'rankMap', 'columns', 'shMap', 'legerMode', 'formatifMap', 'penghargaanMap',
             'pembiasaanMap', 'tahfidzJuzMap', 'halaqohMap', 'jumlahJuzMap', 'nilaiTahfidzMap', 'schoolGroups', 'agamaCount', 'autoProvisionedBooks', 'rsDivisor',
             'bobotMap', 'legerJumlahMap', 'legerValueMap', 'bobotManualMap', 'bobotJpMap', 'kktpLevelMap', 'predicateNotes', 'predicateNotesAr',
-            'legerFilter', 'legerSubjectMap', 'legerSubjectIds', 'legerAgamaCount',
+            'legerFilter', 'legerSubjectMap', 'legerSubjectIds', 'legerAgamaCount', 'haditsSubjectMap',
             'nilaiRounding', 'nilaiDecimals', 'canManageNilaiSettings',
             'isArchiveAy', 'activeAyId', 'subjectSource', 'periodNotice', 'groupAyId', 'murniOptional',
             'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap',
@@ -1118,6 +1122,10 @@ class NilaiKelasController extends Controller
                 // NR Murni manual (boleh dikosongkan → kembali otomatis).
                 if (array_key_exists('nr_murni', $data)) {
                     $input['nr_murni'] = $data['nr_murni'];
+                }
+                // Jumlah hafalan — hanya untuk mapel Hadits.
+                if (HaditsSubject::isForBook($adminBook) && array_key_exists('jumlah_hafalan', $data)) {
+                    $input['jumlah_hafalan'] = $data['jumlah_hafalan'];
                 }
 
                 // S6 otomatis = rata-rata Penilaian Asesmen Formatif (bila sudah ada).
@@ -1784,6 +1792,9 @@ class NilaiKelasController extends Controller
 
         $access = $this->assertLegerAccess($userId, $studyGroup);
         $canPublish = $access === 'full';
+        // Nomor urut dan bobot hanya untuk TU/KSP/Waka. Peran lain tetap bisa
+        // mengatur pilihan mapel dan nama, tetapi tidak boleh mengubah angka.
+        $canManageNilaiSettings = self::canManageNilaiSettings($userId);
 
         $selectedAyId = $request->filled('academic_year_id')
             ? $request->academic_year_id
@@ -1951,7 +1962,7 @@ class NilaiKelasController extends Controller
             'userId', 'studyGroup', 'academicYears', 'selectedAyId', 'selectedSem', 'selectedAy',
             'students', 'registrations', 'stats', 'distributionSetting', 'layout', 'variantLayouts', 'docJenis', 'docBahasa',
             'availableSubjects', 'selectedSubjectIds', 'summaries', 'canPublish', 'subjectBobotMap', 'subjectKktpMap', 'subjectArabicMap',
-            'raporSubjectIds', 'subjectSelectionPerGroup', 'layoutScope', 'gradeLevelName',
+            'raporSubjectIds', 'subjectSelectionPerGroup', 'layoutScope', 'gradeLevelName', 'canManageNilaiSettings',
         ) + [
             // Urutan, daftar mapel, dan KKTP diatur di Peta Kurikulum untuk
             // tingkat rombel ini — bukan per rombel.
@@ -2821,6 +2832,14 @@ class NilaiKelasController extends Controller
         $access = $this->assertLegerAccess($userId, $studyGroup);
         abort_unless($access === 'full', 403, 'Pengaturan mapel rapor hanya untuk TU/Kurikulum/Kepala.');
 
+        // Nomor urut dan bobot adalah pengaturan angka yang hanya boleh diubah
+        // TU, KSP, dan Waka. Jangan biarkan request lama/curang menimpanya.
+        $canManageNilaiSettings = self::canManageNilaiSettings($userId);
+        if (! $canManageNilaiSettings
+            && ($request->has('subject_order') || $request->has('subject_bobot'))) {
+            abort(403, 'Nomor urut dan bobot hanya dapat diubah oleh TU, Waka, atau Kepala Satuan Pendidikan.');
+        }
+
         // Daftar mapel, urutan, dan KKTP rapor ditetapkan per TINGKAT agar rapor
         // satu tingkat memakai template yang sama. Halaman ini boleh mengubah
         // urutan cetak, centang mapel, bobot SAS, dan nama mapel; KKTP tetap di
@@ -2854,7 +2873,7 @@ class NilaiKelasController extends Controller
             ->all();
 
         $orderedIds = $available;
-        if ($request->has('subject_order')) {
+        if ($canManageNilaiSettings && $request->has('subject_order')) {
             $orderedIds = collect($available)
                 ->sortBy(function ($subjectId, $index) use ($orderInput) {
                     return (($orderInput[$subjectId] ?? 999999) * 10000) + $index;
@@ -2872,15 +2891,17 @@ class NilaiKelasController extends Controller
         // Bobot rapor SAS per mapel. Bobot berlaku untuk TINGKAT (semua rombel),
         // jadi nilai dari halaman ini ditulis ke Peta Kurikulum. Kosong = JP ÷ 2.
         // Menerima koma desimal (mis. "2,5") karena diisi manual oleh TU.
-        $bobotInput = collect((array) $request->input('subject_bobot', []))
-            ->filter(fn ($raw, $subjectId) => in_array($subjectId, $available, true))
-            ->all();
+        if ($canManageNilaiSettings) {
+            $bobotInput = collect((array) $request->input('subject_bobot', []))
+                ->filter(fn ($raw, $subjectId) => in_array($subjectId, $available, true))
+                ->all();
 
-        app(\App\Services\RaporSubjectOrderService::class)->saveBobotGradeLevel(
-            (string) $studyGroup->grade_level_id,
-            (string) $validated['academic_year_id'],
-            $bobotInput,
-        );
+            app(\App\Services\RaporSubjectOrderService::class)->saveBobotGradeLevel(
+                (string) $studyGroup->grade_level_id,
+                (string) $validated['academic_year_id'],
+                $bobotInput,
+            );
+        }
 
         // Nama Latin & Arab disimpan di master mapel (berlaku untuk semua rombel).
         $nameInput = (array) $request->input('subject_name', []);
@@ -2916,8 +2937,9 @@ class NilaiKelasController extends Controller
                 ->all();
 
             // Simpan mengikuti urutan cetak yang dipilih (urutan baru dari form,
-            // atau Peta Kurikulum bila form lama tidak mengirim subject_order).
-            $ordered = $request->has('subject_order')
+            // atau Peta Kurikulum bila pengguna tidak berhak / form lama tidak
+            // mengirim subject_order).
+            $ordered = ($canManageNilaiSettings && $request->has('subject_order'))
                 ? array_values(array_intersect($orderedIds, $checked))
                 : app(\App\Services\RaporSubjectOrderService::class)
                     ->sortSubjects(

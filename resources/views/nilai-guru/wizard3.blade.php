@@ -176,6 +176,12 @@
                                     <th rowspan="2" style="vertical-align:middle;text-align:center;">#</th>
                                     <th rowspan="2" style="vertical-align:middle;text-align:center;">NIS</th>
                                     <th rowspan="2" style="vertical-align:middle;text-align:center;">Nama Siswa</th>
+                                    @if($isHadits ?? false)
+                                        <th rowspan="2" style="vertical-align:middle;min-width:90px;text-align:center;background:#fdf3d7;"
+                                            title="Jumlah hafalan santri (tidak ikut rata-rata nilai)">
+                                            <i class="ri-book-read-line"></i> Jumlah Hafalan
+                                        </th>
+                                    @endif
                                     <th colspan="{{ count($columns) }}" style="vertical-align:middle;text-align:center;">
                                         Sumatif Harian
                                         <button type="button" class="btn btn-outline-primary btn-sm ms-2 py-0 px-2" style="font-size:.65rem;"
@@ -251,6 +257,16 @@
                                     <td class="text-center fw-bold text-muted">{{ $i + 1 }}</td>
                                     <td class="text-muted text-center"><code>{{ $s->student->nis ?? '-' }}</code></td>
 <td><span class="">{{ mb_strtoupper($s->student->name) }}</span>                                    </td>
+                                    @if($isHadits ?? false)
+                                        <td class="p-0" style="background:#fdf3d7;">
+                                            <input type="number" class="hafalan-input"
+                                                   name="sumatif[{{ $s->student_id }}][jumlah_hafalan]"
+                                                   value="{{ $n?->jumlah_hafalan !== null ? $fmtBukuInput($n->jumlah_hafalan) : '' }}"
+                                                   min="0" max="999999" step="1" placeholder="---"
+                                                   title="Jumlah hafalan santri — tidak ikut rata-rata nilai"
+                                                   style="width:100%;text-align:center;background:transparent;border:none;text-align-last:center;font-weight:600;">
+                                        </td>
+                                    @endif
                                     @foreach($columns as $col)
                                         @if($col['id'] === 's6')
                                             @php
@@ -335,7 +351,7 @@
                                     <td><input type="text" name="sumatif[{{ $s->student_id }}][ket]" value="{{ $n->ket ?? '' }}" placeholder="---" style="width:100%;text-align:left;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                 </tr>
                                 @empty
-                                <tr><td colspan="{{ 13 + count($columns) + count($stsColumns) + count($sasColumns) }}" class="text-center text-muted py-3">Belum ada siswa.</td></tr>
+                                <tr><td colspan="{{ 13 + count($columns) + count($stsColumns) + count($sasColumns) + (($isHadits ?? false) ? 1 : 0) }}" class="text-center text-muted py-3">Belum ada siswa.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>
