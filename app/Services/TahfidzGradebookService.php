@@ -10,6 +10,7 @@ use App\Models\TahfidzGradebookScore;
 use App\Models\TahfidzGroup;
 use App\Models\TahfidzGroupMember;
 use App\Models\User;
+use App\Support\StudentOrder;
 use Illuminate\Support\Collection;
 
 /**
@@ -283,7 +284,7 @@ class TahfidzGradebookService
             ->get()
             ->keyBy('student_id');
 
-        return $members
+        $rows = $members
             ->map(function ($member) use ($histories) {
                 $history = $histories->get($member->student_id);
 
@@ -295,9 +296,15 @@ class TahfidzGradebookService
                     'study_group_name' => $history?->studyGroup?->name,
                     'attendance_number' => $history?->attendance_number,
                 ];
-            })
-            ->sortBy('attendance_number')
-            ->values();
+            });
+
+        // Daftar anggota halaqah mengikuti NIS, selaras dengan buku nilai,
+        // leger, dan daftar santri pada modul lain.
+        return StudentOrder::sortCollection(
+            $rows,
+            fn ($row) => (object) ['nis' => $row['nis'], 'name' => $row['name']],
+            StudentOrder::NIS,
+        );
     }
 
     /**

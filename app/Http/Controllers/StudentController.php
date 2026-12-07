@@ -17,6 +17,7 @@ use App\Models\StudyGroup;
 use App\Models\User;
 use App\Services\SchoolUnitService;
 use App\Services\StudentEnrollmentService;
+use App\Services\TahfidzAccess;
 use App\Services\Uks\StudentHealthSyncService;
 use App\Support\StudentOrder;
 use App\Support\UserJabatan;
@@ -310,6 +311,7 @@ class StudentController extends Controller
         );
 
         $studentOrder = StudentOrder::resolve($request, $schoolId);
+        $studentDirection = StudentOrder::resolveDirection($request);
         // Menetapkan urutan bawaan mengubah tampilan semua modul, jadi hanya
         // untuk pengelola data santri — bukan wali kelas atau petugas asrama.
         $canManageStudentOrder = $user && $this->hasBroadStudentAccess($user) && ! $user->isDormitoryUser();
@@ -322,12 +324,12 @@ class StudentController extends Controller
             'provinces', 'overCapacityRombels', 'isCurrentRombelOverCapacity',
             'gradeLevels', 'mutationInCount', 'mutationOutCount',
             'academicYears', 'selectedAcademicYearId', 'rombelDisplayAyId', 'activeAcademicYearId', 'isArchiveAy',
-            'showArchived', 'studentOrder', 'canManageStudentOrder',
+            'showArchived', 'studentOrder', 'studentDirection', 'canManageStudentOrder',
         ))->with([
             'isDormitoryUser' => optional($request->user())->isDormitoryUser() && ! optional($request->user())->isHomeroomTeacher(),
             // Departemen divalidasi hanya-baca: tombol tambah/impor/ubah
             // tidak ditampilkan, dan server tetap menolak bila dipaksa.
-            'readOnlySumberDaya' => $user ? app(\App\Services\TahfidzAccess::class)->isReadOnlyDepartement($user) : false,
+            'readOnlySumberDaya' => $user ? app(TahfidzAccess::class)->isReadOnlyDepartement($user) : false,
         ]);
     }
 
@@ -533,7 +535,7 @@ class StudentController extends Controller
         // authorizeStudentAccess(); seluruh santri sekolahnya boleh dibuka.
 
         $isDormitoryUser = optional($user)->isDormitoryUser() && ! optional($user)->isHomeroomTeacher();
-        $readOnlySumberDaya = $user ? app(\App\Services\TahfidzAccess::class)->isReadOnlyDepartement($user) : false;
+        $readOnlySumberDaya = $user ? app(TahfidzAccess::class)->isReadOnlyDepartement($user) : false;
 
         return view('students.show', compact('student', 'userId'))
             ->with('isDormitoryUser', $isDormitoryUser)
@@ -1047,7 +1049,7 @@ class StudentController extends Controller
 
         // Departemen Tahfidz melihat data santri seluruh satuan pendidikan
         // sebagai referensi saja; mengubah/mengimpor tetap wewenang sekolah.
-        if ($user && app(\App\Services\TahfidzAccess::class)->isReadOnlyDepartement($user)) {
+        if ($user && app(TahfidzAccess::class)->isReadOnlyDepartement($user)) {
             abort(403, 'Departemen Tahfidz hanya dapat melihat data santri. Perubahan data dilakukan oleh satuan pendidikan masing-masing.');
         }
 
@@ -1057,7 +1059,7 @@ class StudentController extends Controller
         // boleh — jabatan sekolahnya yang menjadi acuan, bukan role asrama.
         if ($user && method_exists($user, 'isDormitoryUser') && $user->isDormitoryUser()
             && ! $user->isHomeroomTeacher()
-            && ! \App\Support\UserJabatan::isSchoolLeader($user)) {
+            && ! UserJabatan::isSchoolLeader($user)) {
             abort(403, 'Akun asrama tidak diizinkan mengelola data Santri. Hanya data Mahrom yang dapat diubah.');
         }
     }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Student;
 use App\Models\StudyGroup;
 use App\Models\ViolationPoint;
+use App\Services\Pdf\DocumentPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +59,7 @@ class ViolationPointController extends Controller
 
         $students = $schoolId
             ? Student::where('school_id', $schoolId)->where('status', 'active')->preferredOrder()->get()
-            : Student::where('status', 'active')->orderBy('name')->get();
+            : Student::where('status', 'active')->preferredOrder()->get();
 
         $studyGroups = $schoolId
             ? StudyGroup::where('school_id', $schoolId)->orderBy('name')->get()
@@ -107,7 +108,7 @@ class ViolationPointController extends Controller
 
         $students = $schoolId
             ? Student::where('school_id', $schoolId)->where('status', 'active')->preferredOrder()->get()
-            : Student::where('status', 'active')->orderBy('name')->get();
+            : Student::where('status', 'active')->preferredOrder()->get();
 
         $studyGroups = $schoolId
             ? StudyGroup::where('school_id', $schoolId)->orderBy('name')->get()
@@ -338,7 +339,7 @@ class ViolationPointController extends Controller
         $violations = $query->get();
         $totalPoints = $violations->sum('points');
 
-        return app(\App\Services\Pdf\DocumentPdfService::class)->fromView(
+        return app(DocumentPdfService::class)->fromView(
             'violation-points.pdf.export',
             compact('violations', 'totalPoints', 'userId'),
             'poin-pelanggaran-'.now()->format('Ymd-His'),

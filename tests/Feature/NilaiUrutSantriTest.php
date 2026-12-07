@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
- * Daftar santri di menu Nilai harus urut nama, bukan urut nomor absen.
+ * Daftar santri di menu Nilai harus urut NIS, bukan urut nomor absen.
  *
  * attendance_number diisi mengikuti urutan input, sehingga santri yang masuk
  * belakangan mendapat nomor acak di tengah daftar dan tampilan nilai terlihat
@@ -24,7 +24,7 @@ class NilaiUrutSantriTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_daftar_nilai_urut_nama_bukan_nomor_absen(): void
+    public function test_daftar_nilai_urut_nis_bukan_nomor_absen(): void
     {
         $school = School::factory()->create();
         $ay = AcademicYear::create([
@@ -51,15 +51,16 @@ class NilaiUrutSantriTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Nomor absen sengaja tidak sesuai nama: santri baru mendapat nomor
-        // di akhir, padahal namanya paling depan.
-        $rows = [['Zaki', 1], ['Budi', 2], ['Ahmad', 3]];
+        // Nomor absen dan nama sengaja tidak sesuai NIS: santri baru
+        // mendapat nomor di akhir, padahal NIS-nya paling kecil.
+        $rows = [['Zaki', '3', 1], ['Budi', '2', 2], ['Ahmad', '1', 3]];
 
-        foreach ($rows as [$name, $absen]) {
+        foreach ($rows as [$name, $nis, $absen]) {
             $student = Student::create([
                 'id' => (string) Str::uuid(),
                 'school_id' => $school->id,
                 'name' => $name,
+                'nis' => $nis,
                 'nisn' => (string) random_int(1000000000, 9999999999),
                 'gender' => 'L',
                 'status' => 'active',
@@ -146,10 +147,10 @@ class NilaiUrutSantriTest extends TestCase
 
     /**
      * Kasus nyata kelas 9B: santri yang masuk belakangan lewat promosi massal
-     * mendapat nomor absen 27–38. Daftar nilai harus tetap urut NAMA (A–Z),
+     * mendapat nomor absen 27–38. Daftar nilai harus tetap urut NIS,
      * bukan mengikuti nomor absen.
      */
-    public function test_daftar_nilai_tetap_urut_nama_walau_nomor_absen_berantakan(): void
+    public function test_daftar_nilai_tetap_urut_nis_walau_nomor_absen_berantakan(): void
     {
         $school = School::factory()->create();
         $ay = AcademicYear::create([
@@ -176,8 +177,8 @@ class NilaiUrutSantriTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Setelan sekolah dibuat NIS; daftar nilai harus mengabaikannya.
-        StudentOrder::saveDefault($school->id, StudentOrder::NIS);
+        // Setelan sekolah dibuat nama; daftar nilai tetap urut NIS.
+        StudentOrder::saveDefault($school->id, StudentOrder::NAME);
         request()->attributes->set('schoolContextId', $school->id);
 
         // [nama, nis, nomor absen] — absen sengaja berantakan seperti produksi.

@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Models\SystemSetting;
 use App\Support\StudentOrder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -35,11 +36,11 @@ class UrutSantriTest extends TestCase
         ]);
     }
 
-    public function test_bawaan_sekolah_adalah_nama(): void
+    public function test_bawaan_sekolah_adalah_nis(): void
     {
         $school = $this->school();
 
-        $this->assertSame(StudentOrder::NAME, StudentOrder::defaultFor($school->id));
+        $this->assertSame(StudentOrder::NIS, StudentOrder::defaultFor($school->id));
     }
 
     public function test_bawaan_sekolah_tersimpan_dan_terbaca(): void
@@ -60,10 +61,10 @@ class UrutSantriTest extends TestCase
         $a = $this->school();
         $b = $this->school();
 
-        StudentOrder::saveDefault($a->id, StudentOrder::NIS);
+        StudentOrder::saveDefault($a->id, StudentOrder::NAME);
 
-        $this->assertSame(StudentOrder::NIS, StudentOrder::defaultFor($a->id));
-        $this->assertSame(StudentOrder::NAME, StudentOrder::defaultFor($b->id));
+        $this->assertSame(StudentOrder::NAME, StudentOrder::defaultFor($a->id));
+        $this->assertSame(StudentOrder::NIS, StudentOrder::defaultFor($b->id));
     }
 
     public function test_nilai_tidak_dikenal_diabaikan(): void
@@ -72,7 +73,7 @@ class UrutSantriTest extends TestCase
 
         StudentOrder::saveDefault($school->id, 'ngawur');
 
-        $this->assertSame(StudentOrder::NAME, StudentOrder::defaultFor($school->id));
+        $this->assertSame(StudentOrder::NIS, StudentOrder::defaultFor($school->id));
         $this->assertFalse(StudentOrder::isAllowed('ngawur'));
     }
 
@@ -103,6 +104,49 @@ class UrutSantriTest extends TestCase
         $this->assertSame(['Zaki', 'Ahmad', 'Ani', 'Budi'], $names);
     }
 
+    public function test_santri_tanpa_nis_tetap_di_akhir_saat_desc(): void
+    {
+        $school = $this->school();
+        $this->student($school, 'Zaki', '3');
+        $this->student($school, 'Ahmad', null);
+        $this->student($school, 'Ani', '1');
+
+        $names = Student::query()
+            ->preferredOrder(StudentOrder::NIS, StudentOrder::DESC)
+            ->pluck('name')
+            ->all();
+
+        $this->assertSame(['Zaki', 'Ani', 'Ahmad'], $names);
+    }
+
+    public function test_arah_desc_membalik_urutan(): void
+    {
+        $school = $this->school();
+        $this->student($school, 'Sepuluh', '10');
+        $this->student($school, 'Sembilan', '9');
+        $this->student($school, 'Dua', '2');
+
+        $names = Student::query()
+            ->preferredOrder(StudentOrder::NIS, StudentOrder::DESC)
+            ->pluck('name')
+            ->all();
+
+        $this->assertSame(['Sepuluh', 'Sembilan', 'Dua'], $names);
+    }
+
+    public function test_arah_desc_dari_request(): void
+    {
+        $school = $this->school();
+        $this->student($school, 'Andi', '1');
+        $this->student($school, 'Budi', '2');
+
+        $this->app->instance('request', Request::create('/x?sort=name&sort_dir=desc'));
+
+        $names = Student::query()->preferredOrder(StudentOrder::NAME)->pluck('name')->all();
+
+        $this->assertSame(['Budi', 'Andi'], $names);
+    }
+
     public function test_urutan_nama_tetap_perilaku_lama(): void
     {
         $school = $this->school();
@@ -120,13 +164,13 @@ class UrutSantriTest extends TestCase
         $school = $this->school();
         StudentOrder::saveDefault($school->id, StudentOrder::NIS);
 
-        $override = \Illuminate\Http\Request::create('/x?sort=name');
+        $override = Request::create('/x?sort=name');
 
         $this->assertSame(StudentOrder::NAME, StudentOrder::resolve($override, $school->id));
         // Tanpa ?sort=, bawaan sekolah yang dipakai.
-        $this->assertSame(StudentOrder::NIS, StudentOrder::resolve(\Illuminate\Http\Request::create('/x'), $school->id));
+        $this->assertSame(StudentOrder::NIS, StudentOrder::resolve(Request::create('/x'), $school->id));
         // Nilai ?sort= yang tidak dikenal tidak boleh membatalkan bawaan.
-        $this->assertSame(StudentOrder::NIS, StudentOrder::resolve(\Illuminate\Http\Request::create('/x?sort=ngawur'), $school->id));
+        $this->assertSame(StudentOrder::NIS, StudentOrder::resolve(Request::create('/x?sort=ngawur'), $school->id));
     }
 
     public function test_angka_diambil_dari_nis_berawalan_huruf(): void

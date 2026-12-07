@@ -13,8 +13,10 @@ use App\Models\School;
 use App\Models\Student;
 use App\Models\StudyGroup;
 use App\Models\User;
+use App\Services\TahfidzAccess;
 use App\Support\Reports\GtkKategori;
 use App\Support\Reports\ReportScope;
+use Dompdf\Dompdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -279,7 +281,7 @@ class UserLaporanController extends Controller
                 ->get();
         }
 
-        $pdf = new \Dompdf\Dompdf(['isRemoteEnabled' => true]);
+        $pdf = new Dompdf(['isRemoteEnabled' => true]);
         $pdf->loadHtml(view('user.laporan.pdf.'.$type, $data)->render());
         $pdf->setPaper('A4', in_array($type, ['presensi', 'santri', 'gtk'], true) ? 'landscape' : 'portrait');
         $pdf->render();
@@ -378,7 +380,8 @@ class UserLaporanController extends Controller
             ->when($request->filled('rombel'), fn ($x) => $x->whereHas(
                 'currentClassHistory',
                 fn ($c) => $c->where('study_group_id', $request->input('rombel'))
-            ));
+            ))
+            ->preferredOrder();
     }
 
     private function gtkQuery(Request $request, ReportScope $scope)
@@ -417,7 +420,7 @@ class UserLaporanController extends Controller
             return null;
         }
 
-        $access = app(\App\Services\TahfidzAccess::class);
+        $access = app(TahfidzAccess::class);
 
         if (! $access->isDepartment($user) || $access->isSuperAdmin($user)) {
             return null;

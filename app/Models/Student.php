@@ -357,9 +357,13 @@ class Student extends Model
      * antar halaman. Tanpa argumen, urutannya diambil dari `?sort=` request
      * lalu bawaan sekolah.
      */
-    public function scopePreferredOrder(Builder $q, ?string $order = null): Builder
+    public function scopePreferredOrder(Builder $q, ?string $order = null, ?string $direction = null): Builder
     {
-        return StudentOrder::apply($q, $order ?? StudentOrder::resolve(request(), request()->attributes->get('schoolContextId')));
+        return StudentOrder::apply(
+            $q,
+            $order ?? StudentOrder::resolve(request(), request()->attributes->get('schoolContextId')),
+            $direction ?? StudentOrder::resolveDirection(request()),
+        );
     }
 
     // ── Achievements ────────────────────────────────────────────

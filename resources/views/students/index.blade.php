@@ -774,7 +774,7 @@
                 <div class="card-header py-2 bg-light border-bottom">
                     <div class="d-flex flex-wrap align-items-center gap-2">
                         <form method="GET" class="d-flex align-items-center gap-2 me-auto">
-                            @foreach (request()->except([\App\Support\StudentOrder::QUERY_KEY, 'page']) as $k => $v)
+                            @foreach (request()->except([\App\Support\StudentOrder::QUERY_KEY, \App\Support\StudentOrder::DIRECTION_KEY, 'page']) as $k => $v)
                                 @if (is_scalar($v) && $v !== '')
                                     <input type="hidden" name="{{ $k }}" value="{{ $v }}">
                                 @endif
@@ -825,16 +825,45 @@
                     </div>
                 </div>
 
+                @php
+                    // Klik judul kolom Nama/NIS = urut server-side (semua data,
+                    // bukan hanya halaman ini) dan klik lagi membalik arah.
+                    $sortLink = fn (string $key) => request()->fullUrlWithQuery([
+                        \App\Support\StudentOrder::QUERY_KEY => $key,
+                        \App\Support\StudentOrder::DIRECTION_KEY => ($studentOrder === $key && $studentDirection === \App\Support\StudentOrder::ASC)
+                            ? \App\Support\StudentOrder::DESC
+                            : \App\Support\StudentOrder::ASC,
+                        'page' => null,
+                    ]);
+                @endphp
                 <div class="table-responsive">
                     <table class="table table-hover align-middle table-freeze mb-0">
                         <thead class="table-light">
                             <tr>
                                 <th style="width:50px">#</th>
                                 <th style="width:56px">Foto</th>
-                                <th>Nama</th>
+                                <th>
+                                    <a href="{{ $sortLink(\App\Support\StudentOrder::NAME) }}"
+                                       class="text-reset text-decoration-none d-inline-flex align-items-center gap-1"
+                                       title="Urutkan nama (klik lagi untuk membalik arah)">
+                                        Nama
+                                        @if($studentOrder === \App\Support\StudentOrder::NAME)
+                                            <i class="ri-arrow-{{ $studentDirection === \App\Support\StudentOrder::ASC ? 'up' : 'down' }}-line"></i>
+                                        @endif
+                                    </a>
+                                </th>
                                 <th>Nama Arab</th>
                                 <th>NISN</th>
-                                <th>NIS</th>
+                                <th>
+                                    <a href="{{ $sortLink(\App\Support\StudentOrder::NIS) }}"
+                                       class="text-reset text-decoration-none d-inline-flex align-items-center gap-1"
+                                       title="Urutkan NIS (klik lagi untuk membalik arah)">
+                                        NIS
+                                        @if($studentOrder === \App\Support\StudentOrder::NIS)
+                                            <i class="ri-arrow-{{ $studentDirection === \App\Support\StudentOrder::ASC ? 'up' : 'down' }}-line"></i>
+                                        @endif
+                                    </a>
+                                </th>
                                 <th>Rombel
                                     @if (($rombelDisplayAyId ?? null) && ($ay = ($academicYears ?? collect())->firstWhere('id', $rombelDisplayAyId)))
                                         <div class="text-muted fw-normal" style="font-size:10px;">

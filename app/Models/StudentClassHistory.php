@@ -77,20 +77,21 @@ class StudentClassHistory extends Model
     }
 
     /**
-     * Urutkan baris riwayat kelas menurut DATA SANTRI (nama atau NIS),
+     * Urutkan baris riwayat kelas menurut DATA SANTRI (NIS atau nama),
      * bukan menurut attendance_number.
      *
      * attendance_number diisi mengikuti urutan input (lihat
      * BulkPromotionController/StudentMoveController: $count + 1), sehingga
      * santri yang masuk belakangan mendapat nomor acak di tengah daftar dan
-     * daftar nilainya tampak berantakan — bukan menurut nama.
+     * daftar nilainya tampak berantakan — bukan menurut NIS.
      */
     public function scopeOrderedByStudent(Builder $q, ?string $order = null): Builder
     {
-        // Daftar nilai selalu urut nama santri (A–Z). NIS satu sekolah tidak
-        // selalu sejalan dengan nama, sehingga memakainya membuat daftar
-        // terlihat terkelompok menurut nama depan, bukan abjad penuh.
-        // Urutan NIS tetap bisa dipilih eksplisit lewat argumen.
+        // Bawaan daftar nilai/leger: urut NIS, sama dengan buku induk dan
+        // daftar santri di modul lain. Urutan nama tetap bisa dipilih
+        // eksplisit lewat argumen.
+        $order = StudentOrder::isAllowed($order) ? $order : StudentOrder::NIS;
+
         if ($order === StudentOrder::NIS) {
             // Urutan NIS membandingkan angka, bukan teks. Subquery ORDER BY
             // hanya boleh satu kolom, jadi angkanya dipadatkan menjadi satu
@@ -128,9 +129,9 @@ class StudentClassHistory extends Model
             ? "{$substr}('{$pad}', 1, 20 - {$len}({$digits})) || {$digits}"
             : "CONCAT({$substr}('{$pad}', 1, 20 - {$len}({$digits})), {$digits})";
 
-        return "(select "
+        return '(select '
             ."CASE WHEN nis IS NULL OR TRIM(nis) = '' THEN 'zzzzzzzzzzzzzzzzzzzzzz' "
             ."ELSE {$concat} END "
-            ."from students where students.id = student_class_histories.student_id and students.deleted_at is null limit 1)";
+            .'from students where students.id = student_class_histories.student_id and students.deleted_at is null limit 1)';
     }
 }

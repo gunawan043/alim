@@ -10,6 +10,7 @@ use App\Models\TahfidzSetoran;
 use App\Models\TahfidzTasmianScore;
 use App\Services\Pdf\DocumentPdfService;
 use App\Services\TahfidzAccess;
+use App\Support\StudentOrder;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -64,9 +65,15 @@ class TahfidzGradebookController extends Controller
             $members = TahfidzGroupMember::with('student:id,name,nis')
                 ->where('tahfidz_group_id', $group->id)
                 ->where('status', 'aktif')
-                ->get()
-                ->sortBy(fn ($member) => $member->student?->name)
-                ->values();
+                ->get();
+
+            // Buku nilai mengikuti urutan NIS yang sama dengan daftar santri
+            // dan leger, bukan nama, agar rekap per santri mudah dicocokkan.
+            $members = StudentOrder::sortCollection(
+                $members,
+                fn ($member) => $member->student,
+                StudentOrder::NIS,
+            );
             $studentIds = $members->pluck('student_id');
 
             [$start, $end] = $this->semesterRange($activeYear, $semester);

@@ -3,11 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\School;
-use App\Models\Student;
 use App\Models\User;
 use App\Support\StudentOrder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -34,8 +32,9 @@ class UrutSantriSimpanTest extends TestCase
         $saved = StudentOrder::defaultFor($school->id);
         $this->assertContains($response->getStatusCode(), [200, 302, 403]);
 
-        // Tanpa konteks sekolah, urutan tidak boleh tersimpan global.
-        $this->assertSame(StudentOrder::NAME, $saved);
+        // Tanpa konteks sekolah, urutan tidak boleh tersimpan global;
+        // yang berlaku tetap bawaan aplikasi (NIS).
+        $this->assertSame(StudentOrder::NIS, $saved);
     }
 
     public function test_urutan_ditolak_untuk_nilai_tidak_dikenal(): void
@@ -44,13 +43,13 @@ class UrutSantriSimpanTest extends TestCase
 
         StudentOrder::saveDefault($school->id, 'urut_acak');
 
-        $this->assertSame(StudentOrder::NAME, StudentOrder::defaultFor($school->id));
+        $this->assertSame(StudentOrder::NIS, StudentOrder::defaultFor($school->id));
     }
 
     public function test_urutan_tersimpan_tanpa_konteks_sekolah_tidak_berlaku(): void
     {
-        StudentOrder::saveDefault(null, StudentOrder::NIS);
+        StudentOrder::saveDefault(null, StudentOrder::NAME);
 
-        $this->assertSame(StudentOrder::NAME, StudentOrder::defaultFor(null));
+        $this->assertSame(StudentOrder::NIS, StudentOrder::defaultFor(null));
     }
 }

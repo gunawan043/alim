@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\SystemSetting;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 /**
  * Satu sumber kebenaran untuk urutan daftar santri.
@@ -24,6 +25,13 @@ class StudentOrder
 
     /** Parameter query untuk membatalkan bawaan sekolah di satu halaman. */
     public const QUERY_KEY = 'sort';
+
+    /** Parameter query arah urutan: asc (bawaan) atau desc. */
+    public const DIRECTION_KEY = 'sort_dir';
+
+    public const ASC = 'asc';
+
+    public const DESC = 'desc';
 
     /** Huruf beraksen → huruf dasar, dipakai PHP (strtr) dan SQL (REPLACE). */
     private const ACCENT_MAP = [
@@ -45,7 +53,9 @@ class StudentOrder
     {
         $value = SystemSetting::get(self::settingKey($schoolId));
 
-        return self::isAllowed($value) ? $value : self::NAME;
+        // Bawaan aplikasi: urut NIS. Daftar santri di seluruh modul mengikuti
+        // nomor induk agar sejalan dengan buku induk dan rekap administrasi.
+        return self::isAllowed($value) ? $value : self::NIS;
     }
 
     public static function saveDefault(?string $schoolId, string $order): void
@@ -60,7 +70,7 @@ class StudentOrder
     // ── Penyelesaian urutan yang berlaku di sebuah request ──────────
 
     /**
-     * Urutan efektif: `?sort=` pada request → bawaan sekolah → nama.
+     * Urutan efektif: `?sort=` pada request → bawaan sekolah → NIS.
      */
     public static function resolve(?Request $request, ?string $schoolId): string
     {
@@ -73,6 +83,19 @@ class StudentOrder
         return self::defaultFor($schoolId);
     }
 
+    /**
+     * Arah urutan efektif dari request; nilai lain kembali ke menaik.
+     */
+    public static function resolveDirection(?Request $request): string
+    {
+        return $request?->query(self::DIRECTION_KEY) === self::DESC ? self::DESC : self::ASC;
+    }
+
+    public static function isDirection(mixed $value): bool
+    {
+        return in_array($value, [self::ASC, self::DESC], true);
+    }
+
     public static function isAllowed(mixed $value): bool
     {
         return is_string($value) && in_array($value, self::ALLOWED, true);
@@ -81,14 +104,14 @@ class StudentOrder
     public static function options(): array
     {
         return [
-            self::NAME => 'Nama (A–Z)',
             self::NIS => 'NIS (kecil ke besar)',
+            self::NAME => 'Nama (A–Z)',
         ];
     }
 
     public static function label(string $order): string
     {
-        return self::options()[$order] ?? self::options()[self::NAME];
+        return self::options()[$order] ?? self::options()[self::NIS];
     }
 
     // ── Penerapan ke query ──────────────────────────────────────────
@@ -100,18 +123,19 @@ class StudentOrder
      * campur (4–18 karakter), sehingga pengurutan teks menaruh "10" sebelum
      * "9". Santri tanpa NIS diletakkan paling akhir, lalu diurutkan nama.
      */
-    public static function apply(Builder $query, ?string $order = null): Builder
+    public static function apply(Builder $query, ?string $order = null, ?string $direction = null): Builder
     {
-        $order = self::isAllowed($order) ? $order : self::NAME;
+        $order = self::isAllowed($order) ? $order : self::NIS;
+        $direction = self::isDirection($direction) ? $direction : self::ASC;
 
         if ($order === self::NIS) {
-            return self::applyNisOrder($query);
+            return self::applyNisOrder($query, $direction);
         }
 
         $name = $query->getModel()->qualifyColumn('name');
 
         return $query->orderByRaw(
-            self::nameSortKeySql($name, $query->getConnection()->getDriverName())
+            self::nameSortKeySql($name, $query->getConnection()->getDriverName()).' '.$direction
         );
     }
 
@@ -119,12 +143,12 @@ class StudentOrder
      * Urutkan koleksi yang sudah terlanjur diambil dari database
      * (mis. baris penghuni asrama) dengan aturan yang sama.
      *
-     * @param  \Illuminate\Support\Collection  $items
+     * @param  Collection  $items
      * @param  callable(mixed): (object|null)  $studentOf  pengambil objek santri per baris
      */
     public static function sortCollection($items, callable $studentOf, ?string $order = null)
     {
-        $order = self::isAllowed($order) ? $order : self::NAME;
+        $order = self::isAllowed($order) ? $order : self::NIS;
 
         if ($order !== self::NIS) {
             return $items->sortBy(
@@ -214,7 +238,7 @@ class StudentOrder
     {
         $expr = $column;
 
-        foreach (["CHAR(9)", "CHAR(10)", "CHAR(13)", 'CHAR(160)', 'CHAR(8239)'] as $char) {
+        foreach (['CHAR(9)', 'CHAR(10)', 'CHAR(13)', 'CHAR(160)', 'CHAR(8239)'] as $char) {
             $expr = "REPLACE({$expr}, {$char}, ' ')";
         }
 
@@ -267,12 +291,16 @@ class StudentOrder
         return array_map('floatval', $matches[0] ?: []);
     }
 
-    private static function applyNisOrder(Builder $query): Builder
+    private static function applyNisOrder(Builder $query, string $direction = self::ASC): Builder
     {
         $nis = $query->getModel()->qualifyColumn('nis');
+        $expressions = self::nisOrderExpressions($query->getConnection()->getDriverName(), $nis);
 
-        foreach (self::nisOrderExpressions($query->getConnection()->getDriverName(), $nis) as $expression) {
-            $query->orderByRaw($expression);
+        foreach ($expressions as $index => $expression) {
+            // Santri tanpa NIS tetap di akhir pada kedua arah; sisanya
+            // mengikuti arah pilihan pengguna.
+            $sql = $index === 0 ? $expression.' '.self::ASC : $expression.' '.$direction;
+            $query->orderByRaw($sql);
         }
 
         return $query;

@@ -15,8 +15,11 @@ use App\Services\Academic\RombelSubjectProvisioner;
 use App\Services\SchoolGroupService;
 use App\Services\SchoolUnitService;
 use App\Services\StudyGroupService;
+use App\Support\StudentOrder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class StudyGroupController extends Controller
 {
@@ -126,7 +129,7 @@ class StudyGroupController extends Controller
      * di Kelas 11/12 — tingkat lain tidak mengenal penjurusan.
      *
      * @return array{
-     *     aktif: bool, tracks: \Illuminate\Support\Collection, track_labels: array<string, string>,
+     *     aktif: bool, tracks: Collection, track_labels: array<string, string>,
      *     jurusan_rows: array<int, array<string, mixed>>, peringatan: array<int, string>,
      *     sekolah_id: ?string, tahun_ajaran_id: ?string
      * }
@@ -208,7 +211,7 @@ class StudyGroupController extends Controller
     /**
      * Ringkasan jurusan satu rombel untuk halaman detail rombel.
      *
-     * @return array<string, mixed>|null  null bila tingkat tidak mengenal penjurusan
+     * @return array<string, mixed>|null null bila tingkat tidak mengenal penjurusan
      */
     private function jurusanRombel(StudyGroup $studyGroup): ?array
     {
@@ -237,7 +240,7 @@ class StudyGroupController extends Controller
 
         return [
             'peminatan' => $kode,
-            'label' => $kode ? ($labels[$kode] ?? \Illuminate\Support\Str::headline(str_replace('_', ' ', $kode))) : null,
+            'label' => $kode ? ($labels[$kode] ?? Str::headline(str_replace('_', ' ', $kode))) : null,
             'terdaftar' => $kode === null || isset($labels[$kode]),
             'jumlah_aktif' => $aktif,
             'ringkasan' => $this->ringkasanMapelRombel(
@@ -420,6 +423,11 @@ class StudyGroupController extends Controller
             abort(403, 'Akses ditolak.');
         }
 
+        // Urutan anggota rombel: NIS (bawaan sekolah bisa diubah lewat ?sort=),
+        // sama seperti daftar santri di modul lain.
+        $studentOrder = StudentOrder::resolve(request(), $schoolId ?: $studyGroup->school_id);
+        $studentDirection = StudentOrder::resolveDirection(request());
+
         $activeHistories = $studyGroup->studentClassHistories()
             ->with('student:id,name,nisn,nis,gender')
             ->where('academic_year_id', $studyGroup->academic_year_id)
@@ -428,7 +436,7 @@ class StudyGroupController extends Controller
                 fn ($q) => $q->where('is_active', true)
             )
             ->orderByDesc('is_active')
-            ->orderBy('attendance_number')
+            ->orderedByStudent($studentOrder)
             ->get();
 
         $isArchiveGroup = $activeAcademicYear
@@ -439,7 +447,8 @@ class StudyGroupController extends Controller
             && ! app(SchoolUnitService::class)->canManageSchool($schoolId, $studyGroup->school_id);
 
         return view('study-groups.show', compact(
-            'studyGroup', 'userId', 'activeHistories', 'activeAcademicYear', 'isArchiveGroup', 'readOnly'
+            'studyGroup', 'userId', 'activeHistories', 'activeAcademicYear',
+            'isArchiveGroup', 'readOnly', 'studentOrder', 'studentDirection'
         ) + ['jurusanRombel' => $this->jurusanRombel($studyGroup)]);
     }
 

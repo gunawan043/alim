@@ -181,11 +181,26 @@
         {{-- Anggota Rombel --}}
         <div class="col-lg-7">
             <div class="card">
-                <div class="card-header border-bottom-dashed d-flex justify-content-between align-items-center">
+                <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <h5 class="card-title mb-0">Anggota Rombel</h5>
-                    <button type="button" class="btn btn-success btn-sm" onclick="openBulkModal()">
-                        <i class="ri-add-line me-1"></i> Tarik Santri
-                    </button>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <form method="GET"
+                              action="{{ route('user.study-groups.show', ['userId' => $userId, 'id' => $studyGroup->id]) }}"
+                              class="d-flex align-items-center gap-2">
+                            <label for="memberSort" class="text-muted small fw-semibold mb-0 text-nowrap">
+                                <i class="ri-sort-asc me-1"></i>Urutkan:
+                            </label>
+                            <select name="{{ \App\Support\StudentOrder::QUERY_KEY }}" id="memberSort"
+                                    class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
+                                @foreach (\App\Support\StudentOrder::options() as $value => $label)
+                                    <option value="{{ $value }}" @selected(($studentOrder ?? \App\Support\StudentOrder::NIS) === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </form>
+                        <button type="button" class="btn btn-success btn-sm" onclick="openBulkModal()">
+                            <i class="ri-add-line me-1"></i> Tarik Santri
+                        </button>
+                    </div>
                 </div>
                 <div class="card-body p-0">
                     @if($activeHistories->isEmpty())
@@ -194,13 +209,40 @@
                             Belum ada anggota rombel
                         </div>
                     @else
+                        @php
+                            $memberSortLink = fn (string $key) => request()->fullUrlWithQuery([
+                                \App\Support\StudentOrder::QUERY_KEY => $key,
+                                \App\Support\StudentOrder::DIRECTION_KEY => (($studentOrder ?? \App\Support\StudentOrder::NIS) === $key && ($studentDirection ?? \App\Support\StudentOrder::ASC) === \App\Support\StudentOrder::ASC)
+                                    ? \App\Support\StudentOrder::DESC
+                                    : \App\Support\StudentOrder::ASC,
+                            ]);
+                        @endphp
                         <div class="table-responsive">
                             <table class="table table-hover align-middle mb-0">
                                 <thead class="table-light small">
                                     <tr>
                                         <th style="width:40px">No</th>
-                                        <th>Nama Santri</th>
+                                        <th>
+                                            <a href="{{ $memberSortLink(\App\Support\StudentOrder::NAME) }}"
+                                               class="text-reset text-decoration-none d-inline-flex align-items-center gap-1"
+                                               title="Urutkan nama (klik lagi untuk membalik arah)">
+                                                Nama Santri
+                                                @if(($studentOrder ?? \App\Support\StudentOrder::NIS) === \App\Support\StudentOrder::NAME)
+                                                    <i class="ri-arrow-{{ ($studentDirection ?? \App\Support\StudentOrder::ASC) === \App\Support\StudentOrder::ASC ? 'up' : 'down' }}-line"></i>
+                                                @endif
+                                            </a>
+                                        </th>
                                         <th>NISN</th>
+                                        <th>
+                                            <a href="{{ $memberSortLink(\App\Support\StudentOrder::NIS) }}"
+                                               class="text-reset text-decoration-none d-inline-flex align-items-center gap-1"
+                                               title="Urutkan NIS (klik lagi untuk membalik arah)">
+                                                NIS
+                                                @if(($studentOrder ?? \App\Support\StudentOrder::NIS) === \App\Support\StudentOrder::NIS)
+                                                    <i class="ri-arrow-{{ ($studentDirection ?? \App\Support\StudentOrder::ASC) === \App\Support\StudentOrder::ASC ? 'up' : 'down' }}-line"></i>
+                                                @endif
+                                            </a>
+                                        </th>
                                         <th>JK</th>
                                         <th style="width:60px"></th>
                                     </tr>
@@ -215,6 +257,7 @@
                                                 </a>
                                             </td>
                                             <td><span class="text-muted">{{ $history->student?->nisn ?? '-' }}</span></td>
+                                            <td><code class="text-muted">{{ $history->student?->nis ?: '-' }}</code></td>
                                             <td>
                                                 @if($history->student?->gender === 'L')
                                                     <span class="badge bg-primary-subtle text-primary">L</span>
