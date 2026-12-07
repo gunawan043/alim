@@ -938,30 +938,37 @@ class PetaSebagaiSumberNilaiTest extends TestCase
         $this->assertContains('O8:P8', $merged);
     }
 
-    public function test_probe_leger_sas_html(): void
+    public function test_leger_sas_html_dua_kolom_per_mapel(): void
     {
-        $html = $this->actingAs($this->user)->get(
-            '/'.$this->user->id.'/schools/nilai-kelas/'.$this->groupA->id.'/leger/cetak'
-            .'?academic_year_id='.$this->ay->id.'&semester=ganjil&jenis=sas&sumber=semua'
-        )->assertOk()->getContent();
+        $data = app(\App\Services\Arsip\LegerPdfService::class)->buildData(
+            $this->school->id,
+            $this->groupA,
+            $this->ay,
+            $this->ay->id,
+            'ganjil',
+            'sas',
+        );
 
-        $doc = new \DOMDocument();
-        libxml_use_internal_errors(true);
-        $doc->loadHTML($html);
-        libxml_clear_errors();
+        $html = view('nilai-kelas.leger-cetak', $data + ['userId' => null])->render();
 
-        $table = $doc->getElementsByTagName('table')->item(0);
-        $out = [];
-        foreach ($table->getElementsByTagName('tr') as $i => $tr) {
-            $n = 0;
-            foreach ($tr->childNodes as $c) {
-                if ($c instanceof \DOMElement && in_array($c->tagName, ['th','td'], true)) {
-                    $n += max(1, (int) ($c->getAttribute('colspan') ?: 1));
-                }
-            }
-            $out[] = "r$i=$n";
-        }
-        fwrite(STDERR, "\n@@COLS ".implode(' ', $out)."@@\n");
-        $this->assertTrue(true);
+        // SAS: tiap mapel memakai DUA kolom nilai (N dan Jumlah B×N), jadi nama
+        // mapel harus membentang dua kolom, bukan satu.
+        $this->assertMatchesRegularExpression(
+            '/<th colspan="2"[^>]*title="Matematika">\s*Matematika\s*<\/th>/',
+            $html,
+            'Nama mapel SAS harus membentang dua kolom (N + Jumlah B×N).',
+        );
+
+        // Lebar tabel tetap konsisten: 3 identitas + 3 mapel × 2 kolom +
+        // 9 kolom agregat/presensi = 18 kolom. Baris "Tidak ada data" memakai
+        // colspan yang sama, jadi header dan body tidak bergeser.
+        $this->assertStringContainsString('colspan="18"', $html);
+
+        // KKTP dan Bobot ikut membentang dua kolom per mapel.
+        $this->assertSame(
+            3,
+            preg_match_all('/<th colspan="2" style="background:#eef7ee;font-weight:700;">/', $html),
+            'Bobot tiap mapel SAS membentang dua kolom.',
+        );
     }
 }
