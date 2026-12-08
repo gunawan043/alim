@@ -305,11 +305,6 @@
             font-size: {{ max(4, $layoutAr['footer_font_size'] - 1) }}pt;
         }
 
-        body.ar .footer-bar {
-            padding-top: 1px;
-            padding-bottom: 1px;
-        }
-
         /* RTL: tabel, urutan kolom, dan perataan teks mengikuti arah Arab. */
         body.ar .ringkasan-box,
         body.ar .catatan-box,
@@ -1432,13 +1427,7 @@
     <tr>
         <td class="left">{{ ($layout['footer_left'] ?? null) ?: 'PAH-KSP-FORM-14-02' }}</td>
         <td class="center">{{ ($layout['footer_center'] ?? null) ?: 'REV.01 / 10 September 2025' }}</td>
-        <td class="right">
-            @if($isArabic)
-                {!! $text($label('halaman')) !!} {{ $num(1) }} {!! $text($label('dari')) !!} {{ $num(1) }}
-            @else
-                Halaman 1 dari 1
-            @endif
-        </td>
+        <td class="right">Hal. 1 dari 1</td>
     </tr>
     </table>
 </div>

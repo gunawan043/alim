@@ -466,6 +466,35 @@ class RaporPengaturanArabTest extends TestCase
         );
     }
 
+    public function test_footer_padding_dan_garis_mengikuti_pengaturan(): void
+    {
+        $student = Student::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $this->school->id,
+            'name' => 'Santri Footer Dua',
+            'nis' => 'AR-07',
+            'nisn' => '1234500007',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        $layout = array_merge(RaporDistributionSetting::defaultLayout(), [
+            'show_footer' => true,
+            'footer_border' => false,
+            'footer_padding' => 7.0,
+            'paper_size' => 'a4',
+        ]);
+
+        $html = app(RaporPdfService::class)->renderHtml(
+            $this->school->id, $this->group, $this->ay,
+            (string) $this->ay->id, 'ganjil', 'sas', $student, 'ar', $layout,
+        );
+
+        $this->assertStringContainsString('padding: 7mm', $html);
+        $this->assertStringContainsString('border-top: none', $html);
+        $this->assertStringContainsString('Hal. 1 dari 1', $html);
+    }
+
     public function test_nama_arab_wali_kelas_tersimpan_di_rombel(): void
     {
         $request = Request::create(

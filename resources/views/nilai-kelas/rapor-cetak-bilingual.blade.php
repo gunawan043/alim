@@ -1068,7 +1068,7 @@
         <tr>
             <td>{{ ($layout['footer_left'] ?? null) ?: 'PAH-KSP-FORM-14-04' }}</td>
             <td class="center">{{ ($layout['footer_center'] ?? null) ?: 'REV.01 / 10 September 2025' }}</td>
-            <td class="right">Halaman 1 dari 1</td>
+            <td class="right">Hal. 1 dari 1</td>
         </tr>
     </table>
 </div>

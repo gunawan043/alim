@@ -1066,6 +1066,7 @@
                                     <div class="col-6 col-md-4">
                                         <label class="form-label small mb-1 d-block">Teks</label>
                                         <div class="form-check form-check-inline">
+                                            <input type="hidden" name="bold_table_header" value="0">
                                             <input class="form-check-input" type="checkbox" name="bold_table_header" value="1"
                                                    id="boldTableHeader" @checked(old('bold_table_header', $layout['bold_table_header'] ?? true))>
                                             <label class="form-check-label small" for="boldTableHeader">Judul tebal</label>
@@ -1074,6 +1075,7 @@
                                     <div class="col-6 col-md-4">
                                         <label class="form-label small mb-1 d-block">&nbsp;</label>
                                         <div class="form-check form-check-inline">
+                                            <input type="hidden" name="bold_subject" value="0">
                                             <input class="form-check-input" type="checkbox" name="bold_subject" value="1"
                                                    id="boldSubject" @checked(old('bold_subject', $layout['bold_subject'] ?? true))>
                                             <label class="form-check-label small" for="boldSubject">Nama mapel tebal</label>
@@ -1102,6 +1104,7 @@
                                     </div>
                                     <div class="col-6 col-md-2 d-flex align-items-end">
                                         <div class="form-check mb-2">
+                                            <input type="hidden" name="show_footer" value="0">
                                             <input class="form-check-input" type="checkbox" name="show_footer" value="1"
                                                    id="showFooter" @checked(old('show_footer', $layout['show_footer'] ?? true))>
                                             <label class="form-check-label small" for="showFooter">Tampilkan footer</label>
@@ -1109,6 +1112,7 @@
                                     </div>
                                     <div class="col-6 col-md-2 d-flex align-items-end">
                                         <div class="form-check mb-2">
+                                            <input type="hidden" name="footer_border" value="0">
                                             <input class="form-check-input" type="checkbox" name="footer_border" value="1"
                                                    id="footerBorder" @checked(old('footer_border', $layout['footer_border'] ?? false))>
                                             <label class="form-check-label small" for="footerBorder">Garis atas footer</label>
