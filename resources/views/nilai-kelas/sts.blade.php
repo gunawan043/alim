@@ -953,7 +953,7 @@
                                             ? $thfBobot * $nrFinalTampil
                                             : null;
                                     @endphp
-                                    <tr data-inactive="{{ (($isArchiveAy ?? false) || (! $history->is_active && ! $fallbackRoster)) ? '1' : '0' }}">
+                                    <tr data-name="{{ strtolower($student->name) }}" data-inactive="{{ (($isArchiveAy ?? false) || (! $history->is_active && ! $fallbackRoster)) ? '1' : '0' }}">
                                         <td class="text-center text-muted fw-semibold" data-col="no">{{ $i + 1 }}</td>
                                         <td class="text-center" data-col="nis">{{ $student->nis ?? '-' }}</td>
                                         <td class="text-start" data-col="name">
@@ -1181,7 +1181,7 @@
                                             : null;
                                         $jumlahNilai = $nrFinalTampil !== null ? $bobotAktif * $nrFinalTampil : null;
                                     @endphp
-                                    <tr data-inactive="{{ (($isArchiveAy ?? false) || (! $history->is_active && ! $fallbackRoster)) ? '1' : '0' }}">
+                                    <tr data-name="{{ strtolower($student->name) }}" data-inactive="{{ (($isArchiveAy ?? false) || (! $history->is_active && ! $fallbackRoster)) ? '1' : '0' }}">
                                         <td class="text-center text-muted fw-semibold" data-col="no">{{ $i + 1 }}</td>
                                         <td class="text-center" data-col="nis">{{ $student->nis ?? '-' }}</td>
                                         <td class="text-start" data-col="name">
