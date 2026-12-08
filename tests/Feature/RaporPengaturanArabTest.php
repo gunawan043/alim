@@ -495,6 +495,37 @@ class RaporPengaturanArabTest extends TestCase
         $this->assertStringContainsString('Hal. 1 dari 1', $html);
     }
 
+    public function test_gelar_wali_arab_bisa_disembunyikan_atau_ditampilkan(): void
+    {
+        $student = Student::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $this->school->id,
+            'name' => 'Santri Gelar',
+            'nis' => 'AR-08',
+            'nisn' => '1234500008',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        $this->group->update(['homeroom_name_ar' => 'أحمد، M.Pd']);
+
+        $base = RaporDistributionSetting::defaultLayout();
+
+        $tanpaGelar = app(RaporPdfService::class)->renderHtml(
+            $this->school->id, $this->group->fresh(), $this->ay,
+            (string) $this->ay->id, 'ganjil', 'sas', $student, 'ar',
+            array_merge($base, ['arabic_leader_with_degrees' => false, 'paper_size' => 'a4']),
+        );
+        $this->assertStringNotContainsString('M.Pd', $tanpaGelar);
+
+        $denganGelar = app(RaporPdfService::class)->renderHtml(
+            $this->school->id, $this->group->fresh(), $this->ay,
+            (string) $this->ay->id, 'ganjil', 'sas', $student, 'ar',
+            array_merge($base, ['arabic_leader_with_degrees' => true, 'paper_size' => 'a4']),
+        );
+        $this->assertStringContainsString('M.Pd', $denganGelar);
+    }
+
     public function test_nama_arab_wali_kelas_tersimpan_di_rombel(): void
     {
         $request = Request::create(

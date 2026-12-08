@@ -2181,6 +2181,7 @@ class NilaiKelasController extends Controller
             'date_line_gap' => 'nullable|numeric|min:-5|max:10',
             'date_to_title_gap' => 'nullable|numeric|min:0|max:20',
             'show_footer' => 'nullable|boolean',
+            'arabic_leader_with_degrees' => 'nullable|boolean',
             'footer_border' => 'nullable|boolean',
             'footer_padding' => 'nullable|numeric|min:0|max:20',
             'footer_left' => 'nullable|string|max:120',
@@ -2269,7 +2270,7 @@ class NilaiKelasController extends Controller
             }
         }
 
-        foreach (['show_kop', 'show_ttd_ksp', 'show_ttd_wali', 'show_stamp', 'show_qr', 'show_footer', 'bold_table_header', 'bold_subject', 'footer_border'] as $key) {
+        foreach (['show_kop', 'show_ttd_ksp', 'show_ttd_wali', 'show_stamp', 'show_qr', 'show_footer', 'arabic_leader_with_degrees', 'bold_table_header', 'bold_subject', 'footer_border'] as $key) {
             if ($request->has($key)) {
                 $values[$key] = $request->boolean($key);
             }

@@ -575,6 +575,40 @@ class RaporPdfService
     }
 
     /**
+     * Buang gelar/awalan akademik dari nama agar rapor Arab menampilkan nama
+     * bersih. Contoh: "Gunawan Trianto, M.Pd." → "Gunawan Trianto".
+     */
+    private function withoutDegrees(?string $name): ?string
+    {
+        $name = trim((string) $name);
+
+        if ($name === '') {
+            return null;
+        }
+
+        $tokens = [
+            'S.Pd', 'M.Pd', 'S.Pd.I', 'M.Pd.I', 'S.Ag', 'M.Ag', 'S.Th', 'M.Th',
+            'S.E', 'M.M', 'S.Kom', 'M.Kom', 'S.H', 'M.H', 'S.Ak', 'M.Si',
+            'S.T', 'M.T', 'S.S', 'M.A', 'S.Sos', 'M.Sos', 'S.IP', 'M.IP',
+            'S.Psi', 'M.Psi', 'S.Farm', 'M.Farm', 'S.Ked', 'M.Ked',
+            'S.Kep', 'M.Kep', 'Ners', 'Bd', 'Amd', 'Ph.D', 'Drs', 'Dra',
+            'Dr', 'Prof', 'Ir', 'Hj', 'H',
+        ];
+
+        $pattern = '/(?<![\p{L}])('.implode('|', array_map(
+            static fn (string $token) => preg_quote($token, '/'),
+            $tokens
+        )).')\.?(?![\p{L}])/iu';
+
+        $name = preg_replace($pattern, ' ', $name) ?? $name;
+        $name = preg_replace('/\s*,\s*(?=,|$)/u', '', $name) ?? $name;
+        $name = preg_replace('/\s*,\s*/u', ' ', $name) ?? $name;
+        $name = preg_replace('/\s+/u', ' ', $name) ?? $name;
+
+        return trim($name, " \t\n\r\0\x0B,.");
+    }
+
+    /**
      * HTML rapor satu santri (dipakai untuk PDF & pengujian konten).
      */
     public function renderHtml(
@@ -609,6 +643,15 @@ class RaporPdfService
 
         // Nama kepala sekolah berbahasa Arab khusus dokumen (pengaturan rapor).
         $documentLeaderNameAr = $ownerSchool?->document_visual_settings['leader_ar'] ?? null;
+        $withDegrees = (bool) ($layout['arabic_leader_with_degrees'] ?? false);
+        $leader = app(SchoolLeaderService::class)->forSchool($ownerSchool);
+
+        $waliNameLatin = $studyGroup->homeroomDisplayName() ?? $studyGroup->homeroomTeacher?->name;
+        $waliNameArStored = $studyGroup->homeroomDisplayNameAr() ?? $studyGroup->homeroomTeacher?->name_ar;
+        $kspNameLatin = $withDegrees
+            ? ($leader['display_name'] ?? $ownerSchool?->principal_full_name)
+            : ($leader['name'] ?? $ownerSchool?->principal_full_name);
+        $kspNameArStored = $documentLeaderNameAr ?? $ownerSchool?->principal_name_ar;
 
         return view($isBilingual ? 'nilai-kelas.rapor-cetak-bilingual' : 'nilai-kelas.rapor-cetak', [
             'santri' => $santri,
@@ -629,20 +672,20 @@ class RaporPdfService
             'ttdWaliBase64' => $this->imageDataUri($studyGroup->homeroomTeacher?->ttd_path),
             'waliName' => $studyGroup->homeroomDisplayName(),
             // Nama Arab khusus rombel menang; bila kosong, nama GTK Arab,
-            // lalu transliterasi otomatis dari nama yang tercetak.
+            // lalu transliterasi otomatis dari nama yang tercetak. Gelar
+            // dibuang kecuali pengaturan memintanya ditampilkan.
             'waliNameAr' => $this->arabicName(
-                $studyGroup->homeroomDisplayNameAr() ?? $studyGroup->homeroomTeacher?->name_ar,
-                $studyGroup->homeroomDisplayName() ?? $studyGroup->homeroomTeacher?->name
+                $withDegrees ? $waliNameArStored : $this->withoutDegrees($waliNameArStored),
+                $withDegrees ? $waliNameLatin : $this->withoutDegrees($waliNameLatin)
             ),
             // Nama Arab khusus dokumen (pengaturan rapor) menang; bila kosong,
             // nama Arab sekolah, lalu transliterasi otomatis.
             'kspNameAr' => $this->arabicName(
-                $documentLeaderNameAr ?? $ownerSchool?->principal_name_ar,
-                app(SchoolLeaderService::class)->forSchool($ownerSchool)['display_name']
-                    ?? $ownerSchool?->principal_full_name
+                $withDegrees ? $kspNameArStored : $this->withoutDegrees($kspNameArStored),
+                $withDegrees ? $kspNameLatin : $this->withoutDegrees($kspNameLatin)
             ),
             'verificationByStudent' => $verificationByStudent,
-            'principal' => app(SchoolLeaderService::class)->forSchool($ownerSchool),
+            'principal' => $leader,
             'hideTtdStamp' => ($layout['show_qr'] ?? false)
                 && in_array(config('documents.modes.rapor', 'qr'), ['qr', 'pades'], true),
         ])->render();
@@ -734,6 +777,14 @@ class RaporPdfService
 
         // Nama kepala sekolah berbahasa Arab khusus dokumen (pengaturan rapor).
         $documentLeaderNameAr = $ownerSchool?->document_visual_settings['leader_ar'] ?? null;
+        $withDegrees = (bool) ($layout['arabic_leader_with_degrees'] ?? false);
+        $leader = app(SchoolLeaderService::class)->forSchool($ownerSchool);
+        $waliNameLatin = $studyGroup->homeroomDisplayName() ?? $studyGroup->homeroomTeacher?->name;
+        $waliNameArStored = $studyGroup->homeroomDisplayNameAr() ?? $studyGroup->homeroomTeacher?->name_ar;
+        $kspNameLatin = $withDegrees
+            ? ($leader['display_name'] ?? $ownerSchool?->principal_full_name)
+            : ($leader['name'] ?? $ownerSchool?->principal_full_name);
+        $kspNameArStored = $documentLeaderNameAr ?? $ownerSchool?->principal_name_ar;
 
         $html = view($isBilingual ? 'nilai-kelas.rapor-cetak-bilingual' : 'nilai-kelas.rapor-cetak', [
             'santri' => $santri,
@@ -753,20 +804,20 @@ class RaporPdfService
             'ttdWaliBase64' => $this->imageDataUri($studyGroup->homeroomTeacher?->ttd_path),
             'waliName' => $studyGroup->homeroomDisplayName(),
             // Nama Arab khusus rombel menang; bila kosong, nama GTK Arab,
-            // lalu transliterasi otomatis dari nama yang tercetak.
+            // lalu transliterasi otomatis dari nama yang tercetak. Gelar
+            // dibuang kecuali pengaturan memintanya ditampilkan.
             'waliNameAr' => $this->arabicName(
-                $studyGroup->homeroomDisplayNameAr() ?? $studyGroup->homeroomTeacher?->name_ar,
-                $studyGroup->homeroomDisplayName() ?? $studyGroup->homeroomTeacher?->name
+                $withDegrees ? $waliNameArStored : $this->withoutDegrees($waliNameArStored),
+                $withDegrees ? $waliNameLatin : $this->withoutDegrees($waliNameLatin)
             ),
             // Nama Arab khusus dokumen (pengaturan rapor) menang; bila kosong,
             // nama Arab sekolah, lalu transliterasi otomatis.
             'kspNameAr' => $this->arabicName(
-                $documentLeaderNameAr ?? $ownerSchool?->principal_name_ar,
-                app(SchoolLeaderService::class)->forSchool($ownerSchool)['display_name']
-                    ?? $ownerSchool?->principal_full_name
+                $withDegrees ? $kspNameArStored : $this->withoutDegrees($kspNameArStored),
+                $withDegrees ? $kspNameLatin : $this->withoutDegrees($kspNameLatin)
             ),
             'verificationByStudent' => $verificationByStudent,
-            'principal' => app(SchoolLeaderService::class)->forSchool($ownerSchool),
+            'principal' => $leader,
             'hideTtdStamp' => ($layout['show_qr'] ?? false)
                 && in_array(config('documents.modes.rapor', 'qr'), ['qr', 'pades'], true),
         ])->render();

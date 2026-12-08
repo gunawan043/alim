@@ -893,6 +893,17 @@
                                             Bila dipilih, rapor memakai <strong>Noto Naskh Arabic</strong> sebagai pengganti.
                                         </div>
                                     </div>
+                                    <div class="col-md-6 d-flex align-items-start">
+                                        <div class="form-check mt-4">
+                                            <input type="hidden" name="arabic_leader_with_degrees" value="0">
+                                            <input class="form-check-input" type="checkbox" name="arabic_leader_with_degrees" value="1"
+                                                   id="arabicLeaderWithDegrees" @checked(old('arabic_leader_with_degrees', $layout['arabic_leader_with_degrees'] ?? false))>
+                                            <label class="form-check-label small" for="arabicLeaderWithDegrees">
+                                                Tampilkan gelar pada nama wali kelas &amp; kepala sekolah di rapor Arab
+                                            </label>
+                                            <div class="form-text">Default: tanpa gelar.</div>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <h6 class="mb-2 small fw-semibold"><i class="ri-font-size-2 me-1"></i>Ukuran Font (pt)</h6>
@@ -1494,7 +1505,7 @@
             'title_margin_top', 'title_margin_bottom', 'ident_line_height', 'ident_row_padding',
             'ident_name_width', 'ident_to_table_gap', 'table_to_attendance_gap',
             'attendance_to_bottom_gap', 'date_line_gap', 'date_to_title_gap',
-            'show_footer', 'footer_border', 'footer_padding',
+            'show_footer', 'arabic_leader_with_degrees', 'footer_border', 'footer_padding',
             'footer_left', 'footer_center', 'bold_table_header', 'bold_subject',
             'show_kop', 'show_ttd_ksp', 'show_ttd_wali', 'show_stamp', 'show_qr',
             'kop_height', 'ttd_ksp_width', 'ttd_ksp_height',
