@@ -413,7 +413,11 @@ class RaporPdfService
             $mapelRows[] = [
                 'no' => $idx + 1,
                 'mapel' => $subject->name,
-                'mapel_ar' => app(ArabicNameResolver::class)->subjectName($subject),
+                // Rapor Arab: nama mapel tanpa harakat agar tidak memecah
+                // penyambungan huruf saat di-shape oleh Dompdf.
+                'mapel_ar' => ArabicText::stripHarakat(
+                    app(ArabicNameResolver::class)->subjectName($subject)
+                ),
                 'kkm' => AcademicNilai::kkmLabel($book),
                 'bobot' => $this->formatBobot($bobot),
                 'nilai' => $nilai !== null ? number_format($nilai, 1) : '',

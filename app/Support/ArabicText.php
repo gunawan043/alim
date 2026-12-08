@@ -96,6 +96,20 @@ final class ArabicText
         0x0627 => [0xFEFB, 0xFEFC],
     ];
 
+    /**
+     * Buang harakat/tanda baca Arab (tanwin, fathah, kasrah, dhammah, shadda,
+     * sukun, tanda kecil Qurani). Dipakai untuk nama mapel rapor agar teks
+     * tetap bersih dan tidak memecah penyambungan huruf.
+     */
+    public static function stripHarakat(?string $text): string
+    {
+        return preg_replace(
+            '/[\x{064B}-\x{065F}\x{0670}\x{06D6}-\x{06ED}]/u',
+            '',
+            (string) $text
+        ) ?? (string) $text;
+    }
+
     public static function hasArabic(?string $text): bool
     {
         if ($text === null || $text === '') {

@@ -458,6 +458,14 @@ class RaporPengaturanArabTest extends TestCase
         $this->assertStringNotContainsString('PAH-KSP-FORM', $sembunyi);
     }
 
+    public function test_nama_mapel_arab_dibersihkan_dari_harakat(): void
+    {
+        $this->assertSame(
+            'اللغة العربية',
+            ArabicText::stripHarakat('اللُّغَةُ الْعَرَبِيَّةُ')
+        );
+    }
+
     public function test_nama_arab_wali_kelas_tersimpan_di_rombel(): void
     {
         $request = Request::create(
