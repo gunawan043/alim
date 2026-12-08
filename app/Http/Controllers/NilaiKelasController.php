@@ -40,6 +40,7 @@ use App\Services\NilaiPublishNotificationService;
 use App\Services\NotificationUniversalService;
 use App\Services\Pdf\DocumentPdfService;
 use App\Services\RaporSubjectOrderService;
+use App\Services\SchoolUnitService;
 use App\Services\SubjectKktpService;
 use App\Services\SumatifHarianService;
 use App\Services\SumatifKomponenService;
@@ -3185,13 +3186,27 @@ class NilaiKelasController extends Controller
             return;
         }
 
+        // Rapor membaca identitas dari sekolah induk (owner). Simpan override
+        // di sekolah yang sama agar nilainya benar-benar dipakai saat cetak.
+        $school = app(SchoolUnitService::class)->dataOwnerSchool($school->id) ?? $school;
+
         $visual = is_array($school->document_visual_settings) ? $school->document_visual_settings : [];
-        $leaderName = trim((string) $request->input('document_leader_name', ''));
-        $leaderNupy = trim((string) $request->input('document_leader_nupy', ''));
-        $auto = app(SchoolLeaderService::class)->autoForSchool($school);
-        $visual['leader'] = ($leaderName === $auto['display_name'] && $leaderNupy === $auto['nupy'])
-            ? ['name' => '', 'nupy' => '']
-            : ['name' => $leaderName, 'nupy' => $leaderNupy];
+        $oldLeader = is_array($visual['leader'] ?? null) ? $visual['leader'] : [];
+
+        // Jangan hapus override hanya karena form lain (mis. Simpan Tata Letak)
+        // tidak mengirim field nama/NUPY kepala sekolah.
+        if ($request->has('document_leader_name') || $request->has('document_leader_nupy')) {
+            $leaderName = $request->has('document_leader_name')
+                ? trim((string) $request->input('document_leader_name', ''))
+                : trim((string) ($oldLeader['name'] ?? ''));
+            $leaderNupy = $request->has('document_leader_nupy')
+                ? trim((string) $request->input('document_leader_nupy', ''))
+                : trim((string) ($oldLeader['nupy'] ?? ''));
+            $auto = app(SchoolLeaderService::class)->autoForSchool($school);
+            $visual['leader'] = ($leaderName === $auto['display_name'] && $leaderNupy === $auto['nupy'])
+                ? ['name' => '', 'nupy' => '']
+                : ['name' => $leaderName, 'nupy' => $leaderNupy];
+        }
 
         // Nama kepala sekolah berbahasa Arab untuk rapor Arab. Disimpan di
         // pengaturan visual dokumen sekolah ini, tidak menyentuh data GTK.

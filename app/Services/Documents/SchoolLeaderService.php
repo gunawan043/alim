@@ -28,12 +28,18 @@ class SchoolLeaderService
 
         $visual = is_array($school->document_visual_settings) ? $school->document_visual_settings : [];
         $override = is_array($visual['leader'] ?? null) ? $visual['leader'] : [];
+        $overrideName = trim((string) ($override['name'] ?? ''));
+        $overrideNupy = trim((string) ($override['nupy'] ?? ''));
 
-        if (trim((string) ($override['name'] ?? '')) !== '') {
+        // Nama dan NUPY bisa dioverride terpisah. Jangan abaikan NUPY khusus
+        // dokumen hanya karena nama kepala sekolah dibiarkan otomatis.
+        if ($overrideName !== '' || $overrideNupy !== '') {
+            $auto = $this->autoForSchool($school);
+
             return [
-                'name' => trim((string) $override['name']),
-                'display_name' => trim((string) $override['name']),
-                'nupy' => trim((string) ($override['nupy'] ?? '')) ?: $this->autoForSchool($school)['nupy'],
+                'name' => $overrideName !== '' ? $overrideName : $auto['name'],
+                'display_name' => $overrideName !== '' ? $overrideName : $auto['display_name'],
+                'nupy' => $overrideNupy !== '' ? $overrideNupy : $auto['nupy'],
                 'is_override' => true,
             ];
         }

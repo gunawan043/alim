@@ -179,9 +179,9 @@ class RaporDistributionSetting extends Model
             'date_line_gap' => -2.0,
             'date_to_title_gap' => 1.0,
             'student_name_case' => StudentNameFormatter::AS_IS,
-            // Font naskah Arab untuk rapor berbahasa Arab. Null = otomatis
-            // (Amiri). Pilihan lain lihat self::arabicFontOptions().
-            'arabic_font' => null,
+            // Font naskah Arab untuk rapor berbahasa Arab. Bawaan: Times New
+            // Roman; pilihan lain lihat self::arabicFontOptions().
+            'arabic_font' => 'times-new-roman',
             'footer_border' => false,
             'footer_padding' => 2.0,
             'footer_left' => null,
@@ -217,11 +217,11 @@ class RaporDistributionSetting extends Model
     public static function arabicFontOptions(): array
     {
         return [
-            'amiri' => 'Amiri (bawaan)',
+            'times-new-roman' => 'Times New Roman (bawaan)',
+            'amiri' => 'Amiri',
             'noto-naskh' => 'Noto Naskh Arabic',
             'lateef' => 'Lateef',
             'arial' => 'Arial',
-            'times-new-roman' => 'Times New Roman',
         ];
     }
 
@@ -354,7 +354,7 @@ class RaporDistributionSetting extends Model
             // Format nama santri. Disimpan di dasar (bukan per varian) agar
             // nama tampil sama di semua jenis & bahasa rapor sekolah ini.
             'student_name_case' => StudentNameFormatter::normalize($this->student_name_case),
-            'arabic_font' => self::normalizeArabicFont($this->arabic_font),
+            'arabic_font' => self::normalizeArabicFont($this->arabic_font) ?? 'times-new-roman',
             'footer_border' => (bool) ($this->footer_border ?? $defaults['footer_border']),
             'footer_padding' => (float) ($this->footer_padding ?? $defaults['footer_padding']),
             'footer_left' => $this->footer_left,

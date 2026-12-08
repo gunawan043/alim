@@ -1207,10 +1207,13 @@
                         </div>
 
                         @php
-                            $leaderOverride = is_array($studyGroup->school?->document_visual_settings['leader'] ?? null)
-                                ? $studyGroup->school->document_visual_settings['leader']
+                            // Rapor mencetak identitas sekolah induk (owner).
+                            $ownerSchool = app(\App\Services\SchoolUnitService::class)
+                                ->dataOwnerSchool($studyGroup->school_id) ?? $studyGroup->school;
+                            $leaderOverride = is_array($ownerSchool?->document_visual_settings['leader'] ?? null)
+                                ? $ownerSchool->document_visual_settings['leader']
                                 : [];
-                            $autoLeader = app(\App\Services\Documents\SchoolLeaderService::class)->forSchool($studyGroup->school);
+                            $autoLeader = app(\App\Services\Documents\SchoolLeaderService::class)->forSchool($ownerSchool);
                         @endphp
                         <div class="row g-2 mb-2">
                             <div class="col-md-7">
@@ -1231,7 +1234,7 @@
                             <div class="col-md-7">
                                 <label class="form-label small mb-1">Nama kepala sekolah — Arab (khusus rapor Arab)</label>
                                 <input type="text" name="document_leader_name_ar" class="form-control form-control-sm text-end" dir="rtl"
-                                       value="{{ old('document_leader_name_ar', $studyGroup->school?->document_visual_settings['leader_ar'] ?? '') }}"
+                                       value="{{ old('document_leader_name_ar', $ownerSchool?->document_visual_settings['leader_ar'] ?? '') }}"
                                        placeholder="Kosongkan untuk otomatis">
                                 <div class="form-text">Dipakai pada rapor berbahasa Arab. Kosong = transliterasi otomatis dari nama di atas.</div>
                             </div>

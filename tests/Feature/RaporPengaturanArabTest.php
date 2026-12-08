@@ -12,6 +12,7 @@ use App\Models\StudyGroup;
 use App\Models\User;
 use App\Services\Arsip\RaporPdfService;
 use App\Services\Ljk\LjkPdfFonts;
+use App\Support\ArabicText;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -121,6 +122,23 @@ class RaporPengaturanArabTest extends TestCase
             ->raporLayoutSettings($request, $this->user->id, $this->group->id);
     }
 
+    private function postMedia(array $payload)
+    {
+        $request = Request::create(
+            route('user.schools.nilai-kelas.rapor.media', [
+                'userId' => $this->user->id,
+                'studyGroupId' => $this->group->id,
+            ]),
+            'POST',
+            $payload
+        );
+        $request->setUserResolver(fn () => $this->user);
+        $request->attributes->set('schoolContextId', $this->school->id);
+
+        return app(NilaiKelasController::class)
+            ->raporMediaSettings($request, $this->user->id, $this->group->id);
+    }
+
     public function test_pilihan_font_arab_tersimpan_dan_berlaku_semua_varian(): void
     {
         $this->postLayout($this->layoutPayload(['arabic_font' => 'noto-naskh']));
@@ -140,7 +158,7 @@ class RaporPengaturanArabTest extends TestCase
         $this->assertNull(RaporDistributionSetting::normalizeArabicFont('ngawur'));
         $this->assertNull(RaporDistributionSetting::normalizeArabicFont(''));
         $this->assertSame('amiri', RaporDistributionSetting::normalizeArabicFont('AMIRI'));
-        $this->assertNull(RaporDistributionSetting::defaultLayout()['arabic_font']);
+        $this->assertSame('times-new-roman', RaporDistributionSetting::defaultLayout()['arabic_font']);
     }
 
     public function test_font_arab_dipaksa_sesuai_pengaturan(): void
@@ -303,6 +321,87 @@ class RaporPengaturanArabTest extends TestCase
         $this->assertStringContainsString('margin-top: 8mm', $html);
         $this->assertStringContainsString('margin-top: 0.5mm', $html);
         $this->assertStringContainsString('padding-bottom: 2mm', $html);
+    }
+
+    public function test_identitas_kepala_sekolah_tersimpan_dan_tidak_terhapus_saat_simpan_tata_letak(): void
+    {
+        $mediaPayload = $this->layoutPayload([
+            'apply_scope' => 'all',
+            'show_kop' => 1,
+            'show_ttd_ksp' => 0,
+            'show_ttd_wali' => 0,
+            'show_stamp' => 0,
+            'show_qr' => 0,
+            'kop_height' => 25,
+            'ttd_ksp_width' => 30,
+            'ttd_ksp_height' => 15,
+            'ttd_ksp_margin' => 2,
+            'ttd_wali_width' => 30,
+            'ttd_wali_height' => 15,
+            'ttd_wali_margin' => 2,
+            'stamp_width' => 30,
+            'stamp_height' => 30,
+            'stamp_margin' => 2,
+            'document_leader_name' => 'Drs. H. Kepala Khusus, M.Pd',
+            'document_leader_nupy' => '999888',
+            'document_leader_name_ar' => 'مدير مخصص',
+        ]);
+
+        $this->postMedia($mediaPayload);
+
+        $visual = $this->school->fresh()->document_visual_settings;
+        $this->assertSame('Drs. H. Kepala Khusus, M.Pd', $visual['leader']['name'] ?? null);
+        $this->assertSame('999888', $visual['leader']['nupy'] ?? null);
+        $this->assertSame('مدير مخصص', $visual['leader_ar'] ?? null);
+
+        // Simpan tata letak tidak mengirim field identitas kepala sekolah.
+        // Nilai yang sudah disimpan tidak boleh ikut terhapus.
+        $this->postLayout($this->layoutPayload());
+
+        $visual = $this->school->fresh()->document_visual_settings;
+        $this->assertSame('Drs. H. Kepala Khusus, M.Pd', $visual['leader']['name'] ?? null);
+        $this->assertSame('999888', $visual['leader']['nupy'] ?? null);
+        $this->assertSame('مدير مخصص', $visual['leader_ar'] ?? null);
+    }
+
+    public function test_identitas_kepala_sekolah_muncul_di_pdf_arab(): void
+    {
+        $student = Student::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $this->school->id,
+            'name' => 'Santri KSP',
+            'nis' => 'AR-04',
+            'nisn' => '1234500004',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        $this->postMedia($this->layoutPayload([
+            'apply_scope' => 'all',
+            'show_kop' => 1, 'show_ttd_ksp' => 0, 'show_ttd_wali' => 0,
+            'show_stamp' => 0, 'show_qr' => 0,
+            'kop_height' => 25,
+            'ttd_ksp_width' => 30, 'ttd_ksp_height' => 15, 'ttd_ksp_margin' => 2,
+            'ttd_wali_width' => 30, 'ttd_wali_height' => 15, 'ttd_wali_margin' => 2,
+            'stamp_width' => 30, 'stamp_height' => 30, 'stamp_margin' => 2,
+            'document_leader_name' => 'Drs. H. Kepala Khusus, M.Pd',
+            'document_leader_nupy' => '999888',
+            'document_leader_name_ar' => 'مدير مخصص',
+        ]));
+
+        $html = app(RaporPdfService::class)->renderHtml(
+            $this->school->id, $this->group, $this->ay,
+            (string) $this->ay->id, 'ganjil', 'sas', $student, 'ar',
+        );
+
+        $this->assertStringContainsString(
+            ArabicText::toHtml('مدير مخصص', false),
+            $html
+        );
+        $this->assertStringContainsString(
+            ArabicText::digits('999888'),
+            $html
+        );
     }
 
     public function test_nama_arab_wali_kelas_tersimpan_di_rombel(): void
