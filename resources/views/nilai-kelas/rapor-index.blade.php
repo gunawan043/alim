@@ -1102,6 +1102,13 @@
                                     </div>
                                     <div class="col-6 col-md-2 d-flex align-items-end">
                                         <div class="form-check mb-2">
+                                            <input class="form-check-input" type="checkbox" name="show_footer" value="1"
+                                                   id="showFooter" @checked(old('show_footer', $layout['show_footer'] ?? true))>
+                                            <label class="form-check-label small" for="showFooter">Tampilkan footer</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 col-md-2 d-flex align-items-end">
+                                        <div class="form-check mb-2">
                                             <input class="form-check-input" type="checkbox" name="footer_border" value="1"
                                                    id="footerBorder" @checked(old('footer_border', $layout['footer_border'] ?? false))>
                                             <label class="form-check-label small" for="footerBorder">Garis atas footer</label>
@@ -1483,7 +1490,7 @@
             'title_margin_top', 'title_margin_bottom', 'ident_line_height', 'ident_row_padding',
             'ident_name_width', 'ident_to_table_gap', 'table_to_attendance_gap',
             'attendance_to_bottom_gap', 'date_line_gap', 'date_to_title_gap',
-            'footer_border', 'footer_padding',
+            'show_footer', 'footer_border', 'footer_padding',
             'footer_left', 'footer_center', 'bold_table_header', 'bold_subject',
             'show_kop', 'show_ttd_ksp', 'show_ttd_wali', 'show_stamp', 'show_qr',
             'kop_height', 'ttd_ksp_width', 'ttd_ksp_height',

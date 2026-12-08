@@ -66,6 +66,7 @@ class RaporDistributionSetting extends Model
         'date_to_title_gap',
         'student_name_case',
         'arabic_font',
+        'show_footer',
         'footer_border',
         'footer_padding',
         'footer_left',
@@ -121,6 +122,7 @@ class RaporDistributionSetting extends Model
         'attendance_to_bottom_gap' => 'float',
         'date_line_gap' => 'float',
         'date_to_title_gap' => 'float',
+        'show_footer' => 'boolean',
         'footer_border' => 'boolean',
         'footer_padding' => 'float',
         'show_kop' => 'boolean',
@@ -182,6 +184,7 @@ class RaporDistributionSetting extends Model
             // Font naskah Arab untuk rapor berbahasa Arab. Bawaan: Times New
             // Roman; pilihan lain lihat self::arabicFontOptions().
             'arabic_font' => 'times-new-roman',
+            'show_footer' => true,
             'footer_border' => false,
             'footer_padding' => 2.0,
             'footer_left' => null,
@@ -355,6 +358,7 @@ class RaporDistributionSetting extends Model
             // nama tampil sama di semua jenis & bahasa rapor sekolah ini.
             'student_name_case' => StudentNameFormatter::normalize($this->student_name_case),
             'arabic_font' => self::normalizeArabicFont($this->arabic_font) ?? 'times-new-roman',
+            'show_footer' => (bool) ($this->show_footer ?? $defaults['show_footer']),
             'footer_border' => (bool) ($this->footer_border ?? $defaults['footer_border']),
             'footer_padding' => (float) ($this->footer_padding ?? $defaults['footer_padding']),
             'footer_left' => $this->footer_left,

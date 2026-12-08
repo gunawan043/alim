@@ -985,13 +985,15 @@
             right: 0;
             border-top: {{ ($layout['footer_border'] ?? false) ? '1px solid #000' : 'none' }};
             padding: {{ $layout['footer_padding'] ?? 2 }}mm {{ $layout['margin_right'] }}mm {{ $layout['footer_padding'] ?? 2 }}mm {{ $layout['margin_left'] }}mm;
-            display: table;
+            font-size: {{ $layout['footer_font_size'] }}pt;
+        }
+        .footer-bar table {
             width: 100%;
+            border-collapse: collapse;
         }
         .footer-bar td {
             border: none;
             font-size: {{ $layout['footer_font_size'] }}pt;
-            display: table-cell;
         }
         .footer-bar td.left { text-align: left; width: 30%; }
         .footer-bar td.center { text-align: center; width: 40%; }
@@ -1424,6 +1426,7 @@
 @endforeach
 
 {{-- Footer bar (di luar page agar muncul di semua halaman) --}}
+@if($layout['show_footer'] ?? true)
 <div class="footer-bar">
     <table style="width:100%; border-collapse:collapse;">
     <tr>
@@ -1439,6 +1442,7 @@
     </tr>
     </table>
 </div>
+@endif
 
 </body>
 </html>

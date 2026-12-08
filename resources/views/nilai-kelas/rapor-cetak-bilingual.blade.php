@@ -1062,6 +1062,7 @@
     </div>
 @endforeach
 
+@if($layout['show_footer'] ?? true)
 <div class="footer-bar">
     <table>
         <tr>
@@ -1071,6 +1072,7 @@
         </tr>
     </table>
 </div>
+@endif
 
 </body>
 </html>

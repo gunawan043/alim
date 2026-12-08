@@ -429,6 +429,35 @@ class RaporPengaturanArabTest extends TestCase
         $this->assertStringContainsString('height: 31mm', $html);
     }
 
+    public function test_footer_rapor_bisa_ditampilkan_atau_disembunyikan(): void
+    {
+        $student = Student::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $this->school->id,
+            'name' => 'Santri Footer',
+            'nis' => 'AR-06',
+            'nisn' => '1234500006',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        $base = RaporDistributionSetting::defaultLayout();
+
+        $tampil = app(RaporPdfService::class)->renderHtml(
+            $this->school->id, $this->group, $this->ay,
+            (string) $this->ay->id, 'ganjil', 'sas', $student, 'id',
+            array_merge($base, ['show_footer' => true, 'paper_size' => 'a4']),
+        );
+        $this->assertStringContainsString('PAH-KSP-FORM', $tampil);
+
+        $sembunyi = app(RaporPdfService::class)->renderHtml(
+            $this->school->id, $this->group, $this->ay,
+            (string) $this->ay->id, 'ganjil', 'sas', $student, 'id',
+            array_merge($base, ['show_footer' => false, 'paper_size' => 'a4']),
+        );
+        $this->assertStringNotContainsString('PAH-KSP-FORM', $sembunyi);
+    }
+
     public function test_nama_arab_wali_kelas_tersimpan_di_rombel(): void
     {
         $request = Request::create(
