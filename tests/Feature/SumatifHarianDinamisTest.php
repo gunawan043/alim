@@ -916,6 +916,54 @@ class SumatifHarianDinamisTest extends TestCase
             ->assertSee('murniModal');
     }
 
+    public function test_nilai_murni_mengisi_otomatis_sts_sas_dan_tetap_bisa_dikoreksi(): void
+    {
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+        $url = "/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts";
+
+        // Hanya Nilai Murni yang dikirim → kolom STS/SAS ikut terisi.
+        $this->post($url, [
+            'tab' => 'mapel',
+            'admin_book_id' => $this->book->id,
+            'nilai' => [
+                $sid => [
+                    'sh' => ['s1' => 80],
+                    'sts_murni' => 85,
+                    'sas_murni' => 88,
+                ],
+            ],
+        ])->assertRedirect();
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+
+        $this->assertSame(85.0, (float) $row->sts, 'STS otomatis mengikuti Nilai Murni STS.');
+        $this->assertSame(88.0, (float) $row->sas, 'SAS otomatis mengikuti Nilai Murni SAS.');
+        // NR Final = RS 80×50% + STS 85×25% + SAS 88×25% = 83,25.
+        $this->assertSame(83.25, (float) $row->nr_final, 'Rumus memakai STS/SAS hasil auto-isi.');
+
+        // Koreksi manual STS/SAS tidak ditimpa walau Nilai Murni tetap ada.
+        $this->post($url, [
+            'tab' => 'mapel',
+            'admin_book_id' => $this->book->id,
+            'nilai' => [
+                $sid => [
+                    'sh' => ['s1' => 80],
+                    'sts_murni' => 85,
+                    'sts' => 70,
+                    'sas_murni' => 88,
+                    'sas' => 75,
+                ],
+            ],
+        ])->assertRedirect();
+
+        $row->refresh();
+        $this->assertSame(70.0, (float) $row->sts, 'Koreksi manual STS harus dipertahankan.');
+        $this->assertSame(75.0, (float) $row->sas, 'Koreksi manual SAS harus dipertahankan.');
+    }
+
     public function test_mapel_s6_otomatis_dari_formatif_dan_nilai_turunan_terupdate(): void
     {
         $this->actingAs($this->teacher);
@@ -1733,6 +1781,65 @@ class SumatifHarianDinamisTest extends TestCase
         $this->assertFalse((bool) $row->nr_final_manual);
         // RS = 85; NR Final = 85×50% + 80×25% + 90×25% = 85
         $this->assertSame(85.0, (float) $row->nr_final);
+    }
+
+    public function test_nr_final_manual_tidak_ditimpa_rumus_saat_bobot_berubah_dan_autosave(): void
+    {
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+        $autosave = "/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave";
+
+        $payload = [
+            'type' => 'sumatif',
+            'sumatif' => [
+                $sid => [
+                    'sh' => ['s1' => 80, 's2' => 90],
+                    'sts_murni' => 80,
+                    'sts' => 80,
+                    'sas_murni' => 90,
+                    'sas' => 90,
+                    'nr_final' => 77,
+                ],
+            ],
+        ];
+
+        $this->postJson($autosave, $payload)->assertOk()->assertJson(['saved' => true]);
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+
+        $this->assertSame(77.0, (float) $row->nr_final);
+        $this->assertTrue((bool) $row->nr_final_manual);
+
+        // Perubahan bobot menghitung ulang seluruh buku — manual harus menang.
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3/bobot", [
+            'nr_final_weight_rs' => 30,
+            'nr_final_weight_sts' => 40,
+            'nr_final_weight_sas' => 30,
+        ])->assertOk();
+
+        $row->refresh();
+        $this->assertSame(77.0, (float) $row->nr_final, 'Rumus tidak boleh menimpa NR Final manual.');
+        $this->assertTrue((bool) $row->nr_final_manual);
+
+        // Autosave lanjutan tanpa field nr_final tetap mempertahankan isian manual.
+        $withoutNrFinal = $payload;
+        unset($withoutNrFinal['sumatif'][$sid]['nr_final']);
+        $this->postJson($autosave, $withoutNrFinal)->assertOk();
+
+        $row->refresh();
+        $this->assertSame(77.0, (float) $row->nr_final);
+        $this->assertTrue((bool) $row->nr_final_manual);
+
+        // Mengosongkan isian mengembalikan NR Final ke rumus dengan bobot baru.
+        $reset = $payload;
+        $reset['sumatif'][$sid]['nr_final'] = '';
+        $this->postJson($autosave, $reset)->assertOk();
+
+        $row->refresh();
+        $this->assertFalse((bool) $row->nr_final_manual);
+        $this->assertSame(84.5, (float) $row->nr_final, 'RS 85×30% + STS 80×40% + SAS 90×30% = 84,5.');
     }
 
     public function test_nr_final_manual_dari_buku_nilai_dan_formatif_penghargaan(): void

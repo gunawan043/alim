@@ -848,7 +848,7 @@
                         <div class="card-footer border-top-dashed px-4 py-3">
                             <small class="text-muted" style="font-size:12px;">
                                 <i class="ri-information-line me-1"></i>
-                                Leger bersifat <strong>baca-saja</strong> — nilai diambil otomatis dari <strong>tab Mapel</strong>. Input nilai (termasuk Nilai Murni STS/SAS) dilakukan di tab Mapel. Nilai Murni wajib diisi sebelum kolom STS/SAS. <strong>NR Final</strong> dapat dikoreksi manual di tab Mapel; kosongkan isiannya untuk kembali ke rumus otomatis.
+                                Leger bersifat <strong>baca-saja</strong> — nilai diambil otomatis dari <strong>tab Mapel</strong>. Input nilai (termasuk Nilai Murni STS/SAS) dilakukan di tab Mapel. Nilai Murni wajib diisi sebelum kolom STS/SAS; kolom STS/SAS otomatis terisi dari Nilai Murni dan tetap dapat dikoreksi. <strong>NR Final</strong> dapat dikoreksi manual di tab Mapel; kosongkan isiannya untuk kembali ke rumus otomatis.
                                 @if(collect(($legerSubjectMap ?? $subjectMap))->contains(fn ($s) => app(\App\Services\TahfidzRaporService::class)->isTahfidzSubject($s)))
                                     <br><i class="ri-book-open-line me-1"></i>
                                     Mapel tahfidz menampilkan <strong>NR Final</strong> dari buku nilai halaqah; rincian NPT · Ziyadah · Rabt · Tikrar · STS · SAS ada di tab Mapel.
@@ -2143,11 +2143,54 @@ document.addEventListener('DOMContentLoaded', function () {
             inp.blur();
         });
 
+        // Nilai Murni STS/SAS menjadi isian awal kolom STS/SAS. Kolom nilai
+        // tetap dapat dikoreksi; begitu guru mengetik manual, keterikatan
+        // auto-isi dilepas agar perubahan Nilai Murni berikutnya tidak
+        // menimpa koreksi tersebut.
+        function autoFillFromMurni(src) {
+            if (!src || !src.getAttribute) return;
+            var key = src.getAttribute('data-key');
+            if (key !== 'sts-murni' && key !== 'sas-murni') return;
+
+            var row = src.closest('tr');
+            if (!row) return;
+
+            var target = row.querySelector('input[data-requires="' + key + '"]');
+            if (!target || target.disabled) return;
+
+            var murni = String(src.value).trim();
+            var current = String(target.value).trim();
+            var autoFilled = target.getAttribute('data-autofilled') === '1';
+
+            if (murni === '') {
+                if (autoFilled) {
+                    target.value = '';
+                    target.removeAttribute('data-autofilled');
+                }
+                return;
+            }
+
+            if (current === '' || autoFilled) {
+                target.value = src.value;
+                target.setAttribute('data-autofilled', '1');
+            }
+        }
+
+        table.querySelectorAll('input[data-key="sts-murni"], input[data-key="sas-murni"]').forEach(autoFillFromMurni);
         table.querySelectorAll('input.js-gated').forEach(refreshGate);
         table.addEventListener('input', function (e) {
-            var key = e.target.getAttribute && e.target.getAttribute('data-key');
+            var target = e.target;
+            if (!target.getAttribute) return;
+
+            var key = target.getAttribute('data-key');
             if (key) {
+                autoFillFromMurni(target);
                 table.querySelectorAll('input[data-requires="' + key + '"]').forEach(refreshGate);
+            }
+
+            // Guru mengubah kolom STS/SAS secara manual → hentikan auto-isi.
+            if (target.classList && target.classList.contains('js-gated')) {
+                target.removeAttribute('data-autofilled');
             }
         });
 

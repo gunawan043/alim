@@ -317,6 +317,17 @@ class SumatifHarianService
             $row->raport_sts = $this->numericOrNull($input['raport_sts']);
         }
 
+        // Nilai Murni STS/SAS menjadi isian awal kolom STS/SAS bila kolom
+        // nilainya belum terisi. Guru tetap bisa mengoreksi angka STS/SAS;
+        // nilai yang sudah ada tidak ditimpa. Bila mapel memakai komponen,
+        // nilai akhir dihitung dari komponen sehingga tidak diisi dari murni.
+        if ($stsColumns === [] && $row->sts === null && $row->sts_murni !== null) {
+            $row->sts = $row->sts_murni;
+        }
+        if ($sasColumns === [] && $row->sas === null && $row->sas_murni !== null) {
+            $row->sas = $row->sas_murni;
+        }
+
         // RSA manual: nilai yang diketik guru dipakai apa adanya dan tidak
         // ditimpa rumus. Isian kosong = kembali ke perhitungan otomatis.
         if (array_key_exists('rsa', $input)) {

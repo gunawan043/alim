@@ -407,7 +407,7 @@
                     <ol class="mb-0 ps-3">
                         <li class="mb-2">Isi nilai <strong>Sumatif Harian</strong> (kolom dapat ditambah melalui tombol <strong>Kelola Kolom</strong>), <strong>STS</strong>, dan <strong>SAS</strong> untuk setiap siswa (0–100).</li>
                         <li class="mb-2"><strong>RS</strong> = rata-rata semua kolom Sumatif Harian yang terisi; <strong>RSA</strong> dan <strong>NR Murni</strong> dihitung otomatis.</li>
-                        <li class="mb-2"><strong>Nilai Murni STS/SAS</strong> = nilai <em>hasil ujian</em> (tanpa ditambah elemen penilaian lain). Kolom <strong>STS</strong> &amp; <strong>SAS</strong> terkunci sampai Nilai Murni terisi.</li>
+                        <li class="mb-2"><strong>Nilai Murni STS/SAS</strong> = nilai <em>hasil ujian</em> (tanpa ditambah elemen penilaian lain). Kolom <strong>STS</strong> &amp; <strong>SAS</strong> terkunci sampai Nilai Murni terisi; setelah terisi, kolom STS/SAS otomatis mengikuti Nilai Murni dan tetap dapat dikoreksi.</li>
                         <li class="mb-2"><strong>NR Final</strong> = RS×bobot RS + STS×bobot STS + SAS×bobot SAS (aturan sama dengan Leger & Rapor). Isian manual akan dipakai sebagai nilai akhir; kosongkan untuk kembali otomatis.</li>
                         <li>Klik <strong>Simpan Nilai</strong> atau biarkan tersimpan otomatis (autosave) saat berpindah sel.</li>
                     </ol>
@@ -1112,8 +1112,12 @@ function applyMurniGate() {
                 target.classList.toggle('bg-light', locked);
 
                 // Bantu isi otomatis dengan nilai murni (tetap bisa disesuaikan).
-                if (!locked && target.value === '' && murni.value !== '') {
+                // Selama belum dikoreksi manual, perubahan Nilai Murni ikut
+                // memperbarui kolom STS/SAS.
+                var autoFilled = target.dataset.autofilled === '1';
+                if (!locked && murni.value !== '' && (target.value === '' || autoFilled)) {
                     target.value = murni.value;
+                    target.dataset.autofilled = '1';
                 }
             }
 
@@ -1127,8 +1131,17 @@ function applyMurniGate() {
 }
 
 document.addEventListener('input', function (e) {
-    if (e.target.classList && (e.target.classList.contains('murni-sts') || e.target.classList.contains('murni-sas'))) {
+    if (!e.target.classList) return;
+
+    if (e.target.classList.contains('murni-sts') || e.target.classList.contains('murni-sas')) {
         applyMurniGate();
+        return;
+    }
+
+    // Guru mengoreksi kolom STS/SAS secara manual → hentikan auto-isi agar
+    // perubahan Nilai Murni berikutnya tidak menimpa koreksi tersebut.
+    if (e.target.classList.contains('input-sts') || e.target.classList.contains('input-sas')) {
+        delete e.target.dataset.autofilled;
     }
 });
 
