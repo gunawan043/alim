@@ -200,7 +200,8 @@
         }
 
         body.ar .kop-surat {
-            height: 18mm !important;
+            /* Ikuti pengaturan Tinggi Kop (mm) — jangan dikunci 18mm. */
+            height: {{ $layout['kop_height'] ?? 25 }}mm !important;
         }
 
         body.ar .judul {

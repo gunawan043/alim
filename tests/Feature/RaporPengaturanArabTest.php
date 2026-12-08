@@ -404,6 +404,31 @@ class RaporPengaturanArabTest extends TestCase
         );
     }
 
+    public function test_tinggi_kop_arab_mengikuti_pengaturan(): void
+    {
+        $student = Student::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $this->school->id,
+            'name' => 'Santri Kop',
+            'nis' => 'AR-05',
+            'nisn' => '1234500005',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        $layout = array_merge(RaporDistributionSetting::defaultLayout(), [
+            'kop_height' => 31.0,
+            'paper_size' => 'a4',
+        ]);
+
+        $html = app(RaporPdfService::class)->renderHtml(
+            $this->school->id, $this->group, $this->ay,
+            (string) $this->ay->id, 'ganjil', 'sas', $student, 'ar', $layout,
+        );
+
+        $this->assertStringContainsString('height: 31mm', $html);
+    }
+
     public function test_nama_arab_wali_kelas_tersimpan_di_rombel(): void
     {
         $request = Request::create(
