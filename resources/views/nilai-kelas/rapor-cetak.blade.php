@@ -1315,7 +1315,7 @@
         $waliNupy = $studyGroup->homeroomTeacher?->employment?->nupy
             ?? $studyGroup->homeroomTeacher?->gtkProfile?->nupy;
     @endphp
-    <table class="ttd-grid" style="mrgin-top:20px" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
+    <table class="ttd-grid" style="mrgin-top:20px; font-weight: bold;" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
         @php
             // Tanggal: "Kota, <Masehi>" lalu "<Hijriah>" di baris berikutnya.
             // Angka hari kedua baris dibuat sejajar seperti rapor Indonesia:
