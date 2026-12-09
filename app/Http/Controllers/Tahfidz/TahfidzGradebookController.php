@@ -67,12 +67,12 @@ class TahfidzGradebookController extends Controller
                 ->where('status', 'aktif')
                 ->get();
 
-            // Buku nilai mengikuti urutan NIS yang sama dengan daftar santri
-            // dan leger, bukan nama, agar rekap per santri mudah dicocokkan.
+            // Buku nilai mengikuti urutan sekolah halaqah ini (nama/NIS),
+            // sama dengan daftar santri dan leger.
             $members = StudentOrder::sortCollection(
                 $members,
                 fn ($member) => $member->student,
-                StudentOrder::NIS,
+                StudentOrder::resolveFor($request, $group->school_id),
             );
             $studentIds = $members->pluck('student_id');
 

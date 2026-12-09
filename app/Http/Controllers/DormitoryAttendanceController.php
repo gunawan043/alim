@@ -249,7 +249,7 @@ class DormitoryAttendanceController extends Controller
                 'counts' => $counts,
                 'total' => $rows->count(),
             ];
-        })->sortBy('name')->values();
+        })->sortBy(fn ($row) => \App\Support\StudentOrder::nameSortKey($row['name']))->values();
 
         $summary = [
             'hadir' => $studentRecap->sum(fn ($r) => $r['counts']['hadir'] ?? 0),

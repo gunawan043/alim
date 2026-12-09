@@ -131,7 +131,7 @@
     @endphp
 
     <div class="card mt-3">
-        <div class="card-header border-bottom-dashed py-2">
+        <div class="card-header border-bottom-dashed py-2 d-flex flex-wrap align-items-center gap-2">
             <div class="d-flex gap-1 flex-wrap">
                 <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Presensi Siswa</a>
                 <a href="{{ route('user.schools.guru-mapel.w2', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Jurnal Pembelajaran</a>
@@ -142,6 +142,13 @@
                     <i class="ri-database-2-line me-1"></i> Cadangan Nilai
                 </a>
             </div>
+            @include('partials.urutan-santri', [
+                'urutanStudyGroupId' => $ab->study_group_id,
+                'urutanUserId' => $userId,
+                'urutanAktif' => $studentOrder ?? null,
+                'urutanBolehSimpan' => $canManageStudentOrder ?? false,
+                'urutanCatatan' => \App\Support\StudentOrder::label($studentOrder ?? \App\Support\StudentOrder::NIS),
+            ])
         </div>
 
         @if($isRosterMode)
@@ -216,6 +223,7 @@
     </style>
 
     @include('nilai-guru.partials.table-tools')
+    @include('partials.unsaved-changes-guard')
 @endsection
 
 @push('scripts')
@@ -247,8 +255,13 @@
     var form = document.getElementById('form-nilai');
     var csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
 
+    var guard = window.UnsavedChangesGuard || null;
     var debounceTimer = null;
     var saveInFlight = false;
+    var savePromise = null;
+    var saveChain = Promise.resolve(true);
+    var revision = 0;
+    var savedRevision = 0;
     var DEBOUNCE_MS = 1500;
 
     function setIndicator(dotColor, text) {
@@ -265,12 +278,17 @@
     }
 
     function showError(msg) {
-        setIndicator('bg-danger', msg || 'Gagal menyimpan');
+        // Tetap merah sampai simpan berikutnya berhasil.
+        setIndicator('bg-danger', 'Belum tersimpan');
         if (statusEl) {
             statusEl.textContent = msg || 'Gagal menyimpan';
             statusEl.style.color = '#dc3545';
         }
-        window.setTimeout(function () { setIndicator('bg-secondary', 'Menunggu perubahan…'); }, 4000);
+    }
+
+    function markDirty() {
+        revision++;
+        if (guard) guard.markDirty('tahfidz');
     }
 
     // ── Nilai Rapor STS / SAS + status KKM (sama dengan kalkulator server) ──
@@ -339,6 +357,7 @@
 
         // Total Hafalan: simpan tanpa mengubah angka rapor.
         if (input.classList && input.classList.contains('input-hafalan')) {
+            markDirty();
             triggerSave();
             return;
         }
@@ -349,6 +368,7 @@
         input.style.fontStyle = '';
         input.style.color = '';
         refreshRow(input.closest('tr'));
+        markDirty();
         triggerSave();
     });
 
@@ -360,16 +380,17 @@
     });
 
     // ── Autosave (debounced) ──
-    function doSave() {
-        if (!form || saveInFlight) return;
+    function performSave() {
         saveInFlight = true;
+        var sentRevision = revision;
+
         setIndicator('bg-warning', 'Menyimpan…');
         if (statusEl) { statusEl.textContent = ''; statusEl.style.color = '#0d6efd'; }
 
         var formData = new FormData(form);
         formData.append('type', 'tahfidz');
 
-        fetch(@json($autosaveUrl), {
+        savePromise = fetch(@json($autosaveUrl), {
             method: 'POST',
             headers: {
                 'X-Requested-With': 'XMLHttpRequest',
@@ -378,15 +399,18 @@
             body: formData,
         })
         .then(function (res) {
-            saveInFlight = false;
-            if (!res.ok) throw new Error('HTTP ' + res.status);
+            if (!res.ok) {
+                return res.json().catch(function () { return {}; }).then(function (data) {
+                    throw new Error((data && data.message) || ('HTTP ' + res.status));
+                });
+            }
             return res.json();
         })
         .then(function (data) {
-            if (!data.saved) {
-                showError(data.message);
-                return;
+            if (!data || data.saved !== true) {
+                throw new Error((data && data.message) || 'Gagal menyimpan');
             }
+
             if (data.saved_rows) {
                 data.saved_rows.forEach(function (row) {
                     var sts = document.getElementById('rsts-' + row.student_id);
@@ -410,18 +434,59 @@
                     }
                 });
             }
+
+            savedRevision = sentRevision;
             showSuccess();
+            return true;
         })
-        .catch(function () {
+        .catch(function (error) {
+            showError(error && error.message ? error.message : 'Gagal menyimpan');
+            return false;
+        })
+        .finally(function () {
             saveInFlight = false;
-            showError();
+            savePromise = null;
         });
+
+        saveChain = savePromise.then(function (ok) {
+            if (!ok) {
+                if (guard) guard.markDirty('tahfidz');
+                return false;
+            }
+
+            if (revision === savedRevision) {
+                if (guard) guard.markSaved('tahfidz');
+                return true;
+            }
+
+            if (guard) guard.markDirty('tahfidz');
+            return doSave();
+        });
+
+        return saveChain;
+    }
+
+    function doSave() {
+        if (!form) return Promise.resolve(true);
+        if (saveInFlight) return saveChain;
+        return performSave();
     }
 
     function triggerSave() {
         window.clearTimeout(debounceTimer);
         debounceTimer = window.setTimeout(doSave, DEBOUNCE_MS);
     }
+
+    if (form) {
+        // Tombol "Simpan Nilai" adalah simpan penuh, bukan navigasi.
+        form.dataset.unsavedGuardAllow = '1';
+
+        form.addEventListener('submit', function () {
+            if (guard) guard.allowNavigation();
+        });
+    }
+
+    if (guard) guard.register('tahfidz', doSave);
 
     refreshAll();
 

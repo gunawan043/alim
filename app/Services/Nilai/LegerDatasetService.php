@@ -115,7 +115,7 @@ class LegerDatasetService
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
             ->orderByDesc('is_active')
-            ->orderedByStudent()->get();
+            ->orderedByStudentOfGroup($studyGroupId)->get();
 
         $nilaiMap = [];
         if ($students->isNotEmpty() && $selectedAyId) {

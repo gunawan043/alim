@@ -72,7 +72,7 @@ class BukuNilaiDatasetService
             ->where('study_group_id', $book->study_group_id)
             ->where('academic_year_id', $book->academic_year_id)
             ->where('is_active', true)
-            ->orderedByStudent()->get();
+            ->orderedByStudentOfGroup($book->study_group_id)->get();
 
         $meetings = AdminPresensiMapel::where('admin_book_id', $book->id)
             ->with('presensiSiswa')
@@ -217,7 +217,7 @@ class BukuNilaiDatasetService
             ->where('study_group_id', $book->study_group_id)
             ->where('academic_year_id', $book->academic_year_id)
             ->where('is_active', true)
-            ->orderedByStudent()->get();
+            ->orderedByStudentOfGroup($book->study_group_id)->get();
 
         $map = PenghargaanAkademik::where('admin_book_id', $book->id)
             ->where('semester', $book->semester)
@@ -259,7 +259,7 @@ class BukuNilaiDatasetService
                 ->where('study_group_id', $book->study_group_id)
                 ->where('academic_year_id', $book->academic_year_id)
                 ->where('is_active', true)
-                ->orderedByStudent()->get();
+                ->orderedByStudentOfGroup($book->study_group_id)->get();
 
             return ['book' => $book, 'isTahfidz' => true] + $data;
         }

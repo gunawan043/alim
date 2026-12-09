@@ -102,15 +102,14 @@ class TahfidzMonitoringSheetController extends Controller
             ->where('status', 'aktif')
             ->when($activeYear, fn ($query) => $query->where('academic_year_id', $activeYear->id))
             ->get()
-            ->sortBy(fn ($member) => $member->student?->name)
+            ->sortBy(fn ($member) => \App\Support\StudentOrder::nameSortKey($member->student?->name))
             ->values();
 
         $students = $members
             ->pluck('student')
             ->filter()
-            ->unique('id')
-            ->sortBy('name')
-            ->values();
+            ->unique('id');
+        $students = \App\Support\StudentOrder::sortStudents($students);
 
         $presenceToday = app(TahfidzPresenceService::class)
             ->forStudents($students->pluck('id'), now());

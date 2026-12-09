@@ -51,7 +51,7 @@ class TahfidzReportController extends Controller
                 ->where('tahfidz_group_id', $group->id)
                 ->where('status', 'aktif')
                 ->get()
-                ->sortBy(fn ($member) => $member->student?->name)
+                ->sortBy(fn ($member) => \App\Support\StudentOrder::nameSortKey($member->student?->name))
                 ->values();
 
             $studentIds = $members->pluck('student_id');

@@ -66,7 +66,7 @@
     <div class="row g-3">
         <div class="col-12">
             <div class="card">
-                <div class="card-header border-bottom-dashed py-2">
+                <div class="card-header border-bottom-dashed py-2 d-flex flex-wrap align-items-center gap-2">
                     <div class="d-flex gap-1 flex-wrap">
                         <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Presensi Siswa</a>
                         <a href="{{ route('user.schools.guru-mapel.w2', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Jurnal Pembelajaran</a>
@@ -75,6 +75,13 @@
                         <a href="{{ route('user.schools.guru-mapel.w5', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Penghargaan Akademik</a>
                         <a href="{{ route('user.schools.guru-mapel.w6', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Catatan Guru</a>
                     </div>
+                    @include('partials.urutan-santri', [
+                        'urutanStudyGroupId' => $book['adminBook']->study_group_id,
+                        'urutanUserId' => $userId,
+                        'urutanAktif' => $studentOrder ?? null,
+                        'urutanBolehSimpan' => $canManageStudentOrder ?? false,
+                        'urutanCatatan' => \App\Support\StudentOrder::label($studentOrder ?? \App\Support\StudentOrder::NIS),
+                    ])
                 </div>
 
                 <form id="form-nilai" method="POST" action="{{ route('user.schools.guru-mapel.w4.store', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}">
@@ -219,6 +226,7 @@
         submitId="hapusKolomConfirm">
         <p class="text-center text-muted mb-0" id="hapusKolomBody">Kolom akan dihapus.</p>
     </x-modal-confirm>
+    @include('partials.unsaved-changes-guard')
 @endsection
 
 @push('scripts')
@@ -269,9 +277,14 @@
     const textEl = document.getElementById('autosave-text');
     const form = document.getElementById('form-nilai');
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+    const guard = window.UnsavedChangesGuard || null;
 
     let debounceTimer = null;
     let saveInFlight = false;
+    let savePromise = null;
+    let saveChain = Promise.resolve(true);
+    let revision = 0;
+    let savedRevision = 0;
     const DEBOUNCE_MS = 1500;
 
     function setIndicator(dotColor, text) {
@@ -287,10 +300,15 @@
     }
 
     function showError(msg) {
-        setIndicator('bg-danger', msg || 'Gagal menyimpan');
+        // Tetap merah sampai simpan berikutnya berhasil.
+        setIndicator('bg-danger', 'Belum tersimpan');
         statusEl.textContent = msg || 'Gagal menyimpan';
         statusEl.style.color = '#dc3545';
-        setTimeout(() => setIndicator('bg-secondary', 'Menunggu perubahan…'), 4000);
+    }
+
+    function markDirty() {
+        revision++;
+        if (guard) guard.markDirty('formatif');
     }
 
     var NILAI_ROUNDING = @json($nilaiRounding ?? 'nearest');
@@ -320,9 +338,9 @@
         }
     }
 
-    function doSave() {
-        if (!form || saveInFlight) return;
+    function performSave() {
         saveInFlight = true;
+        const sentRevision = revision;
 
         setIndicator('bg-warning', 'Menyimpan…');
         statusEl.textContent = '';
@@ -331,7 +349,7 @@
         const formData = new FormData(form);
         formData.append('type', 'formatif');
 
-        fetch('{{ $autosaveUrl }}', {
+        savePromise = fetch('{{ $autosaveUrl }}', {
             method: 'POST',
             headers: {
                 'X-Requested-With': 'XMLHttpRequest',
@@ -340,24 +358,61 @@
             body: formData,
         })
         .then(res => {
-            saveInFlight = false;
-            if (!res.ok) throw new Error('HTTP ' + res.status);
+            if (!res.ok) {
+                return res.json().catch(() => ({})).then(data => {
+                    throw new Error((data && data.message) || ('HTTP ' + res.status));
+                });
+            }
             return res.json();
         })
         .then(data => {
-            if (data.saved && !data.skipped && data.saved_rows) {
+            if (!data || data.saved !== true) {
+                throw new Error((data && data.message) || 'Gagal menyimpan');
+            }
+
+            if (!data.skipped && Array.isArray(data.saved_rows)) {
                 data.saved_rows.forEach(function(row) {
                     if (row.nr_final !== undefined) {
                         updateNrFinalCell(row.student_id, row.nr_final);
                     }
                 });
-                showSuccess();
             }
+
+            savedRevision = sentRevision;
+            showSuccess();
+            return true;
         })
-        .catch(() => {
+        .catch(error => {
+            showError(error && error.message ? error.message : 'Gagal menyimpan');
+            return false;
+        })
+        .finally(() => {
             saveInFlight = false;
-            showError();
+            savePromise = null;
         });
+
+        saveChain = savePromise.then(ok => {
+            if (!ok) {
+                if (guard) guard.markDirty('formatif');
+                return false;
+            }
+
+            if (revision === savedRevision) {
+                if (guard) guard.markSaved('formatif');
+                return true;
+            }
+
+            if (guard) guard.markDirty('formatif');
+            return doSave();
+        });
+
+        return saveChain;
+    }
+
+    function doSave() {
+        if (!form) return Promise.resolve(true);
+        if (saveInFlight) return saveChain;
+        return performSave();
     }
 
     function triggerSave() {
@@ -366,11 +421,20 @@
     }
 
     if (form) {
+        // Tombol "Simpan" adalah simpan penuh, bukan navigasi.
+        form.dataset.unsavedGuardAllow = '1';
+
         form.querySelectorAll('input, select').forEach(function(el) {
-            el.addEventListener('input', triggerSave);
-            el.addEventListener('change', triggerSave);
+            el.addEventListener('input', function () { markDirty(); triggerSave(); });
+            el.addEventListener('change', function () { markDirty(); triggerSave(); });
+        });
+
+        form.addEventListener('submit', function () {
+            if (guard) guard.allowNavigation();
         });
     }
+
+    if (guard) guard.register('formatif', doSave);
 })();
 </script>
 <script>

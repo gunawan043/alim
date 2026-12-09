@@ -230,4 +230,160 @@ class NilaiUrutSantriTest extends TestCase
             'AZRA NUR INAYAH',
         ], $names);
     }
+
+    /**
+     * Nama berawalan petik ('Abdullah) harus tampil paling depan, bukan
+     * paling akhir. Tanda petik di tengah kata tidak boleh menggeser urutan
+     * abjad nama itu.
+     */
+    public function test_nama_berpetik_urut_paling_depan(): void
+    {
+        $names = ['Zaki', 'Ahmad', "'Abdullah", 'Ma\'ruf', "'Abdurrahman", 'Budi'];
+
+        usort($names, fn ($a, $b) => StudentOrder::nameSortKey($a) <=> StudentOrder::nameSortKey($b));
+
+        $this->assertSame(
+            ["'Abdullah", "'Abdurrahman", 'Ahmad', 'Budi', 'Ma\'ruf', 'Zaki'],
+            $names
+        );
+    }
+
+    /**
+     * Urutan yang sama harus dihasilkan SQL (dipakai query nilai/leger),
+     * bukan hanya pengurutan PHP. Kunci SQL dan PHP wajib identik.
+     */
+    public function test_urutan_nama_berpetik_di_database(): void
+    {
+        $school = School::factory()->create();
+        $ay = AcademicYear::create([
+            'name' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_active' => true,
+            'start_date' => '2026-07-01',
+            'end_date' => '2027-06-30',
+        ]);
+        $grade = GradeLevel::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $school->id,
+            'level' => 7,
+            'name' => 'Kelas 7',
+            'is_active' => true,
+        ]);
+        $group = StudyGroup::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $school->id,
+            'academic_year_id' => $ay->id,
+            'grade_level_id' => $grade->id,
+            'name' => '7A',
+            'is_active' => true,
+        ]);
+
+        foreach (['Zaki', 'Ahmad', "'Abdullah", 'Ma\'ruf', "'Abdurrahman", 'Budi'] as $index => $name) {
+            $student = Student::create([
+                'id' => (string) Str::uuid(),
+                'school_id' => $school->id,
+                'name' => $name,
+                'nis' => (string) ($index + 1),
+                'nisn' => (string) random_int(1000000000, 9999999999),
+                'gender' => 'L',
+                'status' => 'active',
+            ]);
+
+            StudentClassHistory::create([
+                'id' => (string) Str::uuid(),
+                'student_id' => $student->id,
+                'study_group_id' => $group->id,
+                'academic_year_id' => $ay->id,
+                'attendance_number' => $index + 1,
+                'is_active' => true,
+            ]);
+        }
+
+        $names = StudentClassHistory::with('student')
+            ->where('study_group_id', $group->id)
+            ->orderedByStudent(StudentOrder::NAME)
+            ->get()
+            ->map(fn ($h) => $h->student->name)
+            ->all();
+
+        $this->assertSame(
+            ["'Abdullah", "'Abdurrahman", 'Ahmad', 'Budi', 'Ma\'ruf', 'Zaki'],
+            $names
+        );
+    }
+
+    /**
+     * Halaman nilai per rombel mengikuti bawaan sekolah rombel tersebut,
+     * bukan sekolah konteks login. Rombel sekolah B harus urut nama walau
+     * pengguna masuk dengan konteks sekolah A yang bawaannya NIS.
+     */
+    public function test_bawaan_urutan_diambil_dari_sekolah_rombel(): void
+    {
+        $schoolA = School::factory()->create();
+        $schoolB = School::factory()->create();
+        StudentOrder::saveDefault($schoolA->id, StudentOrder::NIS);
+        StudentOrder::saveDefault($schoolB->id, StudentOrder::NAME);
+
+        // Pimpinan sekolah A memantau rombel sekolah B: scope santri tetap
+        // menyaring sekolah A, jadi konteks dikosongkan agar relasi santri
+        // sekolah B ikut terbaca. Yang diuji di sini hanya URUTAN.
+        request()->attributes->set('schoolContextId', $schoolA->id);
+
+        $ay = AcademicYear::create([
+            'name' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_active' => true,
+            'start_date' => '2026-07-01',
+            'end_date' => '2027-06-30',
+        ]);
+        $grade = GradeLevel::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $schoolB->id,
+            'level' => 7,
+            'name' => 'Kelas 7',
+            'is_active' => true,
+        ]);
+        $group = StudyGroup::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $schoolB->id,
+            'academic_year_id' => $ay->id,
+            'grade_level_id' => $grade->id,
+            'name' => '7A',
+            'is_active' => true,
+        ]);
+
+        // NIS sengaja berlawanan dengan abjad nama.
+        foreach ([['Zaki', '1'], ['Ahmad', '2'], ['Budi', '3']] as $index => [$name, $nis]) {
+            $student = Student::create([
+                'id' => (string) Str::uuid(),
+                'school_id' => $schoolB->id,
+                'name' => $name,
+                'nis' => $nis,
+                'nisn' => (string) random_int(1000000000, 9999999999),
+                'gender' => 'L',
+                'status' => 'active',
+            ]);
+
+            StudentClassHistory::create([
+                'id' => (string) Str::uuid(),
+                'student_id' => $student->id,
+                'study_group_id' => $group->id,
+                'academic_year_id' => $ay->id,
+                'attendance_number' => $index + 1,
+                'is_active' => true,
+            ]);
+        }
+
+        // Buktikan bawaan yang dipakai adalah milik sekolah B.
+        $this->assertSame(StudentOrder::NAME, StudentOrder::resolveFor(request(), $group->school_id));
+
+        $names = StudentClassHistory::with(['student' => fn ($q) => $q->withoutGlobalScope('school_context')])
+            ->where('study_group_id', $group->id)
+            ->orderedByStudent(StudentOrder::resolveFor(request(), $group->school_id))
+            ->get()
+            ->map(fn ($h) => $h->student->name)
+            ->all();
+
+        $this->assertSame(['Ahmad', 'Budi', 'Zaki'], $names);
+    }
 }

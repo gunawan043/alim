@@ -157,7 +157,7 @@
     <div class="row g-3">
         <div class="col-12">
             <div class="card">
-                <div class="card-header border-bottom-dashed py-2">
+                <div class="card-header border-bottom-dashed py-2 d-flex flex-wrap align-items-center gap-2">
                     <div class="d-flex gap-1 flex-wrap">
                         <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Presensi Siswa</a>
                         <a href="{{ route('user.schools.guru-mapel.w2', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}" class="btn btn-outline-secondary">Jurnal Pembelajaran</a>
@@ -169,6 +169,13 @@
                             <i class="ri-database-2-line me-1"></i> Cadangan Nilai
                         </a>
                     </div>
+                    @include('partials.urutan-santri', [
+                        'urutanStudyGroupId' => $book['adminBook']->study_group_id,
+                        'urutanUserId' => $userId,
+                        'urutanAktif' => $studentOrder ?? null,
+                        'urutanBolehSimpan' => $canManageStudentOrder ?? false,
+                        'urutanCatatan' => \App\Support\StudentOrder::label($studentOrder ?? \App\Support\StudentOrder::NIS),
+                    ])
                 </div>
 
                 <form id="form-nilai" method="POST" action="{{ route('user.schools.guru-mapel.w3.store', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}">
@@ -592,6 +599,7 @@
         </div>
     </div>
 
+    @include('partials.unsaved-changes-guard')
 @endsection
 
 @push('scripts')
@@ -604,9 +612,14 @@
 
     // CSRF token from meta tag (set by layouts/master.blade.php)
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+    const guard = window.UnsavedChangesGuard || null;
 
     let debounceTimer = null;
     let saveInFlight = false;
+    let revision = 0;
+    let savedRevision = 0;
+    let savePromise = null;
+    let saveChain = Promise.resolve(true);
     const DEBOUNCE_MS = 1500;
 
     // ─── Status helpers ───────────────────────────────────────────
@@ -623,10 +636,16 @@
     }
 
     function showError(msg) {
-        setIndicator('bg-danger', msg || 'Gagal menyimpan');
+        // Jangan kembali ke "Menunggu…": biarkan merah sampai simpan berikutnya
+        // berhasil agar guru tahu nilainya masih belum tersimpan.
+        setIndicator('bg-danger', 'Belum tersimpan');
         statusEl.textContent = msg || 'Gagal menyimpan';
         statusEl.style.color = '#dc3545';
-        setTimeout(() => setIndicator('bg-secondary', 'Menunggu perubahan…'), 4000);
+    }
+
+    function markDirty() {
+        revision++;
+        if (guard) guard.markDirty('sumatif');
     }
 
     // ─── Per-row computed cells (auto fields) — update via stable IDs ────
@@ -691,9 +710,9 @@
     }
 
     // ─── Actual save request ──────────────────────────────────────
-    function doSave() {
-        if (!form || saveInFlight) return;
+    function performSave() {
         saveInFlight = true;
+        const sentRevision = revision;
 
         setIndicator('bg-warning', 'Menyimpan…');
         statusEl.textContent = '';
@@ -702,7 +721,7 @@
         const formData = new FormData(form);
         formData.append('type', 'sumatif');
 
-        fetch('{{ $autosaveUrl }}', {
+        savePromise = fetch('{{ $autosaveUrl }}', {
             method: 'POST',
             headers: {
                 'X-Requested-With': 'XMLHttpRequest',
@@ -711,27 +730,63 @@
             body: formData,
         })
         .then(res => {
-            saveInFlight = false;
             if (!res.ok) {
-                res.json().catch(() => ({}));
-                throw new Error('HTTP ' + res.status);
+                return res.json().catch(() => ({})).then(data => {
+                    throw new Error((data && data.message) || ('HTTP ' + res.status));
+                });
             }
             return res.json();
         })
         .then(data => {
+            if (!data || (data.saved !== true && data.success !== true)) {
+                throw new Error((data && data.message) || 'Gagal menyimpan');
+            }
+
             // Update ALL rows that were saved
-            if (data.saved_rows) {
+            if (Array.isArray(data.saved_rows)) {
                 updateAllRows(data.saved_rows);
             } else if (data.student_id) {
                 // Fallback for single-row response
                 updateRowCells(data.student_id, data);
             }
+
+            savedRevision = sentRevision;
             showSuccess();
+            return true;
         })
-        .catch(() => {
+        .catch(error => {
+            showError(error && error.message ? error.message : 'Gagal menyimpan');
+            return false;
+        })
+        .finally(() => {
             saveInFlight = false;
-            showError();
+            savePromise = null;
         });
+
+        // Rantai ini memastikan pemanggil (termasuk tombol "Simpan Sekarang")
+        // menunggu sampai perubahan TERBARU ikut tersimpan.
+        saveChain = savePromise.then(ok => {
+            if (!ok) {
+                if (guard) guard.markDirty('sumatif');
+                return false;
+            }
+
+            if (revision === savedRevision) {
+                if (guard) guard.markSaved('sumatif');
+                return true;
+            }
+
+            if (guard) guard.markDirty('sumatif');
+            return doSave();
+        });
+
+        return saveChain;
+    }
+
+    function doSave() {
+        if (!form) return Promise.resolve(true);
+        if (saveInFlight) return saveChain;
+        return performSave();
     }
 
     // ─── Debounced trigger ─────────────────────────────────────────
@@ -742,11 +797,21 @@
 
     // ─── Attach to all form inputs ────────────────────────────────
     if (form) {
+        // Tombol "Simpan Nilai" adalah simpan penuh, bukan navigasi.
+        form.dataset.unsavedGuardAllow = '1';
+
         form.querySelectorAll('input, select').forEach(function(el) {
-            el.addEventListener('input', triggerSave);
-            el.addEventListener('change', triggerSave);
+            el.addEventListener('input', function () { markDirty(); triggerSave(); });
+            el.addEventListener('change', function () { markDirty(); triggerSave(); });
+        });
+
+        // Tombol "Simpan Nilai" mengirim form penuh; jangan diblokir prompt.
+        form.addEventListener('submit', function () {
+            if (guard) guard.allowNavigation();
         });
     }
+
+    if (guard) guard.register('sumatif', doSave);
 
     // ─── Bobot NR Final management ─────────────────────────────────
     (function bobotSetup() {
@@ -1098,7 +1163,7 @@ document.addEventListener('input', function (event) {
 // Pengecualian: Tahfidz, Hadits, dan Bahasa Inggris kelas 1–3 SD tidak wajib.
 var MURNI_OPTIONAL = @json($murniOptional ?? false);
 
-function applyMurniGate() {
+function applyMurniGate(autoFill) {
     document.querySelectorAll('#form-nilai tbody tr').forEach(function (row) {
         [['murni-sts', 'input-sts', 'komponen-sts'], ['murni-sas', 'input-sas', 'komponen-sas']].forEach(function (pair) {
             const murni = row.querySelector('.' + pair[0]);
@@ -1111,11 +1176,11 @@ function applyMurniGate() {
                 target.readOnly = locked;
                 target.classList.toggle('bg-light', locked);
 
-                // Bantu isi otomatis dengan nilai murni (tetap bisa disesuaikan).
-                // Selama belum dikoreksi manual, perubahan Nilai Murni ikut
-                // memperbarui kolom STS/SAS.
+                // Bantu isi otomatis saat guru MENGETIK Nilai Murni (tetap
+                // bisa disesuaikan). Jangan mengisi saat halaman dimuat:
+                // sel yang sengaja dikosongkan guru harus tetap kosong.
                 var autoFilled = target.dataset.autofilled === '1';
-                if (!locked && murni.value !== '' && (target.value === '' || autoFilled)) {
+                if (autoFill && !locked && murni.value !== '' && (target.value === '' || autoFilled)) {
                     target.value = murni.value;
                     target.dataset.autofilled = '1';
                 }
@@ -1134,7 +1199,7 @@ document.addEventListener('input', function (e) {
     if (!e.target.classList) return;
 
     if (e.target.classList.contains('murni-sts') || e.target.classList.contains('murni-sas')) {
-        applyMurniGate();
+        applyMurniGate(true);
         return;
     }
 
@@ -1145,8 +1210,8 @@ document.addEventListener('input', function (e) {
     }
 });
 
-document.addEventListener('DOMContentLoaded', applyMurniGate);
-applyMurniGate();
+document.addEventListener('DOMContentLoaded', function () { applyMurniGate(false); });
+applyMurniGate(false);
 </script>
 <script>
 // ─── Peringatan Nilai Murni: klik kolom STS/SAS yang terkunci ─────

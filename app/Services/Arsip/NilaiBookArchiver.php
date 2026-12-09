@@ -32,7 +32,7 @@ class NilaiBookArchiver
             ->where('study_group_id', $book->study_group_id)
             ->where('academic_year_id', $book->academic_year_id)
             ->orderByDesc('is_active')
-            ->orderBy('attendance_number')
+            ->orderedByStudentOfGroup($book->study_group_id)
             ->get();
 
         $sumatif = NilaiSumatif::where('admin_book_id', $book->id)

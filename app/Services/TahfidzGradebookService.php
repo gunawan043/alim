@@ -256,9 +256,12 @@ class TahfidzGradebookService
      * Daftar santri yang menjadi anggota aktif halaqah, beserta rombelnya.
      * Rombel dipakai untuk memetakan nilai ke rapor masing-masing.
      *
+     * $schoolId hanya dipakai untuk urutan: halaman nilai per rombel
+     * mengirim sekolah rombel itu agar urutannya sama dengan leger.
+     *
      * @return Collection<int, array{student_id: string, name: string, nis: ?string, study_group_id: ?string, study_group_name: ?string, attendance_number: ?int}>
      */
-    public function activeMembers(TahfidzGroup $group, string $academicYearId): Collection
+    public function activeMembers(TahfidzGroup $group, string $academicYearId, ?string $schoolId = null): Collection
     {
         $members = TahfidzGroupMember::query()
             ->with(['student:id,name,nis'])
@@ -298,12 +301,12 @@ class TahfidzGradebookService
                 ];
             });
 
-        // Daftar anggota halaqah mengikuti NIS, selaras dengan buku nilai,
-        // leger, dan daftar santri pada modul lain.
+        // Daftar anggota halaqah mengikuti urutan sekolah halaqah (nama/NIS),
+        // selaras dengan buku nilai, leger, dan daftar santri pada modul lain.
         return StudentOrder::sortCollection(
             $rows,
             fn ($row) => (object) ['nis' => $row['nis'], 'name' => $row['name']],
-            StudentOrder::NIS,
+            StudentOrder::resolveFor(request(), $schoolId ?? $group->school_id),
         );
     }
 

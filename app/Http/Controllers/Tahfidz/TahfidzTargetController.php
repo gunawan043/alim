@@ -56,7 +56,8 @@ class TahfidzTargetController extends Controller
             ->whereIn('tahfidz_group_id', $groupIds)
             ->when($academicYear, fn ($q) => $q->where('academic_year_id', $academicYear->id))
             ->where('status', 'aktif')
-            ->get()->pluck('student')->filter()->unique('id')->sortBy('name')->values();
+            ->get()->pluck('student')->filter()->unique('id');
+        $students = \App\Support\StudentOrder::sortStudents($students);
 
         // Arah juz ditentukan per halaqah santri itu sendiri: satu pengguna
         // bisa memegang beberapa halaqah lintas satuan pendidikan, sehingga

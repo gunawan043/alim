@@ -77,9 +77,8 @@ class MutabaahController extends Controller
             ->get()
             ->pluck('student')
             ->filter()
-            ->unique('id')
-            ->sortBy('name')
-            ->values();
+            ->unique('id');
+        $students = \App\Support\StudentOrder::sortStudents($students);
 
         return view('tahfidz.mutabaah.index', compact(
             'userId', 'groups', 'inputGroups', 'records', 'students', 'membersByGroup',

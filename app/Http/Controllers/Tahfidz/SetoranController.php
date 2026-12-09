@@ -233,14 +233,15 @@ class SetoranController extends Controller
 
     private function members(TahfidzGroup $group)
     {
-        return TahfidzGroupMember::with('student:id,name,nis')
-            ->where('tahfidz_group_id', $group->id)
-            ->where('status', 'aktif')
-            ->get()
-            ->pluck('student')
-            ->filter()
-            ->sortBy('name')
-            ->values();
+        return \App\Support\StudentOrder::sortStudents(
+            TahfidzGroupMember::with('student:id,name,nis')
+                ->where('tahfidz_group_id', $group->id)
+                ->where('status', 'aktif')
+                ->get()
+                ->pluck('student')
+                ->filter(),
+            $group->school_id,
+        );
     }
 
     private function validateSetoran(Request $request): array

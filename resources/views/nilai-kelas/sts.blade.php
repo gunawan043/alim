@@ -438,6 +438,14 @@
                                     {{ \App\Support\NilaiRounding::OPTIONS[\App\Support\NilaiRounding::normalize($nilaiRounding ?? null)] ?? 'Bulatkan ke nilai terdekat' }}
                                 </span>
                             @endif
+
+                            @include('partials.urutan-santri', [
+                                'urutanStudyGroupId' => $studyGroup->id,
+                                'urutanUserId' => $userId,
+                                'urutanAktif' => $studentOrder ?? null,
+                                'urutanBolehSimpan' => $canManageStudentOrder ?? false,
+                                'urutanCatatan' => \App\Support\StudentOrder::label($studentOrder ?? \App\Support\StudentOrder::NIS),
+                            ])
                         </div>
 
                         @if($legerFilter !== 'semua' && ($legerSubjectMap ?? $subjectMap)->isEmpty())
@@ -1481,6 +1489,7 @@
         </div>
     </div>
 
+    @include('partials.unsaved-changes-guard')
 @endsection
 
 @section('script')
@@ -2176,7 +2185,6 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
 
-        table.querySelectorAll('input[data-key="sts-murni"], input[data-key="sas-murni"]').forEach(autoFillFromMurni);
         table.querySelectorAll('input.js-gated').forEach(refreshGate);
         table.addEventListener('input', function (e) {
             var target = e.target;
@@ -2217,10 +2225,15 @@ document.addEventListener('DOMContentLoaded', function () {
     // ─── Auto-save for Leger & Mapel ─────────────────────────────
     (function() {
         var csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+        var guard = window.UnsavedChangesGuard || null;
         var indicatorDot = document.getElementById('autosave-dot');
         var indicatorText = document.getElementById('autosave-text');
         var debounceTimer = null;
         var saveInFlight = false;
+        var savePromise = null;
+        var saveChain = Promise.resolve(true);
+        var revision = 0;
+        var savedRevision = 0;
 
         function setIndicator(cls, text) {
             indicatorDot.className = 'rounded-circle ' + cls;
@@ -2229,13 +2242,20 @@ document.addEventListener('DOMContentLoaded', function () {
 
         function showSuccess() {
             var time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            indicatorText.title = '';
             setIndicator('bg-success', 'Tersimpan ' + time);
             setTimeout(function() { setIndicator('bg-secondary', 'Menunggu…'); }, 3000);
         }
 
         function showError(msg) {
-            setIndicator('bg-danger', msg || 'Gagal menyimpan');
-            setTimeout(function() { setIndicator('bg-secondary', 'Menunggu…'); }, 4000);
+            // Tetap merah sampai simpan berikutnya berhasil.
+            indicatorText.title = msg || 'Gagal menyimpan';
+            setIndicator('bg-danger', 'Belum tersimpan');
+        }
+
+        function markDirty() {
+            revision++;
+            if (guard) guard.markDirty('nilai');
         }
 
         function getActiveForm() {
@@ -2246,16 +2266,16 @@ document.addEventListener('DOMContentLoaded', function () {
             return leger || mapel;
         }
 
-        function doSave() {
-            if (saveInFlight) return;
+        function performSave() {
             var form = getActiveForm();
-            if (!form) return;
+            if (!form) return Promise.resolve(true);
 
-            var formData = new FormData(form);
             saveInFlight = true;
+            var sentRevision = revision;
+            var formData = new FormData(form);
             setIndicator('bg-warning', 'Menyimpan…');
 
-            fetch('{{ $autosaveUrl }}', {
+            savePromise = fetch('{{ $autosaveUrl }}', {
                 method: 'POST',
                 headers: {
                     'Accept': 'application/json',
@@ -2265,29 +2285,61 @@ document.addEventListener('DOMContentLoaded', function () {
                 body: formData,
             })
             .then(function(res) {
-                saveInFlight = false;
                 var ct = res.headers.get('content-type') || '';
                 if (!res.ok || ct.indexOf('application/json') === -1) {
                     return res.json().catch(function() {
                         return { message: 'Sesi berakhir — muat ulang halaman (Ctrl+Shift+R).' };
+                    }).then(function(data) {
+                        throw new Error((data && data.message) ? data.message : 'Gagal menyimpan');
                     });
                 }
                 return res.json();
             })
             .then(function(data) {
-                if (data && data.success === true) {
-                    if (Array.isArray(data.saved_rows)) {
-                        data.saved_rows.forEach(function (row) { updateRowCells(row.student_id, row); });
-                    }
-                    showSuccess();
-                } else {
-                    showError((data && data.message) ? data.message : 'Gagal menyimpan');
+                if (!data || data.success !== true) {
+                    throw new Error((data && data.message) ? data.message : 'Gagal menyimpan');
                 }
+
+                if (Array.isArray(data.saved_rows)) {
+                    data.saved_rows.forEach(function (row) { updateRowCells(row.student_id, row); });
+                }
+
+                savedRevision = sentRevision;
+                showSuccess();
+                return true;
             })
-            .catch(function(err) {
+            .catch(function(error) {
+                showError(error && error.message ? error.message : 'Gagal menyimpan');
+                return false;
+            })
+            .finally(function() {
                 saveInFlight = false;
-                showError('Gagal menyimpan');
+                savePromise = null;
             });
+
+            // Tunggu sampai perubahan terbaru (termasuk yang diketik saat
+            // request berjalan) benar-benar tersimpan.
+            saveChain = savePromise.then(function(ok) {
+                if (!ok) {
+                    if (guard) guard.markDirty('nilai');
+                    return false;
+                }
+
+                if (revision === savedRevision) {
+                    if (guard) guard.markSaved('nilai');
+                    return true;
+                }
+
+                if (guard) guard.markDirty('nilai');
+                return doSave();
+            });
+
+            return saveChain;
+        }
+
+        function doSave() {
+            if (saveInFlight) return saveChain;
+            return performSave();
         }
 
         function triggerSave() {
@@ -2295,18 +2347,28 @@ document.addEventListener('DOMContentLoaded', function () {
             debounceTimer = setTimeout(doSave, 1500);
         }
 
-        // Attach to all inputs in both forms
-        [document.getElementById('formLeger'), document.getElementById('formMapel'), document.getElementById('formMapelTahfidz')].forEach(function(form) {
-            if (form) {
-                form.querySelectorAll('input').forEach(function(el) {
-                    // Presensi punya auto-save sendiri; jangan ikut dikirim ke
-                    // endpoint nilai (akan ditolak sebagai "data tidak valid").
-                    if (el.classList.contains('presensi-input')) return;
-                    el.addEventListener('input', triggerSave);
-                    el.addEventListener('change', triggerSave);
-                });
-            }
+        // Form nilai umum (Leger & tab Mapel). Form tahfidz punya autosave
+        // sendiri di bawah agar tidak dobel.
+        [document.getElementById('formLeger'), document.getElementById('formMapel')].forEach(function(form) {
+            if (!form) return;
+
+            // Form nilai memakai autosave; submit penuh tidak perlu modal.
+            form.dataset.unsavedGuardAllow = '1';
+
+            form.querySelectorAll('input').forEach(function(el) {
+                // Presensi punya auto-save sendiri; jangan ikut dikirim ke
+                // endpoint nilai (akan ditolak sebagai "data tidak valid").
+                if (el.classList.contains('presensi-input')) return;
+                el.addEventListener('input', function () { markDirty(); triggerSave(); });
+                el.addEventListener('change', function () { markDirty(); triggerSave(); });
+            });
+
+            form.addEventListener('submit', function () {
+                if (guard) guard.allowNavigation();
+            });
         });
+
+        if (guard) guard.register('nilai', doSave);
 
         // NR Final manual: Jumlah (NR × bobot) ikut berubah saat diketik.
         document.querySelectorAll('.nr-final-input').forEach(function (el) {
@@ -2317,19 +2379,27 @@ document.addEventListener('DOMContentLoaded', function () {
     // ─── Auto-save Presensi S/I/A (terpisah dari nilai) ──────────
     (function() {
         var csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+        var guard = window.UnsavedChangesGuard || null;
         var dot = document.getElementById('autosave-dot');
         var text = document.getElementById('autosave-text');
         var timer = null;
         var inFlight = false;
+        var savePromise = null;
+        var saveChain = Promise.resolve(true);
+        var revision = 0;
+        var savedRevision = 0;
 
         function setIndicator(cls, msg) {
             if (dot) dot.className = 'rounded-circle ' + cls;
             if (text) text.textContent = msg;
         }
 
-        function save() {
-            if (inFlight) return;
+        function markDirty() {
+            revision++;
+            if (guard) guard.markDirty('presensi');
+        }
 
+        function performSave() {
             var payload = new URLSearchParams();
             payload.append('academic_year_id', '{{ $selectedAyId }}');
             payload.append('semester', '{{ $selectedSemester }}');
@@ -2342,12 +2412,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 payload.append('presensi[' + m[1] + '][' + m[2] + ']', v === '' ? '' : v);
                 count++;
             });
-            if (count === 0) return;
+            if (count === 0) return Promise.resolve(true);
 
             inFlight = true;
+            var sentRevision = revision;
             setIndicator('bg-warning', 'Menyimpan presensi…');
 
-            fetch('{{ $presensiUrl }}', {
+            savePromise = fetch('{{ $presensiUrl }}', {
                 method: 'POST',
                 headers: {
                     'Accept': 'application/json',
@@ -2357,31 +2428,66 @@ document.addEventListener('DOMContentLoaded', function () {
                 },
                 body: payload.toString(),
             })
-            .then(function(res) { return res.json().then(function(j) { return { ok: res.ok, body: j }; }); })
-            .then(function(r) {
-                inFlight = false;
-                if (r.ok && r.body && r.body.success === true) {
-                    var time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-                    setIndicator('bg-success', 'Presensi tersimpan ' + time);
-                    setTimeout(function() { setIndicator('bg-secondary', 'Menunggu…'); }, 3000);
-                } else {
-                    setIndicator('bg-danger', (r.body && r.body.message) || 'Gagal menyimpan presensi');
-                    setTimeout(function() { setIndicator('bg-secondary', 'Menunggu…'); }, 4000);
-                }
+            .then(function(res) {
+                return res.json().catch(function() {
+                    return { success: false, message: 'Gagal menyimpan presensi' };
+                }).then(function(body) {
+                    return { ok: res.ok, body: body };
+                });
             })
-            .catch(function() {
+            .then(function(r) {
+                if (!r.ok || !r.body || r.body.success !== true) {
+                    throw new Error((r.body && r.body.message) || 'Gagal menyimpan presensi');
+                }
+
+                savedRevision = sentRevision;
+                var time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                setIndicator('bg-success', 'Presensi tersimpan ' + time);
+                setTimeout(function() { setIndicator('bg-secondary', 'Menunggu…'); }, 3000);
+                return true;
+            })
+            .catch(function(error) {
+                if (text) text.title = error && error.message ? error.message : 'Gagal menyimpan presensi';
+                setIndicator('bg-danger', 'Belum tersimpan');
+                return false;
+            })
+            .finally(function() {
                 inFlight = false;
-                setIndicator('bg-danger', 'Gagal menyimpan presensi');
-                setTimeout(function() { setIndicator('bg-secondary', 'Menunggu…'); }, 4000);
+                savePromise = null;
             });
+
+            saveChain = savePromise.then(function(ok) {
+                if (!ok) {
+                    if (guard) guard.markDirty('presensi');
+                    return false;
+                }
+
+                if (revision === savedRevision) {
+                    if (guard) guard.markSaved('presensi');
+                    return true;
+                }
+
+                if (guard) guard.markDirty('presensi');
+                return doSave();
+            });
+
+            return saveChain;
+        }
+
+        function doSave() {
+            if (inFlight) return saveChain;
+            return performSave();
         }
 
         document.querySelectorAll('#tab-leger .presensi-input').forEach(function(inp) {
             inp.addEventListener('input', function() {
+                markDirty();
                 clearTimeout(timer);
-                timer = setTimeout(save, 1500);
+                timer = setTimeout(doSave, 1500);
             });
         });
+
+        if (guard) guard.register('presensi', doSave);
     })();
 
     // Auto-calculate RS on input change
@@ -2676,11 +2782,19 @@ document.addEventListener('input', function (event) {
     const form = document.getElementById('formMapelTahfidz');
     if (! form) return;
 
+    // Form nilai memakai autosave; submit penuh tidak perlu modal.
+    form.dataset.unsavedGuardAllow = '1';
+
     const indDot = document.getElementById('autosave-dot');
     const indText = document.getElementById('autosave-text');
+    const guard = window.UnsavedChangesGuard || null;
     const keys = ['npt', 'ziyadah', 'rabt', 'tikrar', 'sts', 'sas'];
     let timer = null;
     let saving = false;
+    let savePromise = null;
+    let saveChain = Promise.resolve(true);
+    let revision = 0;
+    let savedRevision = 0;
 
     function setIndicator(cls, text) {
         if (indDot) indDot.className = 'rounded-circle ' + cls;
@@ -2689,13 +2803,20 @@ document.addEventListener('input', function (event) {
 
     function showSuccess() {
         const time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        if (indText) indText.title = '';
         setIndicator('bg-success', 'Tersimpan ' + time);
         setTimeout(function () { setIndicator('bg-secondary', 'Menunggu…'); }, 3000);
     }
 
     function showError(msg) {
-        setIndicator('bg-danger', msg || 'Gagal menyimpan');
-        setTimeout(function () { setIndicator('bg-secondary', 'Menunggu…'); }, 4000);
+        // Tetap merah sampai simpan berikutnya berhasil.
+        if (indText) indText.title = msg || 'Gagal menyimpan';
+        setIndicator('bg-danger', 'Belum tersimpan');
+    }
+
+    function markDirty() {
+        revision++;
+        if (guard) guard.markDirty('tahfidz');
     }
 
     // Bobot milik departemen: dibaca sekali dari server, tidak bisa diubah guru.
@@ -2749,12 +2870,12 @@ document.addEventListener('input', function (event) {
         }
     }
 
-    function save() {
-        if (saving) return;
+    function performSave() {
         saving = true;
+        const sentRevision = revision;
         setIndicator('bg-warning', 'Menyimpan…');
 
-        fetch(form.action, {
+        savePromise = fetch(form.action, {
             method: 'POST',
             headers: {
                 'Accept': 'application/json',
@@ -2767,21 +2888,48 @@ document.addEventListener('input', function (event) {
                 return { success: false, message: 'Sesi berakhir — muat ulang halaman (Ctrl+Shift+R).' };
             });
         }).then(function (json) {
-            if (json && json.success === true) {
-                showSuccess();
-            } else {
-                showError(json && json.message ? json.message : 'Gagal menyimpan');
+            if (!json || json.success !== true) {
+                throw new Error(json && json.message ? json.message : 'Gagal menyimpan');
             }
-        }).catch(function () {
-            showError('Gagal menyimpan');
+
+            savedRevision = sentRevision;
+            showSuccess();
+            return true;
+        }).catch(function (error) {
+            showError(error && error.message ? error.message : 'Gagal menyimpan');
+            return false;
         }).finally(function () {
             saving = false;
+            savePromise = null;
         });
+
+        // Tunggu sampai perubahan terbaru ikut tersimpan.
+        saveChain = savePromise.then(function (ok) {
+            if (!ok) {
+                if (guard) guard.markDirty('tahfidz');
+                return false;
+            }
+
+            if (revision === savedRevision) {
+                if (guard) guard.markSaved('tahfidz');
+                return true;
+            }
+
+            if (guard) guard.markDirty('tahfidz');
+            return doSave();
+        });
+
+        return saveChain;
+    }
+
+    function doSave() {
+        if (saving) return saveChain;
+        return performSave();
     }
 
     function triggerSave() {
         clearTimeout(timer);
-        timer = setTimeout(save, 1500);
+        timer = setTimeout(doSave, 1500);
     }
 
     form.addEventListener('input', function (e) {
@@ -2789,10 +2937,13 @@ document.addEventListener('input', function (event) {
             || e.target.classList.contains('nr-final-input')) {
             recalcRow(e.target.closest('tr'));
         }
+        markDirty();
         triggerSave();
     });
 
-    form.addEventListener('submit', function (e) { e.preventDefault(); save(); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); doSave(); });
+
+    if (guard) guard.register('tahfidz', doSave);
 
 })();
 </script>

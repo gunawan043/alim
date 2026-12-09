@@ -87,11 +87,33 @@ class StudentClassHistory extends Model
      */
     public function scopeOrderedByStudent(Builder $q, ?string $order = null): Builder
     {
-        // Bawaan daftar nilai/leger: urut NIS, sama dengan buku induk dan
-        // daftar santri di modul lain. Urutan nama tetap bisa dipilih
-        // eksplisit lewat argumen.
-        $order = StudentOrder::isAllowed($order) ? $order : StudentOrder::NIS;
+        // Tanpa argumen, urutan mengikuti pengaturan sekolah yang sedang
+        // aktif di request (nama/NIS) — sama dengan daftar santri di modul
+        // lain. Halaman yang membuka rombel tertentu cukup memanggil
+        // orderedByStudentOfGroup() agar bawaannya sekolah rombel itu.
+        if (! StudentOrder::isAllowed($order)) {
+            $order = StudentOrder::resolveFor(request(), null);
+        }
 
+        return self::applyStudentOrder($q, $order);
+    }
+
+    /**
+     * Urutkan baris riwayat kelas sebuah rombel menurut pengaturan
+     * sekolah rombel tersebut (nama/NIS), atau urutan pilihan pengguna
+     * lewat `?sort=`. Satu query tambahan per daftar, tanpa N+1.
+     */
+    public function scopeOrderedByStudentOfGroup(Builder $q, ?string $studyGroupId): Builder
+    {
+        $schoolId = $studyGroupId
+            ? StudyGroup::query()->whereKey($studyGroupId)->value('school_id')
+            : null;
+
+        return self::applyStudentOrder($q, StudentOrder::resolveFor(request(), $schoolId));
+    }
+
+    private static function applyStudentOrder(Builder $q, string $order): Builder
+    {
         if ($order === StudentOrder::NIS) {
             // Urutan NIS membandingkan angka, bukan teks. Subquery ORDER BY
             // hanya boleh satu kolom, jadi angkanya dipadatkan menjadi satu

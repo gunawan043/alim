@@ -54,7 +54,7 @@ class ArsipkanRaporRombelJob implements ShouldQueue
             ->where('study_group_id', $studyGroup->id)
             ->where('academic_year_id', $academicYear->id)
             ->orderByDesc('is_active')
-            ->orderBy('attendance_number')
+            ->orderedByStudentOfGroup($studyGroup->id)
             ->get();
 
         $jenisList = $this->jenis === 'all' ? ['sts', 'sas'] : [$this->jenis === 'sts' ? 'sts' : 'sas'];

@@ -91,6 +91,18 @@ class StudentOrder
         return $request?->query(self::DIRECTION_KEY) === self::DESC ? self::DESC : self::ASC;
     }
 
+    /**
+     * Urutan efektif untuk daftar santri milik sebuah rombel/sekolah.
+     *
+     * Halaman nilai (leger, buku nilai, tahfidz) selalu dibuka dari rombel,
+     * jadi bawaannya memakai sekolah rombel itu — bukan sekolah konteks
+     * login, yang bisa berbeda saat pimpinan memantau unit lain.
+     */
+    public static function resolveFor(?Request $request, ?string $schoolId): string
+    {
+        return self::resolve($request, $schoolId);
+    }
+
     public static function isDirection(mixed $value): bool
     {
         return in_array($value, [self::ASC, self::DESC], true);
@@ -172,6 +184,16 @@ class StudentOrder
     }
 
     /**
+     * Urutkan koleksi objek Student langsung (hasil pluck('student')) dengan
+     * aturan yang sama: bawaan sekolah $schoolId, atau urutan pilihan di
+     * `?sort=`. Dipakai daftar santri yang sudah terlanjur diambil.
+     */
+    public static function sortStudents($students, ?string $schoolId = null)
+    {
+        return self::sortCollection($students, fn ($student) => $student, self::resolveFor(request(), $schoolId));
+    }
+
+    /**
      * Kunci angka dari sebuah NIS, sejajar dengan nisOrderExpressions().
      *
      * @return array{0: float, 1: int}
@@ -194,14 +216,19 @@ class StudentOrder
      * "Aisyah" bisa muncul setelah "AQEELA" — daftar tampak terkelompok
      * menurut nama depan, bukan abjad.
      *
-     * Spasi = 00, a = 01 … z = 26, huruf beraksen diturunkan ke huruf dasar,
-     * karakter lain = 99, tanpa karakter = 00. Setiap nama menghasilkan
-     * tepat 60 kode (2 digit masing-masing) sehingga "AKILA" tidak dianggap
-     * lebih panjang dari "AKIFAH".
+     * Spasi = 00, ' (petik) = 01, a = 02 … z = 27, huruf beraksen
+     * diturunkan ke huruf dasar, karakter lain = 99, tanpa karakter = 00.
+     * Setiap nama menghasilkan tepat 60 kode (2 digit masing-masing)
+     * sehingga "AKILA" tidak dianggap lebih panjang dari "AKIFAH".
+     *
+     * Nama berpetik ("'Abdullah") dianggap DUA kunci: huruf petik lebih dulu
+     * (petik mendahului semua huruf), lalu versi tanpa petik ("abdullah").
+     * Jadi "'Abdurrahman" < "'Abdullah" < "Ahmad", dan petik di tengah kata
+     * ("Ma'ruf") tidak menggeser urutan kata ke belakang abjad.
      */
     public static function nameSortKey(?string $name): string
     {
-        return self::packName((string) $name, 60);
+        return self::packName((string) $name, self::NAME_KEY_LENGTH).self::packName((string) $name, self::NAME_KEY_LENGTH, true);
     }
 
     /**
@@ -210,24 +237,69 @@ class StudentOrder
      */
     public static function nameSortKeySql(string $column = 'name', string $driver = 'sqlite'): string
     {
-        $arms = ["WHEN ' ' THEN '00'"];
+        $when = self::nameCodeWhen('00');
+        $normalized = self::normalizedNameSql($column);
+        // Kunci utama memakai petik (01); kunci kedua mengabaikan semua
+        // petik agar pembandingan lanjut ke huruf sesudahnya.
+        $withoutApostrophe = $normalized;
 
-        foreach (range('a', 'z') as $index => $char) {
-            $arms[] = "WHEN '{$char}' THEN '".str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT)."'";
+        foreach (self::CURLY_APOSTROPHES as $apostrophe) {
+            $withoutApostrophe = "REPLACE({$withoutApostrophe}, '{$apostrophe}', '')";
         }
 
-        $when = implode(' ', $arms);
-        $normalized = self::normalizedNameSql($column);
+        $withoutApostrophe = "REPLACE({$withoutApostrophe}, ".self::APOSTROPHE_SQL.", '')";
         $packs = [];
 
-        for ($pos = 1; $pos <= 60; $pos++) {
-            $packs[] = "(CASE SUBSTR({$normalized}, {$pos}, 1) {$when} ELSE '99' END)";
+        foreach ([$normalized, $withoutApostrophe] as $source) {
+            for ($pos = 1; $pos <= self::NAME_KEY_LENGTH; $pos++) {
+                // Lewat akhir nama = 00, sama dengan packName(); '99' akan
+                // membuat "Zaki" tertahan di antara "Za" dan "Zak…".
+                $packs[] = "(CASE SUBSTR({$source}, {$pos}, 1) {$when} END)";
+            }
         }
 
         // MySQL: `||` berarti OR, jadi penyambungan memakai CONCAT.
         return $driver === 'mysql'
             ? 'CONCAT('.implode(', ', $packs).')'
             : '('.implode(' || ', $packs).')';
+    }
+
+    /** Panjang kunci nama (jumlah karakter pertama yang dibandingkan). */
+    private const NAME_KEY_LENGTH = 60;
+
+    /** Petik lurus dan petik miring (’ / ‘) diperlakukan sama. */
+    private const APOSTROPHES = ["'", '’', '‘'];
+
+    /** Petik miring saja; petik lurus memakai APOSTROPHE_SQL. */
+    private const CURLY_APOSTROPHES = ['’', '‘'];
+
+    /**
+     * Petik lurus ditulis CHAR(39), bukan ''''.
+     *
+     * SQLite salah membaca '''' di dalam CASE (dianggap tanda kutip ganda
+     * lalu gagal di "01"); CHAR() dipahami SQLite maupun MySQL/MariaDB.
+     */
+    private const APOSTROPHE_SQL = 'CHAR(39)';
+
+    /**
+     * Rantai CASE untuk satu karakter: kode 2 digit, sama dengan packName().
+     * `default` dipakai saat SUBSTR melewati akhir nama (posisi kosong).
+     */
+    private static function nameCodeWhen(string $default = '99'): string
+    {
+        $arms = ["WHEN ' ' THEN '00'"];
+
+        foreach (self::CURLY_APOSTROPHES as $apostrophe) {
+            $arms[] = "WHEN '{$apostrophe}' THEN '01'";
+        }
+
+        $arms[] = 'WHEN '.self::APOSTROPHE_SQL." THEN '01'";
+
+        foreach (range('a', 'z') as $index => $char) {
+            $arms[] = "WHEN '{$char}' THEN '".str_pad((string) ($index + 2), 2, '0', STR_PAD_LEFT)."'";
+        }
+
+        return implode(' ', $arms)." ELSE '{$default}'";
     }
 
     /**
@@ -254,7 +326,7 @@ class StudentOrder
         return $expr;
     }
 
-    private static function packName(string $name, int $length): string
+    private static function packName(string $name, int $length, bool $ignoreApostrophe = false): string
     {
         $name = strtr(trim($name), self::ACCENT_MAP);
 
@@ -262,6 +334,9 @@ class StudentOrder
             $name = str_replace(mb_strtoupper($from), $to, $name);
         }
 
+        if ($ignoreApostrophe) {
+            $name = str_replace(self::APOSTROPHES, '', $name);
+        }
         $name = mb_strtolower($name);
         $chars = mb_str_split($name);
         $out = '';
@@ -270,7 +345,8 @@ class StudentOrder
             $char = $chars[$i] ?? ' ';
             $code = match (true) {
                 $char === ' ' => 0,
-                strlen($char) === 1 && ctype_lower($char) && ctype_alpha($char) => ord($char) - 96,
+                in_array($char, self::APOSTROPHES, true) => 1,
+                strlen($char) === 1 && ctype_lower($char) && ctype_alpha($char) => ord($char) - 95,
                 default => 99,
             };
             $out .= str_pad((string) $code, 2, '0', STR_PAD_LEFT);

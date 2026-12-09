@@ -59,7 +59,7 @@ class TahfidzProgressController extends Controller
             ];
         })->sortByDesc('completed')->values();
 
-        $students = $members->pluck('student')->filter()->unique('id')->sortBy('name')->values();
+        $students = \App\Support\StudentOrder::sortStudents($members->pluck('student')->filter()->unique('id'));
 
         $stats = [
             'students' => $rows->count(),
