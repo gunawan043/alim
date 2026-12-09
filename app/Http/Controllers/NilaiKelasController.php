@@ -50,13 +50,16 @@ use App\Support\AcademicNilai;
 use App\Support\HaditsSubject;
 use App\Support\NilaiMurniRule;
 use App\Support\NilaiRounding;
+use App\Support\NilaiTurunanLock;
 use App\Support\StudentNameFormatter;
+use App\Support\StudentOrder;
 use App\Support\UserJabatan;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -129,6 +132,9 @@ class NilaiKelasController extends Controller
         $legerAccess = $this->assertLegerAccess($userId, $studyGroup);
         $isPrivileged = $legerAccess === 'full';
         $canManageNilaiSettings = self::canManageNilaiSettings($userId);
+        // Mengubah urutan bawaan sekolah berlaku ke semua daftar santri,
+        // jadi hanya untuk pengelola nilai (TU/Waka/KSP) — bukan wali kelas.
+        $canManageStudentOrder = $canManageNilaiSettings;
 
         // PERIODE AKTIF — satu sumber kebenaran.
         // TA aktif (2026/2027 ganjil) selalu menjadi default untuk rombel,
@@ -273,7 +279,7 @@ class NilaiKelasController extends Controller
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
             ->orderByDesc('is_active')
-            ->orderedByStudent()
+            ->orderedByStudentOfGroup($studyGroupId)
             ->get();
 
         // Nilai STS per siswa per mapel (dari semua admin books di kelas ini)
@@ -616,6 +622,13 @@ class NilaiKelasController extends Controller
         // Mapel Hadits: tab Mapel punya kolom Jumlah Hafalan setelah NR Final.
         $isHaditsMapel = $activeBook && HaditsSubject::isForBook($activeBook);
 
+        // Urutan santri: pilihan `?sort=` di halaman ini, lalu bawaan
+        // sekolah rombel ini (bukan sekolah konteks login).
+        $studentOrder = StudentOrder::resolveFor($request, $studyGroup->school_id);
+
+        // Kunci RSA & NR Murni berlaku satu sekolah untuk semua rombel.
+        $nilaiTurunanLocked = NilaiTurunanLock::forSchool($studyGroup->school_id);
+
         return view('nilai-kelas.sts', compact(
             'userId', 'studyGroup', 'academicYears', 'subjectMap', 'bookMap',
             'students', 'nilaiMap', 'selectedAyId', 'selectedSemester',
@@ -627,7 +640,8 @@ class NilaiKelasController extends Controller
             'nilaiRounding', 'nilaiDecimals', 'canManageNilaiSettings',
             'isArchiveAy', 'activeAyId', 'subjectSource', 'periodNotice', 'groupAyId', 'murniOptional',
             'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap',
-            'mapelIsTahfidz', 'tahfidzMapel', 'isHaditsMapel'
+            'mapelIsTahfidz', 'tahfidzMapel', 'isHaditsMapel',
+            'studentOrder', 'canManageStudentOrder', 'nilaiTurunanLocked',
         ));
     }
 
@@ -792,6 +806,70 @@ class NilaiKelasController extends Controller
     }
 
     /**
+     * Nyalakan/matikan kunci input manual RSA & NR Murni untuk satuan
+     * pendidikan rombel ini.
+     *
+     * Saat terkunci, kedua kolom hanya berisi hasil hitungan otomatis dan
+     * tidak bisa dikoreksi manual — baik dari tab Mapel di Leger maupun dari
+     * buku nilai guru. Nilai yang sudah tersimpan tidak diubah.
+     */
+    public function nilaiTurunanSettings(Request $request, string $userId, string $studyGroupId)
+    {
+        $studyGroup = StudyGroup::findOrFail($studyGroupId);
+
+        $this->assertLegerAccess($userId, $studyGroup);
+        abort_unless(
+            self::canManageNilaiSettings($userId),
+            403,
+            'Kunci RSA & NR Murni hanya untuk TU, Waka, dan Kepala Satuan Pendidikan.'
+        );
+
+        $validated = $request->validate([
+            'locked' => ['required', 'boolean'],
+        ]);
+
+        NilaiTurunanLock::setForSchool($studyGroup->school_id, (bool) $validated['locked']);
+
+        return back()->with(
+            'success',
+            (bool) $validated['locked']
+                ? 'RSA & NR Murni dikunci untuk satuan pendidikan ini: hanya dihitung otomatis.'
+                : 'RSA & NR Murni dibuka: dapat dikoreksi manual lagi.'
+        );
+    }
+
+    /**
+     * Simpan urutan daftar santri (nama/NIS) sebagai bawaan SATUAN PENDIDIKAN
+     * milik rombel ini.
+     *
+     * Halaman nilai dibuka dari rombel, dan rombel bisa berbeda sekolah dari
+     * konteks login (pimpinan memantau unit lain), jadi bawaannya disimpan
+     * untuk sekolah rombel — bukan sekolah konteks.
+     */
+    public function studentOrderSettings(Request $request, string $userId, string $studyGroupId)
+    {
+        $studyGroup = StudyGroup::findOrFail($studyGroupId);
+
+        $this->assertLegerAccess($userId, $studyGroup);
+        abort_unless(
+            self::canManageNilaiSettings($userId),
+            403,
+            'Urutan daftar santri hanya untuk TU, Waka, dan Kepala Satuan Pendidikan.'
+        );
+
+        $validated = $request->validate([
+            'order' => ['required', Rule::in(StudentOrder::ALLOWED)],
+        ]);
+
+        StudentOrder::saveDefault($studyGroup->school_id, $validated['order']);
+
+        return back()->with(
+            'success',
+            'Urutan daftar santri disimpan untuk satuan pendidikan ini ('.StudentOrder::label($validated['order']).').'
+        );
+    }
+
+    /**
      * Simpan nilai tahfidz dari tab Mapel ke buku nilai halaqah.
      *
      * Buku dipilih per santri: halaqah tempat ia aktif. Santri yang belum
@@ -912,7 +990,9 @@ class NilaiKelasController extends Controller
 
             $this->assertNotArchivedAcademicYear($adminBook->academic_year_id);
             abort_if($adminBook->isLocked(), 403, 'Buku nilai '.($adminBook->subject?->name ?? '').' sudah dikunci.');
-            abort_if($adminBook->isPublished(), 403, 'Nilai mapel ini sudah dipublikasikan ke wali. Batalkan publikasi terlebih dahulu.');
+            // Publikasi hanya mengatur apakah wali melihat nilai, bukan
+            // menghalangi guru menyimpan. Penolakan di sini membuat ketikan
+            // guru hilang tanpa tersimpan, padahal buku tidak dikunci.
 
             $nilaiData = $request->input('nilai', []);
             $savedRows = [];
@@ -921,6 +1001,8 @@ class NilaiKelasController extends Controller
             // Aturan: Nilai Murni STS/SAS (hasil ujian) WAJIB diisi sebelum kolom STS/SAS diisi.
             // Pengecualian: Tahfidz, Hadits, dan Bahasa Inggris kelas 1–3 SD.
             $murniOptional = NilaiMurniRule::optionalForAdminBook($adminBook);
+            // RSA & NR Murni terkunci per sekolah: kiriman manual diabaikan.
+            $turunanLocked = NilaiTurunanLock::forSchool($adminBook->school_id);
 
             $policyErrors = [];
             $studentNames = Student::whereIn('id', array_keys((array) $nilaiData))
@@ -979,15 +1061,15 @@ class NilaiKelasController extends Controller
             }
 
             foreach ($nilaiData as $studentId => $data) {
-                $input = [
-                    'sts' => array_key_exists('sts', $data) ? $data['sts'] : null,
-                    's1' => $data['s1'] ?? null,
-                    's2' => $data['s2'] ?? null,
-                    's3' => $data['s3'] ?? null,
-                    's4' => $data['s4'] ?? null,
-                    's5' => $data['s5'] ?? null,
-                    's6' => $data['s6'] ?? null,
-                ];
+                $input = [];
+
+                // Kolom legacy & nilai akhir STS hanya diubah bila memang
+                // dikirim form. Key yang tidak ada = jangan diubah.
+                foreach (['sts', 's1', 's2', 's3', 's4', 's5', 's6'] as $field) {
+                    if (array_key_exists($field, $data)) {
+                        $input[$field] = $data[$field];
+                    }
+                }
 
                 if (array_key_exists('sh', $data) && is_array($data['sh'])) {
                     $input['sh'] = $data['sh'];
@@ -1010,11 +1092,11 @@ class NilaiKelasController extends Controller
                     $input['sas_murni'] = $data['sas_murni'];
                 }
                 // RSA manual (boleh dikosongkan → kembali otomatis).
-                if (array_key_exists('rsa', $data)) {
+                if (! $turunanLocked && array_key_exists('rsa', $data)) {
                     $input['rsa'] = $data['rsa'];
                 }
                 // NR Murni manual (boleh dikosongkan → kembali otomatis).
-                if (array_key_exists('nr_murni', $data)) {
+                if (! $turunanLocked && array_key_exists('nr_murni', $data)) {
                     $input['nr_murni'] = $data['nr_murni'];
                 }
                 // NR Final manual (boleh dikosongkan → kembali otomatis).
@@ -1512,7 +1594,7 @@ class NilaiKelasController extends Controller
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
             ->when(! $isArchiveAy, fn ($q) => $q->where('is_active', true))
-            ->orderedByStudent()
+            ->orderedByStudentOfGroup($studyGroupId)
             ->get();
 
         // Catatan wali kelas per santri (kolom homeroom_note — data existing).
@@ -2980,7 +3062,7 @@ class NilaiKelasController extends Controller
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
             ->when(! $isArchiveAy, fn ($q) => $q->where('is_active', true))
-            ->orderedByStudent()
+            ->orderedByStudentOfGroup($studyGroupId)
             ->get();
 
         if ($students->isEmpty()) {
@@ -3140,6 +3222,16 @@ class NilaiKelasController extends Controller
             'staf tu sekolah',
             'tata usaha sekolah',
         ]);
+    }
+
+    /**
+     * Urutan daftar santri adalah setelan satuan pendidikan; hanya pengelola
+     * nilai (TU/Waka/KSP) yang boleh mengubahnya. Guru mapel dan wali kelas
+     * hanya memakai pilihan tampilan `?sort=`.
+     */
+    public static function canManageStudentOrderFor(string $userId): bool
+    {
+        return self::canManageNilaiSettings($userId);
     }
 
     private function assertStudentInGroup(string $studentId, string $studyGroupId, ?string $academicYearId): void

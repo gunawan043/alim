@@ -54,6 +54,7 @@ class School extends Model
         'building_area',
         'is_active',
         'nilai_rounding',
+        'nilai_turunan_locked',
         'min_effective_days_per_week',
         'logo_path',
         'kop_path',
@@ -89,6 +90,7 @@ class School extends Model
         'building_area' => 'decimal:2',
         'is_active' => 'boolean',
         'kopsis_active' => 'boolean',
+        'nilai_turunan_locked' => 'boolean',
         'document_visual_settings' => 'array',
     ];
 

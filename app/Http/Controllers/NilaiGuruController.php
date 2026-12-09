@@ -40,6 +40,8 @@ use Maatwebsite\Excel\Facades\Excel;
 use App\Support\HaditsSubject;
 use App\Support\NilaiMurniRule;
 use App\Support\NilaiRounding;
+use App\Support\NilaiTurunanLock;
+use App\Support\StudentOrder;
 use App\Support\TransaksiKunci;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -185,6 +187,16 @@ class NilaiGuruController extends Controller
     }
 
     /**
+     * Urutan daftar santri adalah setelan SATUAN PENDIDIKAN, jadi hanya
+     * pengelola nilai (TU/Waka/KSP) yang boleh mengubahnya. Guru mapel dan
+     * wali kelas hanya memakai pilihan tampilan `?sort=`.
+     */
+    public static function canManageStudentOrder(string $userId): bool
+    {
+        return NilaiKelasController::canManageNilaiSettings($userId);
+    }
+
+    /**
      * Tab Buku Nilai Koordinator — hanya buku guru rumpun yang ia koordinasikan.
      */
     public function coordinatorIndex(Request $request, string $userId)
@@ -301,7 +313,7 @@ class NilaiGuruController extends Controller
             ->where('study_group_id', $book['adminBook']->study_group_id)
             ->where('academic_year_id', $book['adminBook']->academic_year_id)
             ->where('is_active', true)
-            ->orderedByStudent()->get();
+            ->orderedByStudentOfGroup($book['adminBook']->study_group_id)->get();
 
         // Filter tanggal dari request (untuk load data existing saat pilih tanggal)
         $selectedDate = $request->input('attendance_date', now()->toDateString());
@@ -461,7 +473,7 @@ class NilaiGuruController extends Controller
             ->where('study_group_id', $adminBook->study_group_id)
             ->where('academic_year_id', $adminBook->academic_year_id)
             ->where('is_active', true)
-            ->orderedByStudent()->get();
+            ->orderedByStudentOfGroup($adminBook->study_group_id)->get();
 
         $candidates = $this->tahfidzHalaqahForBook($adminBook, $userId);
         $selected = $candidates->firstWhere(fn ($row) => (string) $row['group']->id === (string) $request->input('group_id'))
@@ -942,7 +954,7 @@ class NilaiGuruController extends Controller
             ->where('study_group_id', $book['adminBook']->study_group_id)
             ->where('academic_year_id', $book['adminBook']->academic_year_id)
             ->where('is_active', true)
-            ->orderedByStudent()->get();
+            ->orderedByStudentOfGroup($book['adminBook']->study_group_id)->get();
 
         $sumatifMap = NilaiSumatif::where('admin_book_id', $book['adminBook']->id)
             ->where('semester', $book['adminBook']->semester)
@@ -1011,10 +1023,18 @@ class NilaiGuruController extends Controller
         $nilaiRounding = NilaiRounding::forSchool($adminBook->school_id ?? $schoolId);
         // Kolom "Jumlah Hafalan" hanya untuk mapel Hadits.
         $isHadits = HaditsSubject::isForBook($adminBook);
+
+        // Urutan santri: pilihan `?sort=`, lalu bawaan sekolah rombel buku.
+        $studentOrder = StudentOrder::resolveFor($request, $adminBook->studyGroup?->school_id);
+        $canManageStudentOrder = self::canManageStudentOrder($userId);
+        // Kunci RSA & NR Murni berlaku satu sekolah untuk semua buku.
+        $nilaiTurunanLocked = NilaiTurunanLock::forSchool($adminBook->school_id);
+
         return view('nilai-guru.wizard3', compact(
             'userId', 'book', 'books', 'students', 'sumatifMap', 'columns', 'shMap', 'paketOptions', 'selectedPaketId', 'formatifMap',
             'guardianColumns', 'guardianVisibleColumns', 'murniOptional', 'isHadits',
             'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap', 'guruKoordinator', 'isArsip', 'nilaiRounding',
+            'studentOrder', 'canManageStudentOrder', 'nilaiTurunanLocked',
         ));
     }
 
@@ -1146,7 +1166,7 @@ class NilaiGuruController extends Controller
                 ->pluck('student_id');
 
             $members = app(TahfidzGradebookService::class)
-                ->activeMembers($group, (string) $adminBook->academic_year_id)
+                ->activeMembers($group, (string) $adminBook->academic_year_id, $adminBook->studyGroup?->school_id)
                 ->filter(fn ($m) => $rosterIds->contains($m['student_id']))
                 ->values();
 
@@ -1179,8 +1199,7 @@ class NilaiGuruController extends Controller
                 ->where('study_group_id', $adminBook->study_group_id)
                 ->where('academic_year_id', $adminBook->academic_year_id)
                 ->where('is_active', true)
-                ->orderedByStudent()
-                ->get();
+                ->orderedByStudentOfGroup($adminBook->study_group_id)->get();
 
             $scores = TahfidzGradebook::rosterScores($adminBook);
 
@@ -1234,6 +1253,8 @@ class NilaiGuruController extends Controller
             'isRosterMode' => $gradebook === null,
             'isTahfidz' => true,
             'isArsip' => $this->isBookArsip($adminBook),
+            'studentOrder' => StudentOrder::resolveFor($request, $adminBook->studyGroup?->school_id),
+            'canManageStudentOrder' => self::canManageStudentOrder($userId),
         ]);
     }
 
@@ -1339,7 +1360,7 @@ class NilaiGuruController extends Controller
             $gradebook = $this->tahfidzGradebookFor($adminBook, $group);
 
             $members = app(TahfidzGradebookService::class)
-                ->activeMembers($group, (string) $adminBook->academic_year_id)
+                ->activeMembers($group, (string) $adminBook->academic_year_id, $adminBook->studyGroup?->school_id)
                 ->filter(fn ($m) => $roster->has($m['student_id']))
                 ->values();
 
@@ -1419,7 +1440,7 @@ class NilaiGuruController extends Controller
             $gradebook = $this->tahfidzGradebookFor($adminBook, $group);
 
             $members = app(TahfidzGradebookService::class)
-                ->activeMembers($group, (string) $adminBook->academic_year_id)
+                ->activeMembers($group, (string) $adminBook->academic_year_id, $adminBook->studyGroup?->school_id)
                 ->filter(fn ($m) => $roster->has($m['student_id']))
                 ->values();
 
@@ -1560,8 +1581,6 @@ class NilaiGuruController extends Controller
     {
         $book = $this->loadAdminBook($userId, $adminBookId, true);
 
-        abort_if($book['adminBook']->isPublished() && ! $book['adminBook']->auto_publish, 403, 'Nilai buku ini sudah dipublikasikan ke wali. Batalkan publikasi terlebih dahulu.');
-
         $this->catatCadanganSebelum($book['adminBook']);
 
         $request->validate([
@@ -1593,8 +1612,6 @@ class NilaiGuruController extends Controller
     public function wizard3Components(Request $request, string $userId, string $adminBookId)
     {
         $book = $this->loadAdminBook($userId, $adminBookId, true);
-
-        abort_if($book['adminBook']->isPublished() && ! $book['adminBook']->auto_publish, 403, 'Nilai buku ini sudah dipublikasikan ke wali. Batalkan publikasi terlebih dahulu.');
 
         $this->catatCadanganSebelum($book['adminBook']);
 
@@ -1696,8 +1713,6 @@ class NilaiGuruController extends Controller
     {
         $book = $this->loadAdminBook($userId, $adminBookId, true);
 
-        abort_if($book['adminBook']->isPublished() && ! $book['adminBook']->auto_publish, 403, 'Nilai buku ini sudah dipublikasikan ke wali. Batalkan publikasi terlebih dahulu.');
-
         $this->catatCadanganSebelum($book['adminBook']);
 
         // Format tahfidz menyimpan ke buku halaqah, bukan nilai_sumatif.
@@ -1744,8 +1759,16 @@ class NilaiGuruController extends Controller
         // Pengecualian: Tahfidz, Hadits, dan Bahasa Inggris kelas 1–3 SD.
         $murniOptional = NilaiMurniRule::optionalForAdminBook($book['adminBook']);
         $isHadits = HaditsSubject::isForBook($book['adminBook']);
+        // RSA & NR Murni terkunci per sekolah: kiriman manual diabaikan agar
+        // nilainya tetap hasil hitungan otomatis.
+        $turunanLocked = NilaiTurunanLock::forSchool($book['adminBook']->school_id);
 
         $policyErrors = [];
+        $existingMurni = NilaiSumatif::where('admin_book_id', $book['adminBook']->id)
+            ->where('semester', $book['adminBook']->semester)
+            ->get(['student_id', 'sts_murni', 'sas_murni'])
+            ->keyBy('student_id');
+
         foreach ((array) $request->input('sumatif', []) as $studentId => $row) {
             $hasSts = isset($row['sts']) && $row['sts'] !== '' && $row['sts'] !== null;
             $hasSas = isset($row['sas']) && $row['sas'] !== '' && $row['sas'] !== null;
@@ -1764,8 +1787,13 @@ class NilaiGuruController extends Controller
                 }
             }
 
-            $hasStsMurni = isset($row['sts_murni']) && $row['sts_murni'] !== '' && $row['sts_murni'] !== null;
-            $hasSasMurni = isset($row['sas_murni']) && $row['sas_murni'] !== '' && $row['sas_murni'] !== null;
+            // Murni dianggap ada bila dikirim form ATAU sudah tersimpan pada
+            // baris itu — sama dengan autosave, supaya kedua jalur tidak bentrok.
+            $lama = $existingMurni->get($studentId);
+            $hasStsMurni = (isset($row['sts_murni']) && $row['sts_murni'] !== '' && $row['sts_murni'] !== null)
+                || ($lama?->sts_murni !== null);
+            $hasSasMurni = (isset($row['sas_murni']) && $row['sas_murni'] !== '' && $row['sas_murni'] !== null)
+                || ($lama?->sas_murni !== null);
 
             if (! $murniOptional && $hasSts && ! $hasStsMurni) {
                 $policyErrors["sumatif.{$studentId}.sts"] = 'Isi Nilai Murni STS (hasil ujian) terlebih dahulu sebelum mengisi kolom STS.';
@@ -1797,20 +1825,17 @@ class NilaiGuruController extends Controller
 
         foreach ($request->sumatif as $studentId => $data) {
             $input = [
-                'sts_murni' => array_key_exists('sts_murni', $data) ? $data['sts_murni'] : null,
-                'sts' => array_key_exists('sts', $data) ? $data['sts'] : null,
-                'sas_murni' => array_key_exists('sas_murni', $data) ? $data['sas_murni'] : null,
-                'sas' => array_key_exists('sas', $data) ? $data['sas'] : null,
-                'raport_sts' => array_key_exists('raport_sts', $data) ? $data['raport_sts'] : null,
                 'ket' => $data['ket'] ?? null,
-                // Fallback form lama
-                's1' => $data['s1'] ?? null,
-                's2' => $data['s2'] ?? null,
-                's3' => $data['s3'] ?? null,
-                's4' => $data['s4'] ?? null,
-                's5' => $data['s5'] ?? null,
-                's6' => $data['s6'] ?? null,
             ];
+
+            // Nilai murni, nilai akhir STS/SAS, dan fallback kolom legacy
+            // hanya diubah bila memang dikirim form. Key yang tidak ada
+            // berarti "jangan diubah".
+            foreach (['sts_murni', 'sts', 'sas_murni', 'sas', 'raport_sts', 's1', 's2', 's3', 's4', 's5', 's6'] as $field) {
+                if (array_key_exists($field, $data)) {
+                    $input[$field] = $data[$field];
+                }
+            }
 
             if (array_key_exists('sh', $data) && is_array($data['sh'])) {
                 $input['sh'] = $data['sh'];
@@ -1824,12 +1849,12 @@ class NilaiGuruController extends Controller
             }
 
             // RSA manual (boleh dikosongkan → kembali otomatis).
-            if (array_key_exists('rsa', $data)) {
+            if (! $turunanLocked && array_key_exists('rsa', $data)) {
                 $input['rsa'] = $data['rsa'];
             }
 
             // NR Murni manual (boleh dikosongkan → kembali otomatis).
-            if (array_key_exists('nr_murni', $data)) {
+            if (! $turunanLocked && array_key_exists('nr_murni', $data)) {
                 $input['nr_murni'] = $data['nr_murni'];
             }
 
@@ -1886,8 +1911,6 @@ class NilaiGuruController extends Controller
     public function wizard3Bobot(Request $request, string $userId, string $adminBookId)
     {
         $book = $this->loadAdminBook($userId, $adminBookId, true);
-
-        abort_if($book['adminBook']->isPublished() && ! $book['adminBook']->auto_publish, 403, 'Nilai buku ini sudah dipublikasikan ke wali. Batalkan publikasi terlebih dahulu.');
 
         $validated = $request->validate([
             'nr_final_weight_rs' => 'required|numeric|min:0|max:100',
@@ -1963,7 +1986,7 @@ class NilaiGuruController extends Controller
             ->where('study_group_id', $book['adminBook']->study_group_id)
             ->where('academic_year_id', $book['adminBook']->academic_year_id)
             ->where('is_active', true)
-            ->orderedByStudent()->get();
+            ->orderedByStudentOfGroup($book['adminBook']->study_group_id)->get();
 
         $formatifMap = NilaiFormatif::where('admin_book_id', $book['adminBook']->id)
             ->where('semester', $book['adminBook']->semester)
@@ -1983,7 +2006,10 @@ class NilaiGuruController extends Controller
 
         $isArsip = $this->isBookArsip($book['adminBook']);
         $nilaiRounding = NilaiRounding::forSchool($book['adminBook']->school_id);
-        return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns', 'formatifDivisors', 'isArsip', 'nilaiRounding'));
+        $studentOrder = StudentOrder::resolveFor($request, $book['adminBook']->studyGroup?->school_id);
+        $canManageStudentOrder = self::canManageStudentOrder($userId);
+
+        return view('nilai-guru.wizard4', compact('userId', 'book', 'books', 'students', 'formatifMap', 'formatifColumns', 'formatifDivisors', 'isArsip', 'nilaiRounding', 'studentOrder', 'canManageStudentOrder'));
     }
 
     /**
@@ -2155,8 +2181,6 @@ class NilaiGuruController extends Controller
         $book = $this->loadAdminBook($userId, $adminBookId, true);
 
         abort_if($this->isTahfidzBook($book['adminBook']), 404);
-
-        abort_if($book['adminBook']->isPublished() && ! $book['adminBook']->auto_publish, 403, 'Nilai buku ini sudah dipublikasikan ke wali. Batalkan publikasi terlebih dahulu.');
 
         $this->catatCadanganSebelum($book['adminBook']);
 
@@ -2378,10 +2402,14 @@ class NilaiGuruController extends Controller
                 ]
             );
 
-            // Sinkronkan S6 (rata-rata formatif) ke NilaiSumatif + hitung ulang RS/RSA/NR.
-            if ($nrFinal !== null) {
-                app(SumatifHarianService::class)->upsertSumatif($book['adminBook'], (string) $studentId, ['s6' => $nrFinal]);
-            }
+            // Sinkronkan S6 (rata-rata formatif) ke NilaiSumatif + hitung ulang
+            // RS/RSA/NR. Nilai kosong ikut dikosongkan agar penghapusan formatif
+            // tidak menyisakan S6 lama.
+            app(SumatifHarianService::class)->upsertSumatif(
+                $book['adminBook'],
+                (string) $studentId,
+                ['s6' => $nrFinal],
+            );
 
             $savedRows[] = [
                 'student_id' => (string) $studentId,
@@ -2464,7 +2492,7 @@ class NilaiGuruController extends Controller
             ->where('study_group_id', $book['adminBook']->study_group_id)
             ->where('academic_year_id', $book['adminBook']->academic_year_id)
             ->where('is_active', true)
-            ->orderedByStudent()->get();
+            ->orderedByStudentOfGroup($book['adminBook']->study_group_id)->get();
 
         $penghargaanMap = PenghargaanAkademik::where('admin_book_id', $book['adminBook']->id)
             ->where('semester', $book['adminBook']->semester)
@@ -2472,7 +2500,10 @@ class NilaiGuruController extends Controller
             ->keyBy('student_id');
 
         $isArsip = $this->isBookArsip($book['adminBook']);
-        return view('nilai-guru.wizard5', compact('userId', 'book', 'books', 'students', 'penghargaanMap', 'isArsip'));
+        $studentOrder = StudentOrder::resolveFor($request, $book['adminBook']->studyGroup?->school_id);
+        $canManageStudentOrder = self::canManageStudentOrder($userId);
+
+        return view('nilai-guru.wizard5', compact('userId', 'book', 'books', 'students', 'penghargaanMap', 'isArsip', 'studentOrder', 'canManageStudentOrder'));
     }
 
     public function wizard5Store(Request $request, string $userId, string $adminBookId)
@@ -2594,8 +2625,6 @@ class NilaiGuruController extends Controller
     {
         $book = $this->loadAdminBook($userId, $adminBookId, true);
 
-        abort_if($book['adminBook']->isPublished() && ! $book['adminBook']->auto_publish, 403, 'Nilai buku ini sudah dipublikasikan ke wali. Batalkan publikasi terlebih dahulu.');
-
         $shouldAutoPublish = $book['adminBook']->auto_publish
             && in_array($request->input('type'), ['sumatif', 'formatif', 'penghargaan'], true);
         $saved = false;
@@ -2631,46 +2660,79 @@ class NilaiGuruController extends Controller
                 case 'sumatif':
                     $service = app(SumatifHarianService::class);
                     $savedRows = [];
+                    // Baris yang sengaja dilewati karena melanggar aturan Nilai Murni.
+                    $ditolak = [];
                     // Pengecualian: Tahfidz, Hadits, dan Bahasa Inggris kelas 1–3 SD.
                     $murniOptional = NilaiMurniRule::optionalForAdminBook($book['adminBook']);
                     // Kolom Jumlah Hafalan hanya berlaku untuk mapel Hadits.
                     $isHadits = HaditsSubject::isForBook($book['adminBook']);
+                    // RSA & NR Murni terkunci per sekolah (lihat wizard3Store).
+                    $turunanLocked = NilaiTurunanLock::forSchool($book['adminBook']->school_id);
 
                     foreach ($data['sumatif'] ?? [] as $sid => $flds) {
+                        $existingRow = NilaiSumatif::where('admin_book_id', $book['adminBook']->id)
+                            ->where('student_id', $sid)
+                            ->where('semester', $book['adminBook']->semester)
+                            ->first();
+
                         $hasAny = collect($flds)->filter(fn ($v) => ! is_array($v) && $v !== '' && is_numeric(trim((string) $v)))->isNotEmpty()
                             || collect($flds['sh'] ?? [])->filter(fn ($v) => $v !== '' && is_numeric($v))->isNotEmpty();
 
-                        if (! $hasAny) {
+                        // Baris yang sudah ada tetap diproses walau semua isian
+                        // dikosongkan, agar penghapusan benar-benar tersimpan.
+                        if (! $hasAny && ! $existingRow) {
                             continue;
                         }
 
                         $input = [
-                            'sts_murni' => array_key_exists('sts_murni', $flds) ? $flds['sts_murni'] : null,
-                            'sts' => array_key_exists('sts', $flds) ? $flds['sts'] : null,
-                            'sas_murni' => array_key_exists('sas_murni', $flds) ? $flds['sas_murni'] : null,
-                            'sas' => array_key_exists('sas', $flds) ? $flds['sas'] : null,
-                            'raport_sts' => array_key_exists('raport_sts', $flds) ? $flds['raport_sts'] : null,
                             'ket' => $flds['ket'] ?? null,
-                            // Fallback form lama
-                            's1' => $flds['s1'] ?? null,
-                            's2' => $flds['s2'] ?? null,
-                            's3' => $flds['s3'] ?? null,
-                            's4' => $flds['s4'] ?? null,
-                            's5' => $flds['s5'] ?? null,
-                            's6' => $flds['s6'] ?? null,
                         ];
 
-                        // Aturan: Nilai Murni STS/SAS wajib diisi sebelum kolom STS/SAS (autosave).
+                        // Nilai murni, nilai akhir STS/SAS, dan fallback kolom
+                        // legacy hanya diubah bila memang dikirim form. Key
+                        // yang tidak ada = jangan diubah.
+                        foreach (['sts_murni', 'sts', 'sas_murni', 'sas', 'raport_sts', 's1', 's2', 's3', 's4', 's5', 's6'] as $field) {
+                            if (array_key_exists($field, $flds)) {
+                                $input[$field] = $flds[$field];
+                            }
+                        }
+
+                        // Aturan: Nilai Murni STS/SAS wajib ada sebelum kolom STS/SAS
+                        // terisi. "Ada" berarti dikirim form ATAU sudah tersimpan —
+                        // kalau hanya nilai lama yang dihitung, menghapus satu sel
+                        // Murni tidak lagi menggagalkan seluruh simpanan.
                         $hasSts = isset($flds['sts']) && $flds['sts'] !== '' && $flds['sts'] !== null;
                         $hasSas = isset($flds['sas']) && $flds['sas'] !== '' && $flds['sas'] !== null;
-                        $hasStsMurni = isset($flds['sts_murni']) && $flds['sts_murni'] !== '' && $flds['sts_murni'] !== null;
-                        $hasSasMurni = isset($flds['sas_murni']) && $flds['sas_murni'] !== '' && $flds['sas_murni'] !== null;
 
+                        foreach ((array) ($flds['sts_components'] ?? []) as $value) {
+                            if ($value !== '' && $value !== null) {
+                                $hasSts = true;
+                                break;
+                            }
+                        }
+                        foreach ((array) ($flds['sas_components'] ?? []) as $value) {
+                            if ($value !== '' && $value !== null) {
+                                $hasSas = true;
+                                break;
+                            }
+                        }
+
+                        $hasStsMurni = (isset($flds['sts_murni']) && $flds['sts_murni'] !== '' && $flds['sts_murni'] !== null)
+                            || ($existingRow?->sts_murni !== null);
+                        $hasSasMurni = (isset($flds['sas_murni']) && $flds['sas_murni'] !== '' && $flds['sas_murni'] !== null)
+                            || ($existingRow?->sas_murni !== null);
+
+                        // Satu baris yang melanggar tidak boleh membatalkan baris
+                        // lain: lewati baris ini, simpan sisanya, lalu laporkan.
                         if (! $murniOptional && (($hasSts && ! $hasStsMurni) || ($hasSas && ! $hasSasMurni))) {
-                            return response()->json([
-                                'saved' => false,
-                                'message' => 'Isi Nilai Murni STS/SAS (hasil ujian) terlebih dahulu sebelum mengisi kolom STS/SAS.',
-                            ], 422);
+                            $ditolak[] = [
+                                'student_id' => (string) $sid,
+                                'message' => ($hasSts && ! $hasStsMurni)
+                                    ? 'Nilai Murni STS kosong — isi dulu kolom N. Murni STS.'
+                                    : 'Nilai Murni SAS kosong — isi dulu kolom N. Murni SAS.',
+                            ];
+
+                            continue;
                         }
 
                         if (array_key_exists('sh', $flds) && is_array($flds['sh'])) {
@@ -2678,12 +2740,12 @@ class NilaiGuruController extends Controller
                         }
 
                         // RSA manual (boleh dikosongkan → kembali otomatis).
-                        if (array_key_exists('rsa', $flds)) {
+                        if (! $turunanLocked && array_key_exists('rsa', $flds)) {
                             $input['rsa'] = $flds['rsa'];
                         }
 
                         // NR Murni manual (boleh dikosongkan → kembali otomatis).
-                        if (array_key_exists('nr_murni', $flds)) {
+                        if (! $turunanLocked && array_key_exists('nr_murni', $flds)) {
                             $input['nr_murni'] = $flds['nr_murni'];
                         }
 
@@ -2699,10 +2761,6 @@ class NilaiGuruController extends Controller
 
                         // Pertahankan S6 otomatis (rata-rata formatif) agar tidak terhapus saat autosave SH.
                         $formatifRow = NilaiFormatif::where('admin_book_id', $book['adminBook']->id)
-                            ->where('student_id', $sid)
-                            ->where('semester', $book['adminBook']->semester)
-                            ->first();
-                        $existingRow = NilaiSumatif::where('admin_book_id', $book['adminBook']->id)
                             ->where('student_id', $sid)
                             ->where('semester', $book['adminBook']->semester)
                             ->first();
@@ -2728,6 +2786,17 @@ class NilaiGuruController extends Controller
                         ];
                     }
 
+                    // Semua baris ditolak: laporkan sebagai gagal agar guru tahu
+                    // tidak ada yang tersimpan, bukan diam-diam "berhasil".
+                    if (empty($savedRows) && ! empty($ditolak)) {
+                        return response()->json([
+                            'saved' => false,
+                            'skipped' => true,
+                            'rejected' => $ditolak,
+                            'message' => $ditolak[0]['message'],
+                        ], 422);
+                    }
+
                     if (empty($savedRows)) {
                         return response()->json(['saved' => true, 'skipped' => true]);
                     }
@@ -2737,6 +2806,8 @@ class NilaiGuruController extends Controller
                     return response()->json([
                         'saved' => true,
                         'saved_rows' => $savedRows,
+                        // Sebagian baris tersimpan; sisanya perlu diisi murninya.
+                        'rejected' => $ditolak,
                     ]);
 
                 case 'formatif':
@@ -2780,8 +2851,15 @@ class NilaiGuruController extends Controller
                 case 'penghargaan':
                     $savedRows = [];
                     foreach ($data['penghargaan'] ?? [] as $sid => $flds) {
+                        $existing = PenghargaanAkademik::where('admin_book_id', $book['adminBook']->id)
+                            ->where('student_id', $sid)
+                            ->where('semester', $semester)
+                            ->first();
+
                         $hasAny = collect($flds)->filter(fn ($v) => $v !== '' && is_numeric(trim((string) $v)))->isNotEmpty();
-                        if (! $hasAny) {
+
+                        // Baris lama tetap diproses walau semua nilai dikosongkan.
+                        if (! $hasAny && ! $existing) {
                             continue;
                         }
 
@@ -3069,6 +3147,10 @@ class NilaiGuruController extends Controller
      * Siapa yang boleh MENGUBAH isi buku:
      *  - guru yang tercatat sebagai pemilik buku (`teacher_id`), atau
      *  - guru yang masih punya penugasan mengajar aktif pada konteks buku.
+     *
+     * Kepemilikan (`teacher_id`) berlaku tanpa syarat SK: buku yang tercatat
+     * atas nama guru tetap bisa ia isi walau SK-nya berubah atau dicabut,
+     * supaya nilai yang belum lengkap tidak terkunci permanen.
      *
      * Pimpinan TIDAK termasuk: mereka hanya membaca.
      */
