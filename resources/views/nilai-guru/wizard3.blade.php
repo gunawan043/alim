@@ -53,6 +53,33 @@
             box-shadow: none !important;
             outline: none;
         }
+
+        /* Peringatan Nilai Murni kosong: ikon kecil di sudut sel, tidak
+           menambah tinggi baris tabel. */
+        td .murni-warning:not(.d-none) {
+            position: absolute;
+            top: 0;
+            right: 2px;
+            display: inline-block;
+            font-size: .7rem;
+            line-height: 1;
+            pointer-events: auto;
+            cursor: help;
+        }
+
+        #sumatif-table tbody td:has(.murni-warning) {
+            position: relative;
+        }
+
+        /* Baris yang ditolak server (mis. Nilai Murni kosong padahal STS
+           terisi) — ditandai agar guru tahu baris mana yang belum tersimpan. */
+        #form-nilai tbody tr.baris-ditolak td {
+            background-color: rgba(220, 53, 69, .08) !important;
+        }
+
+        #form-nilai tbody tr.baris-ditolak td:first-child {
+            box-shadow: inset 3px 0 0 #dc3545;
+        }
     </style>
 
     {{-- Info Buku (gaya kartu Jurnal) --}}
@@ -176,6 +203,27 @@
                         'urutanBolehSimpan' => $canManageStudentOrder ?? false,
                         'urutanCatatan' => \App\Support\StudentOrder::label($studentOrder ?? \App\Support\StudentOrder::NIS),
                     ])
+
+                    {{-- Kunci RSA & NR Murni: berlaku seluruh satuan pendidikan. --}}
+                    @if($canManageStudentOrder ?? false)
+                        <form method="POST"
+                              action="{{ route('user.schools.nilai-kelas.kunci-nilai-turunan', ['userId' => $userId, 'studyGroupId' => $book['adminBook']->study_group_id]) }}"
+                              class="d-flex align-items-center gap-1 mb-0">
+                            @csrf
+                            <input type="hidden" name="locked" value="{{ ($nilaiTurunanLocked ?? false) ? 0 : 1 }}">
+                            <button type="submit"
+                                    class="btn btn-sm {{ ($nilaiTurunanLocked ?? false) ? 'btn-warning' : 'btn-outline-secondary' }}"
+                                    title="{{ ($nilaiTurunanLocked ?? false) ? 'Klik untuk membuka koreksi manual RSA & NR Murni' : 'Kunci RSA & NR Murni agar hanya dihitung otomatis' }}">
+                                <i class="ri-{{ ($nilaiTurunanLocked ?? false) ? 'lock-2-line' : 'lock-unlock-line' }} me-1"></i>
+                                {{ ($nilaiTurunanLocked ?? false) ? 'RSA & NR Murni Terkunci' : 'Kunci RSA & NR Murni' }}
+                            </button>
+                        </form>
+                    @elseif($nilaiTurunanLocked ?? false)
+                        <span class="badge bg-warning-subtle text-warning border" style="font-size:10px;"
+                              title="Diatur oleh TU, Waka, atau Kepala Satuan Pendidikan">
+                            <i class="ri-lock-2-line me-1"></i>RSA &amp; NR Murni dikunci
+                        </span>
+                    @endif
                 </div>
 
                 <form id="form-nilai" method="POST" action="{{ route('user.schools.guru-mapel.w3.store', ['userId' => $userId, 'adminBookId' => $book['adminBook']->id]) }}">
@@ -300,7 +348,15 @@
                                     <td class="bg-light text-center" style="font-style:italic;color:#6c757d;">
                                         <span id="rs-{{ $s->student_id }}" data-student="{{ $s->student_id }}">{{ $fmtBuku($n?->rs, '-') }}</span>
                                     </td>
-                                    <td><input type="number" name="sumatif[{{ $s->student_id }}][sts_murni]" value="{{ $fmtBukuInput($n?->sts_murni) }}" min="0" max="100" placeholder="---" class="murni-sts" title="Nilai hasil ujian STS (tanpa elemen lain)" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
+                                    <td>
+                                        <input type="number" name="sumatif[{{ $s->student_id }}][sts_murni]" value="{{ $fmtBukuInput($n?->sts_murni) }}" min="0" max="100" placeholder="---" class="murni-sts" title="Nilai hasil ujian STS (tanpa elemen lain)" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;">
+                                        {{-- Peringatan: STS terisi tanpa Nilai Murni. Simpanan tetap
+                                             berhasil, tetapi murni perlu dilengkapi sebagai rujukan. --}}
+                                        <span class="murni-warning text-warning d-none" data-murni-for="sts"
+                                              title="STS sudah terisi tetapi Nilai Murni STS kosong — lengkapi sebagai rujukan.">
+                                            <i class="ri-alert-line"></i>
+                                        </span>
+                                    </td>
                                     @if($stsColumns === [])
                                         <td><input type="number" name="sumatif[{{ $s->student_id }}][sts]" value="{{ $fmtBukuInput($n?->sts) }}" min="0" max="100" placeholder="---" class="input-sts" @if(! ($murniOptional ?? false) && ($n->sts_murni ?? null) === null) readonly @endif title="{{ ($murniOptional ?? false) ? '' : 'Wajib isi Nilai Murni STS terlebih dahulu' }}" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     @else
@@ -317,7 +373,13 @@
                                             <span id="sts-final-{{ $s->student_id }}">{{ $fmtBuku($n?->sts, '—') }}</span>
                                         </td>
                                     @endif
-                                    <td><input type="number" name="sumatif[{{ $s->student_id }}][sas_murni]" value="{{ $fmtBukuInput($n?->sas_murni) }}" min="0" max="100" placeholder="---" class="murni-sas" title="Nilai hasil ujian SAS (tanpa elemen lain)" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
+                                    <td>
+                                        <input type="number" name="sumatif[{{ $s->student_id }}][sas_murni]" value="{{ $fmtBukuInput($n?->sas_murni) }}" min="0" max="100" placeholder="---" class="murni-sas" title="Nilai hasil ujian SAS (tanpa elemen lain)" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;">
+                                        <span class="murni-warning text-warning d-none" data-murni-for="sas"
+                                              title="SAS sudah terisi tetapi Nilai Murni SAS kosong — lengkapi sebagai rujukan.">
+                                            <i class="ri-alert-line"></i>
+                                        </span>
+                                    </td>
                                     @if($sasColumns === [])
                                         <td><input type="number" name="sumatif[{{ $s->student_id }}][sas]" value="{{ $fmtBukuInput($n?->sas) }}" min="0" max="100" placeholder="---" class="input-sas" @if(! ($murniOptional ?? false) && ($n->sas_murni ?? null) === null) readonly @endif title="{{ ($murniOptional ?? false) ? '' : 'Wajib isi Nilai Murni SAS terlebih dahulu' }}" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     @else
@@ -334,27 +396,39 @@
                                             <span id="sas-final-{{ $s->student_id }}">{{ $fmtBuku($n?->sas, '—') }}</span>
                                         </td>
                                     @endif
+                                    @php $turunanLocked = $nilaiTurunanLocked ?? false; @endphp
                                     <td class="bg-light text-center" style="font-style:italic;color:#6c757d;">
-                                        {{-- RSA bisa diisi manual; kosong = otomatis (rata-rata STS & SAS). --}}
-                                        <input type="number" id="rsa-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
-                                               name="sumatif[{{ $s->student_id }}][rsa]"
-                                               value="{{ $n?->rsa_manual ? $fmtBukuInput($n->rsa) : '' }}"
-                                               placeholder="{{ $fmtBuku($n?->rsa, '---') }}"
-                                               min="0" max="100" step="0.01"
-                                               class="rsa-input"
-                                               title="RSA manual — kosongkan untuk kembali otomatis (rata-rata STS &amp; SAS)"
-                                               style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:600;">
+                                        {{-- RSA bisa diisi manual; kosong = otomatis (rata-rata STS & SAS).
+                                             Saat terkunci, sel hanya menampilkan angka otomatis. --}}
+                                        @if($turunanLocked)
+                                            <span id="rsa-{{ $s->student_id }}" data-student="{{ $s->student_id }}" class="rsa-terkunci"
+                                                  title="Dikunci: RSA dihitung otomatis (rata-rata STS &amp; SAS)">{{ $fmtBuku($n?->rsa, '---') }}</span>
+                                        @else
+                                            <input type="number" id="rsa-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
+                                                   name="sumatif[{{ $s->student_id }}][rsa]"
+                                                   value="{{ $n?->rsa_manual ? $fmtBukuInput($n->rsa) : '' }}"
+                                                   placeholder="{{ $fmtBuku($n?->rsa, '---') }}"
+                                                   min="0" max="100" step="0.01"
+                                                   class="rsa-input"
+                                                   title="RSA manual — kosongkan untuk kembali otomatis (rata-rata STS &amp; SAS)"
+                                                   style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:600;">
+                                        @endif
                                     </td>
                                     <td class="bg-light text-center" style="font-style:italic;color:#6c757d;">
                                         {{-- NR Murni bisa diisi manual; kosong = otomatis (rata-rata RS & RSA). --}}
-                                        <input type="number" id="nrm-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
-                                               name="sumatif[{{ $s->student_id }}][nr_murni]"
-                                               value="{{ $n?->nr_murni_manual ? $fmtBukuInput($n->nr_murni) : '' }}"
-                                               placeholder="{{ $fmtBuku($n?->nr_murni, '---') }}"
-                                               min="0" max="100" step="0.01"
-                                               class="rsa-input"
-                                               title="NR Murni manual — kosongkan untuk kembali otomatis (rata-rata RS &amp; RSA)"
-                                               style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:600;">
+                                        @if($turunanLocked)
+                                            <span id="nrm-{{ $s->student_id }}" data-student="{{ $s->student_id }}" class="rsa-terkunci"
+                                                  title="Dikunci: NR Murni dihitung otomatis (rata-rata RS &amp; RSA)">{{ $fmtBuku($n?->nr_murni, '---') }}</span>
+                                        @else
+                                            <input type="number" id="nrm-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
+                                                   name="sumatif[{{ $s->student_id }}][nr_murni]"
+                                                   value="{{ $n?->nr_murni_manual ? $fmtBukuInput($n->nr_murni) : '' }}"
+                                                   placeholder="{{ $fmtBuku($n?->nr_murni, '---') }}"
+                                                   min="0" max="100" step="0.01"
+                                                   class="rsa-input"
+                                                   title="NR Murni manual — kosongkan untuk kembali otomatis (rata-rata RS &amp; RSA)"
+                                                   style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:600;">
+                                        @endif
                                     </td>
                                     <td><input type="number" name="sumatif[{{ $s->student_id }}][raport_sts]" value="{{ $fmtBukuInput($n?->raport_sts) }}" min="0" max="100" placeholder="---" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     <td class="bg-light text-center fw-bold" style="font-style:italic;color:#0d6efd;">
@@ -489,6 +563,11 @@
     #sumatif-table input:focus { outline: none; border: 0; box-shadow: none; background: rgba(var(--bs-primary-rgb), .06); }
     /* RSA manual: angka otomatis hanya tampil sebagai placeholder */
     #sumatif-table input.rsa-input::placeholder { opacity: .6; font-weight: 500; }
+    /* RSA & NR Murni terkunci: angka otomatis saja, tanpa input */
+    #sumatif-table .rsa-terkunci {
+        display: block; padding: 4px 2px; text-align: center;
+        font-style: italic; font-weight: 600; color: #6c757d; cursor: default;
+    }
 </style>
     @if(session('success'))
         <script>
@@ -599,7 +678,46 @@
         </div>
     </div>
 
+    {{-- Modal kegagalan simpan: indikator kecil di header mudah terlewat,
+         sehingga nilai yang gagal tersimpan harus diberitahukan lewat dialog
+         yang tidak bisa diabaikan. Sukses tetap cukup lewat indikator biasa. --}}
+    <div class="modal fade zoomIn" id="nilaiGagalSimpanModal" tabindex="-1"
+         aria-labelledby="nilaiGagalSimpanTitle" aria-hidden="true"
+         data-bs-backdrop="static" data-bs-keyboard="false">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-body text-center p-4 p-sm-5">
+                    <div class="mb-3">
+                        <span class="avatar avatar-xl bg-danger-subtle text-danger rounded-circle d-inline-flex align-items-center justify-content-center">
+                            <i class="ri-error-warning-line fs-1"></i>
+                        </span>
+                    </div>
+
+                    <h4 class="mb-3" id="nilaiGagalSimpanTitle">Nilai Belum Tersimpan</h4>
+                    <p class="text-muted mb-2">
+                        Perubahan nilai terakhir <strong>belum berhasil disimpan</strong> ke server.
+                    </p>
+                    <div id="nilaiGagalSimpanPesan" class="alert alert-danger py-2 mb-3 small text-start d-none"></div>
+                    <p class="text-muted small mb-4">
+                        Jangan tutup halaman ini dulu. Periksa koneksi, lalu klik
+                        <strong>Coba Simpan Lagi</strong>.
+                    </p>
+
+                    <div class="hstack gap-2 justify-content-center flex-wrap">
+                        <button type="button" class="btn btn-primary" id="nilaiGagalSimpanRetry">
+                            <i class="ri-refresh-line me-1"></i>Coba Simpan Lagi
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Partial peringatan "nilai belum tersimpan" dimiliki pekerjaan lain dan
+     belum di-commit; jangan di-include agar halaman tidak gagal render. --}}
+@if (view()->exists('partials.unsaved-changes-guard'))
     @include('partials.unsaved-changes-guard')
+@endif
 @endsection
 
 @push('scripts')
@@ -635,12 +753,87 @@
         setTimeout(() => setIndicator('bg-secondary', 'Menunggu perubahan…'), 3000);
     }
 
-    function showError(msg) {
+    // ─── Modal kegagalan simpan ───────────────────────────────────
+    // Indikator di header terlalu kecil untuk diandalkan; kegagalan simpan
+    // harus terlihat jelas karena nilainya benar-benar belum masuk server.
+    const gagalModalEl = document.getElementById('nilaiGagalSimpanModal');
+    const gagalPesanEl = document.getElementById('nilaiGagalSimpanPesan');
+    const gagalRetryBtn = document.getElementById('nilaiGagalSimpanRetry');
+    let gagalModal = null;
+    let gagalTimer = null;
+    let gagalDitutupPaksa = 0;
+
+    function tampilkanGagalSimpan(msg) {
+        if (!gagalModalEl) return;
+
+        if (gagalPesanEl) {
+            if (msg) {
+                gagalPesanEl.textContent = msg;
+                gagalPesanEl.classList.remove('d-none');
+            } else {
+                gagalPesanEl.classList.add('d-none');
+            }
+        }
+
+        if (window.bootstrap && !gagalModal) {
+            gagalModal = bootstrap.Modal.getOrCreateInstance(gagalModalEl);
+        }
+
+        if (gagalModal) {
+            gagalModal.show();
+        }
+    }
+
+    if (gagalModalEl) {
+        gagalModalEl.addEventListener('hidden.bs.modal', function () {
+            // Dialog tidak boleh hilang selama perubahan masih belum tersimpan:
+            // munculkan lagi sebentar kemudian agar guru tidak lanjut tanpa sadar.
+            // Dibatasi sekali agar tidak mengunci guru di dalam dialog.
+            if (gagalDitutupPaksa >= 1) return;
+
+            clearTimeout(gagalTimer);
+            gagalTimer = setTimeout(function () {
+                if (revision !== savedRevision) {
+                    gagalDitutupPaksa++;
+                    tampilkanGagalSimpan(null);
+                }
+            }, 600);
+        });
+    }
+
+    if (gagalRetryBtn) {
+        gagalRetryBtn.addEventListener('click', function () {
+            if (gagalModal) gagalModal.hide();
+            doSave();
+        });
+    }
+
+    // Tandai baris yang ditolak server agar guru langsung tahu baris mana yang
+    // perlu diperbaiki, bukan menebak dari pesan umum.
+    function tandaiBarisDitolak(rejected) {
+        document.querySelectorAll('#form-nilai tbody tr.baris-ditolak')
+            .forEach(tr => tr.classList.remove('baris-ditolak'));
+
+        rejected.forEach(function (item) {
+            if (!item || !item.student_id) return;
+            const input = document.querySelector(
+                '#form-nilai input[name="sumatif[' + item.student_id + '][sts]"]'
+            );
+            const tr = input ? input.closest('tr') : null;
+            if (tr) tr.classList.add('baris-ditolak');
+        });
+    }
+
+    function showError(msg, rejected) {
         // Jangan kembali ke "Menunggu…": biarkan merah sampai simpan berikutnya
         // berhasil agar guru tahu nilainya masih belum tersimpan.
         setIndicator('bg-danger', 'Belum tersimpan');
         statusEl.textContent = msg || 'Gagal menyimpan';
         statusEl.style.color = '#dc3545';
+
+        if (Array.isArray(rejected) && rejected.length) tandaiBarisDitolak(rejected);
+
+        tampilkanGagalSimpan(msg || null);
     }
 
     function markDirty() {
@@ -732,14 +925,18 @@
         .then(res => {
             if (!res.ok) {
                 return res.json().catch(() => ({})).then(data => {
-                    throw new Error((data && data.message) || ('HTTP ' + res.status));
+                    const err = new Error((data && data.message) || ('HTTP ' + res.status));
+                    err.rejected = data && data.rejected;
+                    throw err;
                 });
             }
             return res.json();
         })
         .then(data => {
             if (!data || (data.saved !== true && data.success !== true)) {
-                throw new Error((data && data.message) || 'Gagal menyimpan');
+                const err = new Error((data && data.message) || 'Gagal menyimpan');
+                err.rejected = data && data.rejected;
+                throw err;
             }
 
             // Update ALL rows that were saved
@@ -750,12 +947,32 @@
                 updateRowCells(data.student_id, data);
             }
 
+            // Sebagian baris ditolak (mis. Nilai Murni dihapus padahal STS
+            // masih terisi). Baris lain tetap tersimpan; guru diberi tahu
+            // baris mana yang belum masuk tanpa membuatnya mengira semua gagal.
+            if (Array.isArray(data.rejected) && data.rejected.length) {
+                tandaiBarisDitolak(data.rejected);
+                setIndicator('bg-warning', 'Sebagian tersimpan');
+                statusEl.textContent = data.rejected.length + ' baris belum tersimpan: isi Nilai Murni STS/SAS.';
+                statusEl.style.color = '#f0ad4e';
+                return true;
+            }
+
             savedRevision = sentRevision;
+
+            // Simpan berhasil: tutup modal kegagalan bila masih terbuka.
+            clearTimeout(gagalTimer);
+            gagalDitutupPaksa = 0;
+            if (gagalModal) gagalModal.hide();
+
             showSuccess();
             return true;
         })
         .catch(error => {
-            showError(error && error.message ? error.message : 'Gagal menyimpan');
+            showError(
+                error && error.message ? error.message : 'Gagal menyimpan',
+                error && error.rejected
+            );
             return false;
         })
         .finally(() => {
@@ -1163,6 +1380,34 @@ document.addEventListener('input', function (event) {
 // Pengecualian: Tahfidz, Hadits, dan Bahasa Inggris kelas 1–3 SD tidak wajib.
 var MURNI_OPTIONAL = @json($murniOptional ?? false);
 
+// Peringatan kolom Nilai Murni: STS/SAS sudah terisi tetapi murninya kosong.
+// Simpanan tetap berhasil (nilai lama dipertahankan sebagai rujukan), tetapi
+// guru perlu tahu bahwa murni baris itu belum lengkap.
+function updateMurniWarning(row) {
+    if (!row || !row.querySelector) return;
+
+    [['sts', 'input-sts', 'komponen-sts'], ['sas', 'input-sas', 'komponen-sas']].forEach(function (cfg) {
+        const jenis = cfg[0];
+        const murni = row.querySelector('.murni-' + jenis);
+        const badge = row.querySelector('.murni-warning[data-murni-for="' + jenis + '"]');
+        if (!murni || !badge) return;
+
+        // STS/SAS dianggap terisi bila kolom tunggal atau salah satu komponennya ada isinya.
+        let terisi = false;
+        const target = row.querySelector('.' + cfg[1]);
+        if (target && String(target.value).trim() !== '') terisi = true;
+
+        if (!terisi) {
+            row.querySelectorAll('.' + cfg[2]).forEach(function (el) {
+                if (String(el.value).trim() !== '') terisi = true;
+            });
+        }
+
+        const murniKosong = String(murni.value).trim() === '';
+        badge.classList.toggle('d-none', !(terisi && murniKosong && !MURNI_OPTIONAL));
+    });
+}
+
 function applyMurniGate(autoFill) {
     document.querySelectorAll('#form-nilai tbody tr').forEach(function (row) {
         [['murni-sts', 'input-sts', 'komponen-sts'], ['murni-sas', 'input-sas', 'komponen-sas']].forEach(function (pair) {
@@ -1192,6 +1437,8 @@ function applyMurniGate(autoFill) {
                 el.classList.toggle('bg-light', locked);
             });
         });
+
+        updateMurniWarning(row);
     });
 }
 
@@ -1207,6 +1454,13 @@ document.addEventListener('input', function (e) {
     // perubahan Nilai Murni berikutnya tidak menimpa koreksi tersebut.
     if (e.target.classList.contains('input-sts') || e.target.classList.contains('input-sas')) {
         delete e.target.dataset.autofilled;
+    }
+
+    // Ketikan pada kolom STS/SAS (tunggal maupun komponen) ikut memperbarui
+    // peringatan Nilai Murni di baris yang sama.
+    if (e.target.closest) {
+        const row = e.target.closest('#form-nilai tbody tr');
+        if (row) updateMurniWarning(row);
     }
 });
 

@@ -223,7 +223,11 @@
     </style>
 
     @include('nilai-guru.partials.table-tools')
+    {{-- Partial peringatan "nilai belum tersimpan" dimiliki pekerjaan lain dan
+     belum di-commit; jangan di-include agar halaman tidak gagal render. --}}
+@if (view()->exists('partials.unsaved-changes-guard'))
     @include('partials.unsaved-changes-guard')
+@endif
 @endsection
 
 @push('scripts')

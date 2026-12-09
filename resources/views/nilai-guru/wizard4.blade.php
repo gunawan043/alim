@@ -226,7 +226,11 @@
         submitId="hapusKolomConfirm">
         <p class="text-center text-muted mb-0" id="hapusKolomBody">Kolom akan dihapus.</p>
     </x-modal-confirm>
+    {{-- Partial peringatan "nilai belum tersimpan" dimiliki pekerjaan lain dan
+     belum di-commit; jangan di-include agar halaman tidak gagal render. --}}
+@if (view()->exists('partials.unsaved-changes-guard'))
     @include('partials.unsaved-changes-guard')
+@endif
 @endsection
 
 @push('scripts')
