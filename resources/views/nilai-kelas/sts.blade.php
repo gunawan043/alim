@@ -446,6 +446,27 @@
                                 'urutanBolehSimpan' => $canManageStudentOrder ?? false,
                                 'urutanCatatan' => \App\Support\StudentOrder::label($studentOrder ?? \App\Support\StudentOrder::NIS),
                             ])
+
+                            {{-- Kunci RSA & NR Murni: berlaku seluruh satuan pendidikan. --}}
+                            @if($canManageNilaiSettings ?? false)
+                                <form method="POST"
+                                      action="{{ route('user.schools.nilai-kelas.kunci-nilai-turunan', ['userId' => $userId, 'studyGroupId' => $studyGroup->id]) }}"
+                                      class="d-flex align-items-center gap-1 mb-0">
+                                    @csrf
+                                    <input type="hidden" name="locked" value="{{ ($nilaiTurunanLocked ?? false) ? 0 : 1 }}">
+                                    <button type="submit"
+                                            class="btn btn-sm {{ ($nilaiTurunanLocked ?? false) ? 'btn-warning' : 'btn-outline-secondary' }}"
+                                            title="{{ ($nilaiTurunanLocked ?? false) ? 'Klik untuk membuka koreksi manual RSA & NR Murni' : 'Kunci RSA & NR Murni agar hanya dihitung otomatis' }}">
+                                        <i class="ri-{{ ($nilaiTurunanLocked ?? false) ? 'lock-2-line' : 'lock-unlock-line' }} me-1"></i>
+                                        {{ ($nilaiTurunanLocked ?? false) ? 'RSA & NR Murni Terkunci' : 'Kunci RSA & NR Murni' }}
+                                    </button>
+                                </form>
+                            @elseif ($nilaiTurunanLocked ?? false)
+                                <span class="badge bg-warning-subtle text-warning border" style="font-size:10px;"
+                                      title="Diatur oleh TU, Waka, atau Kepala Satuan Pendidikan">
+                                    <i class="ri-lock-2-line me-1"></i>RSA &amp; NR Murni dikunci
+                                </span>
+                            @endif
                         </div>
 
                         @if($legerFilter !== 'semua' && ($legerSubjectMap ?? $subjectMap)->isEmpty())
@@ -1306,23 +1327,35 @@
                                                 {{ $fmtNilai($existing?->sas, '---') }}
                                             </td>
                                         @endif
-                                        {{-- RSA bisa diisi manual; kosong = otomatis (rata-rata STS & SAS). --}}
+                                        @php $turunanLocked = $nilaiTurunanLocked ?? false; @endphp
+                                        {{-- RSA bisa diisi manual; kosong = otomatis (rata-rata STS & SAS).
+                                             Saat terkunci, sel hanya menampilkan angka otomatis. --}}
                                         <td class="p-0 text-center" data-col="rsa">
-                                            <input type="number" class="rsa-input" id="rsa-{{ $student->id }}" data-student="{{ $student->id }}"
-                                                   name="nilai[{{ $student->id }}][rsa]"
-                                                   value="{{ $existing?->rsa_manual ? $fmtInput($existing->rsa) : '' }}"
-                                                   placeholder="{{ $fmtNilai($existing?->rsa, '---') }}"
-                                                   min="0" max="100" step="0.01"
-                                                   title="RSA manual — kosongkan untuk kembali otomatis (rata-rata STS & SAS)">
+                                            @if($turunanLocked)
+                                                <span id="rsa-{{ $student->id }}" class="rsa-terkunci"
+                                                      title="Dikunci: RSA dihitung otomatis (rata-rata STS & SAS)">{{ $fmtNilai($existing?->rsa, '---') }}</span>
+                                            @else
+                                                <input type="number" class="rsa-input" id="rsa-{{ $student->id }}" data-student="{{ $student->id }}"
+                                                       name="nilai[{{ $student->id }}][rsa]"
+                                                       value="{{ $existing?->rsa_manual ? $fmtInput($existing->rsa) : '' }}"
+                                                       placeholder="{{ $fmtNilai($existing?->rsa, '---') }}"
+                                                       min="0" max="100" step="0.01"
+                                                       title="RSA manual — kosongkan untuk kembali otomatis (rata-rata STS & SAS)">
+                                            @endif
                                         </td>
                                         {{-- NR Murni bisa diisi manual; kosong = otomatis (rata-rata RS & RSA). --}}
                                         <td class="p-0 text-center" data-col="nr_murni">
-                                            <input type="number" class="rsa-input" id="nrm-{{ $student->id }}" data-student="{{ $student->id }}"
-                                                   name="nilai[{{ $student->id }}][nr_murni]"
-                                                   value="{{ $existing?->nr_murni_manual ? $fmtInput($existing->nr_murni) : '' }}"
-                                                   placeholder="{{ $fmtNilai($existing?->nr_murni, '---') }}"
-                                                   min="0" max="100" step="0.01"
-                                                   title="NR Murni manual — kosongkan untuk kembali otomatis (rata-rata RS & RSA)">
+                                            @if($turunanLocked)
+                                                <span id="nrm-{{ $student->id }}" class="rsa-terkunci"
+                                                      title="Dikunci: NR Murni dihitung otomatis (rata-rata RS & RSA)">{{ $fmtNilai($existing?->nr_murni, '---') }}</span>
+                                            @else
+                                                <input type="number" class="rsa-input" id="nrm-{{ $student->id }}" data-student="{{ $student->id }}"
+                                                       name="nilai[{{ $student->id }}][nr_murni]"
+                                                       value="{{ $existing?->nr_murni_manual ? $fmtInput($existing->nr_murni) : '' }}"
+                                                       placeholder="{{ $fmtNilai($existing?->nr_murni, '---') }}"
+                                                       min="0" max="100" step="0.01"
+                                                       title="NR Murni manual — kosongkan untuk kembali otomatis (rata-rata RS & RSA)">
+                                            @endif
                                         </td>
                                         <td class="text-center">{{ $ph?->jujur ?? '---' }}</td>
                                         <td class="text-center">{{ $ph?->disiplin ?? '---' }}</td>
@@ -1489,7 +1522,11 @@
         </div>
     </div>
 
+    {{-- Partial peringatan "nilai belum tersimpan" dimiliki pekerjaan lain dan
+     belum di-commit; jangan di-include agar halaman tidak gagal render. --}}
+@if (view()->exists('partials.unsaved-changes-guard'))
     @include('partials.unsaved-changes-guard')
+@endif
 @endsection
 
 @section('script')
@@ -1623,6 +1660,11 @@
     #tab-mapel input.js-gated[readonly] {
         background: repeating-linear-gradient(45deg, #fff8e1, #fff8e1 4px, #ffe9a8 4px, #ffe9a8 8px);
         cursor: not-allowed;
+    }
+    /* RSA & NR Murni terkunci: angka otomatis saja, tanpa input */
+    #tab-mapel .rsa-terkunci {
+        display: block; padding: 4px 2px; font-style: italic; font-weight: 600;
+        color: var(--bs-secondary-color); cursor: default;
     }
     #tab-mapel input.js-gated[readonly]:focus { background: repeating-linear-gradient(45deg, #fff8e1, #fff8e1 4px, #ffe9a8 4px, #ffe9a8 8px); }
     /* Tidak ada border/ring saat input diklik (border dari tabel) */
