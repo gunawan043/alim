@@ -15,6 +15,10 @@
         $fmtBukuInput = fn ($value) => $value !== null && $value !== ''
             ? \App\Support\NilaiRounding::formatTrimmed((float) $value, \App\Support\NilaiRounding::DECIMAL, 2, '')
             : '';
+        // Angka otomatis pada kolom isian manual (NR Final) ditulis sebagai
+        // value dengan latar abu, bukan placeholder: guru harus bisa
+        // menyalinnya ke Excel, dan placeholder tidak ikut tersalin.
+        $autoNilai = fn ($value) => $value !== null && $value !== '' ? (float) $value : null;
     @endphp
     @component('components.breadcrumb')
         @slot('li_1') Akademik @endslot
@@ -46,6 +50,14 @@
             border: none !important;
             box-shadow: none !important;
             outline: none;
+        }
+
+        /* NR Final otomatis tampil sebagai value (bisa disalin), dibedakan
+           dari koreksi manual dengan huruf miring + latar abu tipis. */
+        .nrf-otomatis {
+            color: #5a5f6e;
+            background-color: #eef1f5 !important;
+            cursor: text;
         }
 
         .form-control:focus {
@@ -435,11 +447,13 @@
                                         {{-- NR Final bisa ditimpa manual; kosong = otomatis. --}}
                                         <input type="number" id="nrf-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
                                                name="sumatif[{{ $s->student_id }}][nr_final]"
-                                               value="{{ $n?->nr_final_manual ? $fmtBukuInput($n->nr_final) : '' }}"
-                                               placeholder="{{ $fmtBuku($n?->nr_final, '-') }}"
+                                               @php $nrfOtomatis = $n?->nr_final_manual ? null : $autoNilai($n?->nr_final); @endphp
+                                               value="{{ $n?->nr_final_manual ? $fmtBukuInput($n->nr_final) : ($nrfOtomatis !== null ? $fmtBukuInput($nrfOtomatis) : '') }}"
+                                               placeholder="—"
+                                               data-otomatis="{{ $nrfOtomatis !== null ? $fmtBukuInput($nrfOtomatis) : '' }}"
+                                               @class(['rsa-input', 'nr-final-input', 'nrf-copyable', 'nrf-otomatis' => $nrfOtomatis !== null])
                                                min="0" max="100" step="0.01"
-                                               class="rsa-input nr-final-input"
-                                               title="NR Final manual — kosongkan untuk kembali otomatis (RS×wRs + STS×wSts + SAS×wSas)"
+                                               title="NR Final manual — kosongkan untuk kembali otomatis (RS×wRs + STS×wSts + SAS×wSas). Bisa ditempel dari Excel: klik sel lalu tekan Ctrl+V."
                                                style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:700;">
                                     </td>
                                     <td><input type="text" name="sumatif[{{ $s->student_id }}][ket]" value="{{ $n->ket ?? '' }}" placeholder="---" style="width:100%;text-align:left;background:#f8f9fa00;border:none;text-align-last:center;"></td>
@@ -452,7 +466,8 @@
                     </div>
                     <div class="card-footer border-top-dashed bg-light">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                            <span class="text-muted">RS = Rata-rata SH &bull; STS = Sumatif Tengah Semester &bull; SAS = Sumatif Akhir Semester &bull; RSA = auto &bull; NR Final = RS×wRs + STS×wSts + SAS×wSas (boleh dikoreksi manual)</span>
+                            <span class="text-muted">RS = Rata-rata SH &bull; STS = Sumatif Tengah Semester &bull; SAS = Sumatif Akhir Semester &bull; RSA = auto &bull; NR Final = RS×wRs + STS×wSts + SAS×wSas (boleh dikoreksi manual, salin/tempel dari Excel)</span>
+                            <div id="infoTempelNrf" class="small mt-1"></div>
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <div class="d-flex align-items-center gap-2">
                                     <label class="text-muted small mb-0" style="white-space:nowrap;"><i class="ri-stack-line me-1"></i>Paket Soal Final</label>
@@ -490,6 +505,7 @@
                         <li class="mb-2"><strong>RS</strong> = rata-rata semua kolom Sumatif Harian yang terisi; <strong>RSA</strong> dan <strong>NR Murni</strong> dihitung otomatis.</li>
                         <li class="mb-2"><strong>Nilai Murni STS/SAS</strong> = nilai <em>hasil ujian</em> (tanpa ditambah elemen penilaian lain). Kolom <strong>STS</strong> &amp; <strong>SAS</strong> terkunci sampai Nilai Murni terisi; setelah terisi, kolom STS/SAS otomatis mengikuti Nilai Murni dan tetap dapat dikoreksi.</li>
                         <li class="mb-2"><strong>NR Final</strong> = RS×bobot RS + STS×bobot STS + SAS×bobot SAS (aturan sama dengan Leger & Rapor). Isian manual akan dipakai sebagai nilai akhir; kosongkan untuk kembali otomatis.</li>
+                        <li class="mb-2"><strong>Tempel banyak NR Final sekaligus:</strong> salin satu kolom nilai dari Excel (satu angka per baris), klik sel NR Final santri pertama, lalu tekan <kbd>Ctrl</kbd>+<kbd>V</kbd>. Nilai mengalir ke bawah sesuai urutan santri; angka di luar 0–100 dilewati.</li>
                         <li>Klik <strong>Simpan Nilai</strong> atau biarkan tersimpan otomatis (autosave) saat berpindah sel.</li>
                     </ol>
                 </div>
@@ -870,6 +886,24 @@
             if (!el) return;
             const text = fmtBuku(val, '---');
             if (el.tagName === 'INPUT') {
+                // NR Final otomatis disimpan sebagai value; angka lama yang
+                // masih utuh diganti dengan hasil hitung terbaru, tetapi
+                // koreksi manual guru tidak pernah ditimpa.
+                if (el.classList.contains('nr-final-input')) {
+                    const lama = el.dataset.otomatis || '';
+                    const sekarang = String(el.value).trim();
+                    if (sekarang !== '' && sekarang !== lama) return;
+                    if (val === null || val === undefined) {
+                        el.value = '';
+                        el.dataset.otomatis = '';
+                        el.classList.remove('nrf-otomatis');
+                        return;
+                    }
+                    el.value = text;
+                    el.dataset.otomatis = text;
+                    el.classList.add('nrf-otomatis');
+                    return;
+                }
                 el.placeholder = text;
             } else {
                 el.textContent = fmtBuku(val, '-');
@@ -1011,6 +1045,68 @@
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(doSave, DEBOUNCE_MS);
     }
+
+    // ─── Simpan paksa saat halaman ditutup / ditinggalkan ─────────
+    // Jeda autosave 1.500 ms berarti nilai yang baru diketik lalu halaman
+    // ditutup belum terkirim sama sekali. Kirim sekali lagi dengan
+    // sendBeacon: request tetap berjalan walau halaman sudah dibongkar.
+    let unloadSaved = false;
+
+    function simpanSaatDitutup() {
+        if (!form || unloadSaved) return;
+        if (revision === savedRevision) return;
+
+        const formData = new FormData(form);
+        formData.append('type', 'sumatif');
+        formData.append('_token', csrfToken);
+
+        const url = @json($autosaveUrl);
+
+        try {
+            if (navigator.sendBeacon) {
+                // sendBeacon tidak bisa mengirim header khusus; token CSRF
+                // disertakan lewat body dan dibaca VerifyCsrfToken dari sana.
+                if (navigator.sendBeacon(url, formData)) {
+                    unloadSaved = true;
+                }
+            } else {
+                // Cadangan untuk peramban tanpa sendBeacon: keepalive membuat
+                // fetch tetap selesai setelah halaman ditinggalkan.
+                fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: formData,
+                    keepalive: true,
+                });
+                unloadSaved = true;
+            }
+        } catch (e) {
+            // Jangan pernah menghentikan proses penutupan halaman karena ini.
+        }
+    }
+
+    // pagehide menangkap tab ditutup, pindah halaman, dan kembali ke BFCache.
+    window.addEventListener('pagehide', simpanSaatDitutup);
+
+    // visibilitychange menangkap ponsel yang ditinggal / aplikasi di background,
+    // kondisi paling sering saat guru menutup tab dari perangkat.
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') {
+            simpanSaatDitutup();
+        }
+    });
+
+    // Halaman dipulihkan dari BFCache: kiriman paksa sebelumnya mungkin belum
+    // diterima, dan guru bisa mengedit lagi. Izinkan pengiriman berikutnya.
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) {
+            unloadSaved = false;
+            revision++;
+        }
+    });
 
     // ─── Attach to all form inputs ────────────────────────────────
     if (form) {
@@ -1466,6 +1562,125 @@ document.addEventListener('input', function (e) {
 
 document.addEventListener('DOMContentLoaded', function () { applyMurniGate(false); });
 applyMurniGate(false);
+</script>
+<script>
+// ─── NR Final otomatis: dipakai hanya bila belum dikoreksi ─────────
+// Angka otomatis tampil sebagai value supaya bisa disalin. Begitu guru
+// mengetik sendiri, angkanya menjadi koreksi manual dan tidak ditimpa
+// hitungan berikutnya sampai dikosongkan.
+(function () {
+    const form = document.getElementById('form-nilai');
+    if (!form) return;
+
+    function lepasOtomatis(el) {
+        const lama = el.dataset.otomatis || '';
+        const nilai = String(el.value).trim();
+        if (nilai !== '' && nilai !== lama) {
+            el.classList.remove('nrf-otomatis');
+            return true;
+        }
+        return false;
+    }
+
+    // Tempel satu angka ke sel otomatis = koreksi manual.
+    form.querySelectorAll('input.nrf-copyable').forEach(function (el) {
+        el.addEventListener('paste', function () {
+            setTimeout(function () { lepasOtomatis(el); }, 0);
+        });
+
+        // Fokus lalu langsung mengetik: angka otomatis dibersihkan agar
+        // tidak tersambung dengan ketikan baru (mis. "85" menjadi "8512").
+        el.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === 'Tab') return;
+            if ((el.dataset.otomatis || '') !== '' && String(el.value).trim() === el.dataset.otomatis) {
+                el.value = '';
+                el.classList.remove('nrf-otomatis');
+            }
+        });
+    });
+})();
+</script>
+<script>
+// ─── Tempel NR Final dari Excel / Google Sheets ────────────────────
+// Guru menyalin satu kolom nilai dari spreadsheet lalu menempelnya mulai
+// dari sel NR Final mana pun; nilai mengalir ke bawah. Isi yang bukan
+// angka (atau di luar 0–100) dilewati dengan pesan, bukan dibuang diam-diam.
+(function () {
+    function baris() {
+        return Array.from(document.querySelectorAll('#form-nilai input.nrf-copyable'));
+    }
+
+    function pecah(text) {
+        return String(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+            .split('\n').map(function (b) { return b.trim(); })
+            .filter(function (b) { return b !== ''; });
+    }
+
+    function tempel(awal, teks) {
+        var daftar = baris();
+        var mulai = daftar.indexOf(awal);
+        if (mulai === -1) return;
+
+        var isi = pecah(teks);
+        var terisi = 0, dilewati = 0, lebih = 0;
+        var terakhir = null;
+
+        isi.forEach(function (teksSel, i) {
+            var target = daftar[mulai + i];
+            if (!target) { lebih++; return; }
+
+            // Nilai bisa berformat "85,5" atau "85.5" — koma dijadikan titik.
+            var angka = teksSel.replace(',', '.');
+            if (!/^\d+(\.\d+)?$/.test(angka) || Number(angka) > 100) {
+                dilewati++;
+                return;
+            }
+
+            target.value = angka;
+            target.dispatchEvent(new Event('input', { bubbles: true }));
+            terisi++;
+            terakhir = target;
+        });
+
+        if (terakhir) {
+            terakhir.focus();
+            terakhir.blur();
+        }
+
+        var pesan = terisi + ' nilai ditempel ke NR Final.';
+        if (dilewati) pesan += ' ' + dilewati + ' dilewati karena bukan angka 0–100.';
+        if (lebih) pesan += ' ' + lebih + ' baris tidak muat (sudah di santri terakhir).';
+        tampilkanInfo(pesan, dilewati > 0 || lebih > 0);
+    }
+
+    function tampilkanInfo(pesan, peringatan) {
+        var el = document.getElementById('infoTempelNrf');
+        if (!el) return;
+        el.className = 'small mt-2 ' + (peringatan ? 'text-warning' : 'text-success');
+        el.textContent = pesan;
+        clearTimeout(tampilkanInfo.timer);
+        tampilkanInfo.timer = setTimeout(function () { el.textContent = ''; }, 8000);
+    }
+
+    document.addEventListener('paste', function (e) {
+        var target = e.target;
+        if (!target || !target.classList || !target.classList.contains('nrf-copyable')) return;
+
+        var teks = (e.clipboardData || window.clipboardData).getData('text');
+        if (!teks || teks.indexOf('\n') === -1) return; // satu sel: biarkan tempel biasa
+
+        e.preventDefault();
+        tempel(target, teks);
+    });
+
+    // Sebagian peramban tidak meneruskan paste ke input number. Sel yang
+    // diklik sekali juga langsung terseleksi agar mudah disalin ke Excel.
+    document.addEventListener('focusin', function (e) {
+        if (e.target.classList && e.target.classList.contains('nrf-copyable')) {
+            e.target.select();
+        }
+    });
+})();
 </script>
 <script>
 // ─── Peringatan Nilai Murni: klik kolom STS/SAS yang terkunci ─────

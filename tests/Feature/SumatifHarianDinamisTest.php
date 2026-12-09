@@ -365,6 +365,9 @@ class SumatifHarianDinamisTest extends TestCase
             ->assertSee('Kelola Kolom')
             ->assertSee('murniModalW3')
             ->assertSee('Praktik')
+            ->assertSee('unsavedChangesModal')
+            ->assertSee('unsavedChangesSave')
+            ->assertSee('UnsavedChangesGuard')
             // Regresi: CSS kolom beku tidak boleh terjebak di dalam @if(session('success'))
             ->assertSee('.nilai-scroll { max-height: 72vh', false)
             ->assertSee('#sumatif-table thead tr:first-child th:nth-child(-n+3)', false)
@@ -373,7 +376,10 @@ class SumatifHarianDinamisTest extends TestCase
         // Grid wali kelas — kolom dinamis ikut tampil (tab mapel)
         $this->get("/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts?tab=mapel&admin_book_id={$this->book->id}")
             ->assertOk()
-            ->assertSee('Praktik');
+            ->assertSee('Praktik')
+            ->assertSee('unsavedChangesModal')
+            ->assertSee('unsavedChangesSave')
+            ->assertSee('UnsavedChangesGuard');
 
         // Halaman legacy kini dialihkan ke leger baru (sheet per-mapel buku tsb)
         $legacy = $this->get("/{$this->teacher->id}/schools/nilai/{$this->book->id}/sts");
@@ -916,6 +922,51 @@ class SumatifHarianDinamisTest extends TestCase
             ->assertSee('murniModal');
     }
 
+    public function test_tab_mapel_menyimpan_penghapusan_sts_sas_meski_nilai_murni_ada(): void
+    {
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+        $url = "/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts";
+
+        $this->post($url, [
+            'tab' => 'mapel',
+            'admin_book_id' => $this->book->id,
+            'nilai' => [
+                $sid => [
+                    'sh' => ['s1' => 80],
+                    'sts_murni' => 85,
+                    'sts' => 85,
+                    'sas_murni' => 88,
+                    'sas' => 88,
+                ],
+            ],
+        ])->assertRedirect();
+
+        // Hapus STS/SAS; Nilai Murni tetap tersimpan.
+        $this->post($url, [
+            'tab' => 'mapel',
+            'admin_book_id' => $this->book->id,
+            'nilai' => [
+                $sid => [
+                    'sh' => ['s1' => 80],
+                    'sts_murni' => 85,
+                    'sts' => '',
+                    'sas_murni' => 88,
+                    'sas' => '',
+                ],
+            ],
+        ])->assertRedirect();
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+
+        $this->assertSame(85.0, (float) $row->sts_murni);
+        $this->assertSame(88.0, (float) $row->sas_murni);
+        $this->assertNull($row->sts);
+        $this->assertNull($row->sas);
+    }
+
     public function test_nilai_murni_mengisi_otomatis_sts_sas_dan_tetap_bisa_dikoreksi(): void
     {
         $this->actingAs($this->teacher);
@@ -962,6 +1013,107 @@ class SumatifHarianDinamisTest extends TestCase
         $row->refresh();
         $this->assertSame(70.0, (float) $row->sts, 'Koreksi manual STS harus dipertahankan.');
         $this->assertSame(75.0, (float) $row->sas, 'Koreksi manual SAS harus dipertahankan.');
+    }
+
+    public function test_autosave_buku_nilai_menyimpan_penghapusan_semua_nilai_baris(): void
+    {
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+
+        app(SumatifHarianService::class)->upsertSumatif($this->book, $sid, [
+            'sh' => ['s1' => 80, 's2' => 90],
+            'sts_murni' => 85,
+            'sts' => 85,
+            'sas_murni' => 88,
+            'sas' => 88,
+        ]);
+
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
+            'type' => 'sumatif',
+            'sumatif' => [
+                $sid => [
+                    'sh' => ['s1' => '', 's2' => '', 's3' => '', 's4' => '', 's5' => '', 's6' => ''],
+                    'sts_murni' => '',
+                    'sts' => '',
+                    'sas_murni' => '',
+                    'sas' => '',
+                    'raport_sts' => '',
+                    'ket' => '',
+                ],
+            ],
+        ])->assertOk()->assertJson(['saved' => true]);
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+
+        $this->assertNull($row->s1, 'Penghapusan SH harus tersimpan.');
+        $this->assertNull($row->s2);
+        $this->assertNull($row->sts_murni);
+        $this->assertNull($row->sts);
+        $this->assertNull($row->sas_murni);
+        $this->assertNull($row->sas);
+        $this->assertNull($row->rs);
+        $this->assertNull($row->nr_final);
+    }
+
+    public function test_mengosongkan_sts_sas_tidak_diisi_ulang_dari_nilai_murni(): void
+    {
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+
+        app(SumatifHarianService::class)->upsertSumatif($this->book, $sid, [
+            'sh' => ['s1' => 80],
+            'sts_murni' => 85,
+            'sts' => 85,
+            'sas_murni' => 88,
+            'sas' => 88,
+        ]);
+
+        // Guru mengosongkan STS/SAS; Nilai Murni tetap ada.
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
+            'type' => 'sumatif',
+            'sumatif' => [
+                $sid => [
+                    'sh' => ['s1' => 80],
+                    'sts_murni' => 85,
+                    'sts' => '',
+                    'sas_murni' => 88,
+                    'sas' => '',
+                ],
+            ],
+        ])->assertOk();
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+
+        $this->assertSame(85.0, (float) $row->sts_murni);
+        $this->assertSame(88.0, (float) $row->sas_murni);
+        $this->assertNull($row->sts, 'STS yang dikosongkan tidak boleh diisi ulang dari Nilai Murni.');
+        $this->assertNull($row->sas, 'SAS yang dikosongkan tidak boleh diisi ulang dari Nilai Murni.');
+    }
+
+    public function test_sync_s6_formatif_tidak_menghapus_nilai_sumatif_harian(): void
+    {
+        $sid = $this->students[0]->id;
+        $service = app(SumatifHarianService::class);
+
+        $service->upsertSumatif($this->book, $sid, [
+            'sh' => ['s1' => 80, 's2' => 90],
+        ]);
+
+        // Sinkronisasi S6 (formatif) hanya boleh mengubah S6.
+        $service->upsertSumatif($this->book, $sid, ['s6' => 85]);
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+
+        $this->assertSame(80.0, (float) $row->s1, 'S1 tidak boleh terhapus saat sync S6.');
+        $this->assertSame(90.0, (float) $row->s2, 'S2 tidak boleh terhapus saat sync S6.');
+        $this->assertSame(85.0, (float) $row->s6);
+        $this->assertSame(85.0, (float) $row->rs, 'RS = rata-rata S1, S2, dan S6.');
     }
 
     public function test_mapel_s6_otomatis_dari_formatif_dan_nilai_turunan_terupdate(): void
@@ -1076,7 +1228,9 @@ class SumatifHarianDinamisTest extends TestCase
             ->assertOk()
             ->assertSee('data-name-prefix="formatif[', false)
             ->assertSee('tf-col-add-aspect')
-            ->assertSee('tf-avg-cell" data-aspect="lkpd" data-divisor="4"', false);
+            ->assertSee('tf-avg-cell" data-aspect="lkpd" data-divisor="4"', false)
+            ->assertSee('unsavedChangesModal')
+            ->assertSee('UnsavedChangesGuard');
     }
 
     public function test_kelola_kolom_formatif_dari_buku_nilai(): void
@@ -1905,5 +2059,26 @@ class SumatifHarianDinamisTest extends TestCase
             ->firstOrFail();
         $this->assertSame(88.75, (float) $penghargaan->nr_final);
         $this->assertTrue((bool) $penghargaan->nr_final_manual);
+
+        $this->get("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w5")
+            ->assertOk()
+            ->assertSee('unsavedChangesModal')
+            ->assertSee('UnsavedChangesGuard');
+    }
+
+    /** @test */
+    public function test_nr_final_bisa_disalin_dan_ditempel_dari_excel(): void
+    {
+        $this->actingAs($this->teacher);
+
+        $this->get("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3")
+            ->assertOk()
+            ->assertSee('nrf-copyable')
+            ->assertSee('infoTempelNrf');
+
+        $this->get("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w5")
+            ->assertOk()
+            ->assertSee('nrf-copyable')
+            ->assertSee('infoTempelNrf');
     }
 }

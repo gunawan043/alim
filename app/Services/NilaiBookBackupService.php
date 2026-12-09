@@ -216,9 +216,7 @@ class NilaiBookBackupService
      */
     public function restore(TeacherAdminBook $book, NilaiBookBackup $backup): array
     {
-        if ((string) $backup->admin_book_id !== (string) $book->id) {
-            throw new \InvalidArgumentException('Cadangan bukan milik buku nilai ini.');
-        }
+        $this->pastikanMilikBuku($book, $backup);
 
         $payload = $backup->payloadArray();
 
@@ -237,6 +235,235 @@ class NilaiBookBackupService
         $this->store($book->fresh(), null, 'setelah-pulihkan');
 
         return $result;
+    }
+
+    /**
+     * Pulihkan nilai SEBAGIAN santri dari cadangan.
+     *
+     * Berbeda dengan restore(): santri yang tidak dipilih tidak disentuh sama
+     * sekali — barisnya tidak dihapus, walau tidak ada di cadangan. Santri
+     * terpilih yang tidak punya baris di cadangan dikosongkan nilainya (bukan
+     * dihapus barisnya) agar artinya sama dengan "saat cadangan dibuat".
+     *
+     * Pengaturan buku (bobot/kolom) TIDAK diubah: itu milik seluruh buku,
+     * bukan milik satu santri.
+     *
+     * @param  array<int, string>  $studentIds
+     * @return array{sumatif: int, formatif: int, tahfidz: int, dikosongkan: int, dilewati: int}
+     */
+    public function restoreStudents(TeacherAdminBook $book, NilaiBookBackup $backup, array $studentIds): array
+    {
+        $this->pastikanMilikBuku($book, $backup);
+
+        $dipilih = collect($studentIds)
+            ->map(fn ($id) => (string) $id)
+            ->filter(fn ($id) => $id !== '')
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($dipilih === []) {
+            throw new \InvalidArgumentException('Pilih minimal satu santri untuk dipulihkan.');
+        }
+
+        $payload = $backup->payloadArray();
+
+        $sumatifCadangan = $this->barisPerSantri($payload['sumatif'] ?? []);
+        $formatifCadangan = $this->barisPerSantri($payload['formatif'] ?? []);
+        $tahfidzCadangan = $this->barisPerSantri($payload['tahfidz']['scores'] ?? []);
+
+        // Santri yang dipilih tetapi tidak ada di cadangan mana pun: tidak ada
+        // yang bisa dipulihkan, dan mengosongkannya akan membuang data.
+        $adaDiCadangan = collect($dipilih)
+            ->filter(fn ($id) => isset($sumatifCadangan[$id]) || isset($formatifCadangan[$id]) || isset($tahfidzCadangan[$id]))
+            ->values()
+            ->all();
+
+        $dilewati = count($dipilih) - count($adaDiCadangan);
+
+        if ($adaDiCadangan === []) {
+            throw new \InvalidArgumentException('Santri yang dipilih tidak ada di cadangan ini.');
+        }
+
+        $this->store($book, null, 'sebelum-pulihkan');
+
+        $result = TransaksiKunci::jalankan(function () use ($book, $payload, $adaDiCadangan, $sumatifCadangan, $formatifCadangan, $tahfidzCadangan) {
+            $sekarangSumatif = $this->idSiswaAda(
+                NilaiSumatif::query()->where('admin_book_id', $book->id)->where('semester', $book->semester)->pluck('student_id')->all()
+            );
+            $sekarangFormatif = $this->idSiswaAda(
+                NilaiFormatif::query()->where('admin_book_id', $book->id)->where('semester', $book->semester)->pluck('student_id')->all()
+            );
+
+            $dikosongkan = 0;
+
+            foreach ($adaDiCadangan as $studentId) {
+                $row = $sumatifCadangan[$studentId] ?? null;
+
+                if ($row !== null) {
+                    NilaiSumatif::updateOrCreate(
+                        ['admin_book_id' => $book->id, 'student_id' => $studentId, 'semester' => $book->semester],
+                        array_merge($this->valuesFrom($row, self::SUMATIF_FIELDS), [
+                            'academic_year_id' => $book->academic_year_id,
+                        ])
+                    );
+                } elseif (isset($sekarangSumatif[$studentId])) {
+                    // Ada sekarang, kosong di cadangan → kosongkan nilainya,
+                    // bukan hapus barisnya.
+                    NilaiSumatif::where('admin_book_id', $book->id)
+                        ->where('student_id', $studentId)
+                        ->where('semester', $book->semester)
+                        ->first()
+                        ?->forceFill($this->kosongkan(self::SUMATIF_FIELDS))->save();
+                    $dikosongkan++;
+                }
+
+                $rowFormatif = $formatifCadangan[$studentId] ?? null;
+
+                if ($rowFormatif !== null) {
+                    NilaiFormatif::updateOrCreate(
+                        ['admin_book_id' => $book->id, 'student_id' => $studentId, 'semester' => $book->semester],
+                        array_merge($this->valuesFrom($rowFormatif, self::FORMATIF_FIELDS), [
+                            'academic_year_id' => $book->academic_year_id,
+                        ])
+                    );
+                } elseif (isset($sekarangFormatif[$studentId])) {
+                    NilaiFormatif::where('admin_book_id', $book->id)
+                        ->where('student_id', $studentId)
+                        ->where('semester', $book->semester)
+                        ->first()
+                        ?->forceFill($this->kosongkan(self::FORMATIF_FIELDS))->save();
+                    $dikosongkan++;
+                }
+            }
+
+            $tahfidz = $this->restoreTahfidzSebagian($payload['tahfidz'] ?? null, $adaDiCadangan, $tahfidzCadangan);
+
+            return [
+                'sumatif' => count(array_intersect($adaDiCadangan, array_keys($sumatifCadangan))),
+                'formatif' => count(array_intersect($adaDiCadangan, array_keys($formatifCadangan))),
+                'tahfidz' => $tahfidz,
+                'dikosongkan' => $dikosongkan,
+            ];
+        });
+
+        $result['dilewati'] = $dilewati;
+
+        $this->store($book->fresh(), null, 'setelah-pulihkan');
+
+        return $result;
+    }
+
+    private function pastikanMilikBuku(TeacherAdminBook $book, NilaiBookBackup $backup): void
+    {
+        if ((string) $backup->admin_book_id !== (string) $book->id) {
+            throw new \InvalidArgumentException('Cadangan bukan milik buku nilai ini.');
+        }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<string, array<string, mixed>>
+     */
+    private function barisPerSantri(array $rows): array
+    {
+        $hasil = [];
+
+        foreach ($rows as $row) {
+            $studentId = (string) ($row['student_id'] ?? '');
+            if ($studentId !== '') {
+                $hasil[$studentId] = $row;
+            }
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * @param  array<int, mixed>  $ids
+     * @return array<string, true>
+     */
+    private function idSiswaAda(array $ids): array
+    {
+        $hasil = [];
+        foreach ($ids as $id) {
+            $hasil[(string) $id] = true;
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * @param  array<int, string>  $fields
+     * @return array<string, null>
+     */
+    private function kosongkan(array $fields): array
+    {
+        return array_fill_keys($fields, null);
+    }
+
+    /**
+     * Versi sebagian dari restoreTahfidz(): hanya baris santri terpilih yang
+     * ditulis, baris santri lain tidak dihapus.
+     *
+     * @param  array<int, string>  $studentIds
+     * @param  array<string, array<string, mixed>>  $cadangan
+     */
+    private function restoreTahfidzSebagian(?array $tahfidz, array $studentIds, array $cadangan): int
+    {
+        if (! $tahfidz) {
+            return 0;
+        }
+
+        $gradebookId = $tahfidz['gradebook_id'] ?? null;
+
+        if ($gradebookId) {
+            $gradebook = TahfidzGradebook::find($gradebookId);
+            if (! $gradebook) {
+                return 0;
+            }
+
+            $query = TahfidzGradebookScore::query()->where('tahfidz_gradebook_id', $gradebook->id);
+        } else {
+            $studyGroupId = $tahfidz['study_group_id'] ?? null;
+            $academicYearId = $tahfidz['academic_year_id'] ?? null;
+
+            if (! $studyGroupId || ! $academicYearId) {
+                return 0;
+            }
+
+            $query = TahfidzGradebookScore::query()
+                ->whereNull('tahfidz_gradebook_id')
+                ->where('study_group_id', $studyGroupId)
+                ->where('academic_year_id', $academicYearId);
+        }
+
+        $extra = array_filter([
+            'tahfidz_gradebook_id' => $gradebookId,
+            'study_group_id' => $tahfidz['study_group_id'] ?? null,
+            'academic_year_id' => $tahfidz['academic_year_id'] ?? null,
+        ], fn ($v) => $v !== null);
+
+        $jumlah = 0;
+
+        foreach ($studentIds as $studentId) {
+            $row = $cadangan[$studentId] ?? null;
+            if ($row === null) {
+                continue;
+            }
+
+            $existing = (clone $query)->where('student_id', $studentId)->first()
+                ?? new TahfidzGradebookScore(['student_id' => $studentId]);
+
+            $existing->forceFill($this->valuesFrom($row, self::TAHFIDZ_SCORE_FIELDS));
+            foreach ($extra as $field => $value) {
+                $existing->{$field} = $value;
+            }
+            $existing->save();
+            $jumlah++;
+        }
+
+        return $jumlah;
     }
 
     /**

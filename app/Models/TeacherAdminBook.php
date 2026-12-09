@@ -159,13 +159,15 @@ class TeacherAdminBook extends Model
     /**
      * Buku milik guru untuk workspace pribadi (Buku Nilai).
      *
-     * Sumber kebenaran adalah SK penugasan yang aktif: buku hanya tampil bila
-     * mapel + rombel + tahun ajaran-nya tercantum di penugasan guru. Buku sisa
-     * SK lama disembunyikan, tetapi datanya tidak dihapus — bila SK kembali
-     * mencantumkan konteks itu, bukunya muncul lagi beserta nilainya.
+     * Dua sumber digabung, bukan dipilih salah satu:
+     *  1. buku yang tercatat atas nama guru (`teacher_id`), dan
+     *  2. buku pada konteks SK mengajar yang masih aktif.
      *
-     * Tanpa penugasan sama sekali, semua buku yang tercatat atas namanya
-     * tetap tampil agar riwayat tidak hilang.
+     * Buku milik guru SELALU tampil walau SK-nya berubah atau dicabut. Nilai
+     * yang sudah diisi tidak boleh tampak hilang hanya karena administrasi SK
+     * berganti — perubahan SK memindahkan kepemilikan buku, tidak menghapusnya.
+     * Konteks SK aktif hanya MENAMBAH buku lain yang kini menjadi tanggung
+     * jawab guru ini, bukan menggantikan buku yang sudah ia miliki.
      */
     public function scopeForTeacherWorkspace($query, ?string $teacherId = null)
     {
@@ -176,11 +178,9 @@ class TeacherAdminBook extends Model
             ->where('status', 'active')
             ->get(['subject_id', 'study_group_id', 'academic_year_id']);
 
-        if ($assigned->isEmpty()) {
-            return $query->where('teacher_id', $teacherId);
-        }
+        return $query->where(function ($qq) use ($teacherId, $assigned) {
+            $qq->where('teacher_id', $teacherId);
 
-        return $query->where(function ($qq) use ($assigned) {
             foreach ($assigned as $c) {
                 $qq->orWhere(fn ($x) => $x
                     ->where('subject_id', $c->subject_id)

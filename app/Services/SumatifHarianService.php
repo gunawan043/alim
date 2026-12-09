@@ -251,10 +251,17 @@ class SumatifHarianService
 
         if ($hasShInput) {
             $extra = [];
+            $existingValues = $this->valuesFor($row, $columns);
 
             foreach ($columns as $col) {
                 $id = $col['id'];
-                $raw = $shInput[$id] ?? null;
+
+                // Kolom yang tidak disertakan dalam payload dipertahankan.
+                // Form lengkap selalu mengirim semua kolom (termasuk kosong),
+                // sehingga penghapusan satu sel tetap tersimpan.
+                $raw = array_key_exists($id, $shInput)
+                    ? $shInput[$id]
+                    : ($existingValues[$id] ?? null);
                 $val = ($raw === null || $raw === '' || ! is_numeric($raw)) ? null : (float) $raw;
                 $values[$id] = $val;
 
@@ -277,16 +284,19 @@ class SumatifHarianService
         $stsColumns = $komponen->columnsFor($book, 'sts');
         $sasColumns = $komponen->columnsFor($book, 'sas');
 
+        $hasStsInput = array_key_exists('sts', $input);
+        $hasSasInput = array_key_exists('sas', $input);
+
         if (array_key_exists('sts_murni', $input)) {
             $row->sts_murni = $this->numericOrNull($input['sts_murni']);
         }
-        if (array_key_exists('sts', $input) && $stsColumns === []) {
+        if ($hasStsInput && $stsColumns === []) {
             $row->sts = $this->numericOrNull($input['sts']);
         }
         if (array_key_exists('sas_murni', $input)) {
             $row->sas_murni = $this->numericOrNull($input['sas_murni']);
         }
-        if (array_key_exists('sas', $input) && $sasColumns === []) {
+        if ($hasSasInput && $sasColumns === []) {
             $row->sas = $this->numericOrNull($input['sas']);
         }
 
@@ -317,14 +327,15 @@ class SumatifHarianService
             $row->raport_sts = $this->numericOrNull($input['raport_sts']);
         }
 
-        // Nilai Murni STS/SAS menjadi isian awal kolom STS/SAS bila kolom
-        // nilainya belum terisi. Guru tetap bisa mengoreksi angka STS/SAS;
-        // nilai yang sudah ada tidak ditimpa. Bila mapel memakai komponen,
-        // nilai akhir dihitung dari komponen sehingga tidak diisi dari murni.
-        if ($stsColumns === [] && $row->sts === null && $row->sts_murni !== null) {
+        // Nilai Murni STS/SAS menjadi isian awal kolom STS/SAS HANYA pada
+        // pembaruan parsial yang tidak menyertakan kolom STS/SAS (mis. sync
+        // LJK). Bila form mengirim kolom STS/SAS — termasuk saat guru
+        // mengosongkannya — isian itu yang dipakai agar penghapusan nilai
+        // tidak dibatalkan oleh auto-isi.
+        if ($stsColumns === [] && $row->sts === null && ! $hasStsInput && $row->sts_murni !== null) {
             $row->sts = $row->sts_murni;
         }
-        if ($sasColumns === [] && $row->sas === null && $row->sas_murni !== null) {
+        if ($sasColumns === [] && $row->sas === null && ! $hasSasInput && $row->sas_murni !== null) {
             $row->sas = $row->sas_murni;
         }
 

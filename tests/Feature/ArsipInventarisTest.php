@@ -718,6 +718,50 @@ class ArsipInventarisTest extends TestCase
         $this->assertSame('folio', $layout['paper_size']);
     }
 
+    public function test_lebar_kolom_dan_judul_per_bahasa_tersimpan_dari_modal(): void
+    {
+        $this->actingAs($this->tu)
+            ->post("/{$this->tu->id}/schools/nilai-kelas/{$this->activeRombel->id}/rapor/layout", [
+                'academic_year_id' => $this->activeAy->id,
+                'semester' => 'ganjil',
+                'margin_top' => 10,
+                'margin_right' => 14,
+                'margin_bottom' => 15,
+                'margin_left' => 14,
+                'font_size' => 10,
+                'title_font_size' => 15,
+                'table_font_size' => 9,
+                'info_font_size' => 9,
+                'footer_font_size' => 7,
+                'line_height' => 1.3,
+                'paper_size' => 'a4',
+                'doc_jenis' => 'sas',
+                'doc_bahasa' => 'id',
+                'title_ar_text' => 'كشف درجات أعمال السنة',
+                'title_id_text' => 'LAPORAN HASIL BELAJAR AKHIR SEMESTER',
+                'col_no_width' => 4,
+                'col_mapel_width' => 30,
+                'col_kktp_width' => 8,
+                'col_bobot_width' => 8,
+                'col_nilai_width' => 8,
+                'col_jumlah_width' => 12,
+                'col_ket_width' => 30,
+                'predikat_font_size' => 13,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $layout = \App\Models\RaporDistributionSetting::forContext(
+            $this->school->id, $this->activeAy->id, 'ganjil'
+        )->variantLayoutSettings('sas', 'id');
+
+        $this->assertSame('LAPORAN HASIL BELAJAR AKHIR SEMESTER', $layout['title_id_text']);
+        $this->assertSame('كشف درجات أعمال السنة', $layout['title_ar_text']);
+        $this->assertEquals(30.0, $layout['col_mapel_width']);
+        $this->assertEquals(30.0, $layout['col_ket_width']);
+        $this->assertEquals(13.0, $layout['predikat_font_size']);
+    }
+
     public function test_judul_identitas_dan_footer_rapor_mengikuti_pengaturan_varian(): void
     {
         $this->actingAs($this->tu)

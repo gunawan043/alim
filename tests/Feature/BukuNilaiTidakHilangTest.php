@@ -160,6 +160,210 @@ class BukuNilaiTidakHilangTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_buku_milik_guru_tetap_tampil_dan_bisa_diisi_walau_sk_dicabut(): void
+    {
+        $book = $this->makeBook($this->guruLama);
+        $this->isiNilai($book, 72);
+
+        // SK guru dicabut total: guru tetap pemilik buku.
+        TeachingAssignment::query()
+            ->where('teacher_id', $this->guruLama->id)
+            ->where('subject_id', $this->subject->id)
+            ->update(['status' => 'inactive']);
+
+        // Buku tetap tampil di Menu Guru.
+        $this->actingAs($this->guruLama)
+            ->get("/{$this->guruLama->id}/schools/guru-mapel")
+            ->assertOk()
+            ->assertSee($this->subject->name);
+
+        // Guru pemilik tetap boleh menyimpan nilai pada bukunya.
+        $this->actingAs($this->guruLama)
+            ->post("/{$this->guruLama->id}/schools/guru-mapel/{$book->id}/autosave", [
+                'type' => 'sumatif',
+                'sumatif' => [
+                    $this->student->id => ['nr_final' => 85],
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('admin_nilai_sumatif', [
+            'admin_book_id' => $book->id,
+            'student_id' => $this->student->id,
+            'nr_final' => 85,
+        ]);
+    }
+
+    public function test_autosave_tetap_menyimpan_saat_buku_dipublikasikan_manual(): void
+    {
+        $book = $this->makeBook($this->guruLama);
+        $this->isiNilai($book, 60);
+
+        // Mode manual + sudah dipublikasikan ke wali.
+        $book->forceFill([
+            'auto_publish' => false,
+            'published_at' => now(),
+            'published_by' => $this->guruLama->id,
+        ])->save();
+
+        // Sebelumnya ditolak 403; sekarang nilai guru tetap tersimpan.
+        $this->actingAs($this->guruLama)
+            ->post("/{$this->guruLama->id}/schools/guru-mapel/{$book->id}/autosave", [
+                'type' => 'sumatif',
+                'sumatif' => [
+                    $this->student->id => ['nr_final' => 91],
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('admin_nilai_sumatif', [
+            'admin_book_id' => $book->id,
+            'student_id' => $this->student->id,
+            'nr_final' => 91,
+        ]);
+    }
+
+    public function test_menghapus_nilai_murni_tidak_menggagalkan_seluruh_simpanan(): void
+    {
+        $book = $this->makeBook($this->guruLama);
+        $siswa2 = $this->makeStudent('Siswa Kedua');
+
+        // Baris awal: murni + STS sudah terisi.
+        NilaiSumatif::create([
+            'admin_book_id' => $book->id,
+            'student_id' => $this->student->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'sts_murni' => 80,
+            'sts' => 80,
+        ]);
+
+        // Baris 1: Murni dikosongkan padahal STS terisi — murni lama masih
+        // menjadi rujukan, jadi baris ini TETAP boleh disimpan.
+        // Baris 2: siswa baru, STS diisi tanpa Murni — baris ini ditolak,
+        // tetapi tidak boleh membatalkan baris 1.
+        $res = $this->actingAs($this->guruLama)
+            ->post("/{$this->guruLama->id}/schools/guru-mapel/{$book->id}/autosave", [
+                'type' => 'sumatif',
+                'sumatif' => [
+                    $this->student->id => ['sts_murni' => '', 'sts' => 88],
+                    $siswa2->id => ['sts' => 75],
+                ],
+            ]);
+
+        $res->assertOk();
+        $this->assertSame(1, count($res->json('rejected')), 'Hanya baris tanpa Murni yang dilaporkan ditolak.');
+
+        // Baris 1 tetap tersimpan walau baris 2 ditolak.
+        $this->assertDatabaseHas('admin_nilai_sumatif', [
+            'admin_book_id' => $book->id,
+            'student_id' => $this->student->id,
+            'sts' => 88,
+        ]);
+
+        // Baris 2 tidak tersimpan karena Murni kosong.
+        $this->assertDatabaseMissing('admin_nilai_sumatif', [
+            'admin_book_id' => $book->id,
+            'student_id' => $siswa2->id,
+        ]);
+    }
+
+    public function test_kiriman_saat_halaman_ditutup_tanpa_header_ajax_tetap_tersimpan(): void
+    {
+        $book = $this->makeBook($this->guruLama);
+
+        // sendBeacon tidak mengirim X-Requested-With maupun header khusus;
+        // token hanya ada di body. Request seperti ini harus tetap diterima.
+        $this->actingAs($this->guruLama)
+            ->post("/{$this->guruLama->id}/schools/guru-mapel/{$book->id}/autosave", [
+                '_token' => csrf_token(),
+                'type' => 'sumatif',
+                'sumatif' => [
+                    $this->student->id => ['sts_murni' => 77, 'sts' => 77],
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('admin_nilai_sumatif', [
+            'admin_book_id' => $book->id,
+            'student_id' => $this->student->id,
+            'sts_murni' => 77,
+        ]);
+    }
+
+    public function test_kolom_murni_memiliki_penanda_peringatan(): void
+    {
+        $book = $this->makeBook($this->guruLama);
+        $this->isiNilai($book, 70);
+
+        // Halaman wizard menampilkan penanda peringatan pada kolom murni.
+        $this->actingAs($this->guruLama)
+            ->get("/{$this->guruLama->id}/schools/guru-mapel/{$book->id}/w3")
+            ->assertOk()
+            ->assertSee('murni-warning', false)
+            ->assertSee('data-murni-for="sts"', false)
+            ->assertSee('data-murni-for="sas"', false);
+    }
+
+    public function test_semua_baris_ditolak_dilaporkan_gagal_bukan_berhasil_diam(): void
+    {
+        $book = $this->makeBook($this->guruLama);
+
+        // Satu-satunya baris melanggar aturan murni: harus 422, bukan "saved".
+        $this->actingAs($this->guruLama)
+            ->post("/{$this->guruLama->id}/schools/guru-mapel/{$book->id}/autosave", [
+                'type' => 'sumatif',
+                'sumatif' => [
+                    $this->student->id => ['sts' => 70],
+                ],
+            ])
+            ->assertStatus(422);
+    }
+
+    public function test_murni_tersimpan_dihitung_saat_menyimpan_sts(): void
+    {
+        $book = $this->makeBook($this->guruLama);
+
+        // Murni sudah ada di database, form hanya mengirim STS.
+        NilaiSumatif::create([
+            'admin_book_id' => $book->id,
+            'student_id' => $this->student->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'sts_murni' => 82,
+        ]);
+
+        $this->actingAs($this->guruLama)
+            ->post("/{$this->guruLama->id}/schools/guru-mapel/{$book->id}/autosave", [
+                'type' => 'sumatif',
+                'sumatif' => [
+                    $this->student->id => ['sts' => 85],
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('admin_nilai_sumatif', [
+            'admin_book_id' => $book->id,
+            'student_id' => $this->student->id,
+            'sts' => 85,
+        ]);
+    }
+
+    public function test_buku_terkunci_final_tetap_menolak_simpan(): void
+    {
+        $book = $this->makeBook($this->guruLama);
+        $book->forceFill(['locked_at' => now()])->save();
+
+        $this->actingAs($this->guruLama)
+            ->post("/{$this->guruLama->id}/schools/guru-mapel/{$book->id}/autosave", [
+                'type' => 'sumatif',
+                'sumatif' => [
+                    $this->student->id => ['nr_final' => 99],
+                ],
+            ])
+            ->assertStatus(403);
+    }
+
     public function test_perintah_penggabungan_dry_run_tidak_mengubah_data(): void
     {
         $induk = $this->makeBook($this->guruLama);

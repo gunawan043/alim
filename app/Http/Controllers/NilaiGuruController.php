@@ -2929,20 +2929,636 @@ class NilaiGuruController extends Controller
         $this->assertBolehBacaBuku($userId, $guruId);
         $book = $this->loadAdminBook($userId, $adminBookId, false, $guruId);
 
-        $backups = NilaiBookBackup::with('creator:id,name')
+        // ── Filter ────────────────────────────────────────────────────
+        // Tanggal edit (YYYY-MM-DD), jenis cadangan, dan kata kunci nama guru
+        // pembuat. Semua opsional; kosong berarti semua cadangan.
+        $filterTanggal = $this->tanggalValid($request->query('tanggal'));
+        $filterJenis = (string) $request->query('jenis', '');
+        $filterCari = trim((string) $request->query('cari', ''));
+
+        $jenisTersedia = [
+            'sebelum-perubahan' => 'Sebelum perubahan',
+            'setelah-perubahan' => 'Setelah perubahan',
+            'sebelum-pulihkan' => 'Sebelum pulihkan',
+            'setelah-pulihkan' => 'Setelah pulihkan',
+        ];
+
+        $query = NilaiBookBackup::with('creator:id,name')
             ->where('admin_book_id', $book['adminBook']->id)
+            ->when($filterTanggal, fn ($q) => $q->whereDate('created_at', $filterTanggal))
+            ->when(isset($jenisTersedia[$filterJenis]), fn ($q) => $q->where('source', $filterJenis))
+            ->when($filterCari !== '', fn ($q) => $q->whereHas(
+                'creator',
+                fn ($c) => $c->where('name', 'like', '%'.$filterCari.'%')
+            ));
+
+        // Daftar tanggal yang punya cadangan — untuk pilihan filter cepat.
+        $tanggalTersedia = NilaiBookBackup::where('admin_book_id', $book['adminBook']->id)
+            ->selectRaw('DATE(created_at) as tgl')
+            ->groupBy('tgl')
+            ->orderByDesc('tgl')
+            ->pluck('tgl')
+            ->filter()
+            ->values();
+
+        $backups = (clone $query)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(60)
             ->get();
 
+        // Cadangan sebelum & sesudah satu simpanan adalah keadaan yang sama —
+        // isi "setelah" simpanan ke-N sama dengan isi "sebelum" simpanan ke-N+1.
+        // Menampilkan keduanya menggandakan daftar, jadi hanya fase "sesudah"
+        // (atau "sebelum" bila simpanan terakhir belum punya pasangan) yang
+        // ditampilkan, lalu dikelompokkan per hari dan per sesi edit.
+        $perHari = $this->kelompokkanCadangan($backups);
+
+        // Jumlah seluruh cadangan (tanpa filter) agar guru tahu ada berapa.
+        $totalCadangan = NilaiBookBackup::where('admin_book_id', $book['adminBook']->id)->count();
+
         return view('nilai-guru.cadangan', [
             'userId' => $userId,
             'book' => $book['adminBook'],
             'backups' => $backups,
+            'perHari' => $perHari,
+            'totalCadangan' => $totalCadangan,
+            'filterTanggal' => $filterTanggal,
+            'filterJenis' => isset($jenisTersedia[$filterJenis]) ? $filterJenis : '',
+            'filterCari' => $filterCari,
+            'jenisTersedia' => $jenisTersedia,
+            'tanggalTersedia' => $tanggalTersedia,
             'guruKoordinator' => $guruId,
             'isArsip' => $this->isBookArsip($book['adminBook']),
         ]);
+    }
+
+    /** Tanggal query string yang sah, atau null bila kosong/tidak valid. */
+    private function tanggalValid(mixed $nilai): ?string
+    {
+        if (! is_string($nilai) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $nilai)) {
+            return null;
+        }
+
+        [$y, $m, $d] = array_map('intval', explode('-', $nilai));
+
+        return checkdate($m, $d, $y) ? $nilai : null;
+    }
+
+    /**
+     * Kelompokkan cadangan per hari, lalu per sesi edit di dalam hari itu.
+     *
+     * Satu sesi edit = simpanan yang jaraknya tidak lebih dari 15 menit dari
+     * simpanan sebelumnya. Pada tiap sesi dihitung berapa santri yang
+     * nilainya berubah dibandingkan simpanan sebelumnya, supaya guru melihat
+     * "sesi ini mengubah 5 santri" tanpa membuka satu per satu.
+     *
+     * @param  \Illuminate\Support\Collection<int, NilaiBookBackup>  $backups  terurut terbaru dulu
+     * @return array<int, array{tanggal: string, label: string, sesi: array<int, array{awal: \Carbon\Carbon, akhir: \Carbon\Carbon, durasi: string, backups: array<int, NilaiBookBackup>, diubah: ?int, oleh: array<int, string>}>}>
+     */
+    private function kelompokkanCadangan($backups): array
+    {
+        $urutLama = $backups->sortBy(fn ($b) => $b->created_at?->getTimestamp() ?? 0)->values();
+
+        // Santri yang nilainya berbeda antara cadangan ini dan sebelumnya.
+        $perubahan = [];
+        $sebelumnya = null;
+        foreach ($urutLama as $backup) {
+            $perubahan[$backup->id] = $sebelumnya === null
+                ? null
+                : $this->hitungSantriBerubah($sebelumnya, $backup);
+            $sebelumnya = $backup;
+        }
+
+        $perHari = [];
+        $sesi = null;
+
+        foreach ($urutLama as $backup) {
+            $waktu = $backup->created_at;
+
+            if (! $waktu) {
+                continue;
+            }
+
+            $tanggal = $waktu->format('Y-m-d');
+
+            if ($sesi === null || $sesi['tanggal'] !== $tanggal
+                || $waktu->diffInMinutes($sesi['akhir']) > 15) {
+                if ($sesi !== null) {
+                    $perHari[$sesi['tanggal']]['sesi'][] = $this->ringkasSesi($sesi);
+                }
+
+                $sesi = [
+                    'tanggal' => $tanggal,
+                    'awal' => $waktu->copy(),
+                    'akhir' => $waktu->copy(),
+                    'backups' => [],
+                    'diubah' => null,
+                    'oleh' => [],
+                ];
+            }
+
+            $sesi['akhir'] = $waktu->copy();
+            $sesi['backups'][] = $backup;
+
+            if (($perubahan[$backup->id] ?? null) !== null) {
+                $sesi['diubah'] = (int) ($sesi['diubah'] ?? 0) + $perubahan[$backup->id];
+            }
+
+            $nama = $backup->creator?->name;
+            if ($nama && ! in_array($nama, $sesi['oleh'], true)) {
+                $sesi['oleh'][] = $nama;
+            }
+
+            $perHari[$tanggal] ??= ['tanggal' => $tanggal, 'label' => $waktu->locale('id')->translatedFormat('l, d F Y'), 'sesi' => []];
+        }
+
+        if ($sesi !== null) {
+            $perHari[$sesi['tanggal']]['sesi'][] = $this->ringkasSesi($sesi);
+        }
+
+        // Terbaru dulu, begitu pula sesi di dalamnya.
+        krsort($perHari);
+
+        foreach ($perHari as &$hari) {
+            usort($hari['sesi'], fn ($a, $b) => $b['akhir']->getTimestamp() <=> $a['akhir']->getTimestamp());
+            $hari['jumlah_simpan'] = array_sum(array_map(fn ($s) => count($s['backups']), $hari['sesi']));
+        }
+        unset($hari);
+
+        return array_values($perHari);
+    }
+
+    /**
+     * @param  array<string, mixed>  $sesi
+     * @return array<string, mixed>
+     */
+    private function ringkasSesi(array $sesi): array
+    {
+        $menit = $sesi['awal']->diffInMinutes($sesi['akhir']);
+
+        return [
+            'awal' => $sesi['awal'],
+            'akhir' => $sesi['akhir'],
+            'menit' => (int) $menit,
+            'backups' => array_reverse($sesi['backups']),
+            'diubah' => $sesi['diubah'],
+            'oleh' => $sesi['oleh'],
+        ];
+    }
+
+    /**
+     * Jumlah santri yang nilai sumatifnya berbeda antara dua cadangan.
+     * Hanya sumatif: formatif dan tahfidz adalah pelengkap yang jarang dipakai
+     * untuk menilai kehilangan, dan membandingkan semuanya memperlambat daftar.
+     */
+    private function hitungSantriBerubah(NilaiBookBackup $lama, NilaiBookBackup $baru): int
+    {
+        $a = collect($lama->payloadArray()['sumatif'])->keyBy('student_id');
+        $b = collect($baru->payloadArray()['sumatif'])->keyBy('student_id');
+
+        $kolom = ['rs', 'sts', 'sts_murni', 'sas', 'sas_murni', 'nr_final', 'sumatif_harian'];
+
+        $berubah = 0;
+
+        foreach ($b->keys()->merge($a->keys())->unique() as $id) {
+            $ra = $a->get($id, []);
+            $rb = $b->get($id, []);
+
+            foreach ($kolom as $k) {
+                if (json_encode($ra[$k] ?? null) !== json_encode($rb[$k] ?? null)) {
+                    $berubah++;
+
+                    continue 2;
+                }
+            }
+        }
+
+        return $berubah;
+    }
+
+    /**
+     * Preview isi satu cadangan, disandingkan dengan nilai yang tersimpan
+     * sekarang. Tujuannya agar guru tahu cadangan mana yang benar-benar
+     * mengembalikan nilai yang hilang, bukan menebak dari jumlah baris.
+     *
+     * Baca saja: tidak mengubah apa pun.
+     */
+    public function previewBackup(Request $request, string $userId, string $adminBookId, string $backupId)
+    {
+        $guruId = $this->guruKoordinator($request);
+        $this->assertBolehBacaBuku($userId, $guruId);
+        $book = $this->loadAdminBook($userId, $adminBookId, false, $guruId);
+
+        $backup = NilaiBookBackup::where('admin_book_id', $book['adminBook']->id)->findOrFail($backupId);
+
+        // Nilai sekarang — sumber pembanding.
+        $sekarang = NilaiSumatif::where('admin_book_id', $book['adminBook']->id)
+            ->where('semester', $book['adminBook']->semester)
+            ->get()
+            ->keyBy('student_id');
+
+        $formatifSekarang = NilaiFormatif::where('admin_book_id', $book['adminBook']->id)
+            ->where('semester', $book['adminBook']->semester)
+            ->get()
+            ->keyBy('student_id');
+
+        $payload = $backup->payloadArray();
+        $cadanganSumatif = collect($payload['sumatif'])->keyBy('student_id');
+        $cadanganFormatif = collect($payload['formatif'])->keyBy('student_id');
+        $cadanganTahfidz = collect($payload['tahfidz']['scores'] ?? [])->keyBy('student_id');
+
+        // Kolom pembanding ditentukan dari APA YANG TERISI di buku ini, bukan
+        // daftar tetap: kolom standar yang pernah diisi, kolom Sumatif Harian
+        // dinamis, komponen STS/SAS, penilaian formatif, dan tahfidz.
+        $kolom = $this->kolomPembanding(
+            $book['adminBook'],
+            $payload,
+            $sekarang->values(),
+            $formatifSekarang->values(),
+            $cadanganTahfidz->isNotEmpty(),
+        );
+
+        // Siswa diambil dari rombel buku, ditambah siswa yang hanya muncul di
+        // salah satu sisi agar baris yang hilang tetap terlihat.
+        $siswaRombel = StudentClassHistory::with('student')
+            ->where('study_group_id', $book['adminBook']->study_group_id)
+            ->where('academic_year_id', $book['adminBook']->academic_year_id)
+            ->where('is_active', true)
+            ->orderedByStudentOfGroup($book['adminBook']->study_group_id)
+            ->get()
+            ->pluck('student')
+            ->filter()
+            ->keyBy('id');
+
+        $idsLain = $cadanganSumatif->keys()
+            ->merge($sekarang->keys())
+            ->unique()
+            ->reject(fn ($id) => $siswaRombel->has($id));
+
+        $namaLain = \App\Models\Student::withoutGlobalScope('school_context')
+            ->whereIn('id', $idsLain->all())
+            ->pluck('name', 'id');
+
+        $baris = [];
+        $ringkasan = ['beda' => 0, 'cadangan_lebih_lengkap' => 0, 'sekarang_lebih_lengkap' => 0, 'hilang' => 0];
+
+        $bandingkan = function (string $id, string $nama) use (&$baris, &$ringkasan, $kolom, $cadanganSumatif, $sekarang, $cadanganFormatif, $formatifSekarang, $cadanganTahfidz) {
+            $baris[] = $this->bandingkanBaris(
+                $id,
+                $nama,
+                [
+                    'sumatif' => $cadanganSumatif->get($id),
+                    'formatif' => $cadanganFormatif->get($id),
+                    'tahfidz' => $cadanganTahfidz->get($id),
+                ],
+                [
+                    'sumatif' => $sekarang->get($id),
+                    'formatif' => $formatifSekarang->get($id),
+                    'tahfidz' => null,
+                ],
+                $kolom,
+                $ringkasan
+            );
+        };
+
+        foreach ($siswaRombel as $id => $siswa) {
+            $bandingkan((string) $id, $siswa->name);
+        }
+
+        foreach ($idsLain as $id) {
+            $bandingkan((string) $id, $namaLain[$id] ?? 'Siswa tidak dikenal');
+        }
+
+        // Perubahan bobot/kolom juga menentukan arti nilai, jadi ikut diringkas.
+        $configBeda = [];
+        foreach (['nr_final_weight_rs', 'nr_final_weight_sts', 'nr_final_weight_sas', 'sumatif_columns', 'sts_columns', 'sas_columns'] as $field) {
+            $lama = $payload['config'][$field] ?? null;
+            $baru = $book['adminBook']->{$field} ?? null;
+            if (json_encode($lama) !== json_encode($baru)) {
+                $configBeda[] = $field;
+            }
+        }
+
+        return view('nilai-guru.cadangan-preview', [
+            'userId' => $userId,
+            'book' => $book['adminBook'],
+            'backup' => $backup,
+            'baris' => $baris,
+            'kolom' => $kolom,
+            'ringkasan' => $ringkasan,
+            'configBeda' => $configBeda,
+            'guruKoordinator' => $guruId,
+            'isArsip' => $this->isBookArsip($book['adminBook']),
+            'jumlahFormatifCadangan' => $cadanganFormatif->count(),
+            'jumlahFormatifSekarang' => $formatifSekarang->count(),
+        ]);
+    }
+
+    /**
+     * Susun daftar kolom pembanding dari isi buku, bukan daftar tetap.
+     *
+     * Kolom hanya ditampilkan bila ada angka di cadangan ATAU di data
+     * sekarang. Dengan begitu buku tahfidz menampilkan Ziyadah/Rabt/Tikrar,
+     * buku dengan Sumatif Harian menampilkan tiap tugasnya, dan buku yang
+     * hanya memakai STS tidak diberi kolom SAS kosong.
+     *
+     * @param  \Illuminate\Support\Collection<int, mixed>  $sumatifSekarang
+     * @param  \Illuminate\Support\Collection<int, mixed>  $formatifSekarang
+     * @return array<string, array{label: string, grup: string}>
+     */
+    private function kolomPembanding(TeacherAdminBook $book, array $payload, $sumatifSekarang, $formatifSekarang, bool $adaTahfidzCadangan): array
+    {
+        $sumatifCadangan = $payload['sumatif'] ?? [];
+        $formatifCadangan = $payload['formatif'] ?? [];
+        $config = $payload['config'] ?? [];
+
+        // Semua baris dari kedua sisi, untuk menebak kolom mana yang terpakai.
+        $semuaSumatif = collect($sumatifCadangan)->concat($sumatifSekarang);
+        $semuaFormatif = collect($formatifCadangan)->concat($formatifSekarang);
+
+        $adaIsi = function (string $field) use ($semuaSumatif): bool {
+            return $semuaSumatif->contains(function ($row) use ($field) {
+                $nilai = is_array($row) ? ($row[$field] ?? null) : ($row->{$field} ?? null);
+
+                return is_numeric($nilai) && (float) $nilai > 0;
+            });
+        };
+
+        $adaIsiFormatif = function (string $field) use ($semuaFormatif): bool {
+            return $semuaFormatif->contains(function ($row) use ($field) {
+                $nilai = is_array($row) ? ($row[$field] ?? null) : ($row->{$field} ?? null);
+
+                return is_numeric($nilai) && (float) $nilai > 0;
+            });
+        };
+
+        // Kolom dinamis dari JSON: cukup satu siswa yang punya angka.
+        $adaDiJson = function (string $field) use ($semuaSumatif): bool {
+            return $semuaSumatif->contains(function ($row) use ($field) {
+                $json = is_array($row) ? ($row[$field] ?? null) : ($row->{$field} ?? null);
+                if (is_string($json)) {
+                    $json = json_decode($json, true);
+                }
+
+                return is_array($json) && collect($json)->contains(fn ($v) => is_numeric($v) && (float) $v > 0);
+            });
+        };
+
+        $kolom = [];
+        $tambah = function (string $field, string $label, string $grup, ?string $sub = null, ?string $bobot = null) use (&$kolom) {
+            $kolom[$field] = ['label' => $label, 'grup' => $grup, 'sub' => $sub, 'bobot' => $bobot];
+        };
+
+        // 1. Sumatif Harian: kolom S1–S6 dan kolom tambahan SESUAI definisi
+        //    buku ini (kolom yang sudah dihapus tidak ikut), ditambah kolom
+        //    dinamis yang masih menyimpan nilai di cadangan.
+        $definisiHarian = [];
+        foreach ((array) ($config['sumatif_columns'] ?? []) as $def) {
+            $id = is_array($def) ? ($def['id'] ?? null) : null;
+            if ($id) {
+                $definisiHarian[$id] = is_array($def) && ! empty($def['label']) ? $def['label'] : strtoupper($id);
+            }
+        }
+
+        // Buku lama tanpa definisi kolom memakai S1–S6. Bila buku SUDAH punya
+        // definisi, hanya kolom yang didefinisikan (atau masih menyimpan nilai
+        // di cadangan) yang ditampilkan — sama dengan tabel isiannya.
+        $didefinisikan = $definisiHarian !== [];
+        $kolomHarian = [];
+        foreach (['s1', 's2', 's3', 's4', 's5', 's6'] as $i => $field) {
+            if (! $didefinisikan || isset($definisiHarian[$field]) || $adaIsi($field)) {
+                $kolomHarian[$field] = $definisiHarian[$field] ?? 'Sumatif '.($i + 1);
+            }
+        }
+        foreach ($definisiHarian as $id => $label) {
+            if (! isset($kolomHarian[$id])) {
+                $kolomHarian[$id] = $label;
+            }
+        }
+
+        foreach ($kolomHarian as $id => $label) {
+            $adaAngkaDiJson = $adaDiJson('sumatif_harian') || $adaDiJson($id);
+
+            // S1–S6 selalu tampil untuk buku tanpa definisi kolom, seperti di
+            // tabel isian, walaupun nilainya masih kosong.
+            if ($adaIsi($id) || $adaAngkaDiJson || ! $didefinisikan) {
+                $tambah($id, $label, 'Sumatif Harian');
+            }
+        }
+
+        // Kolom tambahan yang hanya ada di JSON cadangan (definisinya sudah
+        // berubah) tetap ditampilkan agar nilai lamanya bisa dilihat.
+        foreach ($definisiHarian as $id => $label) {
+            if (! isset($kolom[$id]) && ! isset($kolomHarian[$id]) && $adaDiJson('sumatif_harian')) {
+                $tambah('sh.'.$id, $label, 'Sumatif Harian');
+            }
+        }
+
+        // RS (rata-rata Sumatif Harian) dengan bobotnya.
+        $tambah('rs', 'RS', 'Sumatif Harian', $this->persen($config['nr_final_weight_rs'] ?? null));
+
+        // 2. STS & SAS: Nilai Murni dan nilai akhir, mengikuti tabel isian.
+        foreach (['sts' => 'STS', 'sas' => 'SAS'] as $prefix => $label) {
+            $bobot = $this->persen($config['nr_final_weight_'.$prefix] ?? null);
+
+            $tambah($prefix.'_murni', 'Nilai Murni', $label, null, $bobot);
+            foreach ((array) ($config[$prefix.'_columns'] ?? []) as $def) {
+                $id = is_array($def) ? ($def['id'] ?? null) : null;
+                if ($id) {
+                    $tambah($prefix.'_components.'.$id, is_array($def) && ! empty($def['label']) ? $def['label'] : $id, $label, null, $bobot);
+                }
+            }
+            if ($adaIsi($prefix) || $adaDiJson($prefix.'_components')) {
+                $tambah($prefix, $label, $label, null, $bobot);
+            }
+        }
+
+        // 3. Nilai turunan, sama dengan kolom di tabel isian nilai.
+        foreach ([
+            'rsa' => ['RSA', ''],
+            'nr_murni' => ['NR Murni', ''],
+            'raport_sts' => ['Raport STS', ''],
+            'nr_final' => ['NR Final', ''],
+        ] as $field => [$label, $grup]) {
+            if ($adaIsi($field)) {
+                $tambah($field, $label, $grup);
+            }
+        }
+
+        // 4. Penilaian formatif — hanya bila buku ini memakai formatif.
+        $formatifDef = [
+            'skor_lkpd' => 'LKPD',
+            'skor_diskusi' => 'Diskusi',
+            'skor_kuis' => 'Kuis',
+            'skor_antarteman' => 'Antarteman',
+        ];
+        foreach ($formatifDef as $field => $label) {
+            if ($adaIsiFormatif($field)) {
+                $tambah('fmt.'.$field, $label, 'Formatif');
+            }
+        }
+        if ($adaIsiFormatif('nr_final')) {
+            $tambah('fmt.nr_final', 'NR Formatif', 'Formatif');
+        }
+
+        // 5. Tahfidz: buku halaqah menyimpan nilai di tabel tersendiri.
+        if ($adaTahfidzCadangan) {
+            foreach (['npt' => 'NPT', 'ziyadah' => 'Ziyadah', 'rabt' => 'Rabt', 'tikrar' => 'Tikrar', 'sts' => 'STS Tahfidz', 'sas' => 'SAS Tahfidz'] as $field => $label) {
+                $tambah('thf.'.$field, $label, 'Tahfidz');
+            }
+            $tambah('thf.nr_final', 'NR Tahfidz', 'Tahfidz');
+        }
+
+        // Cadangan kosong dan buku belum pernah diisi: tetap tampilkan kolom
+        // inti agar tabel tidak kehilangan arti.
+        if ($kolom === []) {
+            $tambah('nr_final', 'NR Final', '');
+        }
+
+        return $kolom;
+    }
+
+    /** Bobot persen untuk label kolom, mis. "50%". */
+    private function persen(mixed $nilai): ?string
+    {
+        if ($nilai === null || $nilai === '' || ! is_numeric($nilai)) {
+            return null;
+        }
+
+        $n = (float) $nilai;
+
+        return rtrim(rtrim(number_format($n, 1, ',', ''), '0'), ',').'%';
+    }
+
+    /**
+     * Ambil satu angka dari baris yang bentuknya berbeda-beda:
+     * model Eloquent, array cadangan, atau JSON kolom dinamis.
+     */
+    private function ambilNilai(mixed $row, string $field): mixed
+    {
+        if ($row === null) {
+            return null;
+        }
+
+        // Kolom dinamis: "sh.tugas1", "sts_components.k1", "fmt.skor_lkpd".
+        if (str_contains($field, '.')) {
+            [$awalan, $kunci] = explode('.', $field, 2);
+
+            [$sumber, $kolomJson] = match ($awalan) {
+                'sh' => ['sumatif', 'sumatif_harian'],
+                'sts_components' => ['sumatif', 'sts_components'],
+                'sas_components' => ['sumatif', 'sas_components'],
+                'fmt' => ['formatif', $kunci],
+                'thf' => ['tahfidz', $kunci],
+                default => [null, null],
+            };
+
+            if ($sumber === null) {
+                return null;
+            }
+
+            // Formatif & tahfidz memakai kolom langsung, bukan JSON.
+            if (in_array($awalan, ['fmt', 'thf'], true)) {
+                return is_array($row) ? ($row[$kolomJson] ?? null) : ($row->{$kolomJson} ?? null);
+            }
+
+            $json = is_array($row) ? ($row[$kolomJson] ?? null) : ($row->{$kolomJson} ?? null);
+            if (is_string($json)) {
+                $json = json_decode($json, true);
+            }
+
+            return is_array($json) ? ($json[$kunci] ?? null) : null;
+        }
+
+        return is_array($row) ? ($row[$field] ?? null) : ($row->{$field} ?? null);
+    }
+
+    /**
+     * Bandingkan satu siswa: nilai di cadangan vs nilai sekarang.
+     *
+     * @param  array{sumatif: mixed, formatif: mixed, tahfidz: mixed}  $cadangan
+     * @param  array{sumatif: mixed, formatif: mixed, tahfidz: mixed}  $sekarang
+     * @param  array<string, array{label: string, grup: string}>  $kolom
+     * @param  array<string, int>  $ringkasan
+     */
+    private function bandingkanBaris(string $studentId, ?string $nama, array $cadangan, array $sekarang, array $kolom, array &$ringkasan): array
+    {
+        $sel = [];
+        $adaBeda = false;
+        $cadanganKosongSekarangAda = false;
+        $cadanganAdaSekarangKosong = false;
+
+        // Awalan field menentukan sumber datanya.
+        $sumber = fn (string $field) => match (true) {
+            str_starts_with($field, 'fmt.') => 'formatif',
+            str_starts_with($field, 'thf.') => 'tahfidz',
+            default => 'sumatif',
+        };
+
+        foreach ($kolom as $field => $meta) {
+            $grupSumber = $sumber($field);
+            $nilaiCadangan = $this->angkaOrNull($this->ambilNilai($cadangan[$grupSumber] ?? null, $field));
+            $nilaiSekarang = $this->angkaOrNull($this->ambilNilai($sekarang[$grupSumber] ?? null, $field));
+
+            $status = 'sama';
+            if ($nilaiCadangan !== $nilaiSekarang) {
+                $adaBeda = true;
+                $status = ($nilaiCadangan === null) ? 'cadangan-kosong' : 'beda';
+
+                if ($nilaiCadangan === null && $nilaiSekarang !== null) {
+                    $cadanganKosongSekarangAda = true;
+                }
+                if ($nilaiCadangan !== null && $nilaiSekarang === null) {
+                    $cadanganAdaSekarangKosong = true;
+                }
+            }
+
+            $sel[$field] = [
+                'label' => $meta['label'] ?? $field,
+                'grup' => $meta['grup'] ?? '',
+                'sub' => $meta['sub'] ?? null,
+                'bobot' => $meta['bobot'] ?? null,
+                'cadangan' => $nilaiCadangan,
+                'sekarang' => $nilaiSekarang,
+                'status' => $status,
+            ];
+        }
+
+        $kondisi = 'sama';
+        if ($cadanganAdaSekarangKosong) {
+            // Cadangan menyelamatkan nilai yang sekarang hilang — inilah yang dicari guru.
+            $kondisi = 'memulihkan';
+            $ringkasan['hilang']++;
+        } elseif ($cadanganKosongSekarangAda) {
+            $kondisi = 'cadangan-kosong';
+            $ringkasan['sekarang_lebih_lengkap']++;
+        } elseif ($adaBeda) {
+            $kondisi = 'beda';
+            $ringkasan['cadangan_lebih_lengkap']++;
+        }
+
+        if ($adaBeda) {
+            $ringkasan['beda']++;
+        }
+
+        return [
+            'student_id' => $studentId,
+            'nama' => $nama ?? 'Siswa tidak dikenal',
+            'sel' => $sel,
+            'kondisi' => $kondisi,
+            'ada_beda' => $adaBeda,
+        ];
+    }
+
+    /** Nilai numerik dari payload (string "90.00") atau model, atau null. */
+    private function angkaOrNull(mixed $nilai): ?float
+    {
+        if ($nilai === null || $nilai === '' || ! is_numeric($nilai)) {
+            return null;
+        }
+
+        return (float) $nilai;
     }
 
     /**
@@ -2982,6 +3598,68 @@ class NilaiGuruController extends Controller
             $result['formatif'],
             $result['tahfidz'],
         ));
+    }
+
+    /**
+     * Pulihkan nilai SANTRI TERPILIH dari cadangan. Santri lain tidak
+     * disentuh, sehingga guru bisa memulihkan satu anak tanpa menimpa
+     * pekerjaan yang sudah benar pada anak lain. Hanya pengampu buku.
+     */
+    public function restoreBackupStudents(Request $request, string $userId, string $adminBookId, string $backupId)
+    {
+        $book = $this->loadAdminBook($userId, $adminBookId, true);
+        $backup = NilaiBookBackup::where('admin_book_id', $book['adminBook']->id)->findOrFail($backupId);
+
+        $studentIds = array_values(array_filter((array) $request->input('student_ids', []), fn ($v) => is_string($v) && $v !== ''));
+
+        if ($studentIds === []) {
+            return back()->with('error', 'Pilih minimal satu santri yang ingin dipulihkan.');
+        }
+
+        try {
+            $result = app(NilaiBookBackupService::class)
+                ->restoreStudents($book['adminBook'], $backup, $studentIds);
+
+            Log::info('Nilai buku dipulihkan per santri', [
+                'admin_book_id' => $book['adminBook']->id,
+                'backup_id' => $backup->id,
+                'student_ids' => $studentIds,
+                'result' => $result,
+                'user_id' => auth()->id(),
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('Nilai book partial restore failed', [
+                'admin_book_id' => $book['adminBook']->id,
+                'backup_id' => $backupId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', TransaksiKunci::pesanGagal($e, 'memulihkan nilai santri terpilih'));
+        }
+
+        $pesan = sprintf(
+            '%d santri dipulihkan: %d baris sumatif, %d baris formatif, %d baris tahfidz.',
+            count($studentIds) - ($result['dilewati'] ?? 0),
+            $result['sumatif'],
+            $result['formatif'],
+            $result['tahfidz'],
+        );
+
+        if (! empty($result['dikosongkan'])) {
+            $pesan .= sprintf(' %d baris dikosongkan karena pada cadangan tersebut nilainya kosong.', $result['dikosongkan']);
+        }
+
+        if (! empty($result['dilewati'])) {
+            $pesan .= sprintf(' %d santri dilewati karena tidak ada di cadangan ini.', $result['dilewati']);
+        }
+
+        return redirect()->route('user.schools.guru-mapel.cadangan.preview', [
+            'userId' => $userId,
+            'adminBookId' => $book['adminBook']->id,
+            'backupId' => $backup->id,
+        ])->with('success', $pesan);
     }
 
     private function catatLogPulihkan(TeacherAdminBook $book, NilaiBookBackup $backup): void
