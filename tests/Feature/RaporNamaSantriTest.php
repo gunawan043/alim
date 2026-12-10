@@ -143,7 +143,7 @@ class RaporNamaSantriTest extends TestCase
             'academic_year_id' => $this->ay->id,
             'semester' => 'ganjil',
             'margin_top' => 10, 'margin_right' => 15, 'margin_bottom' => 15, 'margin_left' => 15,
-            'font_size' => 11, 'title_font_size' => 14, 'table_font_size' => 10,
+            'font_size' => 11, 'title_font_size' => 14,
             'info_font_size' => 10, 'footer_font_size' => 8, 'line_height' => 1.4,
             'paper_size' => 'a4',
             'doc_jenis' => 'sts',

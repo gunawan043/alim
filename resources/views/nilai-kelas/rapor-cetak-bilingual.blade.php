@@ -43,12 +43,24 @@
 
     $layout = array_merge(\App\Models\RaporDistributionSetting::defaultLayout(), $layout ?? []);
     $layoutDefaults = \App\Models\RaporDistributionSetting::defaultLayout();
+    // Satu jarak untuk semua blok setelah tabel nilai (sama dengan rapor satu
+    // bahasa). Rapor yang diatur sebelum pengaturan ini ada hanya punya nilai
+    // lama, jadi nilai lama tetap dipakai agar tampilannya tidak berubah.
+    $blokGap = (float) ($layout['table_gap'] ?? 0);
+    $legacyGap = (float) ($layout['table_to_attendance_gap'] ?? 0);
+    if ($blokGap <= 0 || $blokGap === (float) $layoutDefaults['table_gap']) {
+        if ($legacyGap > 0 && $legacyGap !== (float) $layoutDefaults['table_to_attendance_gap']) {
+            $blokGap = $legacyGap;
+        }
+    }
+    if ($blokGap <= 0) {
+        $blokGap = (float) $layoutDefaults['table_gap'];
+    }
     // Bilingual memakai format padat dua kolom. Nilai pabriknya berbeda dari
     // rapor satu bahasa, tetapi begitu varian disimpan pengaturan pengguna
     // dipakai apa adanya.
     $layoutBi = [
         'info_font_size' => 6.4,
-        'table_font_size' => 5.4,
         'title_font_size' => 11.0,
         'footer_font_size' => 6.0,
     ];
@@ -96,7 +108,7 @@
     // lalu dikali line-height + padding atas-bawah.
     $tableRowPad = (float) ($layout['table_row_padding'] ?? 0.5);
     $tableLineHeight = (float) ($layout['table_line_height'] ?? 1.05);
-    $rowHeight = round($layoutBi['table_font_size'] * 0.3528 * $tableLineHeight + 2 * $tableRowPad, 2);
+    $rowHeight = round((float) $layout['font_size'] * 0.3528 * $tableLineHeight + 2 * $tableRowPad, 2);
     $borderWidth = (float) ($layout['table_border_width'] ?? 0.3);
     $boldHeader = (bool) ($layout['bold_table_header'] ?? true);
     $boldSubject = (bool) ($layout['bold_subject'] ?? true);
@@ -247,7 +259,7 @@
             width: 100%;
             border-collapse: collapse;
             table-layout: fixed;
-            font-size: {{ $layoutBi['table_font_size'] }}pt;
+            font-size: {{ $layout['font_size'] }}pt;
             line-height: {{ $layout['table_line_height'] ?? 1.05 }};
         }
 
@@ -317,9 +329,9 @@
             width: 100%;
             border-collapse: collapse;
             table-layout: fixed;
-            font-size: {{ $layoutBi['table_font_size'] + 0.2 }}pt;
+            font-size: {{ (float) $layout['font_size'] + 0.2 }}pt;
             line-height: {{ $layout['table_line_height'] ?? 1.05 }};
-            margin-top: {{ $layout['table_to_attendance_gap'] ?? 4 }}mm;
+            margin-top: {{ $blokGap }}mm;
         }
 
         table.section th,
@@ -446,7 +458,7 @@
         .approval {
             width: 100%;
             border-collapse: collapse;
-            margin-top: {{ $layout['attendance_to_bottom_gap'] ?? 5 }}mm;
+            margin-top: {{ $blokGap }}mm;
             font-size: {{ $layoutBi['footer_font_size'] + 0.2 }}pt;
             line-height: 1.15;
         }
@@ -649,10 +661,12 @@
             </div>
         @endif
 
-        {{-- Judul dua bahasa (teks dapat diatur per varian) --}}
+        {{-- Judul dua bahasa (teks dapat diatur per varian). Bilingual selalu
+             memakai dua judul: baris Arab dari Judul Arab, baris Latin dari
+             Judul Indonesia — tidak pernah tercampur satu bahasa saja. --}}
         <div class="title">
-            <div class="ar-title">{!! $ar(filled($layout['title_ar_text'] ?? null) ? $layout['title_ar_text'] : $la($isSas ? 'title_sas' : 'title_sts')) !!}</div>
-            <div class="id-title">{{ filled($layout['title_id_text'] ?? null) ? $layout['title_id_text'] : $li($isSas ? 'title_sas' : 'title_sts') }}</div>
+            <div class="ar-title">{!! $ar($layout['title_ar_text'] ?? $la($isSas ? 'title_sas' : 'title_sts')) !!}</div>
+            <div class="id-title">{{ $layout['title_id_text'] ?? $li($isSas ? 'title_sas' : 'title_sts') }}</div>
         </div>
 
         {{-- Identitas: satu tabel, kiri Indonesia, kanan Arab --}}

@@ -438,17 +438,39 @@ final class ArabicText
             return e($line);
         }
 
-        $out = '';
-        $segments = self::splitSegments($line);
+        // Teks panjang (catatan wali) dibungkus Dompdf ke baris berikutnya di
+        // POSISI KARAKTER, bukan di spasi. Bila seluruh baris dibalik utuh,
+        // kata di ujung baris terpotong di tengah dan baris kedua melanjutkan
+        // kata yang salah. Karena itu urutan dibalik per KATA: tiap kata utuh
+        // dan tidak bisa terpecah saat dibungkus, sedangkan spasi antar-kata
+        // tetap menjadi titik pembungkusan.
+        $tokens = preg_split('/\s+/u', trim($line), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $tokens = array_reverse($tokens);
 
-        // Dompdf menggambar kiri→kanan. Untuk baris Arab, urutan kata juga
-        // harus dibalik (bukan hanya huruf per kata), agar frasa seperti
-        // "ملاحظات الحضور" tidak tampil terbalik menjadi "الحضور ملاحظات".
-        if (self::hasArabic($line)) {
-            $segments = array_reverse($segments);
+        $htmlTokens = [];
+        foreach ($tokens as $token) {
+            $htmlTokens[] = self::tokenToHtml($token);
         }
 
-        foreach ($segments as ['text' => $segment, 'arabic' => $isArabic]) {
+        return implode(' ', $htmlTokens);
+    }
+
+    /**
+     * HTML untuk satu kata (tanpa spasi): segmen Arab di-shape, segmen
+     * Latin/angka dibiarkan, tanda kurung dicerminkan.
+     */
+    private static function tokenToHtml(string $token): string
+    {
+        if ($token === '') {
+            return '';
+        }
+
+        if (! self::hasArabic($token)) {
+            return e(self::mirrorBrackets($token));
+        }
+
+        $out = '';
+        foreach (self::splitSegments($token) as ['text' => $segment, 'arabic' => $isArabic]) {
             if ($segment === '') {
                 continue;
             }

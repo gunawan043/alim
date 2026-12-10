@@ -909,16 +909,13 @@
                                 <h6 class="mb-2 small fw-semibold"><i class="ri-font-size-2 me-1"></i>Ukuran Font (pt)</h6>
                                 <div class="row g-2 mb-3">
                                     <div class="col-6 col-md-4">
-                                        <label class="form-label small mb-1">Isi</label>
+                                        <label class="form-label small mb-1">Isi Tabel</label>
                                         <input type="number" name="font_size" class="form-control form-control-sm" min="6" max="24" step="0.5" required value="{{ old('font_size', $layout['font_size']) }}">
+                                        <div class="form-text">Teks baris nilai, jumlah nilai, dan catatan.</div>
                                     </div>
                                     <div class="col-6 col-md-4">
                                         <label class="form-label small mb-1">Judul</label>
                                         <input type="number" name="title_font_size" class="form-control form-control-sm" min="8" max="30" step="0.5" required value="{{ old('title_font_size', $layout['title_font_size']) }}">
-                                    </div>
-                                    <div class="col-6 col-md-4">
-                                        <label class="form-label small mb-1">Tabel</label>
-                                        <input type="number" name="table_font_size" class="form-control form-control-sm" min="6" max="20" step="0.5" required value="{{ old('table_font_size', $layout['table_font_size']) }}">
                                     </div>
                                     <div class="col-6 col-md-4">
                                         <label class="form-label small mb-1">Info Santri</label>
@@ -972,24 +969,19 @@
 
                                 <h6 class="mb-2 small fw-semibold"><i class="ri-heading me-1"></i>Judul Rapor</h6>
                                 <div class="row g-2 mb-3">
-                                    <div class="col-md-4">
-                                        <label class="form-label small mb-1">Teks Judul (ID / Arab tunggal)</label>
-                                        <input type="text" name="title_text" class="form-control form-control-sm" maxlength="255"
-                                               value="{{ old('title_text', $layout['title_text'] ?? '') }}"
-                                               placeholder="LAPORAN HASIL BELAJAR AKHIR SEMESTER">
-                                        <div class="form-text">Kosongkan untuk memakai judul bawaan.</div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label small mb-1">Judul Arab (Bilingual)</label>
+                                    <div class="col-md-6">
+                                        <label class="form-label small mb-1">Judul Arab</label>
                                         <input type="text" name="title_ar_text" class="form-control form-control-sm" maxlength="255" dir="rtl"
                                                value="{{ old('title_ar_text', $layout['title_ar_text'] ?? '') }}"
                                                placeholder="كشف درجات أعمال السنة">
+                                        <div class="form-text">Kosongkan untuk memakai judul bawaan.</div>
                                     </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label small mb-1">Judul Latin (Bilingual)</label>
+                                    <div class="col-md-6">
+                                        <label class="form-label small mb-1">Judul Indonesia</label>
                                         <input type="text" name="title_id_text" class="form-control form-control-sm" maxlength="255"
                                                value="{{ old('title_id_text', $layout['title_id_text'] ?? '') }}"
                                                placeholder="LAPORAN HASIL BELAJAR AKHIR SEMESTER">
+                                        <div class="form-text">Rapor bilingual memakai keduanya.</div>
                                     </div>
                                     <div class="col-6 col-md-3">
                                         <label class="form-label small mb-1">Jarak Antar Judul (mm)</label>
@@ -1042,14 +1034,16 @@
                                                value="{{ old('ident_to_table_gap', $layout['ident_to_table_gap'] ?? 3) }}">
                                     </div>
                                     <div class="col-6 col-md-4">
-                                        <label class="form-label small mb-1">Tabel Nilai → Kehadiran (mm)</label>
-                                        <input type="number" name="table_to_attendance_gap" class="form-control form-control-sm" min="0" max="30" step="0.1"
-                                               value="{{ old('table_to_attendance_gap', $layout['table_to_attendance_gap'] ?? 4) }}">
+                                        <label class="form-label small mb-1">Jarak Antar Tabel (mm)</label>
+                                        <input type="number" name="table_gap" class="form-control form-control-sm" min="0" max="30" step="0.1"
+                                               value="{{ old('table_gap', $layout['table_gap'] ?? $layout['table_to_attendance_gap'] ?? 4) }}">
+                                        <div class="form-text">Dipakai ringkasan, kehadiran, catatan, dan tanda tangan.</div>
                                     </div>
                                     <div class="col-6 col-md-4">
-                                        <label class="form-label small mb-1">Kehadiran → Bawah (mm)</label>
-                                        <input type="number" name="attendance_to_bottom_gap" class="form-control form-control-sm" min="0" max="30" step="0.1"
-                                               value="{{ old('attendance_to_bottom_gap', $layout['attendance_to_bottom_gap'] ?? 5) }}">
+                                        <label class="form-label small mb-1">Jarak Antar Bagian Tabel (mm)</label>
+                                        <input type="number" name="section_gap" class="form-control form-control-sm" min="0" max="20" step="0.5"
+                                               value="{{ old('section_gap', $layout['section_gap'] ?? 2) }}">
+                                        <div class="form-text">Celah antara tabel nilai, tabel jumlah nilai, dan tabel catatan. 0 = menempel.</div>
                                     </div>
                                     <div class="col-6 col-md-4">
                                         <label class="form-label small mb-1">Baris Tanggal Hijriah–Masehi (mm)</label>
@@ -1090,6 +1084,52 @@
                                             <input class="form-check-input" type="checkbox" name="bold_subject" value="1"
                                                    id="boldSubject" @checked(old('bold_subject', $layout['bold_subject'] ?? true))>
                                             <label class="form-check-label small" for="boldSubject">Nama mapel tebal</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 col-md-4">
+                                        <label class="form-label small mb-1">Ukuran Font Predikat (pt)</label>
+                                        <input type="number" name="predikat_font_size" class="form-control form-control-sm"
+                                               min="5" max="30" step="0.5"
+                                               value="{{ old('predikat_font_size', $layout['predikat_font_size'] ?? '') }}"
+                                               placeholder="{{ ($layout['font_size'] ?? 10) + 2 }}">
+                                        <div class="form-text">Kosongkan = ukuran tabel + 2pt.</div>
+                                    </div>
+                                </div>
+
+                                <h6 class="mb-2 mt-3 small fw-semibold"><i class="ri-layout-column-line me-1"></i>Lebar Kolom Tabel Nilai (%)</h6>
+                                @php
+                                    $kolomLebarDefault = \App\Models\RaporDistributionSetting::defaultLayout();
+                                    $kolomLebar = [
+                                        'no' => 'No',
+                                        'mapel' => 'Mata Pelajaran',
+                                        'kktp' => 'KKTP',
+                                        'bobot' => 'Bobot',
+                                        'nilai' => 'Nilai',
+                                        'jumlah' => 'Jumlah',
+                                        'ket' => 'Keterangan',
+                                    ];
+                                    $totalLebar = 0.0;
+                                    foreach ($kolomLebar as $kunci => $judulKolom) {
+                                        $totalLebar += (float) old('col_'.$kunci.'_width', $layout['col_'.$kunci.'_width'] ?? $kolomLebarDefault['col_'.$kunci.'_width']);
+                                    }
+                                @endphp
+                                <div class="row g-2 mb-3">
+                                    @foreach ($kolomLebar as $kunci => $judulKolom)
+                                        <div class="col-4 col-md-2">
+                                            <label class="form-label small mb-1">{{ $judulKolom }}</label>
+                                            <input type="number" name="col_{{ $kunci }}_width"
+                                                   class="form-control form-control-sm col-width-input"
+                                                   min="1" max="70" step="0.1"
+                                                   value="{{ old('col_'.$kunci.'_width', $layout['col_'.$kunci.'_width'] ?? $kolomLebarDefault['col_'.$kunci.'_width']) }}">
+                                        </div>
+                                    @endforeach
+                                    <div class="col-4 col-md-2">
+                                        <label class="form-label small mb-1 d-block">Total</label>
+                                        <div class="form-control form-control-sm bg-light" id="colWidthTotal">{{ number_format($totalLebar, 1) }}%</div>
+                                    </div>
+                                    <div class="col-12">
+                                        <div class="form-text">
+                                            Sebaiknya total 100% agar garis tabel, ringkasan, dan catatan tetap sejajar.
                                         </div>
                                     </div>
                                 </div>
@@ -1499,12 +1539,14 @@
 
         [
             'margin_top', 'margin_right', 'margin_bottom', 'margin_left',
-            'font_size', 'title_font_size', 'table_font_size', 'info_font_size',
+            'font_size', 'title_font_size', 'info_font_size',
             'footer_font_size', 'line_height', 'table_line_height', 'table_row_padding', 'paper_size',
-            'title_text', 'title_ar_text', 'title_id_text', 'title_gap', 'title_line_height',
+            'title_ar_text', 'title_id_text', 'title_gap', 'title_line_height',
             'title_margin_top', 'title_margin_bottom', 'ident_line_height', 'ident_row_padding',
-            'ident_name_width', 'ident_to_table_gap', 'table_to_attendance_gap',
+            'ident_name_width', 'ident_to_table_gap', 'table_gap', 'section_gap', 'table_to_attendance_gap',
             'attendance_to_bottom_gap', 'date_line_gap', 'date_to_title_gap',
+            'col_no_width', 'col_mapel_width', 'col_kktp_width', 'col_bobot_width',
+            'col_nilai_width', 'col_jumlah_width', 'col_ket_width', 'predikat_font_size',
             'show_footer', 'arabic_leader_with_degrees', 'footer_border', 'footer_padding',
             'footer_left', 'footer_center', 'bold_table_header', 'bold_subject',
             'show_kop', 'show_ttd_ksp', 'show_ttd_wali', 'show_stamp', 'show_qr',
@@ -1555,6 +1597,28 @@
 
     select.addEventListener('change', render);
     render();
+})();
+
+// Total lebar kolom tabel nilai: berubah merah bila tidak 100%.
+(function () {
+    const total = document.getElementById('colWidthTotal');
+    const inputs = Array.from(document.querySelectorAll('.col-width-input'));
+    if (!total || !inputs.length) return;
+
+    function renderTotal() {
+        const sum = inputs.reduce(function (acc, input) {
+            const value = parseFloat(input.value);
+            return acc + (isNaN(value) ? 0 : value);
+        }, 0);
+        total.textContent = sum.toFixed(1).replace('.', ',') + '%';
+        total.classList.toggle('text-danger', Math.abs(sum - 100) > 0.05);
+        total.classList.toggle('fw-semibold', Math.abs(sum - 100) > 0.05);
+    }
+
+    inputs.forEach(function (input) {
+        input.addEventListener('input', renderTotal);
+    });
+    renderTotal();
 })();
 
 // Modal pengaturan bertab: selalu mulai dari tab pertama, dan buka tab yang
@@ -1763,13 +1827,34 @@ document.querySelectorAll('.js-note-inline').forEach(function (input) {
     if (student) student.addEventListener('change', refreshPreview);
     if (refresh) refresh.addEventListener('click', refreshPreview);
 
+    // Muat ulang PDF setiap kali modal pengaturan ditutup. Setelah "Simpan
+    // Tata Letak" halaman di-redirect dengan varian yang sama, sehingga
+    // iframe masih menampilkan PDF sebelum perubahan. Tanpa ini pengaturan
+    // baru terlihat "tidak berpengaruh" sampai halaman di-refresh manual.
+    document.querySelectorAll('.modal').forEach(function (modal) {
+        modal.addEventListener('hidden.bs.modal', function () {
+            const jenis = document.querySelector('input[name="doc_jenis"]');
+            const bahasa = document.querySelector('input[name="doc_bahasa"]');
+            if (jenis && ['sts', 'sas'].includes(jenis.value)) activeJenis = jenis.value;
+            if (bahasa && ['id', 'ar', 'id-ar'].includes(bahasa.value)) activeBahasa = bahasa.value;
+            paintVariantButtons();
+            syncUrl();
+            refreshPreview();
+        });
+    });
+
     paintVariantButtons();
     syncHash();
 
+    // Selalu selaraskan isi modal dengan varian yang sedang dipratinjau.
+    // Bila hanya dijalankan saat URL belum membawa varian, form tetap memakai
+    // nilai hasil render server sementara preview memakai varian lain —
+    // sehingga nilai yang disimpan jatuh ke varian yang salah dan perubahan
+    // di modal tampak tidak berpengaruh.
+    if (typeof window.applyRaporVariant === 'function') {
+        window.applyRaporVariant(activeJenis, activeBahasa);
+    }
     if (!initialUrl.searchParams.has('doc_jenis')) {
-        if (typeof window.applyRaporVariant === 'function') {
-            window.applyRaporVariant(activeJenis, activeBahasa);
-        }
         refreshPreview();
         syncUrl();
     }

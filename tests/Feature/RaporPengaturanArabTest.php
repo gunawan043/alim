@@ -97,7 +97,7 @@ class RaporPengaturanArabTest extends TestCase
             'academic_year_id' => $this->ay->id,
             'semester' => 'ganjil',
             'margin_top' => 10, 'margin_right' => 15, 'margin_bottom' => 15, 'margin_left' => 15,
-            'font_size' => 11, 'title_font_size' => 14, 'table_font_size' => 10,
+            'font_size' => 11, 'title_font_size' => 14,
             'info_font_size' => 10, 'footer_font_size' => 8, 'line_height' => 1.4,
             'paper_size' => 'a4',
             'doc_jenis' => 'sas',
@@ -239,7 +239,10 @@ class RaporPengaturanArabTest extends TestCase
         $this->assertStringContainsString('line-height: 0.8', $html);
         $this->assertStringContainsString('line-height: 0.5', $html);
         $this->assertStringContainsString('padding: 0.2mm 3px', $html);
-        $this->assertStringContainsString('height: 2.16mm', $html);
+        // Tinggi baris = Font Isi × 0,3528 × line-height + 2 × padding.
+        // Varian Arab disimpan eksplisit: Font Isi 11pt, padding 0,2mm →
+        // 11 × 0,3528 × 0,5 + 0,4 = 2,34mm.
+        $this->assertStringContainsString('height: 2.34mm', $html);
     }
 
     public function test_tampilan_pdf_arab_memakai_pengaturan_judul_dan_identitas(): void
@@ -294,8 +297,8 @@ class RaporPengaturanArabTest extends TestCase
         $this->postLayout($this->layoutPayload([
             'ident_name_width' => 60,
             'ident_to_table_gap' => 6,
-            'table_to_attendance_gap' => 7,
-            'attendance_to_bottom_gap' => 8,
+            // Satu jarak untuk semua blok setelah tabel nilai.
+            'table_gap' => 7,
             'date_line_gap' => 0.5,
             'date_to_title_gap' => 2,
         ]));
@@ -305,8 +308,7 @@ class RaporPengaturanArabTest extends TestCase
 
         $this->assertEqualsWithDelta(60, $layout['ident_name_width'], 0.001);
         $this->assertEqualsWithDelta(6, $layout['ident_to_table_gap'], 0.001);
-        $this->assertEqualsWithDelta(7, $layout['table_to_attendance_gap'], 0.001);
-        $this->assertEqualsWithDelta(8, $layout['attendance_to_bottom_gap'], 0.001);
+        $this->assertEqualsWithDelta(7, $layout['table_gap'], 0.001);
         $this->assertEqualsWithDelta(0.5, $layout['date_line_gap'], 0.001);
         $this->assertEqualsWithDelta(2, $layout['date_to_title_gap'], 0.001);
 
@@ -317,9 +319,16 @@ class RaporPengaturanArabTest extends TestCase
 
         $this->assertStringContainsString('width: 60%', $html);
         $this->assertStringContainsString('margin-top: 6mm', $html);
-        $this->assertStringContainsString('margin-top: 7mm', $html);
-        $this->assertStringContainsString('margin-top: 8mm', $html);
-        $this->assertStringContainsString('margin-top: 0.5mm', $html);
+        // Ringkasan dan catatan menyatu di tabel nilai; jarak antar tabel
+        // kini dipakai blok tanda tangan setelah tabel.
+        $this->assertGreaterThanOrEqual(
+            1,
+            substr_count($html, 'margin-top: 7mm'),
+            'Tanda tangan memakai Jarak Antar Tabel.'
+        );
+        // Jarak baris tanggal di rapor Arab ditulis sebagai padding-bottom
+        // pada sel tanggal (bukan margin-top).
+        $this->assertStringContainsString('padding-bottom: 0.5mm', $html);
         $this->assertStringContainsString('padding-bottom: 2mm', $html);
     }
 

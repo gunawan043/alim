@@ -694,7 +694,6 @@ class ArsipInventarisTest extends TestCase
                 'margin_left' => 13,
                 'font_size' => 10.5,
                 'title_font_size' => 15,
-                'table_font_size' => 9.5,
                 'info_font_size' => 9.5,
                 'footer_font_size' => 7.5,
                 'line_height' => 1.35,
@@ -713,7 +712,7 @@ class ArsipInventarisTest extends TestCase
 
         $this->assertSame(12.5, $layout['margin_top']);
         $this->assertSame(10.5, $layout['font_size']);
-        $this->assertSame(9.5, $layout['table_font_size']);
+        $this->assertSame(9.5, $layout['info_font_size']);
         $this->assertSame(1.35, $layout['line_height']);
         $this->assertSame('folio', $layout['paper_size']);
     }
@@ -1177,7 +1176,6 @@ class ArsipInventarisTest extends TestCase
             'margin_left' => 15,
             'font_size' => 11,
             'title_font_size' => 14,
-            'table_font_size' => 10,
             'info_font_size' => 10,
             'footer_font_size' => 8,
             'line_height' => 1.4,

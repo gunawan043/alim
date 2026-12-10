@@ -62,57 +62,20 @@
         ? (\App\Support\ArabicText::formatHijriDate($printDate) ?: \App\Support\ArabicText::formatDate($printDate))
         : \App\Support\ArabicText::formatHijriDateLatin($printDate);
     $layout = array_merge(\App\Models\RaporDistributionSetting::defaultLayout(), $layout ?? []);
-    // Kolom Bobot & Jumlah hanya untuk rapor SAS (nilai akhir).
-    $showBobot = (($santri[array_key_first($santri)]['Jenis'] ?? 'sts') === 'sas');
-    // Lebar kolom Catatan Kehadiran disamakan dengan batas kolom KKTP pada
-    // tabel SAS: Indonesia = tepi KANAN KKTP (5,1 + 31,6 + 8,2 = 44,9%);
-    // Arab (RTL) = tepi KIRI KKTP (17 + 26 + 8 + 8 = 59% dari kiri, sehingga
-    // sel Catatan Kehadiran di kanan memakai 41%).
-    $catatanKehadiranWidth = 40.0;
-    if ($showBobot) {
-        $catatanKehadiranWidth = $isArabic ? 41.0 : 44.9;
-    }
-    $borderWidth = (float) ($layout['table_border_width'] ?? 0.3);
-    $boldHeader = (bool) ($layout['bold_table_header'] ?? true);
-    $boldSubject = (bool) ($layout['bold_subject'] ?? true);
-    $paperSize = $layout['paper_size'] ?? 'a4';
-    $paperCss = match ($paperSize) {
-        'folio' => '215mm 330mm',
-        'letter' => 'letter',
-        default => 'A4',
-    };
-    // Lebar tabel Arab dalam mm. Dompdf mengabaikan width:100% pada tabel
-    // fixed-layout di dalam dokumen RTL (tabel dirender separuh halaman),
-    // jadi lebarnya dihitung dari lebar kertas dikurangi margin kiri+kanan.
-    $paperWidthMm = match ($paperSize) {
-        'folio' => 215.0,
-        'letter' => 215.9,
-        default => 210.0,
-    };
-    // Tinggi baris body dikunci agar seragam di semua baris; header dibiarkan
-    // menyesuaikan isinya sendiri.
-    $tableRowPad = (float) ($layout['table_row_padding'] ?? 0.5);
-    $tableLineHeight = (float) ($layout['table_line_height'] ?? 1.05);
-    $rowHeight = round((float) $layout['table_font_size'] * 0.3528 * $tableLineHeight + 2 * $tableRowPad, 2);
-    // Ruang & ukuran tanda tangan rapor Arab, mengikuti pengaturan kop/TTD/stempel.
-    $sigAreaHeightAr = max(
-        ! empty($ttdWaliBase64) ? (float) ($layout['ttd_wali_height'] ?? 0) : 0,
-        ! empty($ttdKspBase64) ? (float) ($layout['ttd_ksp_height'] ?? 0) : 0,
-        ! empty($stampBase64) ? (float) ($layout['stamp_height'] ?? 0) : 0,
-    ) ?: 10.0;
-    $sigStackWidthAr = max((float) ($layout['ttd_ksp_width'] ?? 30), (float) ($layout['stamp_width'] ?? 30));
-    $sigStackHeightAr = max((float) ($layout['ttd_ksp_height'] ?? 15), (float) ($layout['stamp_height'] ?? 15));
 
-    // Tata letak rapor Arab: memakai format padat produksi (8.5pt, margin
-    // 5/10/7/10) agar 18+ mapel muat satu halaman. Bila pengguna sudah
-    // mengubah nilai varian Arab di modal, nilai itu yang dipakai.
+    // ── Tata letak varian Arab ──
+    // Dihitung PALING AWAL (sebelum lebar tabel) supaya semua turunan lebar
+    // kolom, ringkasan, dan catatan Arab memakai margin Arab, bukan margin
+    // varian Indonesia.
+    // Memakai format padat produksi (8.5pt, margin 5/10/7/10) agar 18+ mapel
+    // muat satu halaman. Bila pengguna sudah mengubah nilai varian Arab di
+    // modal, nilai itu yang dipakai.
     $layoutDefaults = \App\Models\RaporDistributionSetting::defaultLayout();
     $layoutVariantCustomized = (bool) ($layoutVariantCustomized ?? false);
     $layoutAr = [
         'font_size' => 8.5,
         'line_height' => 1.12,
         'title_font_size' => 11.0,
-        'table_font_size' => 7.5,
         'info_font_size' => 8.0,
         'footer_font_size' => 6.5,
         'table_line_height' => 1.05,
@@ -134,6 +97,16 @@
         'margin_bottom' => 7.0,
         'margin_left' => 10.0,
     ];
+    // Margin kiri/kanan & ukuran kertas berlaku untuk seluruh varian bahasa:
+    // varian Arab tidak memakai margin sendiri supaya lebar tabel Arab sama
+    // dengan lebar isi halaman yang diatur pengguna.
+    foreach (['margin_right', 'margin_left'] as $marginKey) {
+        if (isset($layout[$marginKey])) {
+            $layoutAr[$marginKey] = (float) $layout[$marginKey];
+        }
+    }
+    $layoutAr['paper_size'] = $layout['paper_size'] ?? $layoutAr['paper_size'] ?? 'a4';
+
     foreach ($layoutAr as $arKey => $arDefault) {
         $userValue = $layout[$arKey] ?? null;
 
@@ -153,11 +126,116 @@
     // Tinggi baris rapor Arab dihitung dari line-height & padding yang
     // benar-benar dipilih pengguna.
     $rowHeightAr = round(
-        $layoutAr['table_font_size'] * 0.3528 * $layoutAr['table_line_height']
+        $layoutAr['font_size'] * 0.3528 * $layoutAr['table_line_height']
         + 2 * $layoutAr['table_row_padding'],
         2
     );
+
+    // Kolom Bobot & Jumlah hanya untuk rapor SAS (nilai akhir).
+    $showBobot = (($santri[array_key_first($santri)]['Jenis'] ?? 'sts') === 'sas');
+    // Lebar kolom tabel nilai, semuanya dari pengaturan "Lebar Kolom" (%).
+    // STS tidak menampilkan kolom Bobot & Jumlah, jadi lebar keduanya
+    // ditambahkan ke Mata Pelajaran dan Keterangan. Tabel predikat,
+    // catatan, dan kehadiran memakai batas kolom yang sama agar sejajar.
+    $colsSas = \App\Support\RaporColumnWidths::resolve($layout);
+    $colsSts = $colsSas;
+    $colsSts['mapel'] = round($colsSas['mapel'] + $colsSas['bobot'], 2);
+    $colsSts['ket'] = round($colsSas['ket'] + $colsSas['jumlah'], 2);
+    unset($colsSts['bobot'], $colsSts['jumlah']);
+    $cols = $showBobot ? $colsSas : $colsSts;
+
+    // Lebar kertas dan lebar isi tabel (kertas - margin).
+    // Rapor Arab memakai margin varian Arab; rapor Indonesia memakai margin
+    // varian Indonesia. Dompdf mengabaikan width:100% pada tabel fixed-layout
+    // di dokumen RTL, jadi lebar selalu dihitung eksplisit dalam mm.
+    // A4 = 210mm, folio = 215×330mm, letter = 215,9×279,4mm.
+    $paperSize = $layoutAr['paper_size'] ?? ($layout['paper_size'] ?? 'a4');
+    $paperWidthMm = match ($paperSize) {
+        'folio' => 215.0,
+        'letter' => 215.9,
+        default => 210.0,
+    };
+    // Tabel nilai SAS/STS (Indonesia) memakai margin varian Indonesia;
+    // tabel Arab memakai margin & ukuran kertas varian Arab ($tableWidthAr).
+    $paperWidthIdMm = match ($layout['paper_size'] ?? 'a4') {
+        'folio' => 215.0,
+        'letter' => 215.9,
+        default => 210.0,
+    };
+    $tableWidthId = round($paperWidthIdMm - (float) $layout['margin_left'] - (float) $layout['margin_right'], 2);
     $tableWidthAr = round($paperWidthMm - $layoutAr['margin_left'] - $layoutAr['margin_right'], 2);
+    $tableWidthMm = $isArabic ? $tableWidthAr : $tableWidthId;
+
+    // Grid ringkasan & catatan (berlaku Indonesia dan Arab):
+    //  JUMLAH NILAI      = NO + MATA PELAJARAN
+    //  ":"               = KKTP
+    //  angka jumlah nilai= BOBOT
+    //  PREDIKAT          = NILAI + JUMLAH + KETERANGAN
+    //  CATATAN KEHADIRAN = NO + MATA PELAJARAN + KKTP
+    //  CATATAN WALI      = BOBOT + NILAI + JUMLAH + KETERANGAN
+    // Semua lebar ditulis dalam PERSEN dari pengaturan "Lebar Kolom" pada
+    // modal tata letak. Dompdf mengabaikan lebar mm pada table-layout: fixed
+    // (kolom dibagi rata), sedangkan persen dipakai apa adanya — jadi
+    // pengaturan lebar kolom hanya berpengaruh bila ditulis dalam persen.
+
+    // SAS: Catatan Wali = BOBOT + NILAI + JUMLAH + KETERANGAN. Garis
+    // pemisah jatuh tepat setelah KKTP (awal kolom Bobot).
+
+    // Jumlah kolom tabel nilai: SAS 7 kolom, STS 5 kolom. Dipakai baris
+    // pemisah antar bagian agar colspan menutup seluruh tabel. Tidak ada
+    // kolom penutup tambahan di rapor Arab (kolom hantu membuat border
+    // kanan bergeser/hilang).
+    $kolomTabel = $showBobot ? 7 : 5;
+    // Tinggi baris pemisah antar bagian tabel (Tabel Nilai → Tabel Jumlah
+    // Nilai → Tabel Catatan). Satu tabel, tiga bagian; baris ini yang
+    // membuatnya tampak terpisah. Diatur dari modal "Tabel & Footer".
+    $jarakAntarBagianMm = (float) ($layout['section_gap'] ?? 2.0);
+
+    // Jarak seragam antar blok setelah tabel nilai: tabel nilai → ringkasan
+    // → catatan/kehadiran → tanda tangan. Satu pengaturan (mm) dipakai untuk
+    // semua blok, sehingga pengguna cukup mengubah satu nilai.
+    // Rapor yang diatur sebelum pengaturan ini ada hanya punya nilai lama
+    // (table_to_attendance_gap). Nilai itu tetap dipakai agar tampilan tidak
+    // berubah; begitu pengguna menyimpan Jarak Antar Tabel, nilai baru menang.
+    $gapDefaults = \App\Models\RaporDistributionSetting::defaultLayout();
+    $blokGap = (float) ($layout['table_gap'] ?? 0);
+    $legacyGap = (float) ($layout['table_to_attendance_gap'] ?? 0);
+
+    if ($blokGap <= 0 || $blokGap === (float) $gapDefaults['table_gap']) {
+        if ($legacyGap > 0 && $legacyGap !== (float) $gapDefaults['table_to_attendance_gap']) {
+            $blokGap = $legacyGap;
+        }
+    }
+
+    if ($blokGap <= 0) {
+        $blokGap = (float) $gapDefaults['table_gap'];
+    }
+    $borderWidth = (float) ($layout['table_border_width'] ?? 0.3);
+    $boldHeader = (bool) ($layout['bold_table_header'] ?? true);
+    $boldSubject = (bool) ($layout['bold_subject'] ?? true);
+    $paperCss = match ($paperSize) {
+        'folio' => '215mm 330mm',
+        'letter' => 'letter',
+        default => 'A4',
+    };
+    // Tinggi baris body dikunci agar seragam di semua baris; header dibiarkan
+    // menyesuaikan isinya sendiri.
+    $tableRowPad = (float) ($layout['table_row_padding'] ?? 0.5);
+    $tableLineHeight = (float) ($layout['table_line_height'] ?? 1.05);
+    $rowHeight = round((float) $layout['font_size'] * 0.3528 * $tableLineHeight + 2 * $tableRowPad, 2);
+    // Ruang & ukuran tanda tangan rapor Arab, mengikuti pengaturan kop/TTD/stempel.
+    $sigAreaHeightAr = max(
+        ! empty($ttdWaliBase64) ? (float) ($layout['ttd_wali_height'] ?? 0) : 0,
+        ! empty($ttdKspBase64) ? (float) ($layout['ttd_ksp_height'] ?? 0) : 0,
+        ! empty($stampBase64) ? (float) ($layout['stamp_height'] ?? 0) : 0,
+    ) ?: 10.0;
+    $sigStackWidthAr = max((float) ($layout['ttd_ksp_width'] ?? 30), (float) ($layout['stamp_width'] ?? 30));
+    $sigStackHeightAr = max((float) ($layout['ttd_ksp_height'] ?? 15), (float) ($layout['stamp_height'] ?? 15));
+
+    // Ukuran font blok predikat: pengaturan tersendiri (mm/tt), bawaan +2pt
+    // dari ukuran font tabel seperti naskah lama.
+    $predFontSize = (float) ($layout['predikat_font_size'] ?? ((float) $layout['font_size'] + 2));
+    $predFontSizeAr = $predFontSize + 1;
 @endphp
 <!DOCTYPE html>
 <html lang="{{ $isArabic ? 'ar' : 'id' }}" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
@@ -190,12 +268,21 @@
            bila pengguna mengubahnya di modal, nilai $layout yang dipakai. */
         body.ar {
             font-family: {!! \App\Services\Ljk\LjkPdfFonts::arabicStack() !!};
-            direction: rtl;
+            /* Tanpa direction: rtl. Urutan visual Arab sudah disusun di PHP
+               (ArabicText / LjkArabicText); bidi Dompdf akan membaliknya
+               sekali lagi sehingga kata dan baris tertukar. */
             font-size: {{ $layoutAr['font_size'] }}pt;
             line-height: {{ $layoutAr['line_height'] }};
         }
 
+        /* Rapor Arab: lebar halaman = lebar isi (kertas - margin Arab) dan
+           padding ditambahkan di luarnya (content-box). Dengan begitu isi
+           halaman SELALU persis sama dengan $tableWidthAr, baik Dompdf
+           menghitung border-box maupun tidak; tabel tidak meluap ke kanan
+           dan border kanan tidak terpotong. */
         body.ar .page {
+            box-sizing: content-box;
+            width: {{ $tableWidthAr }}mm;
             padding: {{ $layoutAr['margin_top'] }}mm {{ $layoutAr['margin_right'] }}mm {{ $layoutAr['margin_bottom'] }}mm {{ $layoutAr['margin_left'] }}mm;
         }
 
@@ -222,47 +309,45 @@
         body.ar table.nilai {
             margin-top: {{ $layoutAr['ident_to_table_gap'] }}mm;
         }
+        /* Tabel Arab (SAS maupun STS) memakai lebar isi halaman Arab. */
+        body.ar table.nilai,
+        body.ar table.nilai.sas-layout {
+            direction: ltr;
+            width: {{ $tableWidthAr }}mm;
+        }
 
         body.ar table.nilai th,
         body.ar table.nilai td {
             padding: {{ $layoutAr['table_row_padding'] }}mm 3px;
-            font-size: {{ $layoutAr['table_font_size'] }}pt;
+            font-size: {{ $layoutAr['font_size'] }}pt;
             line-height: {{ $layoutAr['table_line_height'] }};
         }
 
         /* Tinggi baris hanya di tr. Bila height juga dipasang di td, Dompdf
            menggambar tabel dalam dua lintasan dan border vertikal tepi kanan
            baris data tidak ikut tergambar. */
-        body.ar table.nilai tbody tr {
+        body.ar table.nilai tr.row-data {
             height: {{ $rowHeightAr }}mm;
         }
 
-        body.ar .ringkasan-box {
-            margin-top: 3px;
-        }
-
-        body.ar .ringkasan-box td {
+        body.ar table.nilai tbody.ringkasan-sts td {
             padding: 1px 4px;
-            font-size: {{ $layoutAr['table_font_size'] }}pt;
+            font-size: {{ $layoutAr['font_size'] }}pt;
             line-height: {{ $layoutAr['line_height'] }};
         }
 
-        body.ar .ringkasan-box td.pred-val {
-            font-size: {{ $layoutAr['table_font_size'] + 2 }}pt;
+        body.ar table.nilai tbody.ringkasan-sts td.pred-val {
+            font-size: {{ $layoutAr['font_size'] + 2 }}pt;
         }
 
-        body.ar .catatan-box {
-            margin-top: {{ $layoutAr['table_to_attendance_gap'] }}mm;
-        }
-
-        body.ar .catatan-box td {
+        body.ar table.nilai tbody.catatan-box td {
             padding: 2px 4px;
-            font-size: {{ $layoutAr['table_font_size'] }}pt;
+            font-size: {{ $layoutAr['font_size'] }}pt;
             line-height: {{ $layoutAr['line_height'] }};
         }
 
         body.ar .ttd-grid {
-            margin-top: {{ $layoutAr['attendance_to_bottom_gap'] }}mm;
+            margin-top: {{ $blokGap }}mm;
         }
 
         body.ar .ttd-grid td {
@@ -305,13 +390,18 @@
             font-size: {{ max(4, $layoutAr['footer_font_size'] - 1) }}pt;
         }
 
-        /* RTL: tabel, urutan kolom, dan perataan teks mengikuti arah Arab. */
-        body.ar .ringkasan-box,
-        body.ar .catatan-box,
-        body.ar .ttd-grid,
-        body.ar .footer-bar {
-            direction: rtl;
+        /* Rapor Arab: judul jabatan, nama, dan NUPY ditengahkan di kolomnya
+           (rapor Indonesia tetap rata kiri). */
+        body.ar .ttd-grid td.ttd-col,
+        body.ar .ttd-grid td.ttd-col-head {
+            text-align: center;
         }
+        body.ar .ttd-grid td .ttd-title,
+        body.ar .ttd-grid td .ttd-name,
+        body.ar .ttd-grid td .ttd-nip {
+            text-align: center;
+        }
+
         body.ar table.nilai th,
         body.ar table.nilai td {
             /* Kolom angka (No, KKTP, Bobot, Nilai, Jumlah) dan Keterangan
@@ -323,11 +413,11 @@
             text-align: right;
         }
         body.ar .info-grid td,
-        body.ar .ringkasan-box td {
+        body.ar table.nilai tbody.ringkasan-sts td {
             text-align: right;
         }
-        body.ar .ringkasan-box td.colon,
-        body.ar .ringkasan-box td.val {
+        body.ar table.nilai tbody.ringkasan-sts td.colon,
+        body.ar table.nilai tbody.ringkasan-sts td.val {
             text-align: center;
         }
         body.ar .info-grid td.colon {
@@ -363,10 +453,30 @@
             width: 15%;
         }
 
+        /* Rapor Arab: tabel identitas dan TTD dikunci selebar isi halaman
+           dalam mm. width:100% pada tabel di dokumen RTL tidak andal di
+           Dompdf (tabel bergeser/menyempit), sehingga baris NIS/NISN dan
+           tanda tangan ikut bergeser. */
+        body.ar .info-grid,
+        body.ar .ttd-grid {
+            width: {{ $tableWidthAr }}mm;
+        }
+
+        /* Font ringkasan SAS Arab mengikuti pengaturan varian Arab (selector
+           ini lebih spesifik daripada aturan umum ringkasan-sas). */
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-val,
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-colon,
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-label {
+            font-size: {{ $layoutAr['font_size'] }}pt;
+            line-height: {{ $layoutAr['table_line_height'] }};
+        }
+
+        /* Teks Arab: bentuk sambung + urutan visual sudah disusun di PHP
+           (ArabicText), persis seperti naskah soal Arab. JANGAN memakai
+           direction: rtl / unicode-bidi di sini — Dompdf akan membalik
+           urutan sekali lagi sehingga kata dan baris tertukar. */
         .ar {
             font-family: {!! \App\Services\Ljk\LjkPdfFonts::arabicStack() !!};
-            direction: rtl;
-            unicode-bidi: embed;
             font-style: normal;
         }
 
@@ -464,31 +574,53 @@
              Kelas : <kelas>          | Tahun Ajaran : ...
              NIS / NISN : <nis>       | (kosong)
            Lebar di bawah hanya berlaku untuk versi Indonesia; versi Arab
-           tetap memakai lebar 13/2/35 di atas. */
-        body:not(.ar) .info-grid td.lbl {
-            width: 12%;
+           tetap memakai lebar 15/1.5/15 di atas. */
+        /* Label tidak boleh terpotong ke baris kedua ("NIS / NISN"); lebar
+           kolom label cukup untuk teks terpanjangnya. */
+        /* Lebar kolom identitas Indonesia. Di Dompdf lebar td diambil dari
+           sel PERTAMA yang ditemukan di tiap kolom, dan persentasenya
+           dinormalisasi terhadap jumlah semua kolom — karena itu keenam
+           kolom harus diberi nilai yang konsisten. Kolom isi kiri
+           (Nama/Kelas/NIS) sengaja lebar agar nama santri panjang tetap
+           satu baris. */
+        body.page-id .info-grid td.lbl {
+            width: 10%;
+            white-space: nowrap;
         }
-        body:not(.ar) .info-grid td.colon {
+        body.page-id .info-grid td.colon {
             width: 1.5%;
         }
-        body:not(.ar) .info-grid td.val {
-            width: 36.5%;
+        /* val, val-name, dan val-wide semuanya berada di kolom isi kiri
+           (Nama/Kelas/NIS), jadi ketiganya diberi lebar yang sama. */
+        body.page-id .info-grid td.val,
+        body.page-id .info-grid td.val-name,
+        body.page-id .info-grid td.val-wide {
+            width: 55%;
+            padding-left: 1px;
+            padding-right: 1px;
         }
-        body:not(.ar) .info-grid td.val-name {
-            width: 95%;
-            white-space: normal;
-            word-wrap: break-word;
-            overflow-wrap: break-word;
+        /* Kolom isi kanan (Semester / Tahun Ajaran) cukup 25%: isinya
+           pendek, sisa lebar diberikan ke kolom nama. Kolom label
+           "Tahun Ajaran" yang terpanjang memakai 10%. */
+        body.page-id .info-grid td.val-ganjil {
+            width: 25%;
         }
-        /* Sel pengisi baris ketiga (tanpa label) mengikuti lebar kolomnya
-           supaya "Semester : Ganjil" tetap sejajar antar baris. */
-        body:not(.ar) .info-grid td.val-empty {
-            width: 36.5%;
+        /* Sel pengisi baris ketiga (tanpa label) memakai lebar kolom isi
+           kanan yang sama (25%) supaya "Semester : Ganjil" tetap sejajar
+           antar baris. */
+        body.page-id .info-grid td.val-empty {
+            width: 25%;
         }
 
         /* ── Tabel Nilai ── */
+        /* Tabel nilai (STS & SAS) dikunci selebar isi halaman dalam mm agar
+           kolom (dan tabel ringkasan/catatan di bawahnya) sejajar.
+           table-layout ditulis di sini untuk KEDUA jenis: bila hanya ditulis
+           pada .with-bobot, tabel STS memakai auto layout sehingga
+           pengaturan lebar kolom diabaikan. */
         table.nilai {
-            width: 100%;
+            width: {{ $tableWidthId }}mm;
+            table-layout: fixed;
             border-collapse: collapse;
             margin-top: {{ $layout['ident_to_table_gap'] ?? 3 }}mm;
         }
@@ -496,20 +628,22 @@
         table.nilai td {
             border: {{ $borderWidth }}mm solid #000;
             padding: {{ $layout['table_row_padding'] ?? 0.5 }}mm 6px;
-            font-size: {{ $layout['table_font_size'] }}pt;
+            /* Font Isi: ukuran teks di dalam tabel nilai (nilai, ringkasan,
+               catatan). */
+            font-size: {{ $layout['font_size'] }}pt;
             line-height: {{ $layout['table_line_height'] ?? 1.05 }};
         }
         table.nilai th {
             /* Header tabel kapital seperti naskah. */
             text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
-            background: #f0f0f0;
+            background: #ffffffff;
             font-weight: {{ $boldHeader ? 'bold' : 'normal' }};
             text-align: center;
             vertical-align: middle;
         }
         table.nilai td.mapel {
             text-align: left;
-            width: 40%;
+            width: {{ $cols['mapel'] }}%;
             /* Nama mapel kapital seperti naskah rapor. */
             text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
             font-weight: {{ $boldSubject ? 'bold' : 'normal' }};
@@ -521,194 +655,228 @@
         }
         table.nilai td.no {
             text-align: center;
-            width: 5%;
+            width: {{ $cols['no'] }}%;
         }
         table.nilai td.kkm {
             text-align: center;
-            width: 8%;
+            width: {{ $cols['kktp'] }}%;
         }
         table.nilai td.nilai-col {
             text-align: center;
-            width: 8%;
+            width: {{ $cols['nilai'] }}%;
         }
         table.nilai td.bobot-col {
             text-align: center;
-            width: 8%;
+            width: {{ $colsSas['bobot'] }}%;
         }
         table.nilai td.jumlah-col {
             text-align: center;
-            width: 12%;
+            width: {{ $colsSas['jumlah'] }}%;
         }
-        /* Lebar kolom rapor SAS disamakan dengan separuh tabel bilingual
-           agar format SAS Indonesia/Arab identik dengan versi bilingual. */
-        table.nilai.with-bobot {
-            table-layout: fixed;
+        /* Lebar kolom ditulis di th juga agar header tetap sejajar bila
+           penggaris kolom tidak terbaca. */
+        table.nilai.sts-layout th.no { width: {{ $cols['no'] }}%; }
+        table.nilai.sts-layout th.mapel { width: {{ $cols['mapel'] }}%; }
+        table.nilai.sts-layout th.kkm { width: {{ $cols['kktp'] }}%; }
+        table.nilai.sts-layout th.nilai-col { width: {{ $cols['nilai'] }}%; }
+        table.nilai.sts-layout th.ket-col { width: {{ $cols['ket'] }}%; }
+        table.nilai.sts-layout td.ket-col { width: {{ $cols['ket'] }}%; }
+
+        /* Lebar kolom rapor SAS mengikuti pengaturan "Lebar Kolom" pada modal
+           tata letak. Lebarnya ditulis dalam mm (persen × lebar tabel) agar
+           kolom tidak boleh melebar/tertahan isi sel — tabel ringkasan dan
+           catatan memakai lebar mm yang sama sehingga garisnya sejajar. */
+        /* table-layout & width sudah ditulis pada `table.nilai` di atas;
+           aturan .with-bobot tidak boleh mengulanginya. Bila ditulis ulang,
+           Dompdf menghitung lebar kolom dari aturan yang menang dan
+           pengaturan lebar kolom SAS diabaikan. */
+        /* Lebar tiap kolom ditulis di SEL-nya sendiri. Dompdf memakai baris
+           pertama tabel sebagai penentu lebar kolom; aturan th di bawah
+           berlaku untuk header, sedangkan baris penggaris dihapus dari
+           pohon render (display:none) sehingga tidak menimpa lebar ini.
+           Catatan Dompdf: bila table-layout: fixed dengan width tabel
+           eksplisit, min-width sel (dari isi) menjadi batas bawah kolom,
+           sehingga kolom berisi teks panjang menyerap ruang. Aturan
+           `min-width: 0` di sel menetralkan batas itu. */
+
+        /* Lebar tiap kolom SAS mengikuti pengaturan "Lebar Kolom" (%) dari
+           modal tata letak. Ditulis dalam PERSEN: pada table-layout: fixed,
+           Dompdf hanya menghormati lebar persen dari sel baris pertama;
+           lebar mm diabaikan sehingga semua kolom dibagi rata. */
+        table.nilai.sas-layout th.no,
+        table.nilai.sas-layout td.no {
+            width: {{ $colsSas['no'] }}%;
         }
-        table.nilai.with-bobot th.no,
-        table.nilai.with-bobot td.no {
-            width: 5.1%;
+        table.nilai.sas-layout th.mapel,
+        table.nilai.sas-layout td.mapel {
+            width: {{ $colsSas['mapel'] }}%;
         }
-        table.nilai.with-bobot th.mapel,
-        table.nilai.with-bobot td.mapel {
-            width: 31.6%;
+        table.nilai.sas-layout th.kkm,
+        table.nilai.sas-layout td.kkm {
+            width: {{ $colsSas['kktp'] }}%;
         }
-        table.nilai.with-bobot th.kkm,
-        table.nilai.with-bobot td.kkm {
-            width: 8.2%;
+        table.nilai.sas-layout th.bobot-col,
+        table.nilai.sas-layout td.bobot-col {
+            width: {{ $colsSas['bobot'] }}%;
         }
-        table.nilai.with-bobot th.bobot-col,
-        table.nilai.with-bobot td.bobot-col {
-            width: 8.2%;
+        table.nilai.sas-layout th.nilai-col,
+        table.nilai.sas-layout td.nilai-col {
+            width: {{ $colsSas['nilai'] }}%;
         }
-        table.nilai.with-bobot th.nilai-col,
-        table.nilai.with-bobot td.nilai-col {
-            width: 8.2%;
+        table.nilai.sas-layout th.jumlah-col,
+        table.nilai.sas-layout td.jumlah-col {
+            width: {{ $colsSas['jumlah'] }}%;
         }
-        table.nilai.with-bobot th.jumlah-col,
-        table.nilai.with-bobot td.jumlah-col {
-            width: 13.3%;
+        table.nilai.sas-layout th.ket-col,
+        table.nilai.sas-layout td.ket-col {
+            width: {{ $colsSas['ket'] }}%;
         }
-        table.nilai.with-bobot th.ket-col,
-        table.nilai.with-bobot td.ket-col {
-            width: 25.4%;
-        }
-        /* Lebar kolom rapor Arab (total 100%). Kolom No diberi 7% agar angka
-           tidak menempel ke border; sisa 2% diambil dari kolom keterangan.
-           Ditaruh terpisah agar lebar SAS Indonesia di atas tidak berubah. */
         /* Tabel Arab dipaksa LTR. Urutan kolom sudah dibalik manual di DOM
            (kolom No paling kanan), jadi dir="rtl" warisan <html> hanya membuat
-           Dompdf menghitung lebar tabel jadi separuh halaman. */
-        /* === PERUBAHAN: lebar kolom Arab SAS — kolom panjang diperlebar === */
-        body.ar table.nilai.with-bobot {
-            direction: ltr;
-            width: {{ $tableWidthAr }}mm;
-            table-layout: fixed;
+           Dompdf menghitung lebar tabel jadi separuh halaman.
+           Lebar & arah ditulis sekali di blok body.ar table.nilai di atas. */
+        /* Tabel Arab: tepi kanan ditutup oleh border tabel + border sel
+           terakhir (kolom No). Tidak perlu kolom penutup tambahan karena
+           seluruh baris memakai jumlah kolom yang sama. */
+        body.ar table.nilai.sas-layout th.no,
+        body.ar table.nilai.sas-layout td.no {
             border: {{ $borderWidth }}mm solid #000;
         }
-        body.ar table.nilai.with-bobot th.no,
-        body.ar table.nilai.with-bobot td.no {
-            width: 6%;
-        }
-        body.ar table.nilai.with-bobot th.mapel,
-        body.ar table.nilai.with-bobot td.mapel {
-            width: 20%;
-        }
-        body.ar table.nilai.with-bobot th.kkm,
-        body.ar table.nilai.with-bobot td.kkm {
-            width: 15%;
-        }
-        body.ar table.nilai.with-bobot th.bobot-col,
-        body.ar table.nilai.with-bobot td.bobot-col {
-            width: 8%;
-        }
-        body.ar table.nilai.with-bobot th.nilai-col,
-        body.ar table.nilai.with-bobot td.nilai-col {
-            width: 8%;
-        }
-        body.ar table.nilai.with-bobot th.jumlah-col,
-        body.ar table.nilai.with-bobot td.jumlah-col {
-            width: 26%;
-        }
-        body.ar table.nilai.with-bobot th.ket-col,
-        body.ar table.nilai.with-bobot td.ket-col {
-            width: 17%;
-        }
-        /* Kolom penutup tipis di tepi kanan. Dompdf tidak menggambar border
-           vertikal tepi tabel, jadi tepi itu dibuat sebagai border antar-sel. */
-        body.ar table.nilai.with-bobot th.edge-col,
-        body.ar table.nilai.with-bobot td.edge-col {
-            width: 0.1mm;
-            padding: 0;
-            border-left: none;
-        }
-        /* Dompdf tidak menggambar border kanan tepi tabel pada baris data
-           (border hanya muncul di baris ringkasan). Border ditulis ulang
-           penuh pada kolom terakhir, yaitu kolom No, agar tepi kanan tertutup
-           di setiap baris. */
-        body.ar table.nilai.with-bobot th.no,
-        body.ar table.nilai.with-bobot td.no {
-            border: {{ $borderWidth }}mm solid #000;
-        }
-        table.nilai td.ket-col {
+        table.nilai.sts-layout td.ket-col {
             text-align: center;
-            width: 20%;
+            width: {{ $cols['ket'] }}%;
         }
 
-        /* Ringkasan SAS: menempel pada tabel nilai, meniru naskah —
-           "JUMLAH NILAI : …" lalu "RATA-RATA : …", dengan blok PREDIKAT di
-           kolom NILAI..KETERANGAN (label kiri, nilai di tengah). */
-        table.nilai tr.summary td {
+        /* ── Baris pemisah antar bagian ──
+           Karena ringkasan dan catatan berada di dalam tabel nilai, batas
+           antar bagian dibuat dengan baris kosong yang hanya menyisakan
+           garis tepi kiri & kanan (garis vertikal tabel tetap utuh) dan
+           tanpa garis atas/bawah, sehingga tiap bagian tampak sebagai tabel
+           tersendiri.
+
+           Tinggi baris = tinggi celah. Ubah angka di variabel
+           $jarakAntarBagianMm (PHP, dekat perhitungan lebar) untuk mengatur
+           jarak antar bagian; 0 = ketiga bagian menempel tanpa celah. */
+        table.nilai tbody.blok-separator tr {
+            height: {{ $jarakAntarBagianMm }}mm;
+        }
+        table.nilai tbody.blok-separator td {
+            height: {{ $jarakAntarBagianMm }}mm;
+            padding: 0;
+            border-top: none;
+            border-bottom: none;
+            border-left: none;
+            border-right: none;
+            font-size: 0;
+            line-height: 0;
+            background: #fff;
+        }
+        table.nilai tbody.blok-separator td.sep-edge {
+            border-left: none;
+            border-right: none;
+        }
+
+        /* ── Ringkasan SAS (tbody di dalam tabel nilai) ──
+           Baris jumlah nilai & rata-rata berada di tbody tersendiri di dalam
+           tabel nilai. Garis vertikal otomatis sejajar karena satu tabel;
+           pemisah ke tabel nilai dibuat dengan menghapus border atas pada
+           baris pertama ringkasan. Lebar kolom = batas kolom tabel nilai. */
+        table.nilai.sas-layout tbody.ringkasan-sas tr {
+            height: auto;
+        }
+        table.nilai.sas-layout tbody.ringkasan-sas td {
             font-weight: bold;
             text-align: center;
             padding: 2px 4px;
+            font-size: {{ $layout['font_size'] }}pt;
+            line-height: {{ $layout['table_line_height'] ?? 1.05 }};
+            white-space: nowrap;
+            vertical-align: middle;
         }
-        /* Label naskah rapor memakai huruf kapital (JUMLAH NILAI, NILAI
-           RATA-RATA, PREDIKAT). Diterapkan per label, bukan pada td.summary,
-           supaya tidak menimpa ukuran font blok predikat; tidak untuk
-           aksara Arab. */
-        table.nilai tr.summary td.summary-label {
+        /* Lebar sel: mengikuti batas kolom tabel nilai. */
+        table.nilai.sas-layout tbody.ringkasan-sas td.r-label {
+            width: {{ $colsSas['no'] + $colsSas['mapel'] }}%;
             text-align: left;
             padding-left: 4px;
-            /* Label boleh turun baris bila terlalu panjang — dengan begitu
-               ":" dan nilainya tidak tertimpa. */
-            white-space: normal;
+            /* Label boleh turun baris hanya bila memang panjang (Indonesia);
+               label Arab satu baris karena kolomnya sudah digabung. */
+            white-space: {{ $isArabic ? 'nowrap' : 'normal' }};
             text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
         }
-        /* ":" rata tengah di kolom KKTP, angka rata tengah di kolom BOBOT —
-           begitu posisi ":" dan angka konsisten untuk kedua baris. Teks
-           label tetap rata kiri. */
-        table.nilai tr.summary td.summary-colon {
-            text-align: center;
-            padding-left: 0;
-            white-space: nowrap;
+        table.nilai.sas-layout tbody.ringkasan-sas td.r-colon {
+            width: {{ $colsSas['kktp'] }}%;
         }
-        table.nilai tr.summary td.summary-val {
-            text-align: center;
-            padding-left: 0;
-            white-space: nowrap;
+        table.nilai.sas-layout tbody.ringkasan-sas td.r-val {
+            width: {{ $colsSas['bobot'] }}%;
         }
-        /* Blok PREDIKAT: label "PREDIKAT :" rata kiri, nilai predikat di
-           tengah sisa sel. Kedua bagian diberi lebar eksplisit (di luar
-           versi Arab) agar posisi ":" dan nilai konsisten antar baris.
-           SELURUH blok memakai ukuran +2pt dari ukuran font tabel. */
-        table.nilai tr.summary td.summary-pred {
+        /* Blok PREDIKAT mulai di kolom Nilai (sisa lebar tabel). Ukuran font
+           mengikuti pengaturan "Ukuran Font Predikat". */
+        table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok {
+            width: {{ $colsSas['nilai'] + $colsSas['jumlah'] + $colsSas['ket'] }}%;
             text-align: left;
-            vertical-align: middle;
             padding-left: 6px;
-            font-size: {{ (float) $layout['table_font_size'] + 2 }}pt;
+            font-size: {{ $predFontSize }}pt;
+            white-space: normal;
         }
-        body:not(.ar) table.nilai tr.summary td.summary-pred .pred-label {
+        table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-label {
+            text-align: left;
+            font-size: {{ $predFontSize }}pt;
+            white-space: nowrap;
+            text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
+        }
+        table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
+            text-align: left;
+            font-size: {{ $predFontSize }}pt;
+            line-height: 1.2;
+            white-space: nowrap;
+        }
+        /* Indonesia: label di kiri, nilai rata tengah, predikat rata kiri
+           dengan label & nilai berjarak tetap agar kedua baris sejajar. */
+        body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-label {
             display: inline-block;
             width: 26%;
             text-align: left;
         }
-        body:not(.ar) table.nilai tr.summary td.summary-pred .pred-value {
+        body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
             display: inline-block;
             width: 62%;
             text-align: center;
         }
-        table.nilai tr.summary td.summary-pred .pred-label {
-            text-align: left;
-            font-size: {{ (float) $layout['table_font_size'] + 2 }}pt;
-            white-space: nowrap;
-            text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
+        /* Arab: urutan sel sudah dibalik di DOM. Tanpa direction: rtl —
+           urutan kata sudah disusun visual oleh PHP. */
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td {
+            text-align: center;
         }
-        table.nilai tr.summary td.summary-pred .pred-value {
-            /* Nilai predikat menyusul label, ukuran sama dengan labelnya. */
-            text-align: left;
-            font-size: {{ (float) $layout['table_font_size'] + 2 }}pt;
-            line-height: 1.2;
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-label {
+            text-align: right;
+            padding-right: 4px;
+            padding-left: 4px;
             white-space: nowrap;
+            /* Aturan font di atas selector sama tapi tanpa `body.ar`; lebar
+               harus ditulis ulang di sini agar tidak hilang. */
+            width: {{ $colsSas['no'] + $colsSas['mapel'] }}%;
+        }
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok {
+            text-align: right;
+            padding-right: 6px;
+            padding-left: 6px;
+        }
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-label,
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
+            text-align: right;
+            white-space: normal;
         }
 
-        /* Tinggi baris body dikunci agar seragam; header tetap menyesuaikan.
-           Nilai height adalah minimum, jadi baris dengan nama mapel panjang
-           tetap bisa memanjang. */
-        table.nilai tbody td,
-        table.nilai tbody tr {
+        /* Tinggi baris data dikunci agar seragam; header, ringkasan, dan
+           catatan menyesuaikan isinya. Nilai height adalah minimum, jadi
+           baris dengan nama mapel panjang tetap bisa memanjang.
+           HANYA untuk Indonesia: rapor Arab memakai tinggi baris sendiri
+           (hanya di tr) di blok body.ar di atas. */
+        body.page-id table.nilai tr.row-data,
+        body.page-id table.nilai tr.row-data td {
             height: {{ $rowHeight }}mm;
         }
-        table.nilai tbody td {
+        table.nilai tr.row-data td {
             vertical-align: middle;
             white-space: nowrap;
         }
@@ -721,78 +889,171 @@
             overflow-wrap: break-word;
         }
 
-        /* ── Ringkasan ── */
-        .ringkasan-box {
-            width: 100%;
-            border: 1px solid #000;
-            border-collapse: collapse;
-            margin-top: 5px;
-        }
-        .ringkasan-box td {
-            border: {{ $borderWidth }}mm solid #000;
-            padding: 3px 8px;
-            font-size: {{ $layout['table_font_size'] }}pt;
-            font-weight: bold;
-        }
-        .ringkasan-box td.lbl {
-            text-align: left;
-            width: 28%;
-        }
-        .ringkasan-box td.colon {
-            text-align: center;
-            width: 3%;
-        }
-        .ringkasan-box td.val {
-            text-align: center;
-            width: 10%;
-        }
-        .ringkasan-box td.pred-label {
-            text-align: center;
-            width: 20%;
-        }
-        .ringkasan-box td.empty {
-            border: none;
-            width: 5%;
-        }
-        .ringkasan-box td.pred-val {
-            border: none;
-            font-size: 16pt;
-            font-weight: bold;
+        /* Lebar kolom tabel nilai (termasuk baris ringkasan & catatan di
+           dalamnya) ditulis dalam mm dan harus dihormati persis. Padding sel
+           dihitung KE DALAM lebar itu (border-box); tanpa ini browser/Dompdf
+           menambahkan padding di atas lebar kolom sehingga tepi sel bergeser
+           kumulatif.
+           Border kiri tetap dipasang agar baris yang tidak punya tetangga
+           (baris pemisah/tanpa border) tidak kehilangan garis samping.
+           Border-collapse menyatukan garis dalam sehingga tidak menebal. */
+        /* Lebar sel dihitung border-box (padding & border masuk ke dalam
+           lebar). Dengan content-box, Dompdf menambahkan padding 2×6px pada
+           tiap sel sehingga tujuh kolom menambah ±22mm dan lebar tabel jadi
+           ±202mm — pengaturan lebar kolom tampak tidak berpengaruh. */
+        table.nilai th,
+        table.nilai td {
+            box-sizing: border-box;
         }
 
-        /* ── Catatan ── */
-        .catatan-box {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: {{ $layout['table_to_attendance_gap'] ?? 4 }}mm;
-            /* SAS: lebar kolom harus dipaksa agar garis Catatan Kehadiran
-               benar-benar jatuh di batas kolom KKTP, bukan mengikuti isi. */
-            table-layout: {{ $showBobot ? 'fixed' : 'auto' }};
+        /* ── Ringkasan STS (tbody di dalam tabel nilai) ── */
+        /* Lebar sel dikunci dari grid tabel nilai: label + ":" + nilai =
+           batas kolom Nilai, predikat mulai di kolom Keterangan. Karena satu
+           tabel, semua garis vertikal otomatis sejajar. */
+        table.nilai.sts-layout tbody.ringkasan-sts tr {
+            height: auto;
         }
-        .catatan-box td {
-            border: {{ $borderWidth }}mm solid #000;
-            padding: 4px 8px;
-            font-size: {{ $layout['table_font_size'] }}pt;
-            vertical-align: top;
-            /* Header dan isi tabel catatan rata tengah, sejajar dengan
-               header tabel nilai di atasnya. */
+        table.nilai.sts-layout tbody.ringkasan-sts td {
+            padding: 3px 8px;
+            font-size: {{ $layout['font_size'] }}pt;
+            font-weight: bold;
+            white-space: normal;
+        }
+        table.nilai.sts-layout tbody.ringkasan-sts td.r-label {
+            width: {{ $cols['no'] + $cols['mapel'] }}%;
+            text-align: left;
+            padding-left: 8px;
+            white-space: {{ $isArabic ? 'nowrap' : 'normal' }};
+            text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
+        }
+        body.ar table.nilai.sts-layout tbody.ringkasan-sts td.r-label {
+            text-align: right;
+            padding-right: 8px;
+            padding-left: 4px;
+        }
+        table.nilai.sts-layout tbody.ringkasan-sts td.r-colon {
+            width: {{ $cols['kktp'] }}%;
             text-align: center;
         }
-        .catatan-box td.hdr {
+        table.nilai.sts-layout tbody.ringkasan-sts td.r-val {
+            width: {{ $cols['nilai'] }}%;
+            text-align: center;
+        }
+        table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok {
+            width: {{ $cols['ket'] }}%;
+            text-align: left;
+            padding-left: 6px;
+            font-size: {{ $predFontSize }}pt;
+            white-space: normal;
+        }
+        table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-label,
+        table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
+            font-size: {{ $predFontSize }}pt;
+            white-space: {{ $isArabic ? 'normal' : 'nowrap' }};
+        }
+        body.page-id table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-label {
+            display: inline-block;
+            width: 45%;
+            text-align: left;
+        }
+        body.page-id table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
+            display: inline-block;
+            width: 50%;
+            text-align: center;
             font-weight: bold;
-            background: #f0f0f0;
+        }
+        body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok {
+            text-align: right;
+            padding-right: 6px;
+            padding-left: 6px;
+        }
+        body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-label,
+        body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
+            text-align: right;
+        }
+
+        /* ── Catatan (tbody di dalam tabel nilai) ── */
+        /* Catatan Kehadiran dan Catatan Wali menyatu: keduanya baris tbody di
+           dalam tabel nilai, sehingga semua garis vertikal (dan tepi tabel)
+           satu kesatuan. Kolom SAS: kehadiran (NO+MAPEL+KKTP) | pengisi
+           (BOBOT) | wali (NILAI+JUMLAH+KETERANGAN). */
+        table.nilai tbody.catatan-box tr {
+            height: auto;
+        }
+        table.nilai tbody.catatan-box td {
+            border: {{ $borderWidth }}mm solid #000;
+            padding: 0;
+            font-size: {{ $layout['font_size'] }}pt;
+            /* Judul catatan menempel di atas sel; tinggi sel tidak ikut
+               berubah karena perataan isi. */
+            vertical-align: top;
+            text-align: center;
+        }
+        /* Hanya ISI catatan yang ditengahkan vertikal di ruang di bawah
+           judulnya. Judul tidak ikut turun dan tinggi header tetap. */
+        table.nilai tbody.catatan-box td .catatan-body {
+            vertical-align: middle;
+        }
+        /* Judul dan isi menyatu dalam satu sel: judul bergaris bawah di
+           dalam sel, isi di bawahnya. Tidak ada baris terpisah yang bisa
+           terpotong ke halaman lain. */
+        .catatan-title {
+            display: block;
+            padding: 3px 6px;
+            font-weight: bold;
+            text-align: center;
+            background: #ffffffff;
+            text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
+        }
+        .catatan-body {
+            display: block;
+            padding: 4px 8px;
+            text-align: center;
+        }
+        table.nilai tbody.catatan-box td.wali-col .catatan-body {
+            text-align: center;
+        }
+        /* Catatan wali Arab: isi dipenggal di PHP (ArabicParagraph), lalu
+           blok barisnya ditengahkan horizontal di sel. Tanpa direction: rtl —
+           teks sudah disusun visual oleh ArabicText; bidi akan membaliknya
+           lagi dan memecah baris di tempat yang salah. */
+        body.ar table.nilai tbody.catatan-box td.wali-col .catatan-body {
+            text-align: center;
+        }
+        body.ar table.nilai tbody.catatan-box td.wali-col .ar-paragraph {
+            margin: 0 auto;
+        }
+        table.nilai tbody.catatan-box td.hdr {
+            font-weight: bold;
+            background: #ffffffff;
             text-align: center;
             text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
         }
-        .catatan-box td.lbl-col {
-            width: {{ $catatanKehadiranWidth }}%;
+        table.nilai tbody.catatan-box td.lbl-col {
+            width: {{ $cols['no'] + $cols['mapel'] + $cols['kktp'] }}%;
             /* Isi catatan kehadiran rata kiri, tidak ikut rata tengah sel. */
             text-align: left;
             vertical-align: top;
         }
-        /* Judul "CATATAN KEHADIRAN" tetap rata TENGAH selebar kolomnya. */
-        .catatan-box td.hdr.lbl-col {
+        /* SAS: kolom Catatan Wali diberi lebar eksplisit (sisa lebar tabel)
+           agar tidak melewati tepi kanan saat lebar kolom nilai diubah. */
+        table.nilai.sas-layout tbody.catatan-box td.wali-col {
+            width: {{ $colsSas['bobot'] + $colsSas['nilai'] + $colsSas['jumlah'] + $colsSas['ket'] }}%;
+        }
+        /* STS: catatan wali mengisi sisa lebar (100% - kolom No+Mapel). */
+        table.nilai.sts-layout tbody.catatan-box td.wali-col {
+            width: {{ $cols['nilai'] + $cols['ket'] }}%;
+        }
+        /* Arab: urutan sel sudah dibalik di DOM; tanpa direction: rtl. */
+        table.nilai.sas-layout tbody.catatan-box td {
+            text-align: right;
+        }
+        table.nilai.sas-layout tbody.catatan-box td.lbl-col {
             text-align: center;
+        }
+        table.nilai.sas-layout tbody.catatan-box td.lbl-col table.kehadiran {
+            width: 100%;
+            margin: 0 auto;
         }
         /* Tabel kehadiran mengikuti lebar sel (width: 0 membuat Dompdf
            menghitungnya 0 sehingga baris 2-3 hilang); kolom ":" dan nilai
@@ -802,26 +1063,28 @@
            di Dompdf mengabaikan table-layout fixed, jadi lebar label
            dikunci eksplisit; kolom nilai memenuhi sisa lebar sel sehingga
            ": 0 Hari" terdorong ke kanan. */
-        .kehadiran {
+        table.nilai table.kehadiran {
             width: 100%;
             border-collapse: collapse;
             margin: 0;
         }
-        .kehadiran td {
+        /* Tabel kehadiran bersarang TIDAK boleh mewarisi garis sel tabel
+           nilai. Selector harus lebih spesifik dari `table.nilai td`. */
+        table.nilai table.kehadiran td {
             border: none;
             padding: 0;
             text-align: left;
-            font-size: {{ $layout['table_font_size'] }}pt;
+            font-size: {{ $layout['font_size'] }}pt;
             line-height: 1.45;
             white-space: nowrap;
             vertical-align: top;
         }
-        .kehadiran td.k-lbl {
+        table.nilai table.kehadiran td.k-lbl {
             width: 34mm;
             text-align: left;
             padding: 0;
         }
-        .kehadiran td.k-val {
+        table.nilai table.kehadiran td.k-val {
             text-align: left;
             padding: 0;
         }
@@ -836,7 +1099,7 @@
             margin-top: 3px;
             padding-top: 2px;
             border-top: 1px dotted #94a3b8;
-            font-size: {{ max(6.5, (float) $layout['table_font_size'] - 1.5) }}pt;
+            font-size: {{ max(6.5, (float) $layout['font_size'] - 1.5) }}pt;
             line-height: 1.15;
         }
 
@@ -848,7 +1111,12 @@
         .ttd-grid {
             width: 100%;
             border-collapse: collapse;
-            margin-top: {{ $layout['attendance_to_bottom_gap'] ?? 5 }}mm;
+            margin-top: {{ $blokGap }}mm;
+            /* Jangan pisahkan judul jabatan dari nama/NUPY di bawahnya. */
+            page-break-inside: avoid;
+        }
+        .ttd-grid tr {
+            page-break-inside: avoid;
         }
         .ttd-grid td {
             border: none;
@@ -869,7 +1137,8 @@
             width: 33.33%;
             text-align: center;
             vertical-align: top;
-            padding: 0 8px {{ $layout['date_to_title_gap'] ?? 1 }}mm;
+            padding: 0px;
+            margin-lefft:-5px;
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
             line-height: 1.2;
         }
@@ -884,10 +1153,11 @@
             margin: 0.4mm auto 0 auto;
             line-height: 1;
         }
-        /* Rapor Arab: tanggal menempel ke sisi kanan, tidak disebar selebar sel. */
+        /* Rapor Arab: blok tanggal dibungkus inline-block dan ditengahkan
+           di kolom Kepala Sekolah (bukan ditempel ke sisi kanan). */
         body.ar .date-lines {
             width: auto;
-            margin: 0 0 0 auto;
+            margin: 0;
         }
         .date-lines td {
             border: none;
@@ -931,7 +1201,7 @@
            mengambil ruang lebih agar tidak terpotong. */
         .ttd-grid td.ttd-col,
         .ttd-grid td.ttd-col-head {
-            text-align: center;
+            text-align: left;
             vertical-align: top;
         }
         .ttd-title {
@@ -956,7 +1226,7 @@
         .ttd-grid td .signature-image,
         .ttd-grid td .ttd-name,
         .ttd-grid td .ttd-nip {
-            text-align: center;
+            text-align: left;
         }
         .ttd-name {
             font-size: {{ $layout['footer_font_size'] + 1 }}pt;
@@ -1000,7 +1270,7 @@
         }
     </style>
 </head>
-<body class="{{ $isArabic ? 'ar' : '' }}">
+<body class="{{ $isArabic ? 'ar' : 'page-id' }}">
 
 @foreach($santri as $key => $data)
 <div class="page{{ !$loop->last ? ' page-break' : '' }}">
@@ -1010,8 +1280,20 @@
     <img src="{{ $kopBase64 }}" class="kop-surat" style="height: {{ $layout['kop_height'] }}mm;" alt="Kop Surat">
     @endif
 
-    {{-- Judul (teks dapat diatur per varian) --}}
-    <div class="judul">{!! $text(filled($layout['title_text'] ?? null) ? $layout['title_text'] : $label(($data['Jenis'] ?? 'sts') === 'sas' ? 'title_sas' : 'title_sts')) !!}</div>
+    {{-- Judul (teks dapat diatur per varian). Satu judul per bahasa:
+         rapor Arab memakai Judul Arab, rapor Indonesia memakai Judul
+         Indonesia. Kolom teks disimpan per varian, jadi bila varian ini
+         belum pernah diisi dipakai teks dari varian lain; bila keduanya
+         kosong, judul bawaan bahasa tersebut. --}}
+    @php
+        $titleKey = ($data['Jenis'] ?? 'sts') === 'sas' ? 'title_sas' : 'title_sts';
+        $judulText = filled($layout[$isArabic ? 'title_ar_text' : 'title_id_text'] ?? null)
+            ? $layout[$isArabic ? 'title_ar_text' : 'title_id_text']
+            : ($isArabic
+                ? ($layout['title_ar_text'] ?? $layout['title_id_text'] ?? $label($titleKey))
+                : ($layout['title_id_text'] ?? $layout['title_ar_text'] ?? $label($titleKey)));
+    @endphp
+    <div class="judul">{!! $text($judulText) !!}</div>
 
     {{-- Info Santri --}}
     <table class="info-grid">
@@ -1048,10 +1330,10 @@
             <tr>
                 <td class="lbl">{!! $text($label('nama')) !!}</td>
                 <td class="colon">:</td>
-                <td class="val">{!! $text($data['Nama'] ?? '-') !!}</td>
+                <td class="val val-name">{!! $text($data['Nama'] ?? '-') !!}</td>
                 <td class="lbl">{!! $text($label('semester')) !!}</td>
                 <td class="colon">:</td>
-                <td class="val">{{ ucfirst((string) ($data['Semester'] ?? '-')) }}</td>
+                <td class="val val-ganjil">{{ ucfirst((string) ($data['Semester'] ?? '-')) }}</td>
             </tr>
             <tr>
                 <td class="lbl">{!! $text($label('kelas')) !!}</td>
@@ -1059,21 +1341,33 @@
                 <td class="val">{!! $text($data['Kelas'] ?? '-') !!}</td>
                 <td class="lbl">{!! $text($label('tahun_ajaran')) !!}</td>
                 <td class="colon">:</td>
-                <td class="val">{{ $data['TahunAjaran'] ?? '-' }}</td>
+                <td class="val val-ganjil">{{ $data['TahunAjaran'] ?? '-' }}</td>
             </tr>
             <tr>
                 <td class="lbl">{!! $text($label('nis_nisn')) !!}</td>
                 <td class="colon">:</td>
-                <td class="val">{!! $data['NIS'] ?? '-' !!} / {{ $data['NISN'] ?? '-' }}</td>
-                <td class="val-empty"></td>
-                <td class="val-empty"></td>
-                <td class="val-empty"></td>
+                <td class="val val-wide">{!! $data['NIS'] ?? '-' !!} / {{ $data['NISN'] ?? '-' }}</td>
+                <td class="val val-empty"></td>
+                <td class="val val-empty"></td>
+                <td class="val val-empty"></td>
             </tr>
         @endif
     </table>
 
-    {{-- Tabel Nilai: urutan kolom dibalik eksplisit untuk RTL. --}}
-    <table class="{{ $showBobot ? 'nilai with-bobot' : 'nilai' }}">
+    {{-- ══════════════════════════════════════════════════════════════════
+         SATU TABEL, TIGA BAGIAN.
+         Secara fisik ini SATU <table class="nilai"> dengan grid 7 kolom
+         (SAS) / 5 kolom (STS) yang sama. Agar tampak seperti tiga tabel
+         terpisah, di antara bagian disisipkan SATU baris tanpa border
+         (tbody.blok-separator) yang hanya menyisakan garis tepi kiri-kanan.
+         Garis vertikal kolom tetap menyambung di ketiga bagian.
+
+           1) Tabel Nilai          : header + baris mata pelajaran
+           2) Tabel Jumlah Nilai   : jumlah nilai, rata-rata, predikat
+           3) Tabel Catatan        : catatan kehadiran + catatan wali kelas
+         ══════════════════════════════════════════════════════════════════ --}}
+    <table class="nilai {{ $showBobot ? 'sas-layout' : 'sts-layout' }}">
+        {{-- ── BAGIAN 1: TABEL NILAI (header + baris mata pelajaran) ── --}}
         <thead>
             <tr>
                 @if($isArabic)
@@ -1088,13 +1382,13 @@
                     @if($showBobot)
                         <th class="bobot-col">{!! $text('الحصص') !!}</th>
                     @endif
-                    <th class="kkm">{!! $text('تحديد المواصفات للنجاح') !!}</th>
+                    <th class="kkm">
+                        <span>{!! $text('تحديد') !!}</span> 
+                        <span>{!! $text('المواصفات') !!}</span> 
+                        <span>{!! $text('للنجاح') !!}</span>
+                    </th>
                     <th class="mapel">{!! $text('المواد الدراسية') !!}</th>
                     <th class="no">{!! $text('الرقم') !!}</th>
-                    {{-- Dompdf tidak menggambar border vertikal tepi kanan
-                         tabel; kolom penutup tipis memaksa tepi itu tergambar
-                         sebagai border antar-sel. --}}
-                    <th class="edge-col"></th>
                 @else
                     <th class="no">{!! $text($label('no')) !!}</th>
                     <th class="mapel">{!! $text($label('mapel')) !!}</th>
@@ -1112,7 +1406,7 @@
         </thead>
         <tbody>
             @foreach($data['Mapel'] as $row)
-            <tr>
+            <tr class="row-data">
                 @if($isArabic)
                     <td class="ket-col">{!! $text($ket($row['keterangan'])) !!}</td>
                     @if($showBobot)
@@ -1125,7 +1419,6 @@
                     <td class="kkm">{{ $num($row['kkm']) }}</td>
                     <td class="mapel">{!! $text(($isArabic && ! empty($row['mapel_ar'])) ? $row['mapel_ar'] : $row['mapel']) !!}</td>
                     <td class="no">{{ $num($row['no']) }}</td>
-                    <td class="edge-col"></td>
                 @else
                     <td class="no">{{ $num($row['no']) }}</td>
                     <td class="mapel">{!! $text(($isArabic && ! empty($row['mapel_ar'])) ? $row['mapel_ar'] : $row['mapel']) !!}</td>
@@ -1141,76 +1434,101 @@
                 @endif
             </tr>
             @endforeach
+        </tbody>
 
-            @if($showBobot)
-                {{-- Ringkasan SAS seperti naskah:
-                     baris 1 "JUMLAH NILAI : nilai … | PREDIKAT:   <predikat>"
-                     baris 2 "RATA-RATA : nilai".
-                     Label memakai kolom NO..MATA PELAJARAN, ":" dan nilai
-                     memakai kolom KKTP+BOBOT (rata kiri). Blok PREDIKAT memakai
-                     kolom NILAI..KETERANGAN: label rata kiri, nilai predikat
-                     di tengah-tengah sel. Urutan sel mengikuti arah kolom. --}}
-                @if($isArabic)
-                    <tr class="summary">
-                        <td style="direction: rtl; text-align: right;" class="summary-pred" rowspan="2" colspan="2">
-                            <span class="pred-value" style="font-size: {{ (float) $layout['table_font_size'] + 3 }}pt;">{!! $text($pred($data['Predikat'] ?? '-')) !!} : </span>
-                            <span class="pred-label" style="font-size: {{ (float) $layout['table_font_size'] + 3 }}pt;">{!! $text($label('predikat')) !!}</span>
-                        </td>
-                        <td class="summary-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
-                        <td class="summary-colon">:</td>
-                        <td class="summary-label" style="text-align: right;" colspan="4">{!! $text($label('jumlah_nilai')) !!}</td>
-                    </tr>
-                    <tr class="summary">
-                        <td class="summary-val">{{ $num($data['Rata'] ?? '-') }}</td>
-                        <td class="summary-colon">:</td>
-                        <td class="summary-label" style="text-align: right;" colspan="4">{!! $text($label('rata_rata')) !!}</td>
-                    </tr>
-                @else
-                    {{-- Naskah Indonesia: jumlah nilai dan rata-rata memakai
-                         kolom NO + MATA PELAJARAN (lebar 36.7%) untuk label,
-                         ":" di kolom KKTP, dan angka di kolom BOBOT. Label
-                         rata kiri, ":" + angka rata tengah. --}}
-                    <tr class="summary">
-                        <td class="summary-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
-                        <td class="summary-colon">:</td>
-                        <td class="summary-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
-                        <td class="summary-pred" rowspan="2" colspan="3">
-                            <span class="pred-label">{!! $text($label('predikat')) !!} :</span>
-                            <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
-                        </td>
-                    </tr>
-                    <tr class="summary">
-                        <td class="summary-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
-                        <td class="summary-colon">:</td>
-                        <td class="summary-val">{{ $num($data['Rata'] ?? '-') }}</td>
-                    </tr>
-                @endif
+        {{-- Ringkasan & catatan memakai SATU tabel dengan tabel nilai: hanya
+             cara ini yang membuat semua garis vertikal (termasuk tepi kiri,
+             kanan, atas, bawah) menyatu. Pemisah antar bagian dibuat dengan
+             baris kosong tanpa border, bukan dengan tabel terpisah.
+
+             Indonesia: label di NO + MAPEL, ":" di KKTP, angka di BOBOT,
+             blok PREDIKAT mulai di kolom NILAI.
+             Arab (RTL): urutan sel dibalik di DOM — label paling kanan,
+             angka di kiri, blok PREDIKAT di sisi kiri tabel. --}}
+        {{-- ── BAGIAN 2: TABEL JUMLAH NILAI (jumlah, rata-rata, predikat) ── --}}
+        @if($showBobot)
+        {{-- Baris tanpa border: pemisah bagian 1 ↔ bagian 2. --}}
+        <tbody class="blok-separator">
+            <tr>
+                <td class="sep-edge" colspan="{{ $kolomTabel }}"></td>
+            </tr>
+        </tbody>
+        <tbody class="ringkasan-sas">
+            @if($isArabic)
+                <tr>
+                    <td class="pred-blok" rowspan="2" colspan="3">
+                        <span class="pred-value" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($pred($data['Predikat'] ?? '-')) !!} : </span>
+                        <span class="pred-label" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($label('predikat')) !!}</span>
+                    </td>
+                    <td class="r-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
+                    <td class="r-colon">:</td>
+                    <td class="r-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
+                </tr>
+                <tr>
+                    <td class="r-val">{{ $num($data['Rata'] ?? '-') }}</td>
+                    <td class="r-colon">:</td>
+                    <td class="r-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
+                </tr>
+            @else
+                <tr>
+                    <td class="r-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
+                    <td class="r-colon">:</td>
+                    <td class="r-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
+                    <td class="pred-blok" rowspan="2" colspan="3">
+                        <span class="pred-label">{!! $text($label('predikat')) !!} :</span>
+                        <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="r-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
+                    <td class="r-colon">:</td>
+                    <td class="r-val">{{ $num($data['Rata'] ?? '-') }}</td>
+                </tr>
             @endif
         </tbody>
-    </table>
-
-    {{-- Ringkasan STS (rapor SAS memakai baris ringkasan di dalam tabel). --}}
-    @if(! $showBobot)
-    <table class="ringkasan-box" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
-        <tr>
-            <td class="lbl" style="text-align:left; padding-left:16px;">{!! $text($label('jumlah_nilai')) !!}</td>
-            <td class="colon">:</td>
-            <td class="val">{{ $num($data['Jumlah'] ?? '-') }}</td>
-            <td class="empty"></td>
-            <td class="empty"></td>
-            <td class="empty"></td>
-            <td class="pred-label" style="text-align:center;">{!! $text($label('predikat')) !!}</td>
-            <td class="colon">:</td>
-            <td class="pred-val">{!! $text($pred($data['Predikat'] ?? '-')) !!}</td>
-        </tr>
-        <tr>
-            <td class="lbl" style="text-align:left; padding-left:16px;">{!! $text($label('rata_rata')) !!}</td>
-            <td class="colon">:</td>
-            <td class="val">{{ $num($data['Rata'] ?? '-') }}</td>
-            <td class="empty" colspan="6"></td>
-        </tr>
-    </table>
-    @endif
+        @else
+        {{-- Ringkasan STS: label No+Mapel, ":" di KKTP, angka di Nilai, blok
+             PREDIKAT di kolom Keterangan — garis sejajar dengan tabel nilai. --}}
+        {{-- Baris tanpa border: pemisah bagian 1 ↔ bagian 2. --}}
+        <tbody class="blok-separator">
+            <tr>
+                <td class="sep-edge" colspan="{{ $kolomTabel }}"></td>
+            </tr>
+        </tbody>
+        <tbody class="ringkasan-sts">
+            @if($isArabic)
+                <tr>
+                    <td class="pred-blok" rowspan="2">
+                        <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!} : </span>
+                        <span class="pred-label">{!! $text($label('predikat')) !!}</span>
+                    </td>
+                    <td class="r-val">{{ $num($data['Jumlah'] ?? '-') }}</td>
+                    <td class="r-colon">:</td>
+                    <td class="r-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
+                </tr>
+                <tr>
+                    <td class="r-val">{{ $num($data['Rata'] ?? '-') }}</td>
+                    <td class="r-colon">:</td>
+                    <td class="r-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
+                </tr>
+            @else
+                <tr>
+                    <td class="r-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
+                    <td class="r-colon">:</td>
+                    <td class="r-val">{{ $num($data['Jumlah'] ?? '-') }}</td>
+                    <td class="pred-blok" rowspan="2">
+                        <span class="pred-label">{!! $text($label('predikat')) !!} :</span>
+                        <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="r-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
+                    <td class="r-colon">:</td>
+                    <td class="r-val">{{ $num($data['Rata'] ?? '-') }}</td>
+                </tr>
+            @endif
+        </tbody>
+        @endif
 
     {{-- Catatan --}}
     @php
@@ -1227,76 +1545,121 @@
             [$catatanUtama, $distributionNote ?? null],
             fn ($value) => filled($value)
         )));
+        // Catatan memakai SATU tabel dengan tabel nilai. Colspan harus
+        // menjumlah tepat ke jumlah kolom tabel agar garis vertikal tidak
+        // meleset: SAS 7 kolom (3 kehadiran + 4 wali), STS 5 kolom
+        // (3 kehadiran + 2 wali).
+        $catatanKehadiranColspan = 3;
+        // SAS: Catatan Wali = BOBOT+NILAI+JUMLAH+KETERANGAN (4 kolom).
+        // STS: Catatan Wali = NILAI+KETERANGAN (2 kolom).
+        $catatanWaliColspan = $showBobot ? 4 : 2;
     @endphp
-    <table class="catatan-box" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
+        {{-- ── BAGIAN 3: TABEL CATATAN (kehadiran + wali kelas) ── --}}
+        {{-- Baris tanpa border: pemisah bagian 2 ↔ bagian 3. --}}
+        <tbody class="blok-separator">
+            <tr>
+                <td class="sep-edge" colspan="{{ $kolomTabel }}"></td>
+            </tr>
+        </tbody>
+    <tbody class="catatan-box">
         @if($isArabic)
-            <tr>
-                <td class="hdr">{!! $text($label('catatan_wali')) !!}</td>
-                <td class="hdr lbl-col">{!! $text($label('catatan_kehadiran')) !!}</td>
-            </tr>
-            <tr>
-                <td>
-                    @if(filled($catatanSatu))
-                        {!! \App\Support\ArabicText::toHtml($catatanSatu) !!}
-                    @else
-                        <span style="color:#94a3b8;">—</span>
-                    @endif
-                </td>
-                <td class="lbl-col">
-                    {{-- Tabel dalam sel: kolom nomor+label, kolom ":", dan
-                         kolom nilai — sehingga tanda ":" semua baris sejajar. --}}
-                    <table class="kehadiran" dir="rtl">
-                        <tr style="text-allign:right;">
-                            <td class="k-val1" style="text-allign:center;">{!! $text($label('hari')) !!} {{ $num($data['Sakit'] ?? '-') }}<span class="k-colon">:</span></td>
-                            <td class="k-lbl1"> {!! $text($label('sakit')) !!}</td>
-                            <td style="width: 1">.{!! $num(1) !!}</td>
-                        </tr>
-                        <tr>
-                            <td class="k-val1">{!! $text($label('hari')) !!} {{ $num($data['Izin'] ?? '-') }}<span class="k-colon">:</span></td>
-                            <td class="k-lbl1">{!! $text($label('izin')) !!}</td>
-                            <td>.{!! $num(2) !!}</td>
-                        </tr>
-                        <tr>
-                            <td class="k-val1">{!! $text($label('hari')) !!} {{ $num($data['Alpa'] ?? '-') }}<span class="k-colon">:</span></td>
-                            <td class="k-lbl1">{!! $text($label('alpa')) !!}</td>
-                            <td>.{!! $num(3) !!}</td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
+        <tr>
+            <td class="wali-col" colspan="{{ $catatanWaliColspan }}"><div class="catatan-title">{!! $text($label('catatan_wali')) !!}</div></td>
+            <td class="wali-col" colspan="{{ $catatanKehadiranColspan }}"><div class="catatan-title">{!! $text($label('catatan_kehadiran')) !!}</div></td>
+        </tr>
         @else
-            <tr>
-                <td class="hdr lbl-col">{!! $text($label('catatan_kehadiran')) !!}</td>
-                <td class="hdr">{!! $text($label('catatan_wali')) !!}</td>
-            </tr>
-            <tr>
-                <td class="lbl-col">
-                    {{-- Tabel dalam sel: kolom nomor+label, kolom ":", dan
-                         kolom nilai — sehingga tanda ":" semua baris sejajar. --}}
-                    <table class="kehadiran" dir="ltr">
-                        <tr>
-                            <td class="k-lbl">1. {!! $text($label('sakit')) !!}</td>
-                            <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Sakit'] ?? '-') }} {!! $text($label('hari')) !!}</td>
-                        </tr>
-                        <tr>
-                            <td class="k-lbl">2. {!! $text($label('izin')) !!}</td>
-                            <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Izin'] ?? '-') }} {!! $text($label('hari')) !!}</td>
-                        </tr>
-                        <tr>
-                            <td class="k-lbl">3. {!! $text($label('alpa')) !!}</td>
-                            <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Alpa'] ?? '-') }} {!! $text($label('hari')) !!}</td>
-                        </tr>
-                    </table>
-                </td>
-                <td>
-                    @if(filled($catatanSatu))
-                        {!! nl2br(e($catatanSatu)) !!}
-                    @else
-                        <span style="color:#94a3b8;">—</span>
-                    @endif
-                </td>
-            </tr>
+        <tr>
+            <td class="wali-col" colspan="{{ $catatanKehadiranColspan }}"><div class="catatan-title">{!! $text($label('catatan_kehadiran')) !!}</div></td>
+            <td class="wali-col" colspan="{{ $catatanWaliColspan }}"><div class="catatan-title">{!! $text($label('catatan_wali')) !!}</div></td>
+        </tr>
         @endif
+        <tr>
+            @if($isArabic)
+                {{-- Arab: urutan sel dibalik mengikuti tabel nilai (LTR di Dompdf):
+                     Catatan Wali di kiri (BOBOT+NILAI+JUMLAH+KETERANGAN),
+                     lalu Catatan Kehadiran di kanan (NO+MAPEL+KKTP). Judul
+                     dan isi berada dalam SATU sel agar tidak terpisah saat
+                     halaman berganti. --}}
+                <td class="wali-col" colspan="{{ $catatanWaliColspan }}">
+                    
+                    <div class="catatan-body" style="text-align: center;">
+                        @if(filled($catatanSatu))
+                            {{-- Arab: baris dipenggal di PHP dari lebar kolom
+                                 sebenarnya, karena Dompdf membungkus teks Arab
+                                 di tengah kata dan mengabaikan RTL. --}}
+                            @php
+                                // Arab: Catatan Wali memakai 4 kolom tabel nilai
+                                // (BOBOT+NILAI+JUMLAH+KETERANGAN) — lebar yang
+                                // sama dengan Catatan Kehadiran Arab (NO+MAPEL+
+                                // KKTP). Diukur dari kolom yang benar-benar
+                                // dipakai sel itu, dikurangi padding sel.
+                                $catatanWaliPersenAr = $colsSas['bobot'] + $colsSas['nilai']
+                                    + $colsSas['jumlah'] + $colsSas['ket'];
+                                $catatanWaliMmAr = $catatanWaliPersenAr * 0.01 * $tableWidthMm
+                                    - (float) ($layout['table_row_padding'] ?? 0.5) * 2 - 3;
+                            @endphp
+                            {!! \App\Support\ArabicParagraph::html(
+                                $catatanSatu,
+                                $catatanWaliMmAr,
+                                $layout['font_size']
+                            ) !!}
+                        @else
+                            <span style="color:#94a3b8;">—</span>
+                        @endif
+                    </div>
+                </td>
+                <td class="lbl-col" colspan="{{ $catatanKehadiranColspan }}">
+                    <div class="catatan-body">
+                        <table class="kehadiran" dir="rtl">
+                            <tr>
+                                <td class="k-val1">{!! $text($label('hari')) !!} {{ $num($data['Sakit'] ?? '-') }}<span class="k-colon">:</span></td>
+                                <td class="k-lbl1"> {!! $text($label('sakit')) !!}</td>
+                                <td>.{!! $num(1) !!}</td>
+                            </tr>
+                            <tr>
+                                <td class="k-val1">{!! $text($label('hari')) !!} {{ $num($data['Izin'] ?? '-') }}<span class="k-colon">:</span></td>
+                                <td class="k-lbl1">{!! $text($label('izin')) !!}</td>
+                                <td>.{!! $num(2) !!}</td>
+                            </tr>
+                            <tr>
+                                <td class="k-val1">{!! $text($label('hari')) !!} {{ $num($data['Alpa'] ?? '-') }}<span class="k-colon">:</span></td>
+                                <td class="k-lbl1">{!! $text($label('alpa')) !!}</td>
+                                <td>.{!! $num(3) !!}</td>
+                            </tr>
+                        </table>
+                    </div>
+                </td>
+            @else
+                <td class="lbl-col" colspan="{{ $catatanKehadiranColspan }}">
+                    <div class="catatan-body">
+                        <table class="kehadiran" dir="ltr">
+                            <tr>
+                                <td class="k-lbl">1. {!! $text($label('sakit')) !!}</td>
+                                <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Sakit'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                            </tr>
+                            <tr>
+                                <td class="k-lbl">2. {!! $text($label('izin')) !!}</td>
+                                <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Izin'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                            </tr>
+                            <tr>
+                                <td class="k-lbl">3. {!! $text($label('alpa')) !!}</td>
+                                <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Alpa'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                            </tr>
+                        </table>
+                    </div>
+                </td>
+                <td class="wali-col" colspan="{{ $catatanWaliColspan }}">
+                    <div class="catatan-body">
+                        @if(filled($catatanSatu))
+                            {!! nl2br(e($catatanSatu)) !!}
+                        @else
+                            <span style="color:#94a3b8;">—</span>
+                        @endif
+                    </div>
+                </td>
+            @endif
+        </tr>
+    </tbody>
     </table>
 
     {{-- TTD: Orang Tua/Wali, Wali Kelas, Kepala Sekolah sejajar dalam satu baris --}}
@@ -1312,7 +1675,7 @@
         $waliNupy = $studyGroup->homeroomTeacher?->employment?->nupy
             ?? $studyGroup->homeroomTeacher?->gtkProfile?->nupy;
     @endphp
-    <table class="ttd-grid" style="mrgin-top:20px; font-weight: bold;" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
+    <table class="ttd-grid" style="font-weight: bold;" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
         @php
             // Tanggal: "Kota, <Masehi>" lalu "<Hijriah>" di baris berikutnya.
             // Angka hari kedua baris dibuat sejajar seperti rapor Indonesia:
@@ -1338,21 +1701,26 @@
                          tabel ber-dir="rtl" membalik urutan saat dicetak.
                          Baris Hijriah diberi teks kota tersembunyi selebar
                          baris Masehi, sehingga angka hari kedua baris jatuh
-                         di titik yang sama seperti rapor Indonesia. --}}
-                    <table class="date-lines" dir="rtl">
-                        <tr>
-                            <td class="date-line">{!! $text('مـ') !!} {{ $datePartsAr['year'] }} {!! $text($datePartsAr['month']) !!} {{ $datePartsAr['day'] }}{{ '،' }} {!! $text($cityText($printCity)) !!}</td>
-                        </tr>
-                    </table>
-                    <table class="date-lines" dir="rtl" style="margin-top: {{ $layoutAr['date_line_gap'] }}mm;">
-                        <tr>
-                            <td class="date-line">{!! $text('هـ') !!} {{ $hijriPartsAr['year'] }} {!! $text($hijriPartsAr['month']) !!} {{ $hijriPartsAr['day'] }}<span class="date-city-ghost">{{ '،' }} {!! $text($cityText($printCity)) !!}</span></td>
-                        </tr>
-                    </table>
+                         di titik yang sama seperti rapor Indonesia.
+                         Kedua tabel dibungkus inline-block supaya blok
+                         tanggal terpusat di kolom Kepala Sekolah (tidak
+                         menempel ke sisi kanan). --}}
+                    <div style="display: inline-block; text-align: right;">
+                        <table class="date-lines" dir="rtl">
+                            <tr>
+                                <td style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm; text-align: right;">{!! $text($masehiDate) !!}</td>
+                                <td class="date-city" style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;">,{!! $text($cityText($printCity)) !!}</td>
+                            </tr>
+                            <tr>
+                                <td>{!! $text($hijriLine) !!}</td>
+                                <td class="date-city">&nbsp;</td>
+                            </tr>
+                        </table>
+                    </div>
                 @else
                     {{-- Indonesia: kolom kota dan tanggal dipisah tabel agar
                          angka 24 dan 14 otomatis sejajar. --}}
-                    <div style="display: inline-block; text-align: left; margin: 0 auto;">
+                    <div style="display: inline-block; text-align: left; margin-left: -25px;">
                         <table class="date-lines date-lines-auto" dir="ltr">
                             <tr>
                                 <td class="date-city" style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;">{!! $text($cityText($printCity)) !!},</td>
@@ -1367,7 +1735,15 @@
                 @endif
             </td>
         </tr>
+        @if($isArabic)
+        @else
         {{-- Baris 2: judul jabatan ketiga kolom, selalu sejajar. --}}
+        <tr class="ttd-head-row">
+            <td class="ttd-col"></td>
+            <td class="ttd-col"></td>
+            <td class="ttd-col ttd-col-head"><div class="ttd-title">Mengetahui</div></td>
+        </tr>
+        @endif
         <tr class="ttd-head-row">
             <td class="ttd-col"><div class="ttd-title">{!! $text($label('orang_tua')) !!}</div></td>
             <td class="ttd-col"><div class="ttd-title">{!! $text($label('wali_kelas')) !!}</div></td>
