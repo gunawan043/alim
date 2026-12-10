@@ -214,7 +214,9 @@ class PulihkanNilaiManual extends Command
         if ($rows !== [] && $apply) {
             // Nilai turunan (RSA, NR Murni, NR Final) dihitung ulang dengan
             // rumus yang berlaku sekarang, memakai STS/SAS yang tersimpan.
-            app(SumatifHarianService::class)->recalcByBook($book);
+            // RS tersimpan dipakai apa adanya: yang diselaraskan hanya
+            // turunannya (RSA, NR Murni, Raport STS, NR Final).
+            app(SumatifHarianService::class)->recalcByBook($book, true);
         }
 
         return ['nrf' => $nrf, 'nrm' => $nrm, 'rsa' => $rsaUbah, 'contoh' => $contoh, 'rincian' => $rincian];

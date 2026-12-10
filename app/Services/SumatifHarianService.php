@@ -418,15 +418,20 @@ class SumatifHarianService
     /**
      * Hitung ulang seluruh siswa dalam satu buku.
      */
-    public function recalcByBook(TeacherAdminBook $book): int
+    public function recalcByBook(TeacherAdminBook $book, bool $pakaiRsTersimpan = false): int
     {
         $columns = $this->columnsFor($book);
         $updated = 0;
 
         $divisor = $this->rsDivisor($book);
 
-        NilaiSumatif::where('admin_book_id', $book->id)->each(function (NilaiSumatif $row) use ($book, $columns, $divisor, &$updated) {
+        NilaiSumatif::where('admin_book_id', $book->id)->each(function (NilaiSumatif $row) use ($book, $columns, $divisor, $pakaiRsTersimpan, &$updated) {
             $values = $this->valuesFor($row, $columns);
+
+            if ($pakaiRsTersimpan) {
+                $values['__pakai_tersimpan'] = true;
+            }
+
             $this->applyDerived($row, $book, $values, $divisor);
 
             if ($row->isDirty()) {
@@ -493,6 +498,13 @@ class SumatifHarianService
             $values,
             $divisor ?? $this->rsDivisor($book, $values, (string) $row->student_id)
         );
+
+        // Pemanggil yang hanya ingin menghitung ulang turunan (mis. setelah
+        // aturan RSA berubah) boleh menyerahkan nilai tersimpan. Tanpa ini,
+        // baris yang kolom SH-nya sudah tidak dikirim akan kehilangan RS.
+        if (($values['__pakai_tersimpan'] ?? false) === true) {
+            $rs = $row->rs !== null ? (float) $row->rs : null;
+        }
 
         $sts = $row->sts !== null ? (float) $row->sts : null;
         $sas = $row->sas !== null ? (float) $row->sas : null;
