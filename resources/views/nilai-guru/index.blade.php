@@ -290,8 +290,8 @@
                                                     @endif
                                                     @if(! $book->is_active)
                                                         <span class="badge bg-secondary-subtle text-secondary ms-1"
-                                                              title="Mapel sudah tidak ada di SK/Peta Kurikulum. Nilai tetap tersimpan.">
-                                                            Tanpa SK / mapel dilepas
+                                                              title="Buku ini ditandai nonaktif saat sinkronisasi SK (buku ganda warisan data lama). Nilainya tetap tersimpan dan dapat Anda buka.">
+                                                            Buku ganda lama
                                                         </span>
                                                     @endif
                                                 </td>

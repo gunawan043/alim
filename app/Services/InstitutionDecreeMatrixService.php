@@ -644,13 +644,19 @@ class InstitutionDecreeMatrixService
                 ->exists();
 
             if ($alreadyOwned) {
+                // Buku guru lama hanya ditandai bila benar-benar kosong.
+                // Buku berisi nilai dibiarkan: nilai yang sudah diisi tidak
+                // boleh lenyap dari Buku Nilai Saya hanya karena guru
+                // pengganti sudah punya buku sendiri di konteks ini.
                 TeacherAdminBook::where('teacher_id', $removed['teacher_id'])
                     ->where('subject_id', $removed['subject_id'])
                     ->where('study_group_id', $removed['study_group_id'])
                     ->where('academic_year_id', $ayId)
                     ->where('semester', $semester)
                     ->where('is_active', true)
-                    ->update(['is_active' => false]);
+                    ->get()
+                    ->filter(fn (TeacherAdminBook $book) => ! $this->bookHasNilai($book))
+                    ->each(fn (TeacherAdminBook $book) => $book->forceFill(['is_active' => false])->save());
 
                 continue;
             }
@@ -731,16 +737,21 @@ class InstitutionDecreeMatrixService
                 // Buku milik guru lain pada konteks ganda: dinonaktifkan, bukan
                 // dipindah. Aturan unik guru + konteks masih berlaku di
                 // database produksi, jadi memindahkannya akan gagal simpan.
-                if ((string) $book->teacher_id !== (string) $row['teacher_id']) {
-                    TeacherAdminBook::query()
-                        ->where('subject_id', $row['subject_id'])
-                        ->where('study_group_id', $row['study_group_id'])
-                        ->where('academic_year_id', $ayId)
-                        ->where('semester', $semester)
-                        ->whereKeyNot($book->id)
-                        ->where('is_active', true)
-                        ->update(['is_active' => false]);
-                }
+                //
+                // Buku yang SUDAH berisi nilai tidak ikut dinonaktifkan: nilai
+                // guru lama (mis. IPA 9A milik pengampu sebelumnya) akan hilang
+                // dari daftar Buku Nilai Saya walau datanya masih ada. Buku
+                // kosong saja yang ditandai, supaya tidak dihitung ganda.
+                TeacherAdminBook::query()
+                    ->where('subject_id', $row['subject_id'])
+                    ->where('study_group_id', $row['study_group_id'])
+                    ->where('academic_year_id', $ayId)
+                    ->where('semester', $semester)
+                    ->whereKeyNot($book->id)
+                    ->where('is_active', true)
+                    ->get()
+                    ->filter(fn (TeacherAdminBook $lain) => ! $this->bookHasNilai($lain))
+                    ->each(fn (TeacherAdminBook $lain) => $lain->forceFill(['is_active' => false])->save());
 
                 $book->forceFill([
                     'teacher_id' => $row['teacher_id'],
@@ -782,6 +793,21 @@ class InstitutionDecreeMatrixService
             'books_created' => $booksCreated,
             'messages' => $messages,
         ];
+    }
+
+    /**
+     * Apakah buku ini sudah berisi nilai yang diisi guru.
+     *
+     * Dipakai sebelum menonaktifkan buku ganda: buku kosong boleh ditandai
+     * agar tidak dihitung ganda, tetapi buku berisi nilai harus tetap
+     * terbuka bagi pemiliknya.
+     */
+    private function bookHasNilai(TeacherAdminBook $book): bool
+    {
+        return DB::table('admin_nilai_sumatif')->where('admin_book_id', $book->id)->exists()
+            || DB::table('admin_nilai_formatif')->where('admin_book_id', $book->id)->exists()
+            || DB::table('admin_catatan_guru')->where('admin_book_id', $book->id)->exists()
+            || DB::table('penghargaan_akademik')->where('admin_book_id', $book->id)->exists();
     }
 
     /**

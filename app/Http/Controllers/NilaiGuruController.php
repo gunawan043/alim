@@ -67,9 +67,12 @@ class NilaiGuruController extends Controller
         // Menu Guru selalu bekerja pada lingkup pribadi: hanya buku untuk
         // mapel/rombel tempat guru ini ditugaskan. Akses lintas guru ada di
         // menu jabatan (Data Nilai / Leger), bukan di sini.
-        // Buku yang mapelnya sudah lepas dari SK/Peta (is_active = false)
-        // tidak ditampilkan di daftar, tetapi nilainya tetap tersimpan dan
-        // tetap bisa dibuka lewat tautan langsung.
+        //
+        // `is_active` SENGAJA tidak disaring di sini. Kolom itu hanya penanda
+        // buku ganda warisan data lama, dan sinkronisasi SK dulu bisa
+        // menonaktifkan buku yang sudah berisi nilai (mis. buku IPA 9A milik
+        // guru lama saat guru baru masuk SK). Buku yang konteksnya ada di SK
+        // aktif harus tetap tampil walau penandanya tertinggal.
         //
         // Periode aktif = tahun ajaran aktif + semester aktif. Tahun ajaran
         // saja tidak cukup: satu TA bisa punya buku ganjil dan genap, dan
@@ -80,7 +83,6 @@ class NilaiGuruController extends Controller
 
         $baseQuery = $this->applyTeacherBookScope(
             TeacherAdminBook::with(['subject', 'studyGroup', 'studyGroup.gradeLevel'])
-                ->where('is_active', true)
                 ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
                 ->when($activeSemester, fn ($q) => $q->where('semester', $activeSemester))
                 ->orderBy('semester')
@@ -100,8 +102,7 @@ class NilaiGuruController extends Controller
         $isCoordinatorRumpun = $coordinatorGroups->isNotEmpty();
 
         // Tab Buku Nilai Lampau: buku periode lain (TA/semester tidak aktif).
-        // Buku periode aktif tetap hanya di tab utama; buku yang SK-nya
-        // dilepas (is_active = false) tidak ikut ke sini.
+        // Buku periode aktif tetap hanya di tab utama.
         $arsipBooks = $this->lampauBooks((string) auth()->id(), $schoolId);
         $isArsipView = $request->boolean('arsip');
 
@@ -132,9 +133,10 @@ class NilaiGuruController extends Controller
         // sehingga buku TA lampau selalu tersaring habis. Untuk arsip, patokannya
         // kepemilikan guru + mapel/rombel pada TA buku itu (penugasan sudah
         // tidak berlaku setelah tahun ajaran berganti).
+        // `is_active` tidak disaring: nilainya penanda buku ganda, bukan
+        // izin baca — buku arsip milik guru tetap harus terbuka.
         $books = TeacherAdminBook::with(['subject', 'studyGroup', 'academicYear'])
             ->where('teacher_id', $teacherId)
-            ->where('is_active', true)
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
             // Lampau = TA lain ATAU semester lain pada TA aktif. Buku
             // semester genap pada TA yang sedang ganjil tidak boleh muncul

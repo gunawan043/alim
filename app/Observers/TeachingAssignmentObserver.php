@@ -9,6 +9,7 @@ use App\Models\TeacherAdminBook;
 use App\Models\TeachingAssignment;
 use App\Services\NotificationUniversalService;
 use App\Support\PenugasanMassal;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class TeachingAssignmentObserver
@@ -141,10 +142,11 @@ class TeachingAssignmentObserver
         foreach ($books as $book) {
             // Guru pengganti sudah punya buku pada konteks ini. Buku guru lama
             // tidak boleh ikut dipindah: itu menyalahi aturan unik warisan
-            // `unique_admin_book_per_teacher`. Cukup nonaktifkan; nilainya
-            // tetap tersimpan pada buku lama dan dapat dibuka pemiliknya.
+            // `unique_admin_book_per_teacher`. Buku kosong cukup ditandai
+            // nonaktif; buku yang sudah berisi nilai DIBIARKAN aktif agar
+            // nilainya tetap tampil di Buku Nilai Saya pemiliknya.
             if ($this->hasBookFor($incomingTeacherId, $book, $book->id)) {
-                if ($book->is_active) {
+                if ($book->is_active && ! $this->hasNilai($book)) {
                     $book->forceFill(['is_active' => false])->save();
                 }
 
@@ -158,6 +160,18 @@ class TeachingAssignmentObserver
                 'is_active' => true,
             ])->save();
         }
+    }
+
+    /**
+     * Apakah buku ini sudah berisi nilai yang diisi guru. Buku berisi nilai
+     * tidak boleh ditandai nonaktif — nilainya harus tetap terlihat.
+     */
+    private function hasNilai(TeacherAdminBook $book): bool
+    {
+        return DB::table('admin_nilai_sumatif')->where('admin_book_id', $book->id)->exists()
+            || DB::table('admin_nilai_formatif')->where('admin_book_id', $book->id)->exists()
+            || DB::table('admin_catatan_guru')->where('admin_book_id', $book->id)->exists()
+            || DB::table('penghargaan_akademik')->where('admin_book_id', $book->id)->exists();
     }
 
     /**
