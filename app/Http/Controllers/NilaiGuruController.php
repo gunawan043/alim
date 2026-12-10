@@ -2502,8 +2502,9 @@ class NilaiGuruController extends Controller
         $isArsip = $this->isBookArsip($book['adminBook']);
         $studentOrder = StudentOrder::resolveFor($request, $book['adminBook']->studyGroup?->school_id);
         $canManageStudentOrder = self::canManageStudentOrder($userId);
+        $nilaiRounding = NilaiRounding::forSchool($book['adminBook']->school_id);
 
-        return view('nilai-guru.wizard5', compact('userId', 'book', 'books', 'students', 'penghargaanMap', 'isArsip', 'studentOrder', 'canManageStudentOrder'));
+        return view('nilai-guru.wizard5', compact('userId', 'book', 'books', 'students', 'penghargaanMap', 'isArsip', 'studentOrder', 'canManageStudentOrder', 'nilaiRounding'));
     }
 
     public function wizard5Store(Request $request, string $userId, string $adminBookId)

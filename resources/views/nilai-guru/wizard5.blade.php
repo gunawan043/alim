@@ -104,6 +104,16 @@
                             <tbody>
                                 @forelse($students as $i => $s)
                                 @php $p = $penghargaanMap->get($s->student_id); @endphp
+                                @php
+                                    // NR Final otomatis mengikuti pembulatan sekolah;
+                                    // angka tersimpan tetap apa adanya.
+                                    $pOtomatis = $p?->nr_final_manual ? null : $p?->nr_final;
+                                    $pTeks = $p?->nr_final_manual
+                                        ? (float) $p->nr_final
+                                        : ($pOtomatis !== null
+                                            ? \App\Support\NilaiRounding::formatTrimmed((float) $pOtomatis, $nilaiRounding ?? \App\Support\NilaiRounding::NEAREST, 2, '')
+                                            : '');
+                                @endphp
                                 <tr>
                                     <td class="text-center fw-bold text-muted" style="vertical-align:middle;">{{ $i + 1 }}</td>
                                     <td class="text-muted text-center"><code>{{ $s->student->nis ?? '-' }}</code></td>
@@ -118,10 +128,9 @@
                                         {{-- NR Final bisa ditimpa manual; kosong = otomatis. --}}
                                         <input type="number" id="nrf-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
                                                name="penghargaan[{{ $s->student_id }}][nr_final]"
-                                               value="{{ $p?->nr_final_manual ? $p->nr_final : ($p?->nr_final ?? '') }}"
+                                               value="{{ $pTeks }}"
                                                placeholder="—"
-                                               data-otomatis="{{ $p?->nr_final_manual ? '' : ($p?->nr_final ?? '') }}"
-                                               min="0" max="100" step="0.01"
+                                               data-otomatis="{{ $p?->nr_final_manual ? '' : $pTeks }}"                                               min="0" max="100" step="0.01"
                                                @class(['nr-final-input', 'nrf-copyable', 'nrf-otomatis' => ! $p?->nr_final_manual && $p?->nr_final !== null])
                                                title="NR Final manual — kosongkan untuk kembali otomatis (rata-rata komponen). Bisa ditempel dari Excel: klik sel lalu tekan Ctrl+V."
                                                style="width:100%;min-width:70px;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:700;color:#0d6efd;">

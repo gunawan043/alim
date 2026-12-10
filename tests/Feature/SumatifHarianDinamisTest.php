@@ -2067,6 +2067,37 @@ class SumatifHarianDinamisTest extends TestCase
     }
 
     /** @test */
+    public function test_nr_final_otomatis_mengikuti_pembulatan_sekolah(): void
+    {
+        // RS 92, STS 88, SAS 82 → (92×50 + 88×25 + 82×25) / 100 = 88,5.
+        // Mode "terdekat" harus menampilkan 89 (88,5 dibulatkan ke atas),
+        // sedangkan angka tersimpan tetap 88,5.
+        $this->school->forceFill(['nilai_rounding' => 'nearest'])->save();
+        $sid = $this->students[0]->id;
+
+        $this->actingAs($this->teacher);
+        app(SumatifHarianService::class)->upsertSumatif($this->book, $sid, [
+            'sh' => ['s1' => 92],
+            'sts_murni' => 88,
+            'sts' => 88,
+            'sas_murni' => 82,
+            'sas' => 82,
+        ]);
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+        $this->assertSame(88.5, (float) $row->nr_final, 'Nilai tersimpan tetap desimal.');
+        $this->assertFalse((bool) $row->nr_final_manual);
+
+        $this->get("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3")
+            ->assertOk()
+            ->assertSee('id="nrf-'.$sid.'"', false)
+            ->assertSee('value="89"', false)
+            ->assertDontSee('value="88.5"', false);
+    }
+
+    /** @test */
     public function test_nr_final_bisa_disalin_dan_ditempel_dari_excel(): void
     {
         $this->actingAs($this->teacher);

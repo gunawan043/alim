@@ -19,6 +19,15 @@
         // value dengan latar abu, bukan placeholder: guru harus bisa
         // menyalinnya ke Excel, dan placeholder tidak ikut tersalin.
         $autoNilai = fn ($value) => $value !== null && $value !== '' ? (float) $value : null;
+        // Angka NR Final otomatis mengikuti aturan tampilan sekolah: mode
+        // "terdekat" menampilkan 89 (bukan 89.17). Nilai tersimpan tetap
+        // desimalnya; pembulatan hanya untuk yang dibaca guru.
+        $tampilOtomatis = fn ($value) => \App\Support\NilaiRounding::formatTrimmed(
+            $value !== null ? (float) $value : null,
+            $nilaiRounding,
+            2,
+            '',
+        );
     @endphp
     @component('components.breadcrumb')
         @slot('li_1') Akademik @endslot
@@ -187,6 +196,13 @@
                         </div>
                         <div id="bobot-sum" class="badge bg-secondary" style="font-size:.7rem;">Total: 100%</div>
                         <span id="bobot-status" class="text-muted" style="font-size:.7rem;"></span>
+                    </div>
+                    <div class="text-muted mt-1" style="font-size:.7rem;">
+                        <i class="ri-information-line me-1"></i>
+                        Persentase di sini adalah <strong>bobot</strong> tiap komponen pada nilai akhir.
+                        Contoh: RS 50% + STS 25% + SAS 25% = NR Final
+                        (RS×50 + STS×25 + SAS×25) ÷ 100. Bila semua bobot dibuat 0,
+                        NR Final menjadi rata-rata biasa dari RS, STS, dan SAS.
                     </div>
                 </div>
             </div>
@@ -447,13 +463,16 @@
                                         {{-- NR Final bisa ditimpa manual; kosong = otomatis. --}}
                                         <input type="number" id="nrf-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
                                                name="sumatif[{{ $s->student_id }}][nr_final]"
-                                               @php $nrfOtomatis = $n?->nr_final_manual ? null : $autoNilai($n?->nr_final); @endphp
-                                               value="{{ $n?->nr_final_manual ? $fmtBukuInput($n->nr_final) : ($nrfOtomatis !== null ? $fmtBukuInput($nrfOtomatis) : '') }}"
+                                               @php
+                                                   $nrfOtomatis = $n?->nr_final_manual ? null : $autoNilai($n?->nr_final);
+                                                   $nrfTeks = $n?->nr_final_manual ? $fmtBukuInput($n->nr_final) : $tampilOtomatis($nrfOtomatis);
+                                               @endphp
+                                               value="{{ $nrfTeks }}"
                                                placeholder="—"
-                                               data-otomatis="{{ $nrfOtomatis !== null ? $fmtBukuInput($nrfOtomatis) : '' }}"
+                                               data-otomatis="{{ $nrfTeks }}"
                                                @class(['rsa-input', 'nr-final-input', 'nrf-copyable', 'nrf-otomatis' => $nrfOtomatis !== null])
                                                min="0" max="100" step="0.01"
-                                               title="NR Final manual — kosongkan untuk kembali otomatis (RS×wRs + STS×wSts + SAS×wSas). Bisa ditempel dari Excel: klik sel lalu tekan Ctrl+V."
+                                               title="NR Final manual — kosongkan untuk kembali otomatis (bobot RS, STS, dan SAS). Bisa ditempel dari Excel: klik sel lalu tekan Ctrl+V."
                                                style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:700;">
                                     </td>
                                     <td><input type="text" name="sumatif[{{ $s->student_id }}][ket]" value="{{ $n->ket ?? '' }}" placeholder="---" style="width:100%;text-align:left;background:#f8f9fa00;border:none;text-align-last:center;"></td>
@@ -466,7 +485,7 @@
                     </div>
                     <div class="card-footer border-top-dashed bg-light">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                            <span class="text-muted">RS = Rata-rata SH &bull; STS = Sumatif Tengah Semester &bull; SAS = Sumatif Akhir Semester &bull; RSA = auto &bull; NR Final = RS×wRs + STS×wSts + SAS×wSas (boleh dikoreksi manual, salin/tempel dari Excel)</span>
+                            <span class="text-muted">RS = Rata-rata SH &bull; STS = Sumatif Tengah Semester &bull; SAS = Sumatif Akhir Semester &bull; RSA = auto &bull; NR Final = (RS×bobot RS + STS×bobot STS + SAS×bobot SAS) ÷ 100 — boleh dikoreksi manual, bisa disalin/ditempel dari Excel</span>
                             <div id="infoTempelNrf" class="small mt-1"></div>
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <div class="d-flex align-items-center gap-2">

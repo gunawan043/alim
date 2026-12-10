@@ -1364,11 +1364,17 @@
                                         <td class="text-center">{{ $ph?->kehadiran ?? '---' }}</td>
                                         <td class="text-center">{{ $ph?->keaktifan ?? '---' }}</td>
                                         {{-- NR Final bisa ditimpa manual; kosong = otomatis. --}}
+                                        @php
+                                            // Angka otomatis ditulis sebagai value (bukan placeholder)
+                                            // dan dibulatkan sesuai aturan sekolah: 89,17 → 89.
+                                            $nrfOtomatis = $existing?->nr_final_manual ? null : $existing?->nr_final;
+                                        @endphp
                                         <td class="p-0 text-center" data-col="nr_final">
                                             <input type="number" class="rsa-input nr-final-input" id="nrf-{{ $student->id }}" data-student="{{ $student->id }}"
                                                    name="nilai[{{ $student->id }}][nr_final]"
-                                                   value="{{ $existing?->nr_final_manual ? $fmtInput($existing->nr_final) : '' }}"
-                                                   placeholder="{{ $fmtNilai($existing?->nr_final, '---') }}"
+                                                   value="{{ $existing?->nr_final_manual ? $fmtInput($existing->nr_final) : $fmtNilai($nrfOtomatis, '') }}"
+                                                   data-otomatis="{{ $existing?->nr_final_manual ? '' : $fmtNilai($nrfOtomatis, '') }}"
+                                                   placeholder="---"
                                                    min="0" max="100" step="0.01"
                                                    title="NR Final manual — kosongkan untuk kembali otomatis (RS×bobot + STS×bobot + SAS×bobot)">
                                         </td>
@@ -2002,6 +2008,21 @@ function updateRowCells(studentId, data) {
         if (!el) return;
         var text = (val === null || val === undefined || val === '') ? '---' : formatNilai(val);
         if (el.tagName === 'INPUT') {
+            // NR Final otomatis tampil sebagai value; koreksi manual guru
+            // tidak pernah ditimpa, angka otomatis lama diganti yang baru.
+            if (el.classList.contains('nr-final-input')) {
+                var lama = el.dataset.otomatis || '';
+                var sekarang = String(el.value).trim();
+                if (sekarang !== '' && sekarang !== lama) return;
+                if (text === '---') {
+                    el.value = '';
+                    el.dataset.otomatis = '';
+                    return;
+                }
+                el.value = text;
+                el.dataset.otomatis = text;
+                return;
+            }
             el.placeholder = text;
         } else {
             el.textContent = text;
@@ -2025,7 +2046,10 @@ function updateRowCells(studentId, data) {
             var nrf = manualNrf !== null && !isNaN(manualNrf)
                 ? manualNrf
                 : parseFloat(formatNilai(data.nr_final));
-            jml.textContent = (isNaN(nrf) || !bobot) ? '---' : formatJumlah(bobot * nrf);
+            // Jumlah harus memakai NR Final yang TAMPIL (sudah dibulatkan),
+            // sama seperti sel Jumlah saat halaman dimuat.
+            var nrfTampil = isNaN(nrf) ? null : parseFloat(formatNilai(nrf));
+            jml.textContent = (nrfTampil === null || !bobot) ? '---' : formatJumlah(bobot * nrfTampil);
         }
     }
 }
@@ -2889,10 +2913,18 @@ document.addEventListener('input', function (event) {
         const autoNr = totalW > 0 ? (weighted / totalW) : null;
         const out = tr.querySelector('[id^="nrf-"]');
         if (out) {
-            // Angka otomatis menjadi placeholder; isian guru tidak ditimpa.
-            const autoText = autoNr !== null ? formatNilai(autoNr) : '---';
-            if (out.tagName === 'INPUT') out.placeholder = autoText;
-            else out.textContent = autoText;
+            // Angka otomatis menjadi value (bisa disalin); isian guru tidak ditimpa.
+            const autoText = autoNr !== null ? formatNilai(autoNr) : '';
+            if (out.tagName === 'INPUT') {
+                const lama = out.dataset.otomatis || '';
+                const sekarang = String(out.value).trim();
+                if (sekarang === '' || sekarang === lama) {
+                    out.value = autoText;
+                    out.dataset.otomatis = autoText;
+                }
+            } else {
+                out.textContent = autoNr !== null ? formatNilai(autoNr) : '---';
+            }
         }
 
         // Manual menang atas hitungan otomatis selama kolomnya terisi.
