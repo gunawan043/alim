@@ -1349,10 +1349,12 @@
                                                 <span id="nrm-{{ $student->id }}" class="rsa-terkunci"
                                                       title="Dikunci: NR Murni dihitung otomatis (rata-rata RS & RSA)">{{ $fmtNilai($existing?->nr_murni, '---') }}</span>
                                             @else
-                                                <input type="number" class="rsa-input" id="nrm-{{ $student->id }}" data-student="{{ $student->id }}"
+                                                @php $nrmOtomatis = $existing?->nr_murni_manual ? null : $existing?->nr_murni; @endphp
+                                                <input type="number" class="rsa-input nr-murni-input" id="nrm-{{ $student->id }}" data-student="{{ $student->id }}"
                                                        name="nilai[{{ $student->id }}][nr_murni]"
-                                                       value="{{ $existing?->nr_murni_manual ? $fmtInput($existing->nr_murni) : '' }}"
-                                                       placeholder="{{ $fmtNilai($existing?->nr_murni, '---') }}"
+                                                       value="{{ $existing?->nr_murni_manual ? $fmtInput($existing->nr_murni) : $fmtNilai($nrmOtomatis, '') }}"
+                                                       data-otomatis="{{ $existing?->nr_murni_manual ? '' : $fmtNilai($nrmOtomatis, '') }}"
+                                                       placeholder="---"
                                                        min="0" max="100" step="0.01"
                                                        title="NR Murni manual — kosongkan untuk kembali otomatis (rata-rata RS & RSA)">
                                             @endif
@@ -2008,9 +2010,9 @@ function updateRowCells(studentId, data) {
         if (!el) return;
         var text = (val === null || val === undefined || val === '') ? '---' : formatNilai(val);
         if (el.tagName === 'INPUT') {
-            // NR Final otomatis tampil sebagai value; koreksi manual guru
-            // tidak pernah ditimpa, angka otomatis lama diganti yang baru.
-            if (el.classList.contains('nr-final-input')) {
+            // NR Final & NR Murni otomatis tampil sebagai value; koreksi
+            // manual guru tidak pernah ditimpa, angka otomatis lama diganti.
+            if (el.classList.contains('nr-final-input') || el.classList.contains('nr-murni-input')) {
                 var lama = el.dataset.otomatis || '';
                 var sekarang = String(el.value).trim();
                 if (sekarang !== '' && sekarang !== lama) return;

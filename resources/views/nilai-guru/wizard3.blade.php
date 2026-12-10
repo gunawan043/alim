@@ -448,12 +448,17 @@
                                             <span id="nrm-{{ $s->student_id }}" data-student="{{ $s->student_id }}" class="rsa-terkunci"
                                                   title="Dikunci: NR Murni dihitung otomatis (rata-rata RS &amp; RSA)">{{ $fmtBuku($n?->nr_murni, '---') }}</span>
                                         @else
+                                            @php
+                                                $nrmOtomatis = $n?->nr_murni_manual ? null : $autoNilai($n?->nr_murni);
+                                                $nrmTeks = $n?->nr_murni_manual ? $fmtBukuInput($n->nr_murni) : $tampilOtomatis($nrmOtomatis);
+                                            @endphp
                                             <input type="number" id="nrm-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
                                                    name="sumatif[{{ $s->student_id }}][nr_murni]"
-                                                   value="{{ $n?->nr_murni_manual ? $fmtBukuInput($n->nr_murni) : '' }}"
-                                                   placeholder="{{ $fmtBuku($n?->nr_murni, '---') }}"
+                                                   value="{{ $nrmTeks }}"
+                                                   placeholder="—"
+                                                   data-otomatis="{{ $nrmTeks }}"
+                                                   @class(['rsa-input', 'nr-murni-input', 'nrf-otomatis' => $nrmOtomatis !== null])
                                                    min="0" max="100" step="0.01"
-                                                   class="rsa-input"
                                                    title="NR Murni manual — kosongkan untuk kembali otomatis (rata-rata RS &amp; RSA)"
                                                    style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:600;">
                                         @endif
@@ -905,10 +910,10 @@
             if (!el) return;
             const text = fmtBuku(val, '---');
             if (el.tagName === 'INPUT') {
-                // NR Final otomatis disimpan sebagai value; angka lama yang
-                // masih utuh diganti dengan hasil hitung terbaru, tetapi
+                // NR Final & NR Murni otomatis disimpan sebagai value; angka
+                // lama yang masih utuh diganti hasil hitung terbaru, tetapi
                 // koreksi manual guru tidak pernah ditimpa.
-                if (el.classList.contains('nr-final-input')) {
+                if (el.classList.contains('nr-final-input') || el.classList.contains('nr-murni-input')) {
                     const lama = el.dataset.otomatis || '';
                     const sekarang = String(el.value).trim();
                     if (sekarang !== '' && sekarang !== lama) return;
@@ -1625,12 +1630,6 @@ applyMurniGate(false);
     // bobot 0 → rata-rata biasa RS, STS, SAS).
     window.nrfPratinjauOtomatis = function (row) {
         if (!row) return;
-        const el = row.querySelector('input.nr-final-input');
-        if (!el) return;
-
-        const lama = el.dataset.otomatis || '';
-        const sekarang = String(el.value).trim();
-        if (sekarang !== '' && sekarang !== lama) return; // koreksi manual
 
         const isian = row.querySelectorAll('input[name$="[sh][s1]"], input[name$="[sh][s2]"], input[name$="[sh][s3]"], input[name$="[sh][s4]"], input[name$="[sh][s5]"], input[name$="[sh][s6]"]');
         let jumlah = 0, n = 0;
@@ -1645,6 +1644,38 @@ applyMurniGate(false);
         const murniSas = angkaDari(row.querySelector('.murni-sas'));
         const sas = angkaDari(row.querySelector('.input-sas')) ?? murniSas;
 
+        function teksAngka(hasil) {
+            if (hasil === null) return '';
+            return Math.round(hasil) === Number(hasil)
+                ? String(Math.round(hasil))
+                : String(Math.round(hasil * 100) / 100);
+        }
+
+        // Sel otomatis: angka lama diganti hasil baru; koreksi manual dilewati.
+        function tulis(el, hasil) {
+            if (!el) return null;
+            const lama = el.dataset.otomatis || '';
+            const sekarang = String(el.value).trim();
+            if (sekarang !== '' && sekarang !== lama) return sekarang; // manual
+            const teks = teksAngka(hasil);
+            el.value = teks;
+            el.dataset.otomatis = teks;
+            el.classList.toggle('nrf-otomatis', teks !== '');
+            return teks === '' ? null : Number(teks);
+        }
+
+        // RSA = rata-rata STS & SAS (Nilai Murni STS/SAS dipakai bila ada).
+        const rsaEl = row.querySelector('input[id^="rsa-"]');
+        const rsaOtomatis = (sts !== null && sas !== null) ? (sts + sas) / 2 : null;
+        const rsa = tulis(rsaEl, rsaOtomatis) ?? (rsaOtomatis !== null ? Number(teksAngka(rsaOtomatis)) : null);
+
+        // NR Murni = rata-rata RS & RSA.
+        const nrmEl = row.querySelector('input.nr-murni-input');
+        const nrm = tulis(nrmEl, (rs !== null && rsa !== null) ? (rs + rsa) / 2 : null);
+
+        // NR Final = RS/STS/SAS berbobot; bobot 0 semua → rata-rata biasa.
+        const el = row.querySelector('input.nr-final-input');
+        if (!el) return;
         let hasil = null;
         if (rs !== null && sts !== null && sas !== null) {
             const w = window.NRF_BOBOT || { rs: 50, sts: 25, sas: 25 };
@@ -1653,13 +1684,7 @@ applyMurniGate(false);
                 ? (rs * (Number(w.rs) || 0) + sts * (Number(w.sts) || 0) + sas * (Number(w.sas) || 0)) / total
                 : (rs + sts + sas) / 3;
         }
-
-        const teks = hasil === null ? '' : Math.round(hasil) === Number(hasil)
-            ? String(Math.round(hasil))
-            : String(Math.round(hasil * 100) / 100);
-        el.value = teks;
-        el.dataset.otomatis = teks;
-        el.classList.toggle('nrf-otomatis', teks !== '');
+        tulis(el, hasil);
     };
 
     function lepasOtomatis(el) {
@@ -1680,6 +1705,17 @@ applyMurniGate(false);
 
         // Fokus lalu langsung mengetik: angka otomatis dibersihkan agar
         // tidak tersambung dengan ketikan baru (mis. "85" menjadi "8512").
+        el.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === 'Tab') return;
+            if ((el.dataset.otomatis || '') !== '' && String(el.value).trim() === el.dataset.otomatis) {
+                el.value = '';
+                el.classList.remove('nrf-otomatis');
+            }
+        });
+    });
+
+    // NR Murni otomatis: angka lama dilepas saat guru mengetik sendiri.
+    form.querySelectorAll('input.nr-murni-input').forEach(function (el) {
         el.addEventListener('keydown', function (e) {
             if (e.key === 'Enter' || e.key === 'Tab') return;
             if ((el.dataset.otomatis || '') !== '' && String(el.value).trim() === el.dataset.otomatis) {
