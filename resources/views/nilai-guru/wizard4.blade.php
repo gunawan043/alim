@@ -322,7 +322,8 @@
             return empty || '—';
         }
         var n = Number(value);
-        if (NILAI_ROUNDING === 'nearest') return String(Math.round(n));
+        // Terdekat = setengah ke atas (88,5 → 89), sama dengan server.
+        if (NILAI_ROUNDING === 'nearest') return String(Math.floor(n + 0.5));
         if (NILAI_ROUNDING === 'up') return String(Math.ceil(n));
         let text = n.toFixed(2);
         if (text.indexOf('.') !== -1) {

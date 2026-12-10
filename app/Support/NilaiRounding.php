@@ -62,10 +62,21 @@ class NilaiRounding
         $decimals = max(0, $decimals);
 
         return match (self::normalize($mode)) {
-            self::NEAREST => (float) round($value, 0),
+            self::NEAREST => (float) self::terdekat($value),
             self::UP => (float) ceil($value),
             default => (float) round($value, $decimals),
         };
+    }
+
+    /**
+     * Pembulatan terdekat dengan aturan setengah ke ATAS:
+     * 88,5 → 89; 88,49 → 88. PHP `round()` bawaan justru membulatkan
+     * setengah ke bilangan genap (88,5 → 88), sehingga 0,5 poin bisa
+     * hilang dibanding hitungan manual guru.
+     */
+    public static function terdekat(float $value): int
+    {
+        return (int) floor($value + 0.5);
     }
 
     /**

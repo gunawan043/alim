@@ -1812,7 +1812,8 @@ function formatNilai(value, empty) {
         return empty || '---';
     }
     var n = Number(value);
-    if (NILAI_ROUNDING === 'nearest') return String(Math.round(n));
+    // Terdekat = setengah ke atas (88,5 → 89), sama dengan server.
+    if (NILAI_ROUNDING === 'nearest') return String(Math.floor(n + 0.5));
     if (NILAI_ROUNDING === 'up') return String(Math.ceil(n));
     var d = Math.max(0, parseInt(NILAI_DECIMALS, 10) || 0);
     var text = n.toFixed(d);
@@ -1839,7 +1840,7 @@ function formatJumlah(value, empty) {
 function legerRound(value) {
     if (value === null || value === undefined || isNaN(Number(value))) return null;
     var n = Number(value);
-    if (NILAI_ROUNDING === 'nearest') return Math.round(n);
+    if (NILAI_ROUNDING === 'nearest') return Math.floor(n + 0.5);
     if (NILAI_ROUNDING === 'up') return Math.ceil(n);
     var d = Math.max(0, parseInt(NILAI_DECIMALS, 10) || 0);
     var f = Math.pow(10, d);
