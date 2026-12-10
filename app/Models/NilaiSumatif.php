@@ -94,12 +94,10 @@ class NilaiSumatif extends Model
         return app(\App\Services\SumatifHarianService::class)->calcRs($values);
     }
 
-    // Auto-calculate: RSA = (STS + SAS) / 2
-    // Jika $raportSts diberikan (bukan null), gunakan sebagai pengganti $sts untuk hitungan raport
     /**
      * RSA = rata-rata STS & SAS (Nilai STS/SAS yang tersimpan, bukan Raport STS).
      */
-    public static function calcRsa(?float $sts, ?float $sas, ?float $raportSts = null): ?float
+    public static function calcRsa(?float $sts, ?float $sas): ?float
     {
         if ($sts === null || $sas === null) {
             return null;
@@ -132,16 +130,17 @@ class NilaiSumatif extends Model
 
     /**
      * NR Final = (RS × wRs + STS × wSts + SAS × wSas) / 100.
-     * Raport STS dipakai bila ada, selain itu STS.
+     *
+     * Memakai Nilai STS apa adanya — Raport STS hanya untuk laporan dan
+     * tidak boleh menggantikan STS di rumus ini.
      */
-    public static function calcNrFinal(?float $rs, ?float $sts, ?float $sas, float $wRs, float $wSts, float $wSas, ?float $raportSts = null): ?float
+    public static function calcNrFinal(?float $rs, ?float $sts, ?float $sas, float $wRs, float $wSts, float $wSas): ?float
     {
-        $effectiveSts = $raportSts ?? $sts;
-        if ($rs === null || $effectiveSts === null || $sas === null) {
+        if ($rs === null || $sts === null || $sas === null) {
             return null;
         }
 
-        return round(($rs * $wRs + $effectiveSts * $wSts + $sas * $wSas) / 100, 2);
+        return round(($rs * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2);
     }
 
     /**
@@ -151,15 +150,13 @@ class NilaiSumatif extends Model
      * NR Murni. Bila STS/SAS belum lengkap, dipakai rumus RS seperti biasa
      * supaya nilai tidak mendadak kosong.
      */
-    public static function calcNrFinalDariMurni(?float $nrMurni, ?float $rs, ?float $sts, ?float $sas, float $wRs, float $wSts, float $wSas, ?float $raportSts = null): ?float
+    public static function calcNrFinalDariMurni(?float $nrMurni, ?float $rs, ?float $sts, ?float $sas, float $wRs, float $wSts, float $wSas): ?float
     {
-        $effectiveSts = $raportSts ?? $sts;
-
-        if ($nrMurni !== null && $effectiveSts !== null && $sas !== null) {
-            return round(($nrMurni * $wRs + $effectiveSts * $wSts + $sas * $wSas) / 100, 2);
+        if ($nrMurni !== null && $sts !== null && $sas !== null) {
+            return round(($nrMurni * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2);
         }
 
-        return self::calcNrFinal($rs, $sts, $sas, $wRs, $wSts, $wSas, $raportSts);
+        return self::calcNrFinal($rs, $sts, $sas, $wRs, $wSts, $wSas);
     }
 
     // Batch-recalculate seluruh nilai turunan satu buku (aturan tunggal dari service).
