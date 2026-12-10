@@ -18,21 +18,22 @@ class SumatifKomponenService
 
     /**
      * Komponen bawaan saat fitur pertama kali diaktifkan.
+     * Bobot null = belum diatur; nilai akhir memakai rata-rata biasa.
      *
-     * @return array<int, array{id:string,label:string}>
+     * @return array<int, array{id:string,label:string,bobot:?float}>
      */
     public function preset(): array
     {
         return [
-            ['id' => 'praktik', 'label' => 'Praktik'],
-            ['id' => 'tulis', 'label' => 'Tulis'],
+            ['id' => 'praktik', 'label' => 'Praktik', 'bobot' => null],
+            ['id' => 'tulis', 'label' => 'Tulis', 'bobot' => null],
         ];
     }
 
     /**
      * Definisi komponen efektif sebuah buku. Kosong = fitur tidak aktif.
      *
-     * @return array<int, array{id:string,label:string}>
+     * @return array<int, array{id:string,label:string,bobot:?float}>
      */
     public function columnsFor(?TeacherAdminBook $book, string $jenis): array
     {
@@ -51,12 +52,12 @@ class SumatifKomponenService
     }
 
     /**
-     * Simpan definisi komponen (tambah/rename/hapus/urutkan).
+     * Simpan definisi komponen (tambah/rename/hapus/urutkan, termasuk bobot).
      * Menghapus komponen akan membuang nilainya dari JSON semua siswa lalu
      * menghitung ulang nilai akhir.
      *
-     * @param  array<int, array{id?:string,label?:string}>  $columns
-     * @return array<int, array{id:string,label:string}>
+     * @param  array<int, array{id?:string,label?:string,bobot?:float|int|string|null}>  $columns
+     * @return array<int, array{id:string,label:string,bobot:?float}>
      */
     public function saveColumns(TeacherAdminBook $book, string $jenis, array $columns): array
     {
@@ -87,7 +88,7 @@ class SumatifKomponenService
     /**
      * Nilai semua komponen untuk satu baris siswa: [columnId => float|null].
      *
-     * @param  array<int, array{id:string,label:string}>  $columns
+     * @param  array<int, array{id:string,label:string,bobot:?float}>  $columns
      * @return array<string, float|null>
      */
     public function valuesFor(?NilaiSumatif $row, array $columns, string $jenis): array
@@ -110,9 +111,15 @@ class SumatifKomponenService
     /**
      * Rata-rata komponen yang terisi. Null bila belum ada yang diisi.
      *
+     * Bila kolom memuat bobot (dan totalnya lebih dari 0), nilai akhir =
+     * jumlah (nilai × bobot) ÷ jumlah bobot yang terisi — hanya komponen
+     * yang ada nilainya yang dihitung, supaya santri yang belum dinilai pada
+     * satu komponen tidak otomatis mendapat nilai 0.
+     *
      * @param  array<string, float|int|string|null>  $values
+     * @param  array<int, array{id:string,label:string,bobot:?float}>  $columns
      */
-    public function average(array $values): ?float
+    public function average(array $values, array $columns = []): ?float
     {
         $filled = array_filter(
             $values,
@@ -123,7 +130,35 @@ class SumatifKomponenService
             return null;
         }
 
-        return round(array_sum($filled) / count($filled), 2);
+        $bobot = [];
+        foreach ($columns as $col) {
+            $bobot[$col['id']] = $col['bobot'] ?? null;
+        }
+
+        $adaBobot = collect($bobot)->contains(fn ($b) => $b !== null && (float) $b > 0);
+
+        if (! $adaBobot) {
+            return round(array_sum($filled) / count($filled), 2);
+        }
+
+        $tertimbang = 0.0;
+        $totalBobot = 0.0;
+
+        foreach ($filled as $id => $value) {
+            $b = (float) ($bobot[$id] ?? 0);
+            if ($b <= 0) {
+                continue;
+            }
+            $tertimbang += $b * (float) $value;
+            $totalBobot += $b;
+        }
+
+        // Semua komponen yang terisi berbobot 0 → kembali ke rata-rata biasa.
+        if ($totalBobot <= 0) {
+            return round(array_sum($filled) / count($filled), 2);
+        }
+
+        return round($tertimbang / $totalBobot, 2);
     }
 
     /**
@@ -137,7 +172,7 @@ class SumatifKomponenService
             return;
         }
 
-        $row->{$jenis} = $this->average($this->valuesFor($row, $columns, $jenis));
+        $row->{$jenis} = $this->average($this->valuesFor($row, $columns, $jenis), $columns);
     }
 
     /**
@@ -159,7 +194,7 @@ class SumatifKomponenService
         $updated = 0;
 
         NilaiSumatif::where('admin_book_id', $book->id)->each(function (NilaiSumatif $row) use ($columns, $book, $jenis, $sumatif, &$updated) {
-            $average = $this->average($this->valuesFor($row, $columns, $jenis));
+            $average = $this->average($this->valuesFor($row, $columns, $jenis), $columns);
 
             if ($average === null) {
                 return;
@@ -208,7 +243,7 @@ class SumatifKomponenService
 
     /**
      * @param  array<int, mixed>  $columns
-     * @return array<int, array{id:string,label:string}>
+     * @return array<int, array{id:string,label:string,bobot:?float}>
      */
     protected function normalize(array $columns): array
     {
@@ -226,7 +261,11 @@ class SumatifKomponenService
             }
 
             $label = trim((string) ($col['label'] ?? ''));
-            $clean[] = ['id' => $id, 'label' => $label !== '' ? $label : strtoupper($id)];
+            $bobot = $col['bobot'] ?? null;
+            $bobot = ($bobot === null || $bobot === '' || ! is_numeric($bobot))
+                ? null
+                : max(0.0, min(100.0, round((float) $bobot, 2)));
+            $clean[] = ['id' => $id, 'label' => $label !== '' ? $label : strtoupper($id), 'bobot' => $bobot];
             $seen[$id] = true;
         }
 

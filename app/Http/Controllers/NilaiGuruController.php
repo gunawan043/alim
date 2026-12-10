@@ -1620,6 +1620,7 @@ class NilaiGuruController extends Controller
             'columns' => 'nullable|array',
             'columns.*.id' => 'required|string|max:64',
             'columns.*.label' => 'required|string|max:60',
+            'columns.*.bobot' => 'nullable|numeric|min:0|max:100',
         ]);
 
         $columns = app(SumatifKomponenService::class)->saveColumns(

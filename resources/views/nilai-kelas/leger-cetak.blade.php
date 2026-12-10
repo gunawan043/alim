@@ -161,9 +161,9 @@
                         <th></th>
                     @else
                         @foreach($cols as $col)
-                            <th title="Komponen {{ strtoupper($jenis) }} — {{ $col['label'] }}">{{ $col['label'] }}</th>
+                            <th title="Komponen {{ strtoupper($jenis) }} — {{ $col['label'] }}{{ ($col['bobot'] ?? null) ? ' (bobot '.$col['bobot'].'%)' : '' }}">{{ $col['label'] }}</th>
                         @endforeach
-                        <th title="Nilai akhir {{ strtoupper($jenis) }} (rata-rata komponen)">Nilai</th>
+                        <th title="Nilai akhir {{ strtoupper($jenis) }} ({{ collect($cols)->contains(fn ($c) => ($c['bobot'] ?? null) > 0) ? 'rata-rata tertimbang' : 'rata-rata komponen' }})">Nilai</th>
                     @endif
                 @endforeach
                 <th colspan="{{ $aggColspan }}"></th>

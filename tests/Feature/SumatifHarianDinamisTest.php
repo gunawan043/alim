@@ -2112,4 +2112,69 @@ class SumatifHarianDinamisTest extends TestCase
             ->assertSee('nrf-copyable')
             ->assertSee('infoTempelNrf');
     }
+
+    public function test_bobot_komponen_sts_tersimpan_dan_mengubah_nilai_akhir(): void
+    {
+        $this->actingAs($this->teacher);
+
+        $service = app(\App\Services\SumatifKomponenService::class);
+
+        // Aktifkan komponen STS tanpa bobot: nilai akhir = rata-rata biasa.
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3/komponen", [
+            'jenis' => 'sts',
+            'columns' => [
+                ['id' => 'praktik', 'label' => 'Praktik', 'bobot' => null],
+                ['id' => 'tulis', 'label' => 'Tulis', 'bobot' => null],
+            ],
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $this->book->refresh();
+        $this->assertNull($service->columnsFor($this->book, 'sts')[0]['bobot']);
+
+        $row = NilaiSumatif::create([
+            'admin_book_id' => $this->book->id,
+            'student_id' => $this->students[0]->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'sts_components' => ['praktik' => 80, 'tulis' => 70],
+        ]);
+        $service->recalcRow($row, $this->book, 'sts');
+        $row->save();
+        $this->assertSame('75.00', $row->fresh()->sts);
+
+        // Isi bobot 40 / 60: (80×40 + 70×60) ÷ 100 = 74
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3/komponen", [
+            'jenis' => 'sts',
+            'columns' => [
+                ['id' => 'praktik', 'label' => 'Praktik', 'bobot' => 40],
+                ['id' => 'tulis', 'label' => 'Tulis', 'bobot' => 60],
+            ],
+        ])->assertOk()->assertJsonPath('columns.0.bobot', 40);
+
+        $this->assertSame('74.00', $row->fresh()->sts);
+
+        // Header buku nilai menampilkan bobot per komponen.
+        $this->get("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3")
+            ->assertOk()
+            ->assertSee('40%')
+            ->assertSee('komponen-bobot-info');
+
+        // Leger kelas ikut menampilkan bobot pada header komponen.
+        $this->get("/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts?tab=mapel&admin_book_id={$this->book->id}")
+            ->assertOk()
+            ->assertSee('·40%')
+            ->assertSee('komponen-bobot-info');
+    }
+
+    public function test_bobot_komponen_ditolak_bila_di_luar_rentang(): void
+    {
+        $this->actingAs($this->teacher);
+
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3/komponen", [
+            'jenis' => 'sas',
+            'columns' => [
+                ['id' => 'praktik', 'label' => 'Praktik', 'bobot' => 150],
+            ],
+        ])->assertStatus(422)->assertJsonValidationErrors('columns.0.bobot');
+    }
 }

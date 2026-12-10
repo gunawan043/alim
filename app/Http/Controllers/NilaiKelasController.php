@@ -1450,6 +1450,7 @@ class NilaiKelasController extends Controller
             'columns' => 'nullable|array',
             'columns.*.id' => 'required|string|max:64',
             'columns.*.label' => 'required|string|max:60',
+            'columns.*.bobot' => 'nullable|numeric|min:0|max:100',
         ]);
 
         $columns = app(SumatifKomponenService::class)->saveColumns(
@@ -2238,7 +2239,8 @@ class NilaiKelasController extends Controller
             'margin_left' => 'required|numeric|min:0|max:50',
             'font_size' => 'required|numeric|min:6|max:24',
             'title_font_size' => 'required|numeric|min:8|max:30',
-            'table_font_size' => 'required|numeric|min:6|max:20',
+            // Opsional: modal lama masih mengirim kolom ini.
+            'table_font_size' => 'nullable|numeric|min:6|max:20',
             'info_font_size' => 'required|numeric|min:6|max:20',
             'footer_font_size' => 'required|numeric|min:5|max:16',
             'line_height' => 'required|numeric|min:0.2|max:2.5',
@@ -2247,9 +2249,16 @@ class NilaiKelasController extends Controller
             'table_border_width' => 'nullable|numeric|min:0|max:2',
             'bold_table_header' => 'nullable|boolean',
             'bold_subject' => 'nullable|boolean',
-            'title_text' => 'nullable|string|max:255',
             'title_ar_text' => 'nullable|string|max:255',
             'title_id_text' => 'nullable|string|max:255',
+            'col_no_width' => 'nullable|numeric|min:1|max:40',
+            'col_mapel_width' => 'nullable|numeric|min:5|max:70',
+            'col_kktp_width' => 'nullable|numeric|min:1|max:40',
+            'col_bobot_width' => 'nullable|numeric|min:1|max:40',
+            'col_nilai_width' => 'nullable|numeric|min:1|max:40',
+            'col_jumlah_width' => 'nullable|numeric|min:1|max:40',
+            'col_ket_width' => 'nullable|numeric|min:5|max:70',
+            'predikat_font_size' => 'nullable|numeric|min:5|max:30',
             'title_gap' => 'nullable|numeric|min:0|max:20',
             'title_line_height' => 'nullable|numeric|min:0.8|max:3',
             'title_margin_top' => 'nullable|numeric|min:0|max:30',
@@ -2258,6 +2267,8 @@ class NilaiKelasController extends Controller
             'ident_row_padding' => 'nullable|numeric|min:0|max:5',
             'ident_name_width' => 'nullable|numeric|min:20|max:80',
             'ident_to_table_gap' => 'nullable|numeric|min:0|max:30',
+            'table_gap' => 'nullable|numeric|min:0|max:30',
+            'section_gap' => 'nullable|numeric|min:0|max:20',
             'table_to_attendance_gap' => 'nullable|numeric|min:0|max:30',
             'attendance_to_bottom_gap' => 'nullable|numeric|min:0|max:30',
             'date_line_gap' => 'nullable|numeric|min:-5|max:10',
@@ -2334,7 +2345,9 @@ class NilaiKelasController extends Controller
             'table_border_width', 'paper_size',
             'title_gap', 'title_line_height', 'title_margin_top', 'title_margin_bottom',
             'ident_line_height', 'ident_row_padding', 'ident_name_width',
-            'ident_to_table_gap', 'table_to_attendance_gap', 'attendance_to_bottom_gap',
+            'ident_to_table_gap', 'table_gap', 'section_gap', 'table_to_attendance_gap', 'attendance_to_bottom_gap',
+            'col_no_width', 'col_mapel_width', 'col_kktp_width', 'col_bobot_width',
+            'col_nilai_width', 'col_jumlah_width', 'col_ket_width', 'predikat_font_size',
             'date_line_gap', 'date_to_title_gap', 'footer_padding',
             'kop_height', 'ttd_ksp_width', 'ttd_ksp_height', 'ttd_ksp_margin',
             'ttd_wali_width', 'ttd_wali_height', 'stamp_width', 'stamp_height',
@@ -2345,7 +2358,7 @@ class NilaiKelasController extends Controller
             }
         }
 
-        foreach (['footer_left', 'footer_center', 'title_text', 'title_ar_text', 'title_id_text'] as $key) {
+        foreach (['footer_left', 'footer_center', 'title_ar_text', 'title_id_text'] as $key) {
             if (array_key_exists($key, $validated)) {
                 $value = trim((string) $validated[$key]);
                 $values[$key] = $value !== '' ? $value : null;

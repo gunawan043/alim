@@ -1177,15 +1177,15 @@
                                     @endforeach
                                     @if($stsColumns !== [])
                                         @foreach($stsColumns as $col)
-                                            <th style="min-width:60px;white-space:nowrap;" title="Komponen STS — {{ $col['label'] }}">{{ $col['label'] }}</th>
+                                            <th style="min-width:60px;white-space:nowrap;" title="Komponen STS — {{ $col['label'] }}{{ ($col['bobot'] ?? null) ? ' (bobot '.$col['bobot'].'%)' : '' }}">{{ $col['label'] }}@if(($col['bobot'] ?? null)) <span class="text-muted">·{{ $col['bobot'] }}%</span>@endif</th>
                                         @endforeach
-                                        <th style="min-width:60px;" title="Nilai akhir STS = rata-rata komponen">Nilai</th>
+                                        <th style="min-width:60px;" title="Nilai akhir STS = rata-rata {{ collect($stsColumns)->contains(fn ($c) => ($c['bobot'] ?? null) > 0) ? 'tertimbang' : 'komponen' }}">Nilai</th>
                                     @endif
                                     @if($sasColumns !== [])
                                         @foreach($sasColumns as $col)
-                                            <th style="min-width:60px;white-space:nowrap;" title="Komponen SAS — {{ $col['label'] }}">{{ $col['label'] }}</th>
+                                            <th style="min-width:60px;white-space:nowrap;" title="Komponen SAS — {{ $col['label'] }}{{ ($col['bobot'] ?? null) ? ' (bobot '.$col['bobot'].'%)' : '' }}">{{ $col['label'] }}@if(($col['bobot'] ?? null)) <span class="text-muted">·{{ $col['bobot'] }}%</span>@endif</th>
                                         @endforeach
-                                        <th style="min-width:60px;" title="Nilai akhir SAS = rata-rata komponen">Nilai</th>
+                                        <th style="min-width:60px;" title="Nilai akhir SAS = rata-rata {{ collect($sasColumns)->contains(fn ($c) => ($c['bobot'] ?? null) > 0) ? 'tertimbang' : 'komponen' }}">Nilai</th>
                                     @endif
                                     <th width="52">Jujur</th>
                                     <th width="52">Disiplin</th>
@@ -1508,9 +1508,11 @@
                     <input type="hidden" id="komponen-jenis" value="sts">
                     <p class="text-muted mb-3" style="font-size:12px;">
                         Nilai akhir <strong>STS/SAS</strong> = rata-rata komponen yang terisi.
+                        Isi <strong>Bobot</strong> bila tiap komponen perlu porsi berbeda (mis. Praktik 40%, Tulis 60%).
                         Kosongkan semua komponen lalu simpan untuk mematikan fitur.
                     </p>
                     <div id="komponen-list"></div>
+                    <div id="komponen-bobot-info" class="text-muted mt-1" style="font-size:12px;"></div>
                     <button type="button" class="btn btn-outline-primary btn-sm mt-1" onclick="komponenAdd()">
                         <i class="ri-add-line me-1"></i>Tambah Komponen
                     </button>
@@ -2690,7 +2692,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
 // ─── Komponen STS/SAS (Praktik/Tulis) ───────────────────────────
 const komponenUrl = "{{ route('user.schools.nilai-kelas.sts.komponen', ['userId' => $userId, 'studyGroupId' => $studyGroup->id, 'admin_book_id' => $activeBook?->id]) }}";
-const komponenPreset = [{ id: 'praktik', label: 'Praktik' }, { id: 'tulis', label: 'Tulis' }];
+const komponenPreset = [{ id: 'praktik', label: 'Praktik', bobot: null }, { id: 'tulis', label: 'Tulis', bobot: null }];
 let komponenJenis = 'sts';
 let komponenData = { sts: @json($stsColumns ?? []), sas: @json($sasColumns ?? []) };
 // Status tersimpan di server: tombol reset hanya aktif bila fitur memang sedang dipakai.
@@ -2714,14 +2716,30 @@ function komponenRender() {
     }
 
     wrap.innerHTML = rows.map(function (c, i) {
+        const bobot = (c.bobot === null || c.bobot === undefined || c.bobot === '') ? '' : c.bobot;
         return '<div class="input-group input-group-sm mb-2">' +
             '<span class="input-group-text" style="width:42px;">' + (i + 1) + '</span>' +
             '<input type="text" class="form-control" maxlength="60" value="' + komponenEscape(c.label) + '" oninput="komponenData[\'' + komponenJenis + '\'][' + i + '].label = this.value">' +
+            '<span class="input-group-text">Bobot</span>' +
+            '<input type="number" class="form-control" style="max-width:90px;" min="0" max="100" step="0.01" placeholder="—" value="' + komponenEscape(bobot) + '" oninput="komponenData[\'' + komponenJenis + '\'][' + i + '].bobot = this.value">' +
+            '<span class="input-group-text">%</span>' +
             '<button type="button" class="btn btn-outline-secondary" onclick="komponenMove(' + i + ', -1)" ' + (i === 0 ? 'disabled' : '') + '><i class="ri-arrow-up-line"></i></button>' +
             '<button type="button" class="btn btn-outline-secondary" onclick="komponenMove(' + i + ', 1)" ' + (i === rows.length - 1 ? 'disabled' : '') + '><i class="ri-arrow-down-line"></i></button>' +
             '<button type="button" class="btn btn-outline-danger" onclick="komponenRemove(' + i + ')" title="Hapus komponen"><i class="ri-delete-bin-line"></i></button>' +
             '</div>';
     }).join('');
+
+    // Ringkasan bobot: kosong = rata-rata biasa, terisi = rata-rata tertimbang.
+    const bobotTerisi = rows
+        .map(function (c) { return (c.bobot === null || c.bobot === undefined || c.bobot === '') ? null : parseFloat(c.bobot); })
+        .filter(function (b) { return b !== null && ! isNaN(b) && b > 0; });
+    const totalBobot = bobotTerisi.reduce(function (a, b) { return a + b; }, 0);
+    const info = document.getElementById('komponen-bobot-info');
+    if (info) {
+        info.textContent = bobotTerisi.length === 0
+            ? 'Bobot kosong: nilai ' + komponenJenis.toUpperCase() + ' dihitung rata-rata biasa.'
+            : 'Total bobot terisi: ' + totalBobot + '%. Nilai ' + komponenJenis.toUpperCase() + ' = jumlah (nilai × bobot) ÷ ' + totalBobot + '%.';
+    }
 }
 
 function komponenUuid() {
@@ -2738,7 +2756,7 @@ function komponenOpen(jenis) {
 
     if (!komponenData[komponenJenis] || komponenData[komponenJenis].length === 0) {
         komponenData[komponenJenis] = komponenPreset.map(function (c) {
-            return { id: c.id, label: c.label };
+            return { id: c.id, label: c.label, bobot: c.bobot };
         });
     }
 
@@ -2753,7 +2771,7 @@ function komponenOpen(jenis) {
 }
 
 function komponenAdd() {
-    komponenData[komponenJenis].push({ id: komponenUuid(), label: 'Komponen Baru' });
+    komponenData[komponenJenis].push({ id: komponenUuid(), label: 'Komponen Baru', bobot: null });
     komponenRender();
 }
 
@@ -2804,7 +2822,11 @@ function komponenSave() {
         body: JSON.stringify({
             jenis: komponenJenis,
             columns: (komponenData[komponenJenis] || []).map(function (c) {
-                return { id: c.id, label: c.label };
+                return {
+                    id: c.id,
+                    label: c.label,
+                    bobot: (c.bobot === null || c.bobot === undefined || c.bobot === '') ? null : c.bobot,
+                };
             }),
         }),
     })
