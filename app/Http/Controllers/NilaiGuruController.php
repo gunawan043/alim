@@ -2741,6 +2741,14 @@ class NilaiGuruController extends Controller
                             $input['sh'] = $flds['sh'];
                         }
 
+                        // Komponen STS/SAS (Praktik, Tulis, …) menentukan nilai
+                        // akhir STS/SAS lewat bobotnya — wajib ikut tersimpan.
+                        foreach (['sts_components', 'sas_components'] as $key) {
+                            if (array_key_exists($key, $flds) && is_array($flds[$key])) {
+                                $input[$key] = $flds[$key];
+                            }
+                        }
+
                         // RSA manual (boleh dikosongkan → kembali otomatis).
                         if (! $turunanLocked && array_key_exists('rsa', $flds)) {
                             $input['rsa'] = $flds['rsa'];

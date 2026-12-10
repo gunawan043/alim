@@ -1057,6 +1057,45 @@ class SumatifHarianDinamisTest extends TestCase
         $this->assertNull($row->nr_final);
     }
 
+    public function test_autosave_buku_nilai_menyimpan_komponen_sts_berbobot(): void
+    {
+        // Autosave adalah jalur tulis utama wizard3. Komponen praktik/tulis
+        // yang diketik guru harus tersimpan dan dinilai memakai bobotnya.
+        $this->actingAs($this->teacher);
+
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3/komponen", [
+            'jenis' => 'sts',
+            'columns' => [
+                ['id' => 'praktik', 'label' => 'Praktik', 'bobot' => 30],
+                ['id' => 'tulis', 'label' => 'Tulis', 'bobot' => 70],
+            ],
+        ])->assertOk();
+        $this->book->refresh();
+
+        $sid = $this->students[0]->id;
+
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
+            'type' => 'sumatif',
+            'sumatif' => [
+                $sid => [
+                    'sh' => ['s1' => '87', 's2' => '89'],
+                    'sts_murni' => '90',
+                    'sts_components' => ['praktik' => '100', 'tulis' => '80'],
+                    'sas_murni' => '90',
+                    'sas' => '90',
+                ],
+            ],
+        ])->assertOk()->assertJson(['saved' => true]);
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+
+        $this->assertSame(100.0, (float) $row->sts_components['praktik']);
+        $this->assertSame(80.0, (float) $row->sts_components['tulis']);
+        $this->assertSame('86.00', $row->sts);
+    }
+
     public function test_mengosongkan_sts_sas_tidak_diisi_ulang_dari_nilai_murni(): void
     {
         $this->actingAs($this->teacher);
