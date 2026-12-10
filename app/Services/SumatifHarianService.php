@@ -340,16 +340,12 @@ class SumatifHarianService
             $row->sas = $row->sas_murni;
         }
 
-        // RSA manual: nilai yang diketik guru dipakai apa adanya dan tidak
-        // ditimpa rumus. Isian kosong = kembali ke perhitungan otomatis.
+        // RSA selalu otomatis: (STS + SAS) / 2. Isian manual diabaikan dan
+        // penanda lama (rsa_manual) dilepas supaya baris ikut rumus baru.
         if (array_key_exists('rsa', $input)) {
-            $rsaManual = $this->numericOrNull($input['rsa']);
-            $row->rsa_manual = $rsaManual !== null;
-
-            if ($rsaManual !== null) {
-                $row->rsa = $rsaManual;
-            }
+            unset($input['rsa']);
         }
+        $row->rsa_manual = false;
 
         // NR Murni selalu otomatis (rata-rata RS & RSA); isian manual diabaikan.
         if (array_key_exists('nr_murni', $input)) {
@@ -511,11 +507,9 @@ class SumatifHarianService
 
         $row->rs = $rs;
 
-        // RSA manual tidak boleh ditimpa rumus; kosongkan isian untuk
-        // mengembalikannya ke perhitungan otomatis.
-        if (! $row->rsa_manual) {
-            $row->rsa = NilaiSumatif::calcRsa($sts, $sas);
-        }
+        // RSA selalu otomatis (rata-rata STS & SAS).
+        $row->rsa_manual = false;
+        $row->rsa = NilaiSumatif::calcRsa($sts, $sas);
 
         // NR Murni selalu otomatis (rata-rata RS & RSA) — tidak bisa dikoreksi.
         $row->nr_murni_manual = false;

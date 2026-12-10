@@ -185,7 +185,7 @@ class NilaiTurunanTerkunciTest extends TestCase
         $this->assertSame($rsaOtomatis, (float) $row->rsa);
     }
 
-    public function test_saat_terbuka_rsa_dan_nr_murni_tetap_bisa_dikoreksi_manual(): void
+    public function test_saat_terbuka_rsa_tetap_otomatis_dan_nr_murni_tetap_otomatis(): void
     {
         NilaiTurunanLock::setForSchool($this->school->id, false);
         $this->actingAs($this->wali);
@@ -194,15 +194,22 @@ class NilaiTurunanTerkunciTest extends TestCase
             'tab' => 'mapel',
             'admin_book_id' => $this->book->id,
             'nilai' => [
-                $this->student->id => ['rsa' => 70, 'nr_murni' => 72],
+                $this->student->id => [
+                    'sh' => ['s1' => 80],
+                    'sts_murni' => 80,
+                    'sts' => 80,
+                    'sas_murni' => 90,
+                    'sas' => 90,
+                    'rsa' => 70,
+                    'nr_murni' => 72,
+                ],
             ],
         ])->assertRedirect();
 
         $row = $this->row();
-        $this->assertTrue((bool) $row->rsa_manual);
-        $this->assertTrue((bool) $row->nr_murni_manual);
-        $this->assertSame(70.0, (float) $row->rsa);
-        $this->assertSame(72.0, (float) $row->nr_murni);
+        $this->assertFalse((bool) $row->rsa_manual, 'RSA selalu otomatis.');
+        $this->assertFalse((bool) $row->nr_murni_manual, 'NR Murni selalu otomatis.');
+        $this->assertSame(85.0, (float) $row->rsa, 'RSA = (STS + SAS) / 2, isian manual diabaikan.');
     }
 
     public function test_guru_biasa_tidak_boleh_mengubah_setelan_kunci(): void

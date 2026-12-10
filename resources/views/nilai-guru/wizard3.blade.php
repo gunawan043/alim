@@ -426,21 +426,16 @@
                                     @endif
                                     @php $turunanLocked = $nilaiTurunanLocked ?? false; @endphp
                                     <td class="bg-light text-center" style="font-style:italic;color:#6c757d;">
-                                        {{-- RSA bisa diisi manual; kosong = otomatis (rata-rata STS & SAS).
-                                             Saat terkunci, sel hanya menampilkan angka otomatis. --}}
-                                        @if($turunanLocked)
-                                            <span id="rsa-{{ $s->student_id }}" data-student="{{ $s->student_id }}" class="rsa-terkunci"
-                                                  title="Dikunci: RSA dihitung otomatis (rata-rata STS &amp; SAS)">{{ $fmtBuku($n?->rsa, '---') }}</span>
-                                        @else
-                                            <input type="number" id="rsa-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
-                                                   name="sumatif[{{ $s->student_id }}][rsa]"
-                                                   value="{{ $n?->rsa_manual ? $fmtBukuInput($n->rsa) : '' }}"
-                                                   placeholder="{{ $fmtBuku($n?->rsa, '---') }}"
-                                                   min="0" max="100" step="0.01"
-                                                   class="rsa-input"
-                                                   title="RSA manual — kosongkan untuk kembali otomatis (rata-rata STS &amp; SAS)"
-                                                   style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:600;">
-                                        @endif
+                                        {{-- RSA selalu otomatis: rata-rata STS & SAS, tidak bisa dikoreksi. --}}
+                                        <input type="number" id="rsa-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
+                                               name="sumatif[{{ $s->student_id }}][rsa]"
+                                               value="{{ $fmtBukuInput($n?->rsa) }}"
+                                               placeholder="{{ $fmtBuku($n?->rsa, '---') }}"
+                                               min="0" max="100" step="0.01"
+                                               class="rsa-input"
+                                               readonly tabindex="-1"
+                                               title="RSA dihitung otomatis (rata-rata STS &amp; SAS) dan tidak bisa diubah."
+                                               style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:600;">
                                     </td>
                                     <td class="bg-light text-center" style="font-style:italic;color:#6c757d;">
                                         {{-- NR Murni selalu otomatis: rata-rata RS & RSA, tidak bisa dikoreksi. --}}
@@ -907,6 +902,11 @@
             if (!el) return;
             const text = fmtBuku(val, '---');
             if (el.tagName === 'INPUT') {
+                // RSA selalu otomatis: angka dari server langsung dipakai.
+                if (el.classList.contains('rsa-input') && !el.classList.contains('nr-final-input')) {
+                    el.value = (val === null || val === undefined || val === '') ? '' : text;
+                    return;
+                }
                 // NR Final & NR Murni otomatis disimpan sebagai value; angka
                 // lama yang masih utuh diganti hasil hitung terbaru, tetapi
                 // koreksi manual guru tidak pernah ditimpa.
@@ -1718,10 +1718,13 @@ applyMurniGate(false);
             return teks === '' ? null : Number(teks);
         }
 
-        // RSA = rata-rata STS & SAS (Nilai Murni STS/SAS dipakai bila ada).
+        // RSA = rata-rata STS & SAS (selalu otomatis).
         const rsaEl = row.querySelector('input[id^="rsa-"]');
         const rsaOtomatis = (sts !== null && sas !== null) ? (sts + sas) / 2 : null;
-        const rsa = tulis(rsaEl, rsaOtomatis) ?? (rsaOtomatis !== null ? Number(teksAngka(rsaOtomatis)) : null);
+        if (rsaEl) {
+            rsaEl.value = teksAngka(rsaOtomatis);
+        }
+        const rsa = rsaOtomatis !== null ? Number(teksAngka(rsaOtomatis)) : null;
 
         // NR Murni = rata-rata RS & RSA — selalu otomatis, tidak bisa dikoreksi.
         const nrmEl = row.querySelector('input.nr-murni-input');

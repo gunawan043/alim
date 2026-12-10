@@ -1856,10 +1856,7 @@ class NilaiGuruController extends Controller
                 $input['sas_components'] = $data['sas_components'];
             }
 
-            // RSA manual (boleh dikosongkan → kembali otomatis).
-            if (! $turunanLocked && array_key_exists('rsa', $data)) {
-                $input['rsa'] = $data['rsa'];
-            }
+            // RSA selalu otomatis — isian dari halaman tidak diteruskan.
 
             // NR Murni manual (boleh dikosongkan → kembali otomatis).
             if (! $turunanLocked && array_key_exists('nr_murni', $data)) {

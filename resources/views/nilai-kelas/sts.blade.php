@@ -1328,20 +1328,14 @@
                                             </td>
                                         @endif
                                         @php $turunanLocked = $nilaiTurunanLocked ?? false; @endphp
-                                        {{-- RSA bisa diisi manual; kosong = otomatis (rata-rata STS & SAS).
-                                             Saat terkunci, sel hanya menampilkan angka otomatis. --}}
+                                        {{-- RSA selalu otomatis: rata-rata STS & SAS, tidak bisa dikoreksi. --}}
                                         <td class="p-0 text-center" data-col="rsa">
-                                            @if($turunanLocked)
-                                                <span id="rsa-{{ $student->id }}" class="rsa-terkunci"
-                                                      title="Dikunci: RSA dihitung otomatis (rata-rata STS & SAS)">{{ $fmtNilai($existing?->rsa, '---') }}</span>
-                                            @else
-                                                <input type="number" class="rsa-input" id="rsa-{{ $student->id }}" data-student="{{ $student->id }}"
-                                                       name="nilai[{{ $student->id }}][rsa]"
-                                                       value="{{ $existing?->rsa_manual ? $fmtInput($existing->rsa) : '' }}"
-                                                       placeholder="{{ $fmtNilai($existing?->rsa, '---') }}"
-                                                       min="0" max="100" step="0.01"
-                                                       title="RSA manual — kosongkan untuk kembali otomatis (rata-rata STS & SAS)">
-                                            @endif
+                                            <input type="number" class="rsa-input" id="rsa-{{ $student->id }}" data-student="{{ $student->id }}"
+                                                   name="nilai[{{ $student->id }}][rsa]"
+                                                   value="{{ $fmtNilai($existing?->rsa, '') }}"
+                                                   placeholder="---"
+                                                   min="0" max="100" step="0.01" readonly tabindex="-1"
+                                                   title="RSA dihitung otomatis (rata-rata STS & SAS) dan tidak bisa diubah.">
                                         </td>
                                         {{-- NR Murni selalu otomatis: rata-rata RS & RSA, tidak bisa dikoreksi. --}}
                                         <td class="p-0 text-center" data-col="nr_murni">
@@ -2001,13 +1995,18 @@ function updateRowCells(studentId, data) {
         if (!el) return;
         el.textContent = (val === null || val === undefined || val === '') ? '-' : formatNilai(val, '-');
     };
-    // Sel yang kini berupa input manual (RSA, NR Murni): jangan timpa isian
+    // Sel yang kini berupa input manual (NR Murni): jangan timpa isian
     // guru, cukup perbarui angka otomatis pada placeholder.
     var setPlaceholder = function (prefix, val) {
         var el = document.getElementById(prefix + studentId);
         if (!el) return;
         var text = (val === null || val === undefined || val === '') ? '---' : formatNilai(val);
         if (el.tagName === 'INPUT') {
+            // RSA selalu otomatis: angka dari server langsung dipakai.
+            if (el.classList.contains('rsa-input') && !el.classList.contains('nr-final-input')) {
+                el.value = text === '---' ? '' : text;
+                return;
+            }
             // NR Final & NR Murni otomatis tampil sebagai value; koreksi
             // manual guru tidak pernah ditimpa, angka otomatis lama diganti.
             if (el.classList.contains('nr-final-input') || el.classList.contains('nr-murni-input')) {
