@@ -1085,7 +1085,12 @@ class SumatifHarianDinamisTest extends TestCase
                     'sas' => '90',
                 ],
             ],
-        ])->assertOk()->assertJson(['saved' => true]);
+        ])->assertOk()
+            ->assertJson(['saved' => true])
+            // Nilai akhir STS/SAS dikirim balik agar sel di halaman ikut
+            // berubah tanpa guru perlu memuat ulang.
+            ->assertJsonPath('saved_rows.0.sts', 86)
+            ->assertJsonPath('saved_rows.0.sas', 90);
 
         $row = NilaiSumatif::where('admin_book_id', $this->book->id)
             ->where('student_id', $sid)

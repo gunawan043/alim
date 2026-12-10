@@ -2790,6 +2790,8 @@ class NilaiGuruController extends Controller
                         $savedRows[] = [
                             'student_id' => (string) $sid,
                             'rs' => $row->rs !== null ? (float) $row->rs : null,
+                            'sts' => $row->sts !== null ? (float) $row->sts : null,
+                            'sas' => $row->sas !== null ? (float) $row->sas : null,
                             'rsa' => $row->rsa !== null ? (float) $row->rsa : null,
                             'nr_murni' => $row->nr_murni !== null ? (float) $row->nr_murni : null,
                             'nr_final' => $row->nr_final !== null ? (float) $row->nr_final : null,

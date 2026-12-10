@@ -937,6 +937,10 @@
             }
         };
         if (data.rs !== undefined)        set('rs-', data.rs);
+        // Nilai akhir STS/SAS (kolom tunggal maupun hasil komponen berbobot)
+        // diperbarui langsung dari hasil simpan, tanpa perlu muat ulang halaman.
+        if (data.sts !== undefined)       set('sts-final-', data.sts);
+        if (data.sas !== undefined)       set('sas-final-', data.sas);
         if (data.rsa !== undefined)       setPlaceholder('rsa-', data.rsa);
         if (data.nr_murni !== undefined)  setPlaceholder('nrm-', data.nr_murni);
         if (data.nr_final !== undefined)  setPlaceholder('nrf-', data.nr_final);
