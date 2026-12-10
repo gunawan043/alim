@@ -1209,7 +1209,19 @@
         }
 
         [wRsEl, wStsEl, wSasEl].forEach(el => {
-            el.addEventListener('input', () => { renderTotal(); triggerBobotSave(); });
+            el.addEventListener('input', () => {
+                renderTotal();
+                triggerBobotSave();
+                // NR Final otomatis langsung memakai bobot baru di layar.
+                window.NRF_BOBOT = {
+                    rs: parseFloat(wRsEl.value) || 0,
+                    sts: parseFloat(wStsEl.value) || 0,
+                    sas: parseFloat(wSasEl.value) || 0,
+                };
+                document.querySelectorAll('#form-nilai tbody tr').forEach(function (row) {
+                    if (window.nrfPratinjauOtomatis) window.nrfPratinjauOtomatis(row);
+                });
+            });
         });
 
         renderTotal();
@@ -1575,7 +1587,10 @@ document.addEventListener('input', function (e) {
     // peringatan Nilai Murni di baris yang sama.
     if (e.target.closest) {
         const row = e.target.closest('#form-nilai tbody tr');
-        if (row) updateMurniWarning(row);
+        if (row) {
+            updateMurniWarning(row);
+            nrfPratinjauOtomatis(row);
+        }
     }
 });
 
@@ -1590,6 +1605,62 @@ applyMurniGate(false);
 (function () {
     const form = document.getElementById('form-nilai');
     if (!form) return;
+
+    // Bobot NR Final aktif (diubah lewat panel Bobot NR Final).
+    window.NRF_BOBOT = {
+        rs: parseFloat(@json((float) ($book['adminBook']->nr_final_weight_rs ?? 50.0))),
+        sts: parseFloat(@json((float) ($book['adminBook']->nr_final_weight_sts ?? 25.0))),
+        sas: parseFloat(@json((float) ($book['adminBook']->nr_final_weight_sas ?? 25.0))),
+    };
+
+    function angkaDari(input) {
+        if (!input) return null;
+        const v = String(input.value).trim();
+        return v === '' || isNaN(Number(v)) ? null : Number(v);
+    }
+
+    // Hitung ulang angka otomatis satu baris dari isian di layar, memakai
+    // aturan yang sama dengan server: RS = rata-rata kolom SH terisi,
+    // SAS memakai Nilai Murni SAS bila ada, NR Final berbobot (bila semua
+    // bobot 0 → rata-rata biasa RS, STS, SAS).
+    window.nrfPratinjauOtomatis = function (row) {
+        if (!row) return;
+        const el = row.querySelector('input.nr-final-input');
+        if (!el) return;
+
+        const lama = el.dataset.otomatis || '';
+        const sekarang = String(el.value).trim();
+        if (sekarang !== '' && sekarang !== lama) return; // koreksi manual
+
+        const isian = row.querySelectorAll('input[name$="[sh][s1]"], input[name$="[sh][s2]"], input[name$="[sh][s3]"], input[name$="[sh][s4]"], input[name$="[sh][s5]"], input[name$="[sh][s6]"]');
+        let jumlah = 0, n = 0;
+        isian.forEach(function (i) {
+            const v = angkaDari(i);
+            if (v !== null) { jumlah += v; n++; }
+        });
+        const rs = n > 0 ? jumlah / n : null;
+
+        const murniSts = angkaDari(row.querySelector('.murni-sts'));
+        const sts = angkaDari(row.querySelector('.input-sts')) ?? murniSts;
+        const murniSas = angkaDari(row.querySelector('.murni-sas'));
+        const sas = angkaDari(row.querySelector('.input-sas')) ?? murniSas;
+
+        let hasil = null;
+        if (rs !== null && sts !== null && sas !== null) {
+            const w = window.NRF_BOBOT || { rs: 50, sts: 25, sas: 25 };
+            const total = (Number(w.rs) || 0) + (Number(w.sts) || 0) + (Number(w.sas) || 0);
+            hasil = total > 0
+                ? (rs * (Number(w.rs) || 0) + sts * (Number(w.sts) || 0) + sas * (Number(w.sas) || 0)) / total
+                : (rs + sts + sas) / 3;
+        }
+
+        const teks = hasil === null ? '' : Math.round(hasil) === Number(hasil)
+            ? String(Math.round(hasil))
+            : String(Math.round(hasil * 100) / 100);
+        el.value = teks;
+        el.dataset.otomatis = teks;
+        el.classList.toggle('nrf-otomatis', teks !== '');
+    };
 
     function lepasOtomatis(el) {
         const lama = el.dataset.otomatis || '';
