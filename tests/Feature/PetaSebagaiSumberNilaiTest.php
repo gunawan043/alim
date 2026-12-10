@@ -753,17 +753,17 @@ class PetaSebagaiSumberNilaiTest extends TestCase
             .'/sts?tab=mapel&leger=sas&admin_book_id='.$this->booksA['MTK']->id
             .'&academic_year_id='.$this->ay->id.'&semester=ganjil';
 
-        // Terdekat: NR Final tampil 98, Jumlah memakai 98 (bukan 98,3).
+        // Terdekat: NR Final 98,3 tampil 98, Jumlah memakai 98 (bukan 98,3).
         $setMode('nearest');
         $nearest = $this->actingAs($this->user)->get($mapelUrl)->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/id="nrf-'.$student->id.'"[^>]*placeholder="98"/s', $nearest);
+        $this->assertMatchesRegularExpression('/id="nrf-'.$student->id.'"[^>]*value="98"/s', $nearest);
         $this->assertMatchesRegularExpression('/id="jml-'.$student->id.'"[^>]*>\s*98\s*</s', $nearest);
-
-        // Nilai koma: NR Final 98,3 dan Jumlah 98,3.
+        // Mode koma: NR Final 92 dan Jumlah 92 (baris terselaraskan saat
+        // halaman dibuka: RS 82,5→83, NR Murni 89, NR Final 92).
         $setMode('decimal');
         $decimal = $this->actingAs($this->user)->get($mapelUrl)->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/id="nrf-'.$student->id.'"[^>]*placeholder="98\.3"/s', $decimal);
-        $this->assertMatchesRegularExpression('/id="jml-'.$student->id.'"[^>]*>\s*98\.3\s*</s', $decimal);
+        $this->assertMatchesRegularExpression('/id="nrf-'.$student->id.'"[^>]*value="92"/s', $decimal);
+        $this->assertMatchesRegularExpression('/id="jml-'.$student->id.'"[^>]*>\s*92\s*</s', $decimal);
 
         // Kolom lain juga tanpa akhiran nol: RS 82,50 → 82,5; STS 90,00 → 90.
         $this->assertMatchesRegularExpression('/id="rs-'.$student->id.'"[^>]*>\s*82\.5\s*</s', $decimal);

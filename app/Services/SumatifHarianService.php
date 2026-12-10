@@ -512,8 +512,13 @@ class SumatifHarianService
         $row->rsa = NilaiSumatif::calcRsa($sts, $sas);
 
         // NR Murni selalu otomatis (rata-rata RS & RSA) — tidak bisa dikoreksi.
+        // RS yang dipakai adalah RS yang sudah dibulatkan sesuai aturan sekolah.
         $row->nr_murni_manual = false;
-        $row->nr_murni = NilaiSumatif::calcNrMurni($rs, $row->rsa !== null ? (float) $row->rsa : null);
+        $row->nr_murni = NilaiSumatif::calcNrMurni(
+            $rs,
+            $row->rsa !== null ? (float) $row->rsa : null,
+            \App\Support\NilaiRounding::forSchool($book->school_id),
+        );
 
         // Raport STS selalu otomatis dari NR Murni & STS.
         $row->raport_sts = NilaiSumatif::calcRaportSts(

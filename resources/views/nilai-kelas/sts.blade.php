@@ -1205,10 +1205,12 @@
                                     @php $existing = $nilaiMap[$student->id][$activeBook->id] ?? null; @endphp
                                     @php
                                         $bobotAktif = (float) ($bobotMap[$activeBook->subject_id] ?? 0);
+                                        // Jumlah memakai angka NR Final yang sama dengan
+                                        // yang tampil di kolomnya (mode terdekat: 92).
                                         $nrFinalTampil = $existing?->nr_final !== null
-                                            ? \App\Support\NilaiRounding::round((float) $existing->nr_final, $nilaiRounding, $nilaiDecimals)
+                                            ? $fmtNilai($existing->nr_final)
                                             : null;
-                                        $jumlahNilai = $nrFinalTampil !== null ? $bobotAktif * $nrFinalTampil : null;
+                                        $jumlahNilai = $nrFinalTampil !== null ? $bobotAktif * (float) $nrFinalTampil : null;
                                     @endphp
                                     <tr data-name="{{ strtolower($student->name) }}" data-inactive="{{ (($isArchiveAy ?? false) || (! $history->is_active && ! $fallbackRoster)) ? '1' : '0' }}">
                                         <td class="text-center text-muted fw-semibold" data-col="no">{{ $i + 1 }}</td>

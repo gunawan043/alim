@@ -129,6 +129,8 @@ class PulihkanNilaiManual extends Command
         $wSts = (float) ($book->nr_final_weight_sts ?? 25.0);
         $wSas = (float) ($book->nr_final_weight_sas ?? 25.0);
 
+        $modeBulat = \App\Support\NilaiRounding::forSchool($book->school_id);
+
         $nrf = 0;
         $nrm = 0;
         $rsaUbah = 0;
@@ -137,7 +139,7 @@ class PulihkanNilaiManual extends Command
         $rows = [];
 
         NilaiSumatif::where('admin_book_id', $book->id)->chunkById(200, function ($chunk) use (
-            $tol, $wRs, $wSts, $wSas, $apply, $paksa, &$nrf, &$nrm, &$rsaUbah, &$contoh, &$rincian, &$rows
+            $tol, $wRs, $wSts, $wSas, $apply, $paksa, $modeBulat, &$nrf, &$nrm, &$rsaUbah, &$contoh, &$rincian, &$rows
         ) {
             foreach ($chunk as $row) {
             $rs = $row->rs !== null ? (float) $row->rs : null;
@@ -147,7 +149,9 @@ class PulihkanNilaiManual extends Command
             $lepas = false;
 
             if ($row->nr_final_manual && $row->nr_final !== null && $rs !== null && $sts !== null && $sas !== null) {
-                $nrMurni = ($rs !== null && $rsa !== null) ? round(($rs + $rsa) / 2, 2) : null;
+                $nrMurni = ($rs !== null && $rsa !== null)
+                    ? NilaiSumatif::calcNrMurni($rs, $rsa, $modeBulat)
+                    : null;
                 $berbobot = $nrMurni !== null
                     ? round(($nrMurni * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2)
                     : null;
@@ -176,7 +180,11 @@ class PulihkanNilaiManual extends Command
             }
 
             if ($rs !== null && $rsa !== null && $row->nr_murni !== null) {
-                $hitung = round(($rs + $rsa) / 2, 2);
+                $hitung = NilaiSumatif::calcNrMurni(
+                    $rs,
+                    $rsa,
+                    $modeBulat,
+                );
 
                 if (abs((float) $row->nr_murni - $hitung) > $tol) {
                     $nrm++;
@@ -188,7 +196,12 @@ class PulihkanNilaiManual extends Command
             }
 
             if ($row->nr_murni_manual && $row->nr_murni !== null && $rs !== null && $rsa !== null) {
-                $hitung = round(($rs + $rsa) / 2, 2);
+                // Pakai RS yang sudah dibulatkan, sama dengan hitungan tampilan.
+                $hitung = NilaiSumatif::calcNrMurni(
+                    $rs,
+                    $rsa,
+                    $modeBulat,
+                );
 
                 if ($paksa || abs((float) $row->nr_murni - $hitung) < $tol) {
                     $rincian[] = [$this->namaSantri($row), 'NR Murni', (string) $row->nr_murni, (string) $hitung];

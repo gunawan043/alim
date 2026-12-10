@@ -119,10 +119,16 @@ class NilaiSumatif extends Model
     }
 
     // Auto-calculate: NR Murni = (RS + RSA) / 2
-    public static function calcNrMurni(?float $rs, ?float $rsa): ?float
+    public static function calcNrMurni(?float $rs, ?float $rsa, ?string $rounding = null): ?float
     {
         if ($rs === null || $rsa === null) {
             return null;
+        }
+
+        // RS yang dipakai adalah RS yang sudah dibulatkan sesuai aturan
+        // sekolah (mis. 90,75 → 91), bukan angka desimal mentahnya.
+        if ($rounding !== null) {
+            $rs = \App\Support\NilaiRounding::round($rs, $rounding);
         }
 
         return round(($rs + $rsa) / 2, 2);
@@ -150,23 +156,13 @@ class NilaiSumatif extends Model
      * NR Murni. Bila STS/SAS belum lengkap, dipakai rumus RS seperti biasa
      * supaya nilai tidak mendadak kosong.
      *
-     * Hasil tidak boleh lebih kecil dari NR Murni: bobot STS+SAS hanya
-     * menggeser nilai bila keduanya di bawah RS. Bila perhitungan berbobot
-     * jatuh di bawah NR Murni, dipakai NR Murni apa adanya.
+     * Hasil rumus dipakai apa adanya — tidak ada aturan lantai terhadap
+     * NR Murni. Rumus berbobot adalah ketetapan pemilik sistem.
      */
     public static function calcNrFinalDariMurni(?float $nrMurni, ?float $rs, ?float $sts, ?float $sas, float $wRs, float $wSts, float $wSas): ?float
     {
         if ($nrMurni !== null && $sts !== null && $sas !== null) {
-            $hasil = round(($nrMurni * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2);
-
-            // NR Murni = rata-rata RS & RSA, sehingga NR Final berbobot tidak
-            // mungkin lebih kecil dari NR Murni. Angka di bawahnya berarti
-            // rumus lama (RS × wRS) — pakai nilai dari NR Murni apa adanya.
-            if ($hasil < $nrMurni - 0.005) {
-                return round($nrMurni, 2);
-            }
-
-            return $hasil;
+            return round(($nrMurni * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2);
         }
 
         return self::calcNrFinal($rs, $sts, $sas, $wRs, $wSts, $wSas);

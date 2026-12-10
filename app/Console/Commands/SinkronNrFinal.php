@@ -20,7 +20,7 @@ class SinkronNrFinal extends Command
                             {--tahun= : Batasi ke satu academic_year_id (bawaan: TA aktif)}
                             {--semester= : Batasi ke ganjil|genap (bawaan: semester TA aktif)}';
 
-    protected $description = 'Hitung ulang NR Final yang tidak mengikuti rumus, termasuk yang terkunci manual tetapi di bawah NR Murni.';
+    protected $description = 'Hitung ulang NR Murni/RSA/NR Final otomatis yang tidak mengikuti rumus. NR Final manual guru tidak disentuh.';
 
     public function handle(): int
     {
@@ -45,7 +45,6 @@ class SinkronNrFinal extends Command
             [
                 ['Buku tersentuh', $hasil['buku']],
                 ['Baris dihitung ulang', $hasil['baris']],
-                ['NR Final di bawah NR Murni', $hasil['nrf_bawah_murni']],
                 ['NR Murni diselaraskan', $hasil['nrm']],
                 ['RSA diselaraskan', $hasil['rsa']],
             ],

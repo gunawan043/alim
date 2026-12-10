@@ -2039,8 +2039,7 @@ class SumatifHarianDinamisTest extends TestCase
 
         $row->refresh();
         $this->assertFalse((bool) $row->nr_final_manual);
-        // Rumus berbobot 84,5 jatuh di bawah NR Murni 85, jadi NR Final = 85.
-        $this->assertSame(85.0, (float) $row->nr_final);
+        $this->assertSame(84.5, (float) $row->nr_final, 'RS 85×30% + STS 80×40% + SAS 90×30% = 84,5.');
     }
 
     public function test_nr_final_manual_dari_buku_nilai_dan_formatif_penghargaan(): void
@@ -2134,10 +2133,10 @@ class SumatifHarianDinamisTest extends TestCase
         $row = NilaiSumatif::where('admin_book_id', $this->book->id)
             ->where('student_id', $sid)
             ->firstOrFail();
-        // NR Murni = (RS 92 + RSA 85) / 2 = 88,5;
-        // rumus berbobot 86,75 < NR Murni → NR Final = NR Murni 88,5.
+        // RS 92 (sudah bulat) + RSA 85 → NR Murni 88,5;
+        // NR Final = (88,5×50 + 88×25 + 82×25) / 100 = 86,75.
         $this->assertSame(88.5, (float) $row->nr_murni, 'Nilai tersimpan tetap desimal.');
-        $this->assertSame(88.5, (float) $row->nr_final);
+        $this->assertSame(86.75, (float) $row->nr_final);
         $this->assertFalse((bool) $row->nr_final_manual);
 
         $this->get("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3")
@@ -2224,10 +2223,10 @@ class SumatifHarianDinamisTest extends TestCase
 
         $row->refresh();
         // RS 100 → NR Murni = (100 + 77,5) / 2 = 88,75;
-        // rumus berbobot 83,13 < NR Murni → NR Final = NR Murni 88,75.
+        // NR Final = (88,75×50 + 75×25 + 80×25) / 100 = 83,13.
         $this->assertSame('100.00', $row->rs);
         $this->assertSame(88.75, (float) $row->nr_murni);
-        $this->assertSame(88.75, (float) $row->nr_final);
+        $this->assertSame(83.13, (float) $row->nr_final);
         $this->assertFalse((bool) $row->nr_final_manual);
     }
 

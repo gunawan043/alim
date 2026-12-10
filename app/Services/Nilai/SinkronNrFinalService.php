@@ -32,11 +32,11 @@ class SinkronNrFinalService
 
     /**
      * @param  array{sekolah?:?string, rombel?:?string, tahun?:?string, semester?:?string}  $filter
-     * @return array{buku:int, baris:int, nrf_bawah_murni:int, nrm:int, rsa:int}
+     * @return array{buku:int, baris:int, nrm:int, rsa:int}
      */
     public function periksa(array $filter = []): array
     {
-        $total = ['buku' => 0, 'baris' => 0, 'nrf_bawah_murni' => 0, 'nrm' => 0, 'rsa' => 0];
+        $total = ['buku' => 0, 'baris' => 0, 'nrm' => 0, 'rsa' => 0];
 
         foreach ($this->bukuTertulis($filter) as $book) {
             $hasil = $this->periksaBuku($book);
@@ -56,11 +56,11 @@ class SinkronNrFinalService
      * menulis, supaya nilai lama tetap bisa dikembalikan.
      *
      * @param  array{sekolah?:?string, rombel?:?string, tahun?:?string, semester?:?string}  $filter
-     * @return array{buku:int, baris:int, nrf_bawah_murni:int, nrm:int, rsa:int}
+     * @return array{buku:int, baris:int, nrm:int, rsa:int}
      */
     public function terapkan(array $filter = []): array
     {
-        $total = ['buku' => 0, 'baris' => 0, 'nrf_bawah_murni' => 0, 'nrm' => 0, 'rsa' => 0];
+        $total = ['buku' => 0, 'baris' => 0, 'nrm' => 0, 'rsa' => 0];
         $backup = app(NilaiBookBackupService::class);
 
         foreach ($this->bukuTertulis($filter) as $book) {
@@ -84,15 +84,14 @@ class SinkronNrFinalService
     }
 
     /**
-     * @param  array{buku:int, baris:int, nrf_bawah_murni:int, nrm:int, rsa:int}  $total
-     * @param  array{baris:int, nrf_bawah_murni:int, nrm:int, rsa:int}  $hasil
-     * @return array{buku:int, baris:int, nrf_bawah_murni:int, nrm:int, rsa:int}
+     * @param  array{buku:int, baris:int, nrm:int, rsa:int}  $total
+     * @param  array{baris:int, nrm:int, rsa:int}  $hasil
+     * @return array{buku:int, baris:int, nrm:int, rsa:int}
      */
     private function tambah(array $total, array $hasil): array
     {
         $total['buku']++;
         $total['baris'] += $hasil['baris'];
-        $total['nrf_bawah_murni'] += $hasil['nrf_bawah_murni'];
         $total['nrm'] += $hasil['nrm'];
         $total['rsa'] += $hasil['rsa'];
 
@@ -130,11 +129,11 @@ class SinkronNrFinalService
     }
 
     /**
-     * @return array{baris:int, nrf_bawah_murni:int, nrm:int, rsa:int}
+     * @return array{baris:int, nrm:int, rsa:int}
      */
     private function periksaBuku(TeacherAdminBook $book): array
     {
-        $hasil = ['baris' => 0, 'nrf_bawah_murni' => 0, 'nrm' => 0, 'rsa' => 0];
+        $hasil = ['baris' => 0, 'nrm' => 0, 'rsa' => 0];
 
         foreach ($this->barisBuku($book) as $row) {
             $hitung = $this->hitungBaris($book, $row);
@@ -147,7 +146,6 @@ class SinkronNrFinalService
             }
 
             $hasil['baris']++;
-            $hasil['nrf_bawah_murni'] += $hitung['nrf_bawah_murni'] ? 1 : 0;
             $hasil['nrm'] += $hitung['nrm_berubah'] ? 1 : 0;
             $hasil['rsa'] += $hitung['rsa_berubah'] ? 1 : 0;
         }
@@ -156,11 +154,11 @@ class SinkronNrFinalService
     }
 
     /**
-     * @return array{baris:int, nrf_bawah_murni:int, nrm:int, rsa:int}
+     * @return array{baris:int, nrm:int, rsa:int}
      */
     private function terapkanBuku(TeacherAdminBook $book): array
     {
-        $hasil = ['baris' => 0, 'nrf_bawah_murni' => 0, 'nrm' => 0, 'rsa' => 0];
+        $hasil = ['baris' => 0, 'nrm' => 0, 'rsa' => 0];
 
         foreach ($this->barisBuku($book) as $row) {
             $hitung = $this->hitungBaris($book, $row);
@@ -168,20 +166,19 @@ class SinkronNrFinalService
                 continue;
             }
 
-            // Dihitung ulang langsung, bukan lewat recalcByBook: aturan NR
-            // Final di sana tidak melepas penanda manual, sehingga nilai yang
-            // sudah dihitung ulang bisa tertahan pada pemindaian berikutnya.
-            $row->nr_final_manual = false;
+            // NR Final manual adalah keputusan guru — penandanya tidak
+            // dilepas di sini. Hanya baris otomatis yang mengikuti rumus.
             $row->nr_final = $hitung['nr_final'];
             $row->saveQuietly();
 
             $hasil['baris']++;
-            $hasil['nrf_bawah_murni'] += $hitung['nrf_bawah_murni'] ? 1 : 0;
             $hasil['nrm'] += $hitung['nrm_berubah'] ? 1 : 0;
             $hasil['rsa'] += $hitung['rsa_berubah'] ? 1 : 0;
         }
 
         if ($hasil['baris'] > 0) {
+            // Pakai RS tersimpan agar tidak ada komponen yang terhitung ulang
+            // di luar aturan; NR Final manual tidak tersentuh.
             app(SumatifHarianService::class)->recalcByBook($book, true);
         }
 
@@ -199,7 +196,7 @@ class SinkronNrFinalService
      * Hitung keadaan seharusnya satu baris. Null bila datanya belum lengkap
      * sehingga turunan tidak bisa dihitung.
      *
-     * @return array{berubah:bool, nr_final:?float, nrf_bawah_murni:bool, nrm_berubah:bool, rsa_berubah:bool}|null
+     * @return array{berubah:bool, nr_final:?float, nrm_berubah:bool, rsa_berubah:bool}|null
      */
     private function hitungBaris(TeacherAdminBook $book, NilaiSumatif $row): ?array
     {
@@ -216,7 +213,11 @@ class SinkronNrFinalService
         $wSas = (float) ($book->nr_final_weight_sas ?? 25.0);
 
         $rsa = NilaiSumatif::calcRsa($sts, $sas);
-        $nrMurni = NilaiSumatif::calcNrMurni($rs, $rsa);
+        $nrMurni = NilaiSumatif::calcNrMurni(
+            $rs,
+            $rsa,
+            \App\Support\NilaiRounding::forSchool($book->school_id),
+        );
         $nrFinal = NilaiSumatif::calcNrFinalDariMurni($nrMurni, $rs, $sts, $sas, $wRs, $wSts, $wSas);
 
         $nrmBerubah = $nrMurni !== null
@@ -225,25 +226,18 @@ class SinkronNrFinalService
         $rsaBerubah = $rsa !== null
             && ($row->rsa === null || abs((float) $row->rsa - $rsa) > self::TOLERANSI);
 
-        // NR Final di bawah NR Murni tidak mungkin hasil rumus berbobot
-        // (NR Murni = rata-rata RS & RSA) — selalu dikembalikan ke rumus.
-        $nrfBawahMurni = $row->nr_final !== null && $nrMurni !== null
-            && (float) $row->nr_final < $nrMurni - self::TOLERANSI;
-
         $nrfBerubah = $nrFinal !== null
             && ($row->nr_final === null || abs((float) $row->nr_final - $nrFinal) > self::TOLERANSI);
 
-        // Baris manual yang tidak di bawah NR Murni = koreksi guru: biarkan.
-        // Yang di bawah NR Murni dibiarkan lepas kuncinya dan langsung
-        // dihitung ulang, bukan menunggu pemindaian berikutnya.
+        // NR Final manual = keputusan guru, tidak pernah ditimpa. Hanya baris
+        // otomatis yang mengikuti rumus. Tidak ada aturan lantai NR Murni:
+        // rumus berbobot dipakai apa adanya.
         $berubah = $nrmBerubah || $rsaBerubah
-            || $nrfBawahMurni
             || (! $row->nr_final_manual && $nrfBerubah);
 
         return [
             'berubah' => $berubah,
             'nr_final' => $nrFinal,
-            'nrf_bawah_murni' => $nrfBawahMurni,
             'nrm_berubah' => $nrmBerubah,
             'rsa_berubah' => $rsaBerubah,
         ];

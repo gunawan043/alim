@@ -98,7 +98,7 @@ class PulihkanNilaiManualTest extends TestCase
 
     private function isiNilaiAwal(): NilaiSumatif
     {
-        // RS 89,19 (SH 75 & 99 + S6 93,58), STS 75, SAS 80.
+        // RS 89,19 → dibulatkan 89 (SH 75 & 99 + S6 93,58), STS 75, SAS 80.
         app(SumatifHarianService::class)->upsertSumatif($this->book, $this->student->id, [
             'sh' => ['s1' => 75, 's2' => 99, 's6' => 93.58],
             'sts_murni' => 52,
@@ -121,8 +121,8 @@ class PulihkanNilaiManualTest extends TestCase
         $row->forceFill([
             'nr_murni_manual' => true,
             'nr_final_manual' => true,
-            'nr_murni' => 83.35,
-            'nr_final' => 83.35,
+            'nr_murni' => 83.25,
+            'nr_final' => 83.25,
         ])->save();
 
         // Dry-run tidak boleh menulis apa pun.
@@ -139,10 +139,10 @@ class PulihkanNilaiManualTest extends TestCase
         $row->refresh();
         $this->assertFalse((bool) $row->nr_final_manual);
         $this->assertFalse((bool) $row->nr_murni_manual);
-        $this->assertSame(83.35, (float) $row->nr_murni);
-        // Rumus berbobot (80,43) jatuh di bawah NR Murni 83,35, jadi
-        // NR Final memakai NR Murni.
-        $this->assertSame(83.35, (float) $row->nr_final);
+        // RS 89,19 dibulatkan 89; RSA (75+80)/2 = 77,5 → NR Murni 83,25.
+        $this->assertSame(83.25, (float) $row->nr_murni);
+        // NR Final = (NR Murni 83,25×50 + STS 75×25 + SAS 80×25) / 100 = 80,38.
+        $this->assertSame(80.38, (float) $row->nr_final);
     }
 
     public function test_koreksi_guru_yang_berbeda_dari_rumus_tidak_dilepas(): void
