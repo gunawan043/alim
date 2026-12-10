@@ -2230,6 +2230,38 @@ class SumatifHarianDinamisTest extends TestCase
         $this->assertFalse((bool) $row->nr_final_manual);
     }
 
+    public function test_rsa_dari_sts_dan_sas_serta_raport_sts_otomatis(): void
+    {
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+
+        // Raport STS yang dikirim diabaikan; RSA tetap dari STS & SAS.
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
+            'type' => 'sumatif',
+            'sumatif' => [
+                $sid => [
+                    'sh' => ['s1' => '80'],
+                    'sts_murni' => '85',
+                    'sts' => '90',
+                    'sas_murni' => '88',
+                    'sas' => '80',
+                    'raport_sts' => '99',
+                ],
+            ],
+        ])->assertOk()->assertJson(['saved' => true]);
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+
+        // RSA = (STS 90 + SAS 80) / 2 = 85 (bukan memakai Raport STS 99).
+        $this->assertSame(85.0, (float) $row->rsa);
+        // NR Murni = (RS 80 + RSA 85) / 2 = 82,5.
+        $this->assertSame(82.5, (float) $row->nr_murni);
+        // Raport STS = (NR Murni 82,5 + STS 90) / 2 = 86,25.
+        $this->assertSame(86.25, (float) $row->raport_sts);
+    }
+
     public function test_nr_murni_selalu_otomatis_tetapi_nr_final_bisa_dikoreksi(): void
     {
         $this->actingAs($this->teacher);

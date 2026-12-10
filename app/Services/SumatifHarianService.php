@@ -323,8 +323,9 @@ class SumatifHarianService
             $row->{$jenis} = $komponen->average($values, $columns);
         }
 
+        // Raport STS selalu otomatis (rata-rata NR Murni & STS); isian diabaikan.
         if (array_key_exists('raport_sts', $input)) {
-            $row->raport_sts = $this->numericOrNull($input['raport_sts']);
+            unset($input['raport_sts']);
         }
 
         // Nilai Murni STS/SAS menjadi isian awal kolom STS/SAS HANYA pada
@@ -474,9 +475,10 @@ class SumatifHarianService
     /**
      * Terapkan rumus turunan yang sama untuk semua jalur:
      *  RS = rata-rata SH terisi
-     *  RSA = (raport_sts|sts + sas) / 2 — kecuali diisi manual (rsa_manual)
-     *  NR Murni = (RS + RSA) / 2 — kecuali diisi manual (nr_murni_manual)
-     *  NR Final = (RS×wRs + raport_sts|sts×wSts + SAS×wSas) / 100 — kecuali
+     *  RSA = (STS + SAS) / 2
+     *  NR Murni = (RS + RSA) / 2 — selalu otomatis
+     *  Raport STS = (NR Murni + STS) / 2 — selalu otomatis
+     *  NR Final = (NR Murni×wRs + STS×wSts + SAS×wSas) / 100 — kecuali
      *             diisi manual (nr_final_manual)
      *
      * @param  array<string, float|null>  $values
@@ -494,19 +496,24 @@ class SumatifHarianService
 
         $sts = $row->sts !== null ? (float) $row->sts : null;
         $sas = $row->sas !== null ? (float) $row->sas : null;
-        $raportSts = $row->raport_sts !== null ? (float) $row->raport_sts : null;
 
         $row->rs = $rs;
 
         // RSA manual tidak boleh ditimpa rumus; kosongkan isian untuk
         // mengembalikannya ke perhitungan otomatis.
         if (! $row->rsa_manual) {
-            $row->rsa = NilaiSumatif::calcRsa($sts, $sas, $raportSts);
+            $row->rsa = NilaiSumatif::calcRsa($sts, $sas);
         }
 
         // NR Murni selalu otomatis (rata-rata RS & RSA) — tidak bisa dikoreksi.
         $row->nr_murni_manual = false;
         $row->nr_murni = NilaiSumatif::calcNrMurni($rs, $row->rsa !== null ? (float) $row->rsa : null);
+
+        // Raport STS selalu otomatis dari NR Murni & STS.
+        $row->raport_sts = NilaiSumatif::calcRaportSts(
+            $row->nr_murni !== null ? (float) $row->nr_murni : null,
+            $sts,
+        );
 
         // NR Final dihitung dari NR Murni; guru masih boleh mengoreksinya.
         if (! $row->nr_final_manual) {
@@ -518,7 +525,6 @@ class SumatifHarianService
                 $wRs,
                 $wSts,
                 $wSas,
-                $raportSts,
             );
         }
     }

@@ -1091,10 +1091,6 @@ class NilaiKelasController extends Controller
                 if (array_key_exists('sas_murni', $data)) {
                     $input['sas_murni'] = $data['sas_murni'];
                 }
-                // RSA manual (boleh dikosongkan → kembali otomatis).
-                if (! $turunanLocked && array_key_exists('rsa', $data)) {
-                    $input['rsa'] = $data['rsa'];
-                }
                 // NR Murni manual (boleh dikosongkan → kembali otomatis).
                 // Angka yang sama persis dengan nilai tersimpan hanya dikirim
                 // balik halaman, bukan koreksi guru — biarkan dihitung ulang.

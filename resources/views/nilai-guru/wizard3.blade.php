@@ -456,7 +456,7 @@
                                                title="NR Murni dihitung otomatis (rata-rata RS &amp; RSA) dan tidak bisa diubah. Untuk menyesuaikan nilai akhir, ubah NR Final."
                                                style="width:100%;text-align:center;background:transparent;border:none;text-align-last:center;font-style:italic;font-weight:600;cursor:not-allowed;">
                                     </td>
-                                    <td><input type="number" name="sumatif[{{ $s->student_id }}][raport_sts]" value="{{ $fmtBukuInput($n?->raport_sts) }}" min="0" max="100" placeholder="---" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
+                                    <td><input type="number" id="raport-{{ $s->student_id }}" name="sumatif[{{ $s->student_id }}][raport_sts]" value="{{ $fmtBukuInput($n?->raport_sts) }}" min="0" max="100" placeholder="---" readonly tabindex="-1" title="Raport STS dihitung otomatis: rata-rata NR Murni &amp; STS" style="width:100%;text-align:center;background:transparent;border:none;text-align-last:center;cursor:not-allowed;"></td>
                                     <td class="bg-light text-center fw-bold" style="font-style:italic;color:#0d6efd;">
                                         {{-- NR Final bisa ditimpa manual; kosong = otomatis. --}}
                                         <input type="number" id="nrf-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
@@ -940,6 +940,10 @@
         if (data.sts !== undefined)       set('sts-final-', data.sts);
         if (data.sas !== undefined)       set('sas-final-', data.sas);
         if (data.rsa !== undefined)       setPlaceholder('rsa-', data.rsa);
+        if (data.raport_sts !== undefined) {
+            const raportEl = document.getElementById('raport-' + studentId);
+            if (raportEl) raportEl.value = data.raport_sts === null ? '' : fmtBuku(data.raport_sts, '');
+        }
         if (data.nr_murni !== undefined)  setPlaceholder('nrm-', data.nr_murni);
         if (data.nr_final !== undefined)  setPlaceholder('nrf-', data.nr_final);
     }
@@ -1722,6 +1726,12 @@ applyMurniGate(false);
         // NR Murni = rata-rata RS & RSA — selalu otomatis, tidak bisa dikoreksi.
         const nrmEl = row.querySelector('input.nr-murni-input');
         const nrm = tulis(nrmEl, (rs !== null && rsa !== null) ? (rs + rsa) / 2 : null);
+
+        // Raport STS = rata-rata NR Murni & STS (selalu otomatis).
+        const raportEl = row.querySelector('input[id^="raport-"]');
+        if (raportEl) {
+            raportEl.value = (nrm !== null && sts !== null) ? teksAngka((nrm + sts) / 2) : '';
+        }
 
         // NR Final = (NR Murni × wRs + STS × wSts + SAS × wSas) / 100 — rumus
         // yang sama dengan server (NilaiSumatif::calcNrFinalDariMurni).

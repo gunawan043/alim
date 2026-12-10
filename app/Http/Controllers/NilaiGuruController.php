@@ -2751,10 +2751,6 @@ class NilaiGuruController extends Controller
                             }
                         }
 
-                        // RSA manual (boleh dikosongkan → kembali otomatis).
-                        if (! $turunanLocked && array_key_exists('rsa', $flds)) {
-                            $input['rsa'] = $flds['rsa'];
-                        }
 
                         // NR Murni manual (boleh dikosongkan → kembali otomatis).
                         // Angka yang hanya dikirim balik sama persis dengan hasil
@@ -2807,6 +2803,7 @@ class NilaiGuruController extends Controller
                             'sas' => $row->sas !== null ? (float) $row->sas : null,
                             'rsa' => $row->rsa !== null ? (float) $row->rsa : null,
                             'nr_murni' => $row->nr_murni !== null ? (float) $row->nr_murni : null,
+                            'raport_sts' => $row->raport_sts !== null ? (float) $row->raport_sts : null,
                             'nr_final' => $row->nr_final !== null ? (float) $row->nr_final : null,
                         ];
                     }

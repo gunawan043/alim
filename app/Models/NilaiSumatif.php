@@ -96,14 +96,28 @@ class NilaiSumatif extends Model
 
     // Auto-calculate: RSA = (STS + SAS) / 2
     // Jika $raportSts diberikan (bukan null), gunakan sebagai pengganti $sts untuk hitungan raport
+    /**
+     * RSA = rata-rata STS & SAS (Nilai STS/SAS yang tersimpan, bukan Raport STS).
+     */
     public static function calcRsa(?float $sts, ?float $sas, ?float $raportSts = null): ?float
     {
-        $effectiveSts = $raportSts ?? $sts;
-        if ($effectiveSts === null || $sas === null) {
+        if ($sts === null || $sas === null) {
             return null;
         }
 
-        return round(($effectiveSts + $sas) / 2, 2);
+        return round(($sts + $sas) / 2, 2);
+    }
+
+    /**
+     * Raport STS = rata-rata NR Murni & STS (nilai STS yang dilaporkan).
+     */
+    public static function calcRaportSts(?float $nrMurni, ?float $sts): ?float
+    {
+        if ($nrMurni === null || $sts === null) {
+            return null;
+        }
+
+        return round(($nrMurni + $sts) / 2, 2);
     }
 
     // Auto-calculate: NR Murni = (RS + RSA) / 2

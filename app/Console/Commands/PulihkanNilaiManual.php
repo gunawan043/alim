@@ -131,22 +131,26 @@ class PulihkanNilaiManual extends Command
 
         $nrf = 0;
         $nrm = 0;
+        $rsaUbah = 0;
         $contoh = '';
         $rincian = [];
         $rows = [];
 
         NilaiSumatif::where('admin_book_id', $book->id)->chunkById(200, function ($chunk) use (
-            $tol, $wRs, $wSts, $wSas, $apply, $paksa, &$nrf, &$nrm, &$contoh, &$rincian, &$rows
+            $tol, $wRs, $wSts, $wSas, $apply, $paksa, &$nrf, &$nrm, &$rsaUbah, &$contoh, &$rincian, &$rows
         ) {
             foreach ($chunk as $row) {
             $rs = $row->rs !== null ? (float) $row->rs : null;
-            $sts = $row->raport_sts !== null ? (float) $row->raport_sts : ($row->sts !== null ? (float) $row->sts : null);
+            $sts = $row->sts !== null ? (float) $row->sts : null;
             $sas = $row->sas !== null ? (float) $row->sas : null;
-            $rsa = $row->rsa !== null ? (float) $row->rsa : null;
+            $rsa = ($sts !== null && $sas !== null) ? round(($sts + $sas) / 2, 2) : null;
             $lepas = false;
 
             if ($row->nr_final_manual && $row->nr_final !== null && $rs !== null && $sts !== null && $sas !== null) {
-                $berbobot = round(($rs * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2);
+                $nrMurni = ($rs !== null && $rsa !== null) ? round(($rs + $rsa) / 2, 2) : null;
+                $berbobot = $nrMurni !== null
+                    ? round(($nrMurni * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2)
+                    : null;
                 $rataRata = round(($rs + $sts + $sas) / 3, 2);
 
                 // --paksa: NR Final yang lebih rendah dari NR Murni selalu
@@ -156,11 +160,30 @@ class PulihkanNilaiManual extends Command
                     && $row->nr_murni !== null
                     && (float) $row->nr_final < (float) $row->nr_murni - 0.005;
 
-                if ($diBawahMurni || abs((float) $row->nr_final - $berbobot) < $tol || abs((float) $row->nr_final - $rataRata) < $tol) {
+                if ($berbobot !== null && ($diBawahMurni || abs((float) $row->nr_final - $berbobot) < $tol || abs((float) $row->nr_final - $rataRata) < $tol)) {
                     $rincian[] = [$this->namaSantri($row), 'NR Final', (string) $row->nr_final, (string) $berbobot];
                     $nrf++;
                     $lepas = true;
                     $contoh = 'NR Final '.$row->nr_final.' → '.$berbobot;
+                }
+            }
+
+            // RSA yang dulu memakai Raport STS / manual kini memakai STS & SAS.
+            if ($rsa !== null && $row->rsa !== null && abs((float) $row->rsa - $rsa) > $tol) {
+                $rsaUbah++;
+                $rincian[] = [$this->namaSantri($row), 'RSA', (string) $row->rsa, (string) $rsa];
+                $lepas = true;
+            }
+
+            if ($rs !== null && $rsa !== null && $row->nr_murni !== null) {
+                $hitung = round(($rs + $rsa) / 2, 2);
+
+                if (abs((float) $row->nr_murni - $hitung) > $tol) {
+                    $nrm++;
+                    $lepas = true;
+                    if ($contoh === '') {
+                        $contoh = 'NR Murni '.$row->nr_murni.' → '.$hitung;
+                    }
                 }
             }
 
@@ -194,6 +217,6 @@ class PulihkanNilaiManual extends Command
             app(SumatifHarianService::class)->recalcByBook($book);
         }
 
-        return ['nrf' => $nrf, 'nrm' => $nrm, 'contoh' => $contoh, 'rincian' => $rincian];
+        return ['nrf' => $nrf, 'nrm' => $nrm, 'rsa' => $rsaUbah, 'contoh' => $contoh, 'rincian' => $rincian];
     }
 }
