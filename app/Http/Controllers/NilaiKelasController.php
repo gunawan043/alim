@@ -1096,12 +1096,20 @@ class NilaiKelasController extends Controller
                     $input['rsa'] = $data['rsa'];
                 }
                 // NR Murni manual (boleh dikosongkan → kembali otomatis).
+                // Angka yang sama persis dengan nilai tersimpan hanya dikirim
+                // balik halaman, bukan koreksi guru — biarkan dihitung ulang.
                 if (! $turunanLocked && array_key_exists('nr_murni', $data)) {
-                    $input['nr_murni'] = $data['nr_murni'];
+                    $kirimMurni = $this->nilaiManualSaja($data['nr_murni'], $existingRow?->nr_murni, $existingRow?->nr_murni_manual);
+                    if ($kirimMurni !== null || $existingRow?->nr_murni_manual) {
+                        $input['nr_murni'] = $kirimMurni;
+                    }
                 }
                 // NR Final manual (boleh dikosongkan → kembali otomatis).
                 if (array_key_exists('nr_final', $data)) {
-                    $input['nr_final'] = $data['nr_final'];
+                    $kirimFinal = $this->nilaiManualSaja($data['nr_final'], $existingRow?->nr_final, $existingRow?->nr_final_manual);
+                    if ($kirimFinal !== null || $existingRow?->nr_final_manual) {
+                        $input['nr_final'] = $kirimFinal;
+                    }
                 }
                 // Jumlah hafalan — hanya untuk mapel Hadits.
                 if (HaditsSubject::isForBook($adminBook) && array_key_exists('jumlah_hafalan', $data)) {
@@ -3277,6 +3285,30 @@ class NilaiKelasController extends Controller
     private function assertNotArchivedAcademicYear(?string $academicYearId): void
     {
         app(AcademicPeriodService::class)->assertWritable($academicYearId, 'Nilai');
+    }
+
+    /**
+     * Nilai yang perlu dianggap koreksi manual dari isian form.
+     *
+     * Mengembalikan null bila isian bukan koreksi guru: dikirim kosong
+     * (kembali otomatis), atau sama persis dengan angka yang tersimpan —
+     * angka itu hanya dikirim balik oleh halaman, baik yang sudah manual
+     * maupun yang masih hasil hitungan otomatis.
+     */
+    private function nilaiManualSaja(mixed $dikirim, mixed $tersimpan, mixed $tersimpanManual): mixed
+    {
+        $teks = trim((string) ($dikirim ?? ''));
+
+        if ($teks === '' || ! is_numeric($teks)) {
+            return null;
+        }
+
+        if ($tersimpan !== null && is_numeric($tersimpan)
+            && abs((float) $teks - (float) $tersimpan) < 0.005) {
+            return $tersimpanManual ? $teks : null;
+        }
+
+        return $teks;
     }
 
     /**

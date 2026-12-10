@@ -2755,13 +2755,24 @@ class NilaiGuruController extends Controller
                         }
 
                         // NR Murni manual (boleh dikosongkan → kembali otomatis).
+                        // Angka yang hanya dikirim balik sama persis dengan hasil
+                        // hitungan server bukan koreksi guru: halaman lama ikut
+                        // mengirim angka otomatis, dan tanpa aturan ini semua
+                        // baris terkunci sebagai manual sehingga tidak pernah
+                        // dihitung ulang ketika nilai lain berubah.
                         if (! $turunanLocked && array_key_exists('nr_murni', $flds)) {
-                            $input['nr_murni'] = $flds['nr_murni'];
+                            $kirimMurni = $this->nilaiManualSaja($flds['nr_murni'], $existingRow?->nr_murni, $existingRow?->nr_murni_manual);
+                            if ($kirimMurni !== null || $existingRow?->nr_murni_manual) {
+                                $input['nr_murni'] = $kirimMurni;
+                            }
                         }
 
                         // NR Final manual (boleh dikosongkan → kembali otomatis).
                         if (array_key_exists('nr_final', $flds)) {
-                            $input['nr_final'] = $flds['nr_final'];
+                            $kirimFinal = $this->nilaiManualSaja($flds['nr_final'], $existingRow?->nr_final, $existingRow?->nr_final_manual);
+                            if ($kirimFinal !== null || $existingRow?->nr_final_manual) {
+                                $input['nr_final'] = $kirimFinal;
+                            }
                         }
 
                         // Jumlah hafalan — hanya untuk mapel Hadits.
@@ -2925,6 +2936,31 @@ class NilaiGuruController extends Controller
                 $this->autoPublishBook($book['adminBook']);
             }
         }
+    }
+
+    /**
+     * Nilai yang perlu dianggap koreksi manual dari isian form.
+     *
+     * Mengembalikan null bila isian bukan koreksi guru: dikirim kosong
+     * (kembali otomatis), atau sama persis dengan angka yang tersimpan —
+     * angka itu hanya dikirim balik oleh halaman, baik yang sudah manual
+     * maupun yang masih hasil hitungan otomatis.
+     */
+    private function nilaiManualSaja(mixed $dikirim, mixed $tersimpan, mixed $tersimpanManual): mixed
+    {
+        $teks = trim((string) ($dikirim ?? ''));
+
+        if ($teks === '' || ! is_numeric($teks)) {
+            return null;
+        }
+
+        if ($tersimpan !== null && is_numeric($tersimpan)
+            && abs((float) $teks - (float) $tersimpan) < 0.005) {
+            // Sudah manual: kiriman ulang yang sama tetap dipertahankan.
+            return $tersimpanManual ? $teks : null;
+        }
+
+        return $teks;
     }
 
     // ══════════════════════════════════════════════════════════════════

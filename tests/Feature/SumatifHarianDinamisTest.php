@@ -2141,6 +2141,126 @@ class SumatifHarianDinamisTest extends TestCase
             ->assertDontSee('value="88.5"', false);
     }
 
+    public function test_autosave_tidak_mengunci_nr_murni_yang_hanya_dikirim_balik(): void
+    {
+        // Halaman mengirim balik angka otomatis NR Murni/NR Final apa adanya.
+        // Angka itu BUKAN koreksi guru: kalau dianggap manual, nilai berhenti
+        // dihitung ulang saat RS/STS/SAS berubah (kasus NR Final turun).
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+
+        app(SumatifHarianService::class)->upsertSumatif($this->book, $sid, [
+            'sh' => ['s1' => 75, 's2' => 99],
+            'sts_murni' => 52,
+            'sts' => 75,
+            'sas_murni' => 52,
+            'sas' => 80,
+        ]);
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)->where('student_id', $sid)->firstOrFail();
+        // RS = rata-rata SH terisi: (75 + 99) / 2 = 87.
+        $this->assertSame('87.00', $row->rs);
+        $this->assertFalse((bool) $row->nr_murni_manual);
+        $this->assertFalse((bool) $row->nr_final_manual);
+
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
+            'type' => 'sumatif',
+            'sumatif' => [
+                $sid => [
+                    'sh' => ['s1' => '75', 's2' => '99'],
+                    'sts_murni' => '52',
+                    'sts' => '75',
+                    'sas_murni' => '52',
+                    'sas' => '80',
+                    'nr_murni' => (string) $row->nr_murni,
+                    'nr_final' => (string) $row->nr_final,
+                ],
+            ],
+        ])->assertOk()->assertJson(['saved' => true]);
+
+        $row->refresh();
+        $this->assertFalse((bool) $row->nr_murni_manual, 'NR Murni tetap otomatis.');
+        $this->assertFalse((bool) $row->nr_final_manual, 'NR Final tetap otomatis.');
+    }
+
+    public function test_nr_final_dihitung_ulang_saat_rs_berubah_walau_halaman_mengirim_angka_lama(): void
+    {
+        // RS berubah dari 89,19 menjadi 100; NR Final lama (83,35) masih
+        // dikirim halaman. Nilai harus dihitung ulang, bukan dikunci.
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+
+        app(SumatifHarianService::class)->upsertSumatif($this->book, $sid, [
+            'sh' => ['s1' => 75, 's2' => 99],
+            'sts_murni' => 52,
+            'sts' => 75,
+            'sas_murni' => 52,
+            'sas' => 80,
+        ]);
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)->where('student_id', $sid)->firstOrFail();
+        $nrFinalLama = (string) $row->nr_final;
+
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
+            'type' => 'sumatif',
+            'sumatif' => [
+                $sid => [
+                    'sh' => ['s1' => '100', 's2' => '100'],
+                    'sts_murni' => '52',
+                    'sts' => '75',
+                    'sas_murni' => '52',
+                    'sas' => '80',
+                    'nr_murni' => (string) $row->nr_murni,
+                    'nr_final' => $nrFinalLama,
+                ],
+            ],
+        ])->assertOk()->assertJson(['saved' => true]);
+
+        $row->refresh();
+        // RS 100 → (100×50 + 75×25 + 80×25) / 100 = 88,75
+        $this->assertSame('100.00', $row->rs);
+        $this->assertSame(88.75, (float) $row->nr_final);
+        $this->assertFalse((bool) $row->nr_final_manual);
+    }
+
+    public function test_nr_final_manual_guru_tetap_dipertahankan(): void
+    {
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+
+        app(SumatifHarianService::class)->upsertSumatif($this->book, $sid, [
+            'sh' => ['s1' => 75, 's2' => 99],
+            'sts_murni' => 52,
+            'sts' => 75,
+            'sas_murni' => 52,
+            'sas' => 80,
+            'nr_final' => 83,
+        ]);
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)->where('student_id', $sid)->firstOrFail();
+        $this->assertTrue((bool) $row->nr_final_manual);
+
+        // Guru mengetik angka berbeda → tetap koreksi manual.
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave", [
+            'type' => 'sumatif',
+            'sumatif' => [
+                $sid => [
+                    'sh' => ['s1' => '75', 's2' => '99'],
+                    'sts_murni' => '52',
+                    'sts' => '75',
+                    'sas_murni' => '52',
+                    'sas' => '80',
+                    'nr_murni' => '',
+                    'nr_final' => '85',
+                ],
+            ],
+        ])->assertOk()->assertJson(['saved' => true]);
+
+        $row->refresh();
+        $this->assertSame(85.0, (float) $row->nr_final);
+        $this->assertTrue((bool) $row->nr_final_manual);
+    }
+
     public function test_pratinjau_nr_final_di_layar_memakai_pembulatan_sekolah(): void
     {
         // Pratinjau otomatis di halaman tidak boleh menulis angka mentah

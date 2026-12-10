@@ -457,6 +457,7 @@
                                                    value="{{ $nrmTeks }}"
                                                    placeholder="—"
                                                    data-otomatis="{{ $nrmTeks }}"
+                                                   data-otomatis-server="{{ $nrmOtomatis !== null ? '1' : '' }}"
                                                    @class(['rsa-input', 'nr-murni-input', 'nrf-otomatis' => $nrmOtomatis !== null])
                                                    min="0" max="100" step="0.01"
                                                    title="NR Murni manual — kosongkan untuk kembali otomatis (rata-rata RS &amp; RSA)"
@@ -475,6 +476,7 @@
                                                value="{{ $nrfTeks }}"
                                                placeholder="—"
                                                data-otomatis="{{ $nrfTeks }}"
+                                               data-otomatis-server="{{ $nrfOtomatis !== null ? '1' : '' }}"
                                                @class(['rsa-input', 'nr-final-input', 'nrf-copyable', 'nrf-otomatis' => $nrfOtomatis !== null])
                                                min="0" max="100" step="0.01"
                                                title="NR Final manual — kosongkan untuk kembali otomatis (bobot RS, STS, dan SAS). Bisa ditempel dari Excel: klik sel lalu tekan Ctrl+V."
@@ -919,15 +921,19 @@
                 if (el.classList.contains('nr-final-input') || el.classList.contains('nr-murni-input')) {
                     const lama = el.dataset.otomatis || '';
                     const sekarang = String(el.value).trim();
+                    // Angka otomatis yang datang dari server tetap otomatis:
+                    // isian dikirim form sama dengan angka lama, bukan koreksi guru.
                     if (sekarang !== '' && sekarang !== lama) return;
                     if (val === null || val === undefined) {
                         el.value = '';
                         el.dataset.otomatis = '';
+                        el.dataset.otomatisServer = '';
                         el.classList.remove('nrf-otomatis');
                         return;
                     }
                     el.value = text;
                     el.dataset.otomatis = text;
+                    el.dataset.otomatisServer = '1';
                     el.classList.add('nrf-otomatis');
                     return;
                 }
@@ -978,6 +984,17 @@
 
         const formData = new FormData(form);
         formData.append('type', 'sumatif');
+
+        // Sel otomatis (NR Murni/NR Final hasil hitungan) dikirim kosong bila
+        // guru tidak menyentuhnya. Server lalu menghitung ulang dari nilai
+        // asli, bukan menganggap angka otomatis lama sebagai koreksi manual.
+        form.querySelectorAll('input[data-otomatis-server="1"]').forEach(function (el) {
+            const teks = String(el.value).trim();
+            const otomatis = el.dataset.otomatis || '';
+            if (teks !== '' && teks === otomatis) {
+                formData.set(el.name, '');
+            }
+        });
 
         savePromise = fetch('{{ $autosaveUrl }}', {
             method: 'POST',
@@ -1714,16 +1731,19 @@ applyMurniGate(false);
         const nrmEl = row.querySelector('input.nr-murni-input');
         const nrm = tulis(nrmEl, (rs !== null && rsa !== null) ? (rs + rsa) / 2 : null);
 
-        // NR Final = RS/STS/SAS berbobot; bobot 0 semua → rata-rata biasa.
+        // NR Final = RS/STS/SAS berbobot — rumus yang sama dengan server
+        // (NilaiSumatif::calcNrFinal): dibagi 100, kosong bila bobot total 0.
         const el = row.querySelector('input.nr-final-input');
         if (!el) return;
         let hasil = null;
         if (rs !== null && sts !== null && sas !== null) {
             const w = window.NRF_BOBOT || { rs: 50, sts: 25, sas: 25 };
-            const total = (Number(w.rs) || 0) + (Number(w.sts) || 0) + (Number(w.sas) || 0);
-            hasil = total > 0
-                ? (rs * (Number(w.rs) || 0) + sts * (Number(w.sts) || 0) + sas * (Number(w.sas) || 0)) / total
-                : (rs + sts + sas) / 3;
+            const wRs = Number(w.rs) || 0;
+            const wSts = Number(w.sts) || 0;
+            const wSas = Number(w.sas) || 0;
+            if (wRs + wSts + wSas > 0) {
+                hasil = (rs * wRs + sts * wSts + sas * wSas) / 100;
+            }
         }
         tulis(el, hasil);
     };
