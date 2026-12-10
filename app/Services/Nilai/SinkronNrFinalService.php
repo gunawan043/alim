@@ -166,8 +166,9 @@ class SinkronNrFinalService
                 continue;
             }
 
-            // NR Final manual adalah keputusan guru — penandanya tidak
-            // dilepas di sini. Hanya baris otomatis yang mengikuti rumus.
+            // Ketetapan pemilik: NR Final tidak boleh di bawah NR Murni,
+            // termasuk nilai yang dikunci manual. Penanda manual tetap
+            // dipertahankan, hanya angkanya dinaikkan.
             $row->nr_final = $hitung['nr_final'];
             $row->saveQuietly();
 
@@ -229,11 +230,14 @@ class SinkronNrFinalService
         $nrfBerubah = $nrFinal !== null
             && ($row->nr_final === null || abs((float) $row->nr_final - $nrFinal) > self::TOLERANSI);
 
-        // NR Final manual = keputusan guru, tidak pernah ditimpa. Hanya baris
-        // otomatis yang mengikuti rumus. Tidak ada aturan lantai NR Murni:
-        // rumus berbobot dipakai apa adanya.
+        // NR Final manual = keputusan guru. Nilai manual dipertahankan kecuali
+        // jatuh di bawah NR Murni: ketetapan pemilik, NR Final tidak boleh
+        // lebih kecil dari NR Murni (berlaku juga untuk nilai manual).
+        $diBawahMurni = $nrMurni !== null
+            && ($row->nr_final === null || (float) $row->nr_final < $nrMurni);
+
         $berubah = $nrmBerubah || $rsaBerubah
-            || (! $row->nr_final_manual && $nrfBerubah);
+            || ($row->nr_final_manual ? $diBawahMurni : $nrfBerubah);
 
         return [
             'berubah' => $berubah,

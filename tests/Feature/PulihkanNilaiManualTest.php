@@ -141,8 +141,8 @@ class PulihkanNilaiManualTest extends TestCase
         $this->assertFalse((bool) $row->nr_murni_manual);
         // RS 89,19 dibulatkan 89; RSA (75+80)/2 = 77,5 → NR Murni 83,25.
         $this->assertSame(83.25, (float) $row->nr_murni);
-        // NR Final = (NR Murni 83,25×50 + STS 75×25 + SAS 80×25) / 100 = 80,38.
-        $this->assertSame(80.38, (float) $row->nr_final);
+        // Rumus berbobot = 80,38, di bawah NR Murni → dipakai 83,25.
+        $this->assertSame(83.25, (float) $row->nr_final);
     }
 
     public function test_koreksi_guru_yang_berbeda_dari_rumus_tidak_dilepas(): void
@@ -151,7 +151,7 @@ class PulihkanNilaiManualTest extends TestCase
 
         $row->forceFill([
             'nr_final_manual' => true,
-            'nr_final' => 70,
+            'nr_final' => 85,
         ])->save();
 
         $this->artisan('nilai:pulihkan-manual', ['--book' => $this->book->id, '--apply' => true])
@@ -159,6 +159,6 @@ class PulihkanNilaiManualTest extends TestCase
 
         $row->refresh();
         $this->assertTrue((bool) $row->nr_final_manual, 'Koreksi guru yang sengaja beda harus dipertahankan.');
-        $this->assertSame(70.0, (float) $row->nr_final);
+        $this->assertSame(85.0, (float) $row->nr_final);
     }
 }

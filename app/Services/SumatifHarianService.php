@@ -527,6 +527,8 @@ class SumatifHarianService
         );
 
         // NR Final dihitung dari NR Murni; guru masih boleh mengoreksinya.
+        // Ketetapan pemilik: NR Final tidak boleh lebih kecil dari NR Murni —
+        // berlaku juga untuk isian manual guru.
         if (! $row->nr_final_manual) {
             $row->nr_final = NilaiSumatif::calcNrFinalDariMurni(
                 $row->nr_murni !== null ? (float) $row->nr_murni : null,
@@ -537,6 +539,9 @@ class SumatifHarianService
                 $wSts,
                 $wSas,
             );
+        } elseif ($row->nr_murni !== null && $row->nr_final !== null
+            && (float) $row->nr_final < (float) $row->nr_murni) {
+            $row->nr_final = round((float) $row->nr_murni, 2);
         }
     }
 

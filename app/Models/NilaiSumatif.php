@@ -156,13 +156,20 @@ class NilaiSumatif extends Model
      * NR Murni. Bila STS/SAS belum lengkap, dipakai rumus RS seperti biasa
      * supaya nilai tidak mendadak kosong.
      *
-     * Hasil rumus dipakai apa adanya — tidak ada aturan lantai terhadap
-     * NR Murni. Rumus berbobot adalah ketetapan pemilik sistem.
+     * Ketetapan pemilik (2026-12-11): NR Final TIDAK BOLEH lebih kecil dari
+     * NR Murni. Bila hasil rumus berbobot jatuh di bawah NR Murni, dipakai
+     * NR Murni apa adanya.
      */
     public static function calcNrFinalDariMurni(?float $nrMurni, ?float $rs, ?float $sts, ?float $sas, float $wRs, float $wSts, float $wSas): ?float
     {
         if ($nrMurni !== null && $sts !== null && $sas !== null) {
-            return round(($nrMurni * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2);
+            $hasil = round(($nrMurni * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2);
+
+            if ($hasil < $nrMurni) {
+                return round($nrMurni, 2);
+            }
+
+            return $hasil;
         }
 
         return self::calcNrFinal($rs, $sts, $sas, $wRs, $wSts, $wSas);
