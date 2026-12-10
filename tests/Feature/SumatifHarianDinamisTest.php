@@ -2141,6 +2141,22 @@ class SumatifHarianDinamisTest extends TestCase
             ->assertDontSee('value="88.5"', false);
     }
 
+    public function test_pratinjau_nr_final_di_layar_memakai_pembulatan_sekolah(): void
+    {
+        // Pratinjau otomatis di halaman tidak boleh menulis angka mentah
+        // (88.5): aturan sekolah "terdekat" menampilkan 89, "ke atas" 90.
+        $this->actingAs($this->teacher);
+
+        $html = $this->get("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3")
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString("NILAI_ROUNDING === 'nearest' ? Math.floor(hasil + 0.5)", $html);
+        $this->assertStringContainsString("NILAI_ROUNDING === 'up' ? Math.ceil(hasil)", $html);
+        // Angka yang diisi pratinjau dari sel kosong bukan koreksi manual.
+        $this->assertStringContainsString("otomatis === '' && String(el.value).trim() !== ''", $html);
+    }
+
     /** @test */
     public function test_nr_final_bisa_disalin_dan_ditempel_dari_excel(): void
     {

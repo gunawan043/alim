@@ -1682,12 +1682,17 @@ applyMurniGate(false);
 
         function teksAngka(hasil) {
             if (hasil === null) return '';
-            return Math.round(hasil) === Number(hasil)
-                ? String(Math.round(hasil))
-                : String(Math.round(hasil * 100) / 100);
+            // Aturan tampilan sekolah: "terdekat" → 89 (bukan 89.17),
+            // "ke atas" → 90, desimal → 89.17. Sama dengan server.
+            const bulat = NILAI_ROUNDING === 'nearest' ? Math.floor(hasil + 0.5)
+                : NILAI_ROUNDING === 'up' ? Math.ceil(hasil)
+                : Math.round(hasil * 100) / 100;
+            return String(bulat);
         }
 
         // Sel otomatis: angka lama diganti hasil baru; koreksi manual dilewati.
+        // Hasil kosong (mis. salah satu kolom dikosongkan) ikut mengosongkan
+        // sel, agar angka lama dari server tidak tertinggal.
         function tulis(el, hasil) {
             if (!el) return null;
             const lama = el.dataset.otomatis || '';
@@ -1737,6 +1742,16 @@ applyMurniGate(false);
     form.querySelectorAll('input.nrf-copyable').forEach(function (el) {
         el.addEventListener('paste', function () {
             setTimeout(function () { lepasOtomatis(el); }, 0);
+        });
+
+        // Sel yang kosong lalu diisi pratinjau otomatis: angka itu hasil
+        // hitungan, bukan koreksi guru — harus tetap bisa diperbarui.
+        el.addEventListener('input', function () {
+            const otomatis = el.dataset.otomatis || '';
+            if (otomatis === '' && String(el.value).trim() !== '') {
+                el.dataset.otomatis = String(el.value).trim();
+                el.classList.add('nrf-otomatis');
+            }
         });
 
         // Fokus lalu langsung mengetik: angka otomatis dibersihkan agar
