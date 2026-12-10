@@ -140,8 +140,9 @@ class PulihkanNilaiManualTest extends TestCase
         $this->assertFalse((bool) $row->nr_final_manual);
         $this->assertFalse((bool) $row->nr_murni_manual);
         $this->assertSame(83.35, (float) $row->nr_murni);
-        // NR Final = (NR Murni 83,35×50 + STS 75×25 + SAS 80×25) / 100 = 80,43.
-        $this->assertSame(80.43, (float) $row->nr_final);
+        // Rumus berbobot (80,43) jatuh di bawah NR Murni 83,35, jadi
+        // NR Final memakai NR Murni.
+        $this->assertSame(83.35, (float) $row->nr_final);
     }
 
     public function test_koreksi_guru_yang_berbeda_dari_rumus_tidak_dilepas(): void

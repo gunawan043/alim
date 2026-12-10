@@ -36,6 +36,7 @@ use App\Services\KurikulumAccess;
 use App\Services\Ljk\LjkPdfFonts;
 use App\Services\Nilai\LegerDatasetService;
 use App\Services\Nilai\MapelDatasetService;
+use App\Services\Nilai\SinkronNrFinalService;
 use App\Services\NilaiPublishNotificationService;
 use App\Services\NotificationUniversalService;
 use App\Services\Pdf\DocumentPdfService;
@@ -57,6 +58,7 @@ use App\Support\UserJabatan;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -629,6 +631,10 @@ class NilaiKelasController extends Controller
         // Kunci RSA & NR Murni berlaku satu sekolah untuk semua rombel.
         $nilaiTurunanLocked = NilaiTurunanLock::forSchool($studyGroup->school_id);
 
+        // Selaraskan NR Final periode aktif supaya angka sisa rumus lama
+        // tidak bertahan di data. Buku terkunci & nonaktif tidak disentuh.
+        $this->sinkronNrFinalOtomatis();
+
         return view('nilai-kelas.sts', compact(
             'userId', 'studyGroup', 'academicYears', 'subjectMap', 'bookMap',
             'students', 'nilaiMap', 'selectedAyId', 'selectedSemester',
@@ -643,6 +649,30 @@ class NilaiKelasController extends Controller
             'mapelIsTahfidz', 'tahfidzMapel', 'isHaditsMapel',
             'studentOrder', 'canManageStudentOrder', 'nilaiTurunanLocked',
         ));
+    }
+
+    /**
+     * Penyamaan NR Final otomatis saat halaman nilai dibuka.
+     *
+     * Dibatasi sekali per menit agar membuka beberapa halaman berturut-turut
+     * tidak memindai ulang seluruh buku.
+     * Kegagalan tidak boleh menggagalkan tampilan halaman.
+     */
+    private function sinkronNrFinalOtomatis(): void
+    {
+        $kunci = 'nilai:sinkron-nr-final:terakhir';
+
+        if (Cache::get($kunci)) {
+            return;
+        }
+
+        try {
+            app(SinkronNrFinalService::class)->terapkan();
+        } catch (\Throwable $e) {
+            Log::warning('Penyamaan NR Final otomatis gagal', ['error' => $e->getMessage()]);
+        }
+
+        Cache::put($kunci, now()->toIso8601String(), 60);
     }
 
     /**

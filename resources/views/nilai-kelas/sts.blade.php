@@ -1358,7 +1358,9 @@
                                         @php
                                             // Angka otomatis ditulis sebagai value (bukan placeholder)
                                             // dan dibulatkan sesuai aturan sekolah: 89,17 → 89.
-                                            $nrfOtomatis = $existing?->nr_final_manual ? null : $existing?->nr_final;
+                                            // Sama seperti tab Buku Nilai: NR Final hasil
+                                            // hitungan tidak dianggap koreksi guru.
+                                            $nrfOtomatis = $existing?->nr_final;
                                         @endphp
                                         <td class="p-0 text-center" data-col="nr_final">
                                             <input type="number" class="rsa-input nr-final-input" id="nrf-{{ $student->id }}" data-student="{{ $student->id }}"
@@ -1367,7 +1369,7 @@
                                                    data-otomatis="{{ $existing?->nr_final_manual ? '' : $fmtNilai($nrfOtomatis, '') }}"
                                                    placeholder="---"
                                                    min="0" max="100" step="0.01"
-                                                   title="NR Final manual — kosongkan untuk kembali otomatis (RS×bobot + STS×bobot + SAS×bobot)">
+                                                   title="Koreksi manual NR Final — kosongkan untuk kembali ke hitungan otomatis (NR Murni, STS, dan SAS berbobot)">
                                         </td>
                                         @if($isHaditsMapel ?? false)
                                             <td class="p-0" style="background:#fdf3d7;" data-col="jumlah_hafalan">
