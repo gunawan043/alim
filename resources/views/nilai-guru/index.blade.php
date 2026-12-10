@@ -91,9 +91,9 @@
                              tidak sedang aktif. Hanya daftar: nilai dibuka
                              baca-saja lewat wizard. --}}
                         <p class="text-muted small mb-3">
-                            Buku nilai periode lain — semester atau tahun ajaran yang tidak sedang aktif.
-                            Arsip hanya dapat dilihat, tidak dapat diubah. Buku periode aktif ada di tab
-                            <strong>Nilai Saya</strong>.
+                            Buku nilai periode lain — semester atau tahun ajaran yang tidak sedang aktif, serta
+                            buku ganda lama yang tidak dipakai SK. Arsip hanya dapat dilihat, tidak dapat diubah.
+                            Buku periode aktif ada di tab <strong>Nilai Saya</strong>.
                         </p>
 
                         @forelse($arsipBooks as $periode)
@@ -119,6 +119,12 @@
                                                     <span class="fw-semibold">{{ $book->subject->name ?? '—' }}</span>
                                                     @if($book->subject->code)
                                                         <span class="text-muted ms-1">{{ $book->subject->code }}</span>
+                                                    @endif
+                                                    @if(! $book->is_active)
+                                                        <span class="badge bg-secondary-subtle text-secondary ms-1"
+                                                              title="Buku ganda lama: konteks mapel+rombel yang sama sudah punya buku lain. Nilainya tetap tersimpan dan dapat dibaca di sini.">
+                                                            Buku ganda lama
+                                                        </span>
                                                     @endif
                                                 </td>
                                                 <td>

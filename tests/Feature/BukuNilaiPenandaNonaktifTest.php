@@ -112,7 +112,7 @@ class BukuNilaiPenandaNonaktifTest extends TestCase
         ]);
     }
 
-    public function test_buku_bertanda_nonaktif_tetap_tampil_di_buku_nilai_saya(): void
+    public function test_buku_bertanda_nonaktif_tidak_tampil_di_daftar_utama(): void
     {
         $this->assign($this->guru, 2);
 
@@ -125,8 +125,23 @@ class BukuNilaiPenandaNonaktifTest extends TestCase
             ->get('/'.$this->guru->id.'/schools/guru-mapel');
 
         $response->assertOk();
-        $response->assertSee('Ilmu Pengetahuan Alam');
+        $response->assertDontSee($book->id);
+    }
+
+    public function test_buku_bertanda_nonaktif_tampil_di_tab_buku_nilai_lampau(): void
+    {
+        $this->assign($this->guru, 2);
+
+        $book = TeacherAdminBook::where('teacher_id', $this->guru->id)->firstOrFail();
+        $book->forceFill(['is_active' => false])->save();
+
+        $response = $this->actingAs($this->guru)
+            ->get('/'.$this->guru->id.'/schools/guru-mapel?arsip=1');
+
+        $response->assertOk();
+        // Tetap dapat dibaca guru pemiliknya, hanya dipindah ke tab arsip.
         $response->assertSee($book->id);
+        $response->assertSee('Buku ganda lama');
     }
 
     public function test_buku_periode_lampau_bertanda_nonaktif_tetap_masuk_arsip(): void
