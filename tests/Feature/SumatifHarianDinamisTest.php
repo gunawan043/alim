@@ -992,8 +992,10 @@ class SumatifHarianDinamisTest extends TestCase
 
         $this->assertSame(85.0, (float) $row->sts, 'STS otomatis mengikuti Nilai Murni STS.');
         $this->assertSame(88.0, (float) $row->sas, 'SAS otomatis mengikuti Nilai Murni SAS.');
-        // NR Final = RS 80×50% + STS 85×25% + SAS 88×25% = 83,25.
-        $this->assertSame(83.25, (float) $row->nr_final, 'Rumus memakai STS/SAS hasil auto-isi.');
+        // NR Murni = (RS 80 + RSA 86,5) / 2 = 83,25; RSA = (STS 85 + SAS 88) / 2.
+        // NR Final = (NR Murni 83,25×50 + STS 85×25 + SAS 88×25) / 100 = 84,88.
+        $this->assertSame(83.25, (float) $row->nr_murni);
+        $this->assertSame(84.88, (float) $row->nr_final, 'NR Final dihitung dari NR Murni.');
 
         // Koreksi manual STS/SAS tidak ditimpa walau Nilai Murni tetap ada.
         $this->post($url, [
@@ -2131,7 +2133,10 @@ class SumatifHarianDinamisTest extends TestCase
         $row = NilaiSumatif::where('admin_book_id', $this->book->id)
             ->where('student_id', $sid)
             ->firstOrFail();
-        $this->assertSame(88.5, (float) $row->nr_final, 'Nilai tersimpan tetap desimal.');
+        // NR Murni = (RS 92 + RSA 85) / 2 = 88,5;
+        // NR Final = (88,5×50 + 88×25 + 82×25) / 100 = 86,75.
+        $this->assertSame(88.5, (float) $row->nr_murni, 'Nilai tersimpan tetap desimal.');
+        $this->assertSame(86.75, (float) $row->nr_final);
         $this->assertFalse((bool) $row->nr_final_manual);
 
         $this->get("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3")
@@ -2217,10 +2222,53 @@ class SumatifHarianDinamisTest extends TestCase
         ])->assertOk()->assertJson(['saved' => true]);
 
         $row->refresh();
-        // RS 100 → (100×50 + 75×25 + 80×25) / 100 = 88,75
+        // RS 100 → NR Murni = (100 + 77,5) / 2 = 88,75;
+        // NR Final = (88,75×50 + 75×25 + 80×25) / 100 = 83,13.
         $this->assertSame('100.00', $row->rs);
-        $this->assertSame(88.75, (float) $row->nr_final);
+        $this->assertSame(88.75, (float) $row->nr_murni);
+        $this->assertSame(83.13, (float) $row->nr_final);
         $this->assertFalse((bool) $row->nr_final_manual);
+    }
+
+    public function test_nr_murni_selalu_otomatis_tetapi_nr_final_bisa_dikoreksi(): void
+    {
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+        $autosave = "/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/autosave";
+
+        // Kiriman NR Murni manual harus diabaikan: NR Murni tetap rumus.
+        $this->postJson($autosave, [
+            'type' => 'sumatif',
+            'sumatif' => [
+                $sid => [
+                    'sh' => ['s1' => '80'],
+                    'sts_murni' => '85',
+                    'sts' => '85',
+                    'sas_murni' => '88',
+                    'sas' => '88',
+                    'nr_murni' => '95',
+                    'nr_final' => '70',
+                ],
+            ],
+        ])->assertOk()->assertJson(['saved' => true]);
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+
+        // NR Murni = (RS 80 + RSA 86,5) / 2 = 83,25 — bukan 95.
+        $this->assertSame(83.25, (float) $row->nr_murni);
+        $this->assertFalse((bool) $row->nr_murni_manual);
+
+        // NR Final tetap menerima koreksi guru.
+        $this->assertSame(70.0, (float) $row->nr_final);
+        $this->assertTrue((bool) $row->nr_final_manual);
+
+        // Kolom NR Murni di buku nilai terkunci (readonly).
+        $this->get("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3")
+            ->assertOk()
+            ->assertSee('id="nrm-'.$sid.'"', false)
+            ->assertSee('readonly tabindex="-1"', false);
     }
 
     public function test_nr_final_manual_guru_tetap_dipertahankan(): void

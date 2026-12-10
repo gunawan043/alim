@@ -116,8 +116,10 @@ class NilaiSumatif extends Model
         return round(($rs + $rsa) / 2, 2);
     }
 
-    // Auto-calculate: NR Final = (RS × wRs + STS × wSts + SAS × wSas) / 100
-    // Gunakan $raportSts jika ada, fallback ke $sts
+    /**
+     * NR Final = (RS × wRs + STS × wSts + SAS × wSas) / 100.
+     * Raport STS dipakai bila ada, selain itu STS.
+     */
     public static function calcNrFinal(?float $rs, ?float $sts, ?float $sas, float $wRs, float $wSts, float $wSas, ?float $raportSts = null): ?float
     {
         $effectiveSts = $raportSts ?? $sts;
@@ -126,6 +128,24 @@ class NilaiSumatif extends Model
         }
 
         return round(($rs * $wRs + $effectiveSts * $wSts + $sas * $wSas) / 100, 2);
+    }
+
+    /**
+     * NR Final dari NR Murni: (NR Murni × wRs + STS × wSts + SAS × wSas) / 100.
+     *
+     * NR Murni sendiri sudah memuat RS, jadi bobot RS di sini diterapkan pada
+     * NR Murni. Bila STS/SAS belum lengkap, dipakai rumus RS seperti biasa
+     * supaya nilai tidak mendadak kosong.
+     */
+    public static function calcNrFinalDariMurni(?float $nrMurni, ?float $rs, ?float $sts, ?float $sas, float $wRs, float $wSts, float $wSas, ?float $raportSts = null): ?float
+    {
+        $effectiveSts = $raportSts ?? $sts;
+
+        if ($nrMurni !== null && $effectiveSts !== null && $sas !== null) {
+            return round(($nrMurni * $wRs + $effectiveSts * $wSts + $sas * $wSas) / 100, 2);
+        }
+
+        return self::calcNrFinal($rs, $sts, $sas, $wRs, $wSts, $wSas, $raportSts);
     }
 
     // Batch-recalculate seluruh nilai turunan satu buku (aturan tunggal dari service).

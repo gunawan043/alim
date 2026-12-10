@@ -350,14 +350,9 @@ class SumatifHarianService
             }
         }
 
-        // NR Murni manual — aturan sama seperti RSA.
+        // NR Murni selalu otomatis (rata-rata RS & RSA); isian manual diabaikan.
         if (array_key_exists('nr_murni', $input)) {
-            $nrManual = $this->numericOrNull($input['nr_murni']);
-            $row->nr_murni_manual = $nrManual !== null;
-
-            if ($nrManual !== null) {
-                $row->nr_murni = $nrManual;
-            }
+            $row->nr_murni_manual = false;
         }
 
         // NR Final manual — pertimbangan akhir guru. Isian kosong = kembali
@@ -509,13 +504,22 @@ class SumatifHarianService
             $row->rsa = NilaiSumatif::calcRsa($sts, $sas, $raportSts);
         }
 
-        // NR Murni manual juga tidak ditimpa rumus.
-        if (! $row->nr_murni_manual) {
-            $row->nr_murni = NilaiSumatif::calcNrMurni($rs, $row->rsa !== null ? (float) $row->rsa : null);
-        }
-        // NR Final manual tidak boleh ditimpa rumus.
+        // NR Murni selalu otomatis (rata-rata RS & RSA) — tidak bisa dikoreksi.
+        $row->nr_murni_manual = false;
+        $row->nr_murni = NilaiSumatif::calcNrMurni($rs, $row->rsa !== null ? (float) $row->rsa : null);
+
+        // NR Final dihitung dari NR Murni; guru masih boleh mengoreksinya.
         if (! $row->nr_final_manual) {
-            $row->nr_final = NilaiSumatif::calcNrFinal($rs, $sts, $sas, $wRs, $wSts, $wSas, $raportSts);
+            $row->nr_final = NilaiSumatif::calcNrFinalDariMurni(
+                $row->nr_murni !== null ? (float) $row->nr_murni : null,
+                $rs,
+                $sts,
+                $sas,
+                $wRs,
+                $wSts,
+                $wSas,
+                $raportSts,
+            );
         }
     }
 

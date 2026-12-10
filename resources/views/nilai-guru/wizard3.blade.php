@@ -443,26 +443,18 @@
                                         @endif
                                     </td>
                                     <td class="bg-light text-center" style="font-style:italic;color:#6c757d;">
-                                        {{-- NR Murni bisa diisi manual; kosong = otomatis (rata-rata RS & RSA). --}}
-                                        @if($turunanLocked)
-                                            <span id="nrm-{{ $s->student_id }}" data-student="{{ $s->student_id }}" class="rsa-terkunci"
-                                                  title="Dikunci: NR Murni dihitung otomatis (rata-rata RS &amp; RSA)">{{ $fmtBuku($n?->nr_murni, '---') }}</span>
-                                        @else
-                                            @php
-                                                $nrmOtomatis = $n?->nr_murni_manual ? null : $autoNilai($n?->nr_murni);
-                                                $nrmTeks = $n?->nr_murni_manual ? $fmtBukuInput($n->nr_murni) : $tampilOtomatis($nrmOtomatis);
-                                            @endphp
-                                            <input type="number" id="nrm-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
-                                                   name="sumatif[{{ $s->student_id }}][nr_murni]"
-                                                   value="{{ $nrmTeks }}"
-                                                   placeholder="—"
-                                                   data-otomatis="{{ $nrmTeks }}"
-                                                   data-otomatis-server="{{ $nrmOtomatis !== null ? '1' : '' }}"
-                                                   @class(['rsa-input', 'nr-murni-input', 'nrf-otomatis' => $nrmOtomatis !== null])
-                                                   min="0" max="100" step="0.01"
-                                                   title="NR Murni manual — kosongkan untuk kembali otomatis (rata-rata RS &amp; RSA)"
-                                                   style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;font-style:italic;font-weight:600;">
-                                        @endif
+                                        {{-- NR Murni selalu otomatis: rata-rata RS & RSA, tidak bisa dikoreksi. --}}
+                                        @php $nrmOtomatis = $autoNilai($n?->nr_murni); @endphp
+                                        <input type="number" id="nrm-{{ $s->student_id }}" data-student="{{ $s->student_id }}"
+                                               name="sumatif[{{ $s->student_id }}][nr_murni]"
+                                               value="{{ $tampilOtomatis($nrmOtomatis) }}"
+                                               placeholder="—"
+                                               data-otomatis="{{ $tampilOtomatis($nrmOtomatis) }}"
+                                               data-otomatis-server="{{ $nrmOtomatis !== null ? '1' : '' }}"
+                                               @class(['nr-murni-input', 'nrf-otomatis' => $nrmOtomatis !== null])
+                                               min="0" max="100" step="0.01" readonly tabindex="-1"
+                                               title="NR Murni dihitung otomatis (rata-rata RS &amp; RSA) dan tidak bisa diubah. Untuk menyesuaikan nilai akhir, ubah NR Final."
+                                               style="width:100%;text-align:center;background:transparent;border:none;text-align-last:center;font-style:italic;font-weight:600;cursor:not-allowed;">
                                     </td>
                                     <td><input type="number" name="sumatif[{{ $s->student_id }}][raport_sts]" value="{{ $fmtBukuInput($n?->raport_sts) }}" min="0" max="100" placeholder="---" style="width:100%;text-align:center;background:#f8f9fa00;border:none;text-align-last:center;"></td>
                                     <td class="bg-light text-center fw-bold" style="font-style:italic;color:#0d6efd;">
@@ -1727,23 +1719,24 @@ applyMurniGate(false);
         const rsaOtomatis = (sts !== null && sas !== null) ? (sts + sas) / 2 : null;
         const rsa = tulis(rsaEl, rsaOtomatis) ?? (rsaOtomatis !== null ? Number(teksAngka(rsaOtomatis)) : null);
 
-        // NR Murni = rata-rata RS & RSA.
+        // NR Murni = rata-rata RS & RSA — selalu otomatis, tidak bisa dikoreksi.
         const nrmEl = row.querySelector('input.nr-murni-input');
         const nrm = tulis(nrmEl, (rs !== null && rsa !== null) ? (rs + rsa) / 2 : null);
 
-        // NR Final = RS/STS/SAS berbobot — rumus yang sama dengan server
-        // (NilaiSumatif::calcNrFinal): dibagi 100, kosong bila bobot total 0.
+        // NR Final = (NR Murni × wRs + STS × wSts + SAS × wSas) / 100 — rumus
+        // yang sama dengan server (NilaiSumatif::calcNrFinalDariMurni).
         const el = row.querySelector('input.nr-final-input');
         if (!el) return;
+        const w = window.NRF_BOBOT || { rs: 50, sts: 25, sas: 25 };
+        const wRs = Number(w.rs) || 0;
+        const wSts = Number(w.sts) || 0;
+        const wSas = Number(w.sas) || 0;
         let hasil = null;
-        if (rs !== null && sts !== null && sas !== null) {
-            const w = window.NRF_BOBOT || { rs: 50, sts: 25, sas: 25 };
-            const wRs = Number(w.rs) || 0;
-            const wSts = Number(w.sts) || 0;
-            const wSas = Number(w.sas) || 0;
-            if (wRs + wSts + wSas > 0) {
-                hasil = (rs * wRs + sts * wSts + sas * wSas) / 100;
-            }
+        if (nrm !== null && sts !== null && sas !== null && (wRs + wSts + wSas) > 0) {
+            hasil = (nrm * wRs + sts * wSts + sas * wSas) / 100;
+        } else if (rs !== null && sts !== null && sas !== null && (wRs + wSts + wSas) > 0) {
+            // STS/SAS belum lengkap: sama seperti server, pakai RS.
+            hasil = (rs * wRs + sts * wSts + sas * wSas) / 100;
         }
         tulis(el, hasil);
     };
@@ -1785,16 +1778,6 @@ applyMurniGate(false);
         });
     });
 
-    // NR Murni otomatis: angka lama dilepas saat guru mengetik sendiri.
-    form.querySelectorAll('input.nr-murni-input').forEach(function (el) {
-        el.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' || e.key === 'Tab') return;
-            if ((el.dataset.otomatis || '') !== '' && String(el.value).trim() === el.dataset.otomatis) {
-                el.value = '';
-                el.classList.remove('nrf-otomatis');
-            }
-        });
-    });
 })();
 </script>
 <script>

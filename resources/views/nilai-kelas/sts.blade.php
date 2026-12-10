@@ -1343,21 +1343,16 @@
                                                        title="RSA manual — kosongkan untuk kembali otomatis (rata-rata STS & SAS)">
                                             @endif
                                         </td>
-                                        {{-- NR Murni bisa diisi manual; kosong = otomatis (rata-rata RS & RSA). --}}
+                                        {{-- NR Murni selalu otomatis: rata-rata RS & RSA, tidak bisa dikoreksi. --}}
                                         <td class="p-0 text-center" data-col="nr_murni">
-                                            @if($turunanLocked)
-                                                <span id="nrm-{{ $student->id }}" class="rsa-terkunci"
-                                                      title="Dikunci: NR Murni dihitung otomatis (rata-rata RS & RSA)">{{ $fmtNilai($existing?->nr_murni, '---') }}</span>
-                                            @else
-                                                @php $nrmOtomatis = $existing?->nr_murni_manual ? null : $existing?->nr_murni; @endphp
-                                                <input type="number" class="rsa-input nr-murni-input" id="nrm-{{ $student->id }}" data-student="{{ $student->id }}"
-                                                       name="nilai[{{ $student->id }}][nr_murni]"
-                                                       value="{{ $existing?->nr_murni_manual ? $fmtInput($existing->nr_murni) : $fmtNilai($nrmOtomatis, '') }}"
-                                                       data-otomatis="{{ $existing?->nr_murni_manual ? '' : $fmtNilai($nrmOtomatis, '') }}"
-                                                       placeholder="---"
-                                                       min="0" max="100" step="0.01"
-                                                       title="NR Murni manual — kosongkan untuk kembali otomatis (rata-rata RS & RSA)">
-                                            @endif
+                                            @php $nrmOtomatis = $existing?->nr_murni; @endphp
+                                            <input type="number" class="nr-murni-input" id="nrm-{{ $student->id }}" data-student="{{ $student->id }}"
+                                                   name="nilai[{{ $student->id }}][nr_murni]"
+                                                   value="{{ $fmtNilai($nrmOtomatis, '') }}"
+                                                   data-otomatis="{{ $fmtNilai($nrmOtomatis, '') }}"
+                                                   placeholder="---"
+                                                   min="0" max="100" step="0.01" readonly tabindex="-1"
+                                                   title="NR Murni dihitung otomatis (rata-rata RS &amp; RSA) dan tidak bisa diubah. Untuk menyesuaikan nilai akhir, ubah NR Final.">
                                         </td>
                                         <td class="text-center">{{ $ph?->jujur ?? '---' }}</td>
                                         <td class="text-center">{{ $ph?->disiplin ?? '---' }}</td>
