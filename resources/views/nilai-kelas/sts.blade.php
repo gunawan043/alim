@@ -1279,7 +1279,7 @@
                                             @foreach($stsColumns as $col)
                                                 <td class="p-0" data-col="sts-komponen-{{ $col['id'] }}">
                                                     <input type="number" class="sheet-input komponen-input komponen-sts"
-                                                           data-jenis="sts" data-student="{{ $student->id }}"
+                                                           data-jenis="sts" data-student="{{ $student->id }}" data-bobot="{{ $col['bobot'] ?? '' }}"
                                                            name="nilai[{{ $student->id }}][sts_components][{{ $col['id'] }}]"
                                                            value="{{ $fmtInput($stsVals[$col['id']] ?? null) }}"
                                                            oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"
@@ -1315,7 +1315,7 @@
                                             @foreach($sasColumns as $col)
                                                 <td class="p-0" data-col="sas-komponen-{{ $col['id'] }}">
                                                     <input type="number" class="sheet-input komponen-input komponen-sas"
-                                                           data-jenis="sas" data-student="{{ $student->id }}"
+                                                           data-jenis="sas" data-student="{{ $student->id }}" data-bobot="{{ $col['bobot'] ?? '' }}"
                                                            name="nilai[{{ $student->id }}][sas_components][{{ $col['id'] }}]"
                                                            value="{{ $fmtInput($sasVals[$col['id']] ?? null) }}"
                                                            oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"
@@ -2851,18 +2851,27 @@ document.addEventListener('input', function (event) {
 
     const jenis = input.dataset.jenis;
     const studentId = input.dataset.student;
-    let sum = 0;
-    let count = 0;
+    const fields = [];
 
     document.querySelectorAll('.komponen-input[data-jenis="' + jenis + '"][data-student="' + studentId + '"]').forEach(function (el) {
         const value = parseFloat(el.value);
-        if (! isNaN(value)) { sum += value; count++; }
+        if (! isNaN(value)) fields.push({ nilai: value, bobot: parseFloat(el.dataset.bobot) });
     });
 
     const output = document.getElementById(jenis + '-final-' + studentId);
-    if (output) {
-        output.textContent = count > 0 ? String(parseFloat((sum / count).toFixed(2))) : '---';
+    if (! output) return;
+
+    // Ada bobot: jumlah (nilai × bobot) ÷ total bobot. Tanpa bobot: rata-rata biasa.
+    const berbobot = fields.filter(function (f) { return ! isNaN(f.bobot) && f.bobot > 0; });
+    if (berbobot.length > 0) {
+        let tertimbang = 0, totalBobot = 0;
+        berbobot.forEach(function (f) { tertimbang += f.nilai * f.bobot; totalBobot += f.bobot; });
+        output.textContent = totalBobot > 0 ? String(parseFloat((tertimbang / totalBobot).toFixed(2))) : '---';
+        return;
     }
+
+    const sum = fields.reduce(function (a, f) { return a + f.nilai; }, 0);
+    output.textContent = fields.length > 0 ? String(parseFloat((sum / fields.length).toFixed(2))) : '---';
 });
 </script>
 @if($mapelIsTahfidz ?? false)

@@ -2166,6 +2166,41 @@ class SumatifHarianDinamisTest extends TestCase
             ->assertSee('komponen-bobot-info');
     }
 
+    public function test_simpan_nilai_komponen_memakai_bobot(): void
+    {
+        // Contoh guru: Praktik 100 (bobot 30%) + Tulis 80 (bobot 70%) = 86.
+        $this->actingAs($this->teacher);
+
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3/komponen", [
+            'jenis' => 'sts',
+            'columns' => [
+                ['id' => 'praktik', 'label' => 'Praktik', 'bobot' => 30],
+                ['id' => 'tulis', 'label' => 'Tulis', 'bobot' => 70],
+            ],
+        ])->assertOk();
+
+        $this->book->refresh();
+
+        $row = app(SumatifHarianService::class)->upsertSumatif($this->book, $this->students[0]->id, [
+            'sts_components' => ['praktik' => 100, 'tulis' => 80],
+        ]);
+
+        $this->assertSame('86.00', $row->sts);
+
+        // Tanpa komponen: kolom tunggal STS dipakai apa adanya.
+        $this->postJson("/{$this->teacher->id}/schools/guru-mapel/{$this->book->id}/w3/komponen", [
+            'jenis' => 'sas',
+            'columns' => [],
+        ])->assertOk();
+
+        $this->book->refresh();
+        $row = app(SumatifHarianService::class)->upsertSumatif($this->book, $this->students[0]->id, [
+            'sas' => 91,
+        ]);
+
+        $this->assertSame('91.00', $row->sas);
+    }
+
     public function test_bobot_komponen_ditolak_bila_di_luar_rentang(): void
     {
         $this->actingAs($this->teacher);

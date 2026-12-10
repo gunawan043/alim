@@ -320,7 +320,7 @@ class SumatifHarianService
 
             $filled = array_filter($values, fn ($v) => $v !== null);
             $row->{$key} = $filled !== [] ? $filled : null;
-            $row->{$jenis} = $komponen->average($values);
+            $row->{$jenis} = $komponen->average($values, $columns);
         }
 
         if (array_key_exists('raport_sts', $input)) {
