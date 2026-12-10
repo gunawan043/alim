@@ -22,6 +22,11 @@ use Illuminate\Console\Command;
  *  - NR Murni  : nilai sekarang sama dengan rata-rata RS & RSA → dilepas.
  *  - Tanpa RS/STS/SAS lengkap → dibiarkan (tidak bisa dinilai ulang).
  * STS/SAS yang tersimpan tidak diubah; hanya status kunci dan turunannya.
+ *
+ * Opsi --paksa (dipakai setelah data dianggap perlu diselaraskan):
+ *  - Semua NR Murni yang bisa dihitung dikembalikan ke rata-rata RS & RSA.
+ *  - NR Final yang lebih kecil dari NR Murni dihitung ulang dari rumus.
+ * Keduanya tetap menyimpan cadangan buku sebelum menulis.
  */
 class PulihkanNilaiManual extends Command
 {
@@ -29,6 +34,7 @@ class PulihkanNilaiManual extends Command
                             {--apply : Tulis perubahan. Tanpa opsi ini hanya laporan (dry-run)}
                             {--book= : Batasi ke satu admin_book_id}
                             {--tol=0.02 : Selisih maksimum agar dianggap angka otomatis lama}
+                            {--paksa : Samakan semua NR Murni ke rumus; hitung ulang NR Final yang < NR Murni}
                             {--limit=20 : Jumlah buku teratas yang ditampilkan di laporan}';
 
     protected $description = 'Lepas kunci manual NR Murni/NR Final yang hanya sisa angka otomatis, lalu hitung ulang.';
@@ -37,6 +43,7 @@ class PulihkanNilaiManual extends Command
     {
         $apply = (bool) $this->option('apply');
         $tol = (float) $this->option('tol');
+        $paksa = (bool) $this->option('paksa');
 
         $query = TeacherAdminBook::query()->orderBy('created_at');
         if ($this->option('book')) {
@@ -50,7 +57,7 @@ class PulihkanNilaiManual extends Command
         $total = ['nrf' => 0, 'nrm' => 0, 'buku' => 0];
 
         foreach ($books as $book) {
-            $hasil = $this->periksaBuku($book, $tol, $apply);
+            $hasil = $this->periksaBuku($book, $tol, $apply, $paksa);
 
             if ($hasil['nrf'] === 0 && $hasil['nrm'] === 0) {
                 continue;
@@ -116,7 +123,7 @@ class PulihkanNilaiManual extends Command
     /**
      * @return array{nrf:int, nrm:int, contoh:string, rincian:array<int, array<int, string>>}
      */
-    private function periksaBuku(TeacherAdminBook $book, float $tol, bool $apply): array
+    private function periksaBuku(TeacherAdminBook $book, float $tol, bool $apply, bool $paksa = false): array
     {
         $wRs = (float) ($book->nr_final_weight_rs ?? 50.0);
         $wSts = (float) ($book->nr_final_weight_sts ?? 25.0);
@@ -129,7 +136,7 @@ class PulihkanNilaiManual extends Command
         $rows = [];
 
         NilaiSumatif::where('admin_book_id', $book->id)->chunkById(200, function ($chunk) use (
-            $tol, $wRs, $wSts, $wSas, $apply, &$nrf, &$nrm, &$contoh, &$rincian, &$rows
+            $tol, $wRs, $wSts, $wSas, $apply, $paksa, &$nrf, &$nrm, &$contoh, &$rincian, &$rows
         ) {
             foreach ($chunk as $row) {
             $rs = $row->rs !== null ? (float) $row->rs : null;
@@ -142,7 +149,14 @@ class PulihkanNilaiManual extends Command
                 $berbobot = round(($rs * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2);
                 $rataRata = round(($rs + $sts + $sas) / 3, 2);
 
-                if (abs((float) $row->nr_final - $berbobot) < $tol || abs((float) $row->nr_final - $rataRata) < $tol) {
+                // --paksa: NR Final yang lebih rendah dari NR Murni selalu
+                // dihitung ulang (bobot STS+SAS tidak sebanding, padahal
+                // NR Murni = rata-rata RS & RSA).
+                $diBawahMurni = $paksa
+                    && $row->nr_murni !== null
+                    && (float) $row->nr_final < (float) $row->nr_murni - 0.005;
+
+                if ($diBawahMurni || abs((float) $row->nr_final - $berbobot) < $tol || abs((float) $row->nr_final - $rataRata) < $tol) {
                     $rincian[] = [$this->namaSantri($row), 'NR Final', (string) $row->nr_final, (string) $berbobot];
                     $nrf++;
                     $lepas = true;
@@ -153,7 +167,7 @@ class PulihkanNilaiManual extends Command
             if ($row->nr_murni_manual && $row->nr_murni !== null && $rs !== null && $rsa !== null) {
                 $hitung = round(($rs + $rsa) / 2, 2);
 
-                if (abs((float) $row->nr_murni - $hitung) < $tol) {
+                if ($paksa || abs((float) $row->nr_murni - $hitung) < $tol) {
                     $rincian[] = [$this->namaSantri($row), 'NR Murni', (string) $row->nr_murni, (string) $hitung];
                     $nrm++;
                     $lepas = true;
