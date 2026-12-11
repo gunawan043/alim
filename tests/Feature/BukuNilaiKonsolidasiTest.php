@@ -505,8 +505,9 @@ class BukuNilaiKonsolidasiTest extends TestCase
 
         // (3×90 + 1×60) ÷ 4 = 82,5
         $this->assertSame('4', $row['JumlahBobot']);
-        $this->assertSame('330.0', $row['JumlahTertimbang']);
-        $this->assertSame('82.5', $row['Rata']);
+        $this->assertSame('330', $row['JumlahTertimbang']);
+        // Rata-rata ikut dibulatkan seperti di leger (82,5 → 83).
+        $this->assertSame('83', $row['Rata']);
     }
 
     public function test_rapor_bilingual_merender_dua_tabel_bahasa(): void

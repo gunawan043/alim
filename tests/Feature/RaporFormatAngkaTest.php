@@ -149,12 +149,14 @@ class RaporFormatAngkaTest extends TestCase
         return array_map('trim', $m[1]);
     }
 
-    public function test_rapor_indonesia_memakai_titik_dan_membuang_nol_desimal(): void
+    public function test_rapor_indonesia_membulatkan_nilai_dan_tetap_memakai_titik(): void
     {
         $cells = $this->renderNumberCells('id');
 
         $this->assertNotEmpty($cells, 'Tabel nilai rapor Indonesia tidak tercetak.');
-        $this->assertContains('98.5', $cells);
+        // Nilai dibulatkan sesuai pengaturan sekolah (default: nilai terdekat),
+        // jadi 98,5 → 99 di rapor — sama dengan angka di leger.
+        $this->assertContains('99', $cells);
         $this->assertNotContains('98,5', $cells);
 
         foreach ($cells as $cell) {
@@ -162,13 +164,12 @@ class RaporFormatAngkaTest extends TestCase
         }
     }
 
-    public function test_angka_arab_memakai_titik_tengah_sebagai_pemisah_desimal(): void
+    public function test_angka_arab_dibulatkan_dan_memakai_titik_tengah_untuk_desimal(): void
     {
         $cells = $this->renderNumberCells('ar');
 
         $this->assertNotEmpty($cells, 'Tabel nilai rapor Arab tidak tercetak.');
-        // Titik tengah dipakai karena titik biasa terbaca seperti nol Arab ("٠").
-        $this->assertContains('٩٨·٥', $cells);
+        $this->assertContains('٩٩', $cells);
 
         foreach ($cells as $cell) {
             $this->assertStringNotContainsString(',', $cell);

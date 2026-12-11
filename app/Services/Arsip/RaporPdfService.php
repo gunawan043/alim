@@ -24,6 +24,7 @@ use App\Services\SchoolUnitService;
 use App\Services\TahfidzRaporService;
 use App\Support\AcademicNilai;
 use App\Support\ArabicText;
+use App\Support\NilaiRounding;
 use App\Support\NoteTemplate;
 use App\Support\StudentNameFormatter;
 use Dompdf\Dompdf;
@@ -270,6 +271,11 @@ class RaporPdfService
 
         $bobotMap = $this->bobotMap($studyGroup->grade_level_id, $selectedAyId, $subjectMap->pluck('id')->all());
 
+        // Nilai tampil dibulatkan sesuai pengaturan sekolah (sama dengan leger),
+        // bukan dibiarkan berkoma, agar rapor & leger tidak berbeda angka.
+        $nilaiRounding = NilaiRounding::forSchool($schoolId);
+        $nilaiDecimals = 1;
+
         $students = collect($students)->filter(fn ($s) => $s instanceof Student)->values();
         $studentIds = $students->pluck('id')->all();
 
@@ -319,17 +325,18 @@ class RaporPdfService
                 }
 
                 if ($score !== null) {
+                    $score = (float) NilaiRounding::round((float) $score, $nilaiRounding, $nilaiDecimals);
                     $bobot = (float) ($bobotMap[$subject->id] ?? 0);
-                    $total += (float) $score;
+                    $total += $score;
                     $count++;
                     $totalBobot += $bobot;
-                    $tertimbang += $bobot * (float) $score;
+                    $tertimbang += $bobot * $score;
                 }
             }
 
             $average = $totalBobot > 0
-                ? round($tertimbang / $totalBobot, 1)
-                : ($count > 0 ? round($total / $count, 1) : null);
+                ? NilaiRounding::round($tertimbang / $totalBobot, $nilaiRounding, $nilaiDecimals)
+                : ($count > 0 ? NilaiRounding::round($total / $count, $nilaiRounding, $nilaiDecimals) : null);
             $summaries[$student->id] = [
                 'nilai' => $average,
                 'predikat' => AcademicNilai::predikat($average),
@@ -367,6 +374,10 @@ class RaporPdfService
 
         $bobotMap = $this->bobotMap($studyGroup->grade_level_id, $selectedAyId, $subjectMap->pluck('id')->all());
 
+        // Pembulatan tampilan mengikuti pengaturan sekolah (leger & rapor sama).
+        $nilaiRounding = NilaiRounding::forSchool($schoolId);
+        $nilaiDecimals = 1;
+
         $nilaiMap = [];
         $studentNilaiRows = NilaiSumatif::whereIn('admin_book_id', $bookMap->pluck('id'))
             ->where('student_id', $studentId)
@@ -400,6 +411,10 @@ class RaporPdfService
                 ? app(TahfidzRaporService::class)->scoreFor($studentId, $book, $selectedAyId, $selectedSem, $jenis, $n)
                 : AcademicNilai::resolveTampil($jenis, $n);
 
+            // Angka cetak dibulatkan sesuai pengaturan sekolah; total & rata-rata
+            // dihitung dari angka yang tampil agar kolom tidak bertentangan.
+            $nilai = NilaiRounding::round($nilai, $nilaiRounding, $nilaiDecimals);
+
             $bobot = (float) ($bobotMap[$subject->id] ?? 0);
             $jumlahBobot += $bobot;
 
@@ -407,7 +422,7 @@ class RaporPdfService
                 $jumlahNilai += $nilai;
                 $jumlahMapel++;
                 $bobotTerisi += $bobot;
-                $jumlahTertimbang += $bobot * (float) $nilai;
+                $jumlahTertimbang += $bobot * $nilai;
             }
 
             $mapelRows[] = [
@@ -420,8 +435,10 @@ class RaporPdfService
                 ),
                 'kkm' => AcademicNilai::kkmLabel($book),
                 'bobot' => $this->formatBobot($bobot),
-                'nilai' => $nilai !== null ? number_format($nilai, 1) : '',
-                'jumlah' => $nilai !== null ? number_format($bobot * (float) $nilai, 1) : '',
+                'nilai' => NilaiRounding::format($nilai, $nilaiRounding, $nilaiDecimals, ''),
+                'jumlah' => $nilai !== null
+                    ? NilaiRounding::formatTrimmed($bobot * $nilai, NilaiRounding::DECIMAL, $nilaiDecimals, '')
+                    : '',
                 'keterangan' => AcademicNilai::keterangan($nilai, $book),
             ];
         }
@@ -430,9 +447,9 @@ class RaporPdfService
         // Bila bobot belum tersedia sama sekali, kembali ke rata-rata biasa.
         $rata = null;
         if ($jenis === 'sas' && $bobotTerisi > 0) {
-            $rata = round($jumlahTertimbang / $bobotTerisi, 1);
+            $rata = NilaiRounding::round($jumlahTertimbang / $bobotTerisi, $nilaiRounding, $nilaiDecimals);
         } elseif ($jumlahMapel > 0) {
-            $rata = round($jumlahNilai / $jumlahMapel, 1);
+            $rata = NilaiRounding::round($jumlahNilai / $jumlahMapel, $nilaiRounding, $nilaiDecimals);
         }
         $predikat = AcademicNilai::predikat($rata);
 
@@ -509,10 +526,14 @@ class RaporPdfService
                 'TahunAjaran' => $selectedAy?->name ?? '-',
                 'Jenis' => $jenis,
                 'Mapel' => $mapelRows,
-                'Jumlah' => $jumlahMapel > 0 ? number_format($jumlahNilai, 1) : '-',
+                'Jumlah' => $jumlahMapel > 0
+                    ? NilaiRounding::formatTrimmed($jumlahNilai, NilaiRounding::DECIMAL, $nilaiDecimals, '-')
+                    : '-',
                 'JumlahBobot' => $this->formatBobot($jumlahBobot),
-                'JumlahTertimbang' => $jumlahMapel > 0 ? number_format($jumlahTertimbang, 1) : '-',
-                'Rata' => $rata !== null ? number_format($rata, 1) : '-',
+                'JumlahTertimbang' => $jumlahMapel > 0
+                    ? NilaiRounding::formatTrimmed($jumlahTertimbang, NilaiRounding::DECIMAL, $nilaiDecimals, '-')
+                    : '-',
+                'Rata' => NilaiRounding::format($rata, $nilaiRounding, $nilaiDecimals, '-'),
                 'Predikat' => $predikat,
                 'Sakit' => $sCount,
                 'Izin' => $iCount,
