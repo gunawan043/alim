@@ -60,6 +60,18 @@ class TahfidzRaporService
             ->where('student_id', $studentId)
             ->first();
 
+        // Mapel tahfidz yang belum punya buku halaqah menyimpan nilai per
+        // rombel (tanpa gradebook). Nilai itu tetap harus terbaca di leger
+        // dan rapor.
+        if (! $score) {
+            $score = TahfidzGradebookScore::query()
+                ->whereNull('tahfidz_gradebook_id')
+                ->where('student_id', $studentId)
+                ->where('study_group_id', $book->study_group_id)
+                ->where('academic_year_id', $academicYearId)
+                ->first();
+        }
+
         if (! $score) {
             return null;
         }

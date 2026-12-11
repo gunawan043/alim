@@ -359,8 +359,9 @@ class TahfidzGradebookService
             // NR Final boleh ditimpa manual (pertimbangan guru). Bila kolom
             // tidak dikirim dari form lain, isian manual yang sudah ada
             // dipertahankan — jangan dihitung ulang oleh kalkulator.
-            $hasManualInput = array_key_exists('nr_final', $row);
-            $manualNrFinal = $hasManualInput ? $this->numberOrNull($row['nr_final']) : null;
+            // Kolom kosong ("") berarti "kembali ke rumus", bukan isian 0.
+            $manualNrFinal = isset($row['nr_final']) ? $this->numberOrNull($row['nr_final']) : null;
+            $hasManualInput = $manualNrFinal !== null;
 
             $hasValue = $hasValue || $manualNrFinal !== null;
             $hasExistingValue = $existing && (
@@ -388,14 +389,14 @@ class TahfidzGradebookService
             $calculator->apply($score, $book);
 
             if ($hasManualInput) {
-                $score->nr_final_manual = $manualNrFinal !== null;
-
-                if ($manualNrFinal !== null) {
-                    $score->nr_final = $manualNrFinal;
-                    // SAS rapor memakai NR Final, sejalan dengan mapel umum
-                    // yang memakai nr_final sebagai nilai tampil SAS.
-                    $score->rapor_sas = $manualNrFinal;
-                }
+                $score->nr_final_manual = true;
+                $score->nr_final = $manualNrFinal;
+                // SAS rapor memakai NR Final, sejalan dengan mapel umum
+                // yang memakai nr_final sebagai nilai tampil SAS.
+                $score->rapor_sas = $manualNrFinal;
+            } elseif (array_key_exists('nr_final', $row)) {
+                // Kolom dikirim kosong = guru mengembalikan ke rumus berbobot.
+                $score->nr_final_manual = false;
             } elseif ($wasManual && $previousNrFinal !== null) {
                 $score->nr_final = (float) $previousNrFinal;
                 $score->rapor_sas = (float) $previousNrFinal;

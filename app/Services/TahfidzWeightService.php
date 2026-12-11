@@ -62,6 +62,27 @@ class TahfidzWeightService
     }
 
     /**
+     * Ubah bobot bersandi komponen (npt, ziyadah, …) menjadi kolom model
+     * TahfidzGradebook (weight_npt, weight_ziyadah, …).
+     *
+     * Tanpa ini, forceFill menerima kunci yang tidak dikenal dan bobotnya
+     * diam-diam jatuh ke bawaan — nilai berbobot memakai angka yang salah.
+     *
+     * @param  array<string, float|int|string|null>  $weights
+     * @return array<string, float>
+     */
+    public function toBookColumns(array $weights): array
+    {
+        $columns = [];
+
+        foreach (\App\Services\TahfidzGradebookCalculator::KEYS as $key) {
+            $columns['weight_'.$key] = (float) ($weights[$key] ?? 0);
+        }
+
+        return $columns;
+    }
+
+    /**
      * Bobot yang berlaku: setelan departemen bila ada, selain itu bobot bawaan.
      *
      * @return array<string, float>
@@ -243,5 +264,40 @@ class TahfidzWeightService
     private function normalizeSemester(?string $semester): string
     {
         return $semester === 'genap' ? 'genap' : 'ganjil';
+    }
+
+    /**
+     * KKM mapel tahfidz dari `subject_kktp` (sekolah + tingkat + periode).
+     *
+     * Dicoba berurutan dari yang paling spesifik; bila tidak ada yang cocok
+     * persis, dipakai KKM mana pun milik mapel itu di sekolah tersebut agar
+     * kolom status tidak kosong tanpa sebab.
+     */
+    public function kkmFor(\App\Models\TeacherAdminBook $book, ?string $semester = null): ?float
+    {
+        $semester = $semester ?: $book->semester;
+        $gradeLevelId = $book->studyGroup?->grade_level_id;
+
+        $base = \App\Models\SubjectKktp::query()
+            ->where('subject_id', $book->subject_id)
+            ->where('school_id', $book->school_id)
+            ->where('academic_year_id', $book->academic_year_id);
+
+        $candidates = [
+            (clone $base)->where('semester', $semester)->when($gradeLevelId, fn ($q) => $q->where('grade_level_id', $gradeLevelId)),
+            (clone $base)->when($gradeLevelId, fn ($q) => $q->where('grade_level_id', $gradeLevelId)),
+            (clone $base)->where('semester', $semester),
+            (clone $base),
+        ];
+
+        foreach ($candidates as $query) {
+            $kkm = $query->orderByDesc('updated_at')->value('kkm_score');
+
+            if ($kkm !== null) {
+                return round((float) $kkm, 2);
+            }
+        }
+
+        return null;
     }
 }

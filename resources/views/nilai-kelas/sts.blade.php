@@ -2948,15 +2948,18 @@ document.addEventListener('input', function (event) {
 
         const autoNr = totalW > 0 ? (weighted / totalW) : null;
         const out = tr.querySelector('[id^="nrf-"]');
+        const manualInput = tr.querySelector('.nr-final-input');
+        const manualTerisi = manualInput && String(manualInput.value).trim() !== '';
+
         if (out) {
-            // Angka otomatis menjadi value (bisa disalin); isian guru tidak ditimpa.
-            const autoText = autoNr !== null ? formatNilai(autoNr) : '';
+            // Angka otomatis hanya jadi PETUNJUK (placeholder), tidak pernah
+            // ditulis ke value input. Bila ditulis, autosave akan mengirimnya
+            // balik sebagai isian guru dan baris terkunci manual — NR Final
+            // berhenti mengikuti bobot.
+            const autoText = autoNr !== null ? formatNilai(autoNr) : '---';
             if (out.tagName === 'INPUT') {
-                const lama = out.dataset.otomatis || '';
-                const sekarang = String(out.value).trim();
-                if (sekarang === '' || sekarang === lama) {
-                    out.value = autoText;
-                    out.dataset.otomatis = autoText;
+                if (! manualTerisi) {
+                    out.placeholder = autoText;
                 }
             } else {
                 out.textContent = autoNr !== null ? formatNilai(autoNr) : '---';
@@ -2964,10 +2967,7 @@ document.addEventListener('input', function (event) {
         }
 
         // Manual menang atas hitungan otomatis selama kolomnya terisi.
-        const manualInput = tr.querySelector('.nr-final-input');
-        const manualNr = manualInput && String(manualInput.value).trim() !== ''
-            ? parseFloat(manualInput.value)
-            : null;
+        const manualNr = manualTerisi ? parseFloat(manualInput.value) : null;
         const nr = (manualNr !== null && ! isNaN(manualNr)) ? manualNr : autoNr;
 
         const jml = tr.querySelector('[id^="jml-"]');

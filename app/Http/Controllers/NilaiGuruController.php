@@ -1513,7 +1513,12 @@ class NilaiGuruController extends Controller
     private function saveTahfidzRosterScores(TeacherAdminBook $book, array $rows, $roster): int
     {
         $calculator = app(\App\Services\TahfidzGradebookCalculator::class);
-        $template = (new TahfidzGradebook)->forceFill($this->tahfidzRosterWeights($book));
+        // Bobot bersandi komponen harus dipetakan ke kolom weight_* — tanpa
+        // itu forceFill mengabaikannya dan nilai memakai bobot bawaan.
+        $weightService = app(\App\Services\TahfidzWeightService::class);
+        $template = (new TahfidzGradebook)->forceFill(
+            $weightService->toBookColumns($this->tahfidzRosterWeights($book))
+        );
         $kkm = $this->tahfidzKkmFor($book);
         $saved = 0;
 

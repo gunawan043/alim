@@ -228,6 +228,136 @@ class TahfidzLegerPageTest extends TestCase
         $this->assertEqualsWithDelta(83.0, (float) $score->fresh()->nr_final, 0.01);
     }
 
+    public function test_mapel_tahfidz_tanpa_halaqah_tetap_bisa_disimpan(): void
+    {
+        \App\Models\TahfidzWeightSetting::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'semester' => 'ganjil',
+        ] + ['weight_npt' => 25, 'weight_ziyadah' => 20, 'weight_rabt' => 20, 'weight_tikrar' => 10, 'weight_sts' => 25, 'weight_sas' => 0]);
+
+        // Mapel tahfidz TANPA buku halaqah sama sekali — kasus yang membuat
+        // guru tidak bisa menyimpan nilai.
+        $tahfidz = $this->makeSubject('THF', "Tahfizhul Qur'an", TahfidzSubjectResolver::FORMAT_TAHFIDZ);
+        $book = TeacherAdminBook::create([
+            'school_id' => $this->school->id, 'teacher_id' => $this->user->id,
+            'subject_id' => $tahfidz->id, 'study_group_id' => $this->class->id,
+            'academic_year_id' => $this->year->id, 'semester' => 'ganjil', 'is_active' => true,
+        ]);
+
+        $this->actingAs($this->user)->post(
+            route('user.schools.nilai-kelas.sts.store', ['userId' => $this->user->id, 'studyGroupId' => $this->class->id]),
+            [
+                'tab' => 'mapel_tahfidz',
+                'admin_book_id' => $book->id,
+                'semester' => 'ganjil',
+                'academic_year_id' => $this->year->id,
+                'nilai' => [$this->student->id => [
+                    'npt' => 100, 'ziyadah' => 90, 'rabt' => 70, 'tikrar' => 60, 'sts' => 80, 'sas' => 100,
+                ]],
+            ],
+            ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'],
+        )->assertOk()->assertJson(['success' => true]);
+
+        // Nilai tersimpan per rombel, tanpa buku halaqah.
+        $score = \App\Models\TahfidzGradebookScore::query()
+            ->whereNull('tahfidz_gradebook_id')
+            ->where('student_id', $this->student->id)
+            ->where('study_group_id', $this->class->id)
+            ->first();
+
+        $this->assertNotNull($score, 'Nilai tahfidz harus tersimpan walau tanpa halaqah.');
+        $this->assertEqualsWithDelta(90, (float) $score->ziyadah, 0.01);
+        $this->assertEqualsWithDelta(100, (float) $score->npt, 0.01);
+        // (100×25 + 90×20 + 70×20 + 60×10 + 80×25) ÷ 100 = 83.0
+        $this->assertEqualsWithDelta(83.0, (float) $score->nr_final, 0.01);
+
+        // Angka yang sama terbaca di halaman leger (tab Mapel).
+        $data = app(\App\Services\Nilai\MapelDatasetService::class)
+            ->tahfidzData($book, [$this->student->id], $this->year->id, 'ganjil');
+        $this->assertEqualsWithDelta(90, (float) $data['rows'][$this->student->id]['ziyadah'], 0.01);
+
+        // Dan terbaca oleh leger/rapor.
+        $this->assertEqualsWithDelta(
+            83.0,
+            (float) app(\App\Services\TahfidzRaporService::class)
+                ->scoreFor($this->student->id, $book, $this->year->id, 'ganjil', 'sas'),
+            0.01,
+        );
+    }
+
+    public function test_nr_final_tahfidz_mengikuti_bobot_dan_tidak_terkunci_manual(): void
+    {
+        \App\Models\TahfidzWeightSetting::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'semester' => 'ganjil',
+        ] + ['weight_npt' => 25, 'weight_ziyadah' => 10, 'weight_rabt' => 10, 'weight_tikrar' => 10, 'weight_sts' => 20, 'weight_sas' => 25]);
+
+        $tahfidz = $this->makeSubject('THF', "Tahfizhul Qur'an", TahfidzSubjectResolver::FORMAT_TAHFIDZ);
+        $book = TeacherAdminBook::create([
+            'school_id' => $this->school->id, 'teacher_id' => $this->user->id,
+            'subject_id' => $tahfidz->id, 'study_group_id' => $this->class->id,
+            'academic_year_id' => $this->year->id, 'semester' => 'ganjil', 'is_active' => true,
+        ]);
+
+        $kirim = function () use ($book) {
+            return $this->actingAs($this->user)->post(
+                route('user.schools.nilai-kelas.sts.store', ['userId' => $this->user->id, 'studyGroupId' => $this->class->id]),
+                [
+                    'tab' => 'mapel_tahfidz',
+                    'admin_book_id' => $book->id,
+                    'semester' => 'ganjil',
+                    'academic_year_id' => $this->year->id,
+                    'nilai' => [$this->student->id => [
+                        'npt' => 90, 'ziyadah' => 98, 'rabt' => 90, 'tikrar' => 80,
+                        'sts' => 90, 'sas' => 90,
+                        // Halaman selalu mengirim kolom ini; kosong = ikut rumus.
+                        'nr_final' => '',
+                    ]],
+                ],
+                ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'],
+            )->assertOk()->assertJson(['success' => true]);
+        };
+
+        $kirim();
+
+        $score = \App\Models\TahfidzGradebookScore::query()
+            ->whereNull('tahfidz_gradebook_id')
+            ->where('student_id', $this->student->id)
+            ->firstOrFail();
+
+        // (90×25 + 98×10 + 90×10 + 80×10 + 90×20 + 90×25) ÷ 100 = 89,8
+        $this->assertEqualsWithDelta(89.8, (float) $score->nr_final, 0.01);
+        $this->assertFalse((bool) $score->nr_final_manual, 'Kolom kosong tidak boleh mengunci baris.');
+
+        // Autosave berulang tetap menghasilkan angka yang sama.
+        $kirim();
+        $score->refresh();
+        $this->assertEqualsWithDelta(89.8, (float) $score->nr_final, 0.01);
+        $this->assertFalse((bool) $score->nr_final_manual);
+
+        // Isian guru tetap menang dan menandai baris sebagai manual.
+        $this->actingAs($this->user)->post(
+            route('user.schools.nilai-kelas.sts.store', ['userId' => $this->user->id, 'studyGroupId' => $this->class->id]),
+            [
+                'tab' => 'mapel_tahfidz',
+                'admin_book_id' => $book->id,
+                'semester' => 'ganjil',
+                'academic_year_id' => $this->year->id,
+                'nilai' => [$this->student->id => [
+                    'npt' => 90, 'ziyadah' => 98, 'rabt' => 90, 'tikrar' => 80,
+                    'sts' => 90, 'sas' => 90, 'nr_final' => 95,
+                ]],
+            ],
+            ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'],
+        )->assertOk();
+
+        $score->refresh();
+        $this->assertEqualsWithDelta(95, (float) $score->nr_final, 0.01);
+        $this->assertTrue((bool) $score->nr_final_manual);
+    }
+
     public function test_mapel_umum_tetap_memakai_sumatif_harian(): void
     {
         $umum = $this->makeSubject('MTK', 'Matematika', TahfidzSubjectResolver::FORMAT_UMUM);

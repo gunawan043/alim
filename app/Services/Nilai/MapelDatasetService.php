@@ -46,6 +46,18 @@ class MapelDatasetService
             ->whereIn('student_id', $studentIds)
             ->get();
 
+        // Nilai yang disimpan TANPA halaqah (per rombel) tetap harus tampil.
+        // Baris ini tidak punya gradebook, jadi dicocokkan lewat rombel +
+        // periode. Nilai halaqah menang bila keduanya ada.
+        $rosterScores = TahfidzGradebookScore::query()
+            ->whereNull('tahfidz_gradebook_id')
+            ->where('study_group_id', $book->study_group_id)
+            ->where('academic_year_id', $academicYearId)
+            ->whereIn('student_id', $studentIds)
+            ->get();
+
+        $scores = $rosterScores->concat($scores);
+
         $rows = $scores->keyBy('student_id')->map(fn ($score) => [
             'npt' => $score->npt,
             'ziyadah' => $score->ziyadah,
@@ -119,6 +131,9 @@ class MapelDatasetService
             'groups' => $groups,
             'members' => $members,
             'book' => $scores->first()?->tahfidz_gradebook_id,
+            // Buku ini punya buku halaqah? Bila tidak, tab Mapel tetap bisa
+            // diisi: nilai disimpan per rombel tanpa halaqah.
+            'has_gradebook' => $bookIds->isNotEmpty(),
         ];
     }
 }
