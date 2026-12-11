@@ -483,6 +483,13 @@ class AuthController extends Controller
             ]);
         }
 
+        // Akun nonaktif (mis. sedang dalam masa tenggang hapus akun) tidak boleh masuk.
+        if (! $user->is_active) {
+            throw ValidationException::withMessages([
+                'email' => ['Akun Anda tidak aktif. Silakan hubungi administrators.'],
+            ]);
+        }
+
         if (! $this->isWaliAccount($user)) {
             throw ValidationException::withMessages([
                 'email' => ['Aplikasi mobile ini hanya untuk akun wali santri.'],

@@ -203,6 +203,11 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping()
             ->runInBackground();
 
+        // HAPUS AKUN WALI: anonimkan akun yang masa tenggang 30 harinya lewat.
+        $schedule->command('accounts:purge-deleted')
+            ->dailyAt('02:30')
+            ->withoutOverlapping();
+
         // Bersihkan OTP reset password yang kedaluwarsa/terpakai.
         $schedule->command('password-otps:cleanup')
             ->hourly()

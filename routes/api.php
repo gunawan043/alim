@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Connect\V1\ApprovalCommandController;
 use App\Http\Controllers\Api\Connect\V1\ConnectSsoExchangeController;
 use App\Http\Controllers\Api\Mobile\V1\AcademicController;
 use App\Http\Controllers\Api\Mobile\V1\AnnouncementController;
+use App\Http\Controllers\Api\Mobile\V1\AccountDeletionController;
 use App\Http\Controllers\Api\Mobile\V1\AuthController;
 use App\Http\Controllers\Api\Mobile\V1\DashboardController;
 use App\Http\Controllers\Api\Mobile\V1\DeviceController;
@@ -119,6 +120,11 @@ Route::prefix('mobile/v1')->group(function () {
             Route::get('sessions', [AuthController::class, 'sessions']);
             Route::patch('sessions/current', [AuthController::class, 'updateCurrentSession']);
             Route::delete('sessions/others', [AuthController::class, 'revokeOtherSessions']);
+
+            // ── HAPUS AKUN (kebijakan Google Play) ───────────────────────────
+            Route::post('account-deletion', [AccountDeletionController::class, 'store'])
+                ->middleware('throttle:6,1')
+                ->name('mobile.v1.auth.account-deletion');
         });
     });
 

@@ -4529,7 +4529,21 @@ Route::middleware(AgentDiscoveryHeaders::class)->group(function () {
     Route::view('/tentang', 'public.tentang')->name('public.tentang');
     Route::view('/kontak', 'public.kontak')->name('public.kontak');
     Route::view('/syarat', 'public.syarat')->name('public.syarat');
+    // Kebijakan privasi aplikasi ALIM (wali santri) — dicantumkan di Google Play.
+    Route::view('/privasi', 'public.privasi')->name('public.privasi');
 });
+Route::redirect('/privacy', '/privasi', 301);
+
+// Hapus akun lewat web untuk wali yang tidak bisa masuk ke aplikasi (Google Play).
+Route::controller(\App\Http\Controllers\PublicPages\AccountDeletionPageController::class)
+    ->prefix('hapus-akun')
+    ->name('public.hapus-akun.')
+    ->group(function () {
+        Route::get('/', 'show')->name('index');
+        Route::post('/', 'send')->middleware('throttle:5,1')->name('send');
+        Route::get('/konfirmasi/{user}', 'confirm')->middleware('signed')->name('confirm');
+        Route::post('/konfirmasi/{user}', 'destroy')->middleware(['signed', 'throttle:5,1'])->name('destroy');
+    });
 
 // URL tak dikenal → 404 asli (bukan redirect 302 ke /login yang dianggap soft 404).
 Route::fallback(fn () => abort(404));
