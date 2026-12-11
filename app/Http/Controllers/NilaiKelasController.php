@@ -570,6 +570,7 @@ class NilaiKelasController extends Controller
         );
 
         // Catatan rapor per predikat untuk rombel ini (dipakai bila catatan wali kosong).
+        // Cakupan spesifik menimpa yang umum: rombel > tingkat > sekolah.
         $predicateNotes = RaporPredicateNote::mapFor(
             (string) $studyGroup->id,
             (string) $selectedAyId,
@@ -579,6 +580,25 @@ class NilaiKelasController extends Controller
             (string) $studyGroup->id,
             (string) $selectedAyId,
             (string) $selectedSemester,
+        );
+
+        // Nilai yang tampil di form = cakupan yang dipilih (bukan hasil gabungan),
+        // supaya menyimpan cakupan "tingkat" tidak menyalin isi rombel ini.
+        $predicateNoteScope = in_array($request->input('predicate_notes_scope'), array_keys(RaporPredicateNote::SCOPES), true)
+            ? $request->input('predicate_notes_scope')
+            : 'rombel';
+        $predicateNotesForm = RaporPredicateNote::mapForScope(
+            $predicateNoteScope === 'rombel' ? (string) $studyGroup->id : null,
+            $predicateNoteScope === 'tingkat' ? (string) $studyGroup->grade_level_id : null,
+            (string) $selectedAyId,
+            (string) $selectedSemester,
+        );
+        $predicateNotesFormAr = RaporPredicateNote::mapForScope(
+            $predicateNoteScope === 'rombel' ? (string) $studyGroup->id : null,
+            $predicateNoteScope === 'tingkat' ? (string) $studyGroup->grade_level_id : null,
+            (string) $selectedAyId,
+            (string) $selectedSemester,
+            'note_ar',
         );
 
         // Mapel tahfidz memakai satu kolom nilai seperti mapel umum: NR Final
@@ -646,6 +666,7 @@ class NilaiKelasController extends Controller
             'presensiMap', 'presensiManualMap', 'legerAggMap', 'rankMap', 'columns', 'shMap', 'legerMode', 'formatifMap', 'penghargaanMap',
             'pembiasaanMap', 'tahfidzJuzMap', 'halaqohMap', 'jumlahJuzMap', 'nilaiTahfidzMap', 'schoolGroups', 'agamaCount', 'autoProvisionedBooks', 'rsDivisor',
             'bobotMap', 'legerJumlahMap', 'legerValueMap', 'bobotManualMap', 'bobotJpMap', 'kktpLevelMap', 'predicateNotes', 'predicateNotesAr',
+            'predicateNoteScope', 'predicateNotesForm', 'predicateNotesFormAr',
             'legerFilter', 'legerSubjectMap', 'legerSubjectIds', 'legerAgamaCount', 'haditsSubjectMap',
             'nilaiRounding', 'nilaiDecimals', 'canManageNilaiSettings',
             'isArchiveAy', 'activeAyId', 'subjectSource', 'periodNotice', 'groupAyId', 'murniOptional',
@@ -1417,33 +1438,64 @@ class NilaiKelasController extends Controller
                 );
             }
 
-            // ── Simpan catatan rapor per predikat (per rombel) ──
+            // ── Simpan catatan rapor per predikat ──
+            // Cakupan: rombel ini / tingkat kelas / semua rombel di satuan
+            // pendidikan. Hanya TU/Waka/KSP yang boleh mengubah cakupan lebih
+            // luas dari rombelnya sendiri.
             if ($request->has('predicate_notes')) {
                 $request->validate([
                     'predicate_notes' => 'nullable|array',
                     'predicate_notes.*' => 'nullable|string|max:500',
                     'predicate_notes_ar' => 'nullable|array',
                     'predicate_notes_ar.*' => 'nullable|string|max:500',
+                    'predicate_notes_scope' => 'nullable|in:rombel,tingkat,sekolah',
                 ]);
+
+                $noteScope = (string) $request->input('predicate_notes_scope', 'rombel');
+                $gradeLevelId = filled($studyGroup->grade_level_id) ? (string) $studyGroup->grade_level_id : null;
+
+                if ($noteScope === 'tingkat' && $gradeLevelId === null) {
+                    $noteScope = 'rombel';
+                }
+
+                if ($noteScope !== 'rombel' && ! self::canManageNilaiSettings($userId)) {
+                    $pesan = 'Catatan predikat untuk tingkat atau seluruh satuan pendidikan hanya dapat diubah oleh TU, Waka, atau Kepala Satuan Pendidikan.';
+                    if ($request->ajax() || $request->wantsJson()) {
+                        return response()->json(['success' => false, 'message' => $pesan], 403);
+                    }
+                    abort(403, $pesan);
+                }
+
+                $scopeStudyGroupId = $noteScope === 'rombel' ? (string) $studyGroup->id : null;
+                $scopeGradeLevelId = $noteScope === 'tingkat' ? $gradeLevelId : null;
 
                 foreach (RaporPredicateNote::PREDICATES as $predicate) {
                     $note = trim((string) ($request->input('predicate_notes.'.$predicate) ?? ''));
                     $noteAr = trim((string) ($request->input('predicate_notes_ar.'.$predicate) ?? ''));
 
-                    RaporPredicateNote::updateOrCreate(
-                        [
-                            'study_group_id' => (string) $studyGroup->id,
-                            'academic_year_id' => $selectedAyId,
-                            'semester' => $selectedSem,
-                            'predicate' => $predicate,
-                        ],
-                        [
-                            'school_id' => $studyGroup->school_id,
-                            'note' => $note !== '' ? $note : null,
-                            'note_ar' => $noteAr !== '' ? $noteAr : null,
-                            'updated_by' => $userId,
-                        ]
-                    );
+                    $identity = [
+                        'scope' => $noteScope,
+                        'study_group_id' => $scopeStudyGroupId,
+                        'grade_level_id' => $scopeGradeLevelId,
+                        'academic_year_id' => $selectedAyId,
+                        'semester' => $selectedSem,
+                        'predicate' => $predicate,
+                    ];
+
+                    $existing = RaporPredicateNote::query()->where($identity)->first();
+
+                    // Isian kosong pada baris yang belum ada tidak perlu dibuat;
+                    // isian kosong pada baris yang ada menghapus catatan lama.
+                    if ($existing === null && $note === '' && $noteAr === '') {
+                        continue;
+                    }
+
+                    RaporPredicateNote::updateOrCreate($identity, [
+                        'school_id' => $studyGroup->school_id,
+                        'note' => $note !== '' ? $note : null,
+                        'note_ar' => $noteAr !== '' ? $noteAr : null,
+                        'updated_by' => $userId,
+                    ]);
                 }
             }
 

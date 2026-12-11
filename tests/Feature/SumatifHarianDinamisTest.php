@@ -2478,4 +2478,137 @@ class SumatifHarianDinamisTest extends TestCase
             ],
         ])->assertStatus(422)->assertJsonValidationErrors('columns.0.bobot');
     }
+
+    // ─────────────────────────────────────────────────────────────
+    // CATATAN PER PREDIKAT: cakupan rombel / tingkat / sekolah
+    // ─────────────────────────────────────────────────────────────
+
+    private function catatanPredikatPayload(array $notes, string $scope = 'rombel'): array
+    {
+        return [
+            'tab' => 'leger',
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'predicate_notes_scope' => $scope,
+            'predicate_notes' => $notes,
+        ];
+    }
+
+    /** Akun TU/Waka/KSP yang lulus validator akses pegawai. */
+    private function makePredikatAdmin(): User
+    {
+        $user = User::create([
+            'name' => 'TU Nilai',
+            'email' => 'tu.nilai.'.Str::random(6).'@test.local',
+            'password' => bcrypt('password'),
+            'is_active' => true,
+            'is_system_admin' => true,
+        ]);
+
+        DB::table('gtk_employments')->insert([
+            'id' => (string) Str::uuid(),
+            'user_id' => $user->id,
+            'school_id' => $this->school->id,
+            'status_kepegawaian' => 'GTY',
+            'jenis_gtk' => 'Tenaga Kependidikan',
+            'jabatan' => 'Kepala Tata Usaha',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $user;
+    }
+
+    public function test_catatan_predikat_cakupan_tingkat_berlaku_untuk_rombel_lain(): void
+    {
+        $admin = $this->makePredikatAdmin();
+
+        $otherGroup = StudyGroup::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'grade_level_id' => $this->gradeLevelId,
+            'name' => '8B', 'code' => '8B', 'is_active' => true,
+        ]);
+
+        $catatan = 'Tingkat: pertahankan semangat belajar.';
+
+        $this->actingAs($admin)
+            ->withHeaders(['Accept' => 'application/json'])
+            ->post("/{$admin->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts", $this->catatanPredikatPayload(['Mumtaz' => $catatan], 'tingkat'))
+            ->assertOk();
+
+        $this->assertDatabaseHas('rapor_predicate_notes', [
+            'scope' => 'tingkat',
+            'grade_level_id' => $this->gradeLevelId,
+            'study_group_id' => null,
+            'predicate' => 'Mumtaz',
+            'note' => $catatan,
+        ]);
+
+        $this->assertSame(
+            $catatan,
+            \App\Models\RaporPredicateNote::mapFor($otherGroup->id, (string) $this->ay->id, 'ganjil')['Mumtaz'] ?? null,
+        );
+    }
+
+    public function test_catatan_predikat_rombel_menimpa_tingkat_dan_sekolah(): void
+    {
+        $admin = $this->makePredikatAdmin();
+
+        foreach ([['Sekolah.', 'sekolah'], ['Tingkat.', 'tingkat'], ['Rombel.', 'rombel']] as [$isi, $cakupan]) {
+            $this->actingAs($admin)
+                ->withHeaders(['Accept' => 'application/json'])
+                ->post("/{$admin->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts", $this->catatanPredikatPayload(['Mumtaz' => $isi], $cakupan))
+                ->assertOk();
+        }
+
+        $map = \App\Models\RaporPredicateNote::mapFor((string) $this->studyGroup->id, (string) $this->ay->id, 'ganjil');
+        $this->assertSame('Rombel.', $map['Mumtaz']);
+
+        // Rombel lain di tingkat yang sama tetap memakai catatan tingkat.
+        $otherGroup = StudyGroup::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'grade_level_id' => $this->gradeLevelId,
+            'name' => '8C', 'code' => '8C', 'is_active' => true,
+        ]);
+        $other = \App\Models\RaporPredicateNote::mapFor($otherGroup->id, (string) $this->ay->id, 'ganjil');
+        $this->assertSame('Tingkat.', $other['Mumtaz']);
+    }
+
+    public function test_catatan_predikat_cakupan_luas_hanya_untuk_tu_waka_ksp(): void
+    {
+        $this->actingAs($this->teacher)
+            ->withHeaders(['Accept' => 'application/json'])
+            ->post("/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts", $this->catatanPredikatPayload(['Mumtaz' => 'Tingkat oleh wali.'], 'tingkat'))
+            ->assertStatus(403);
+
+        $this->assertDatabaseMissing('rapor_predicate_notes', [
+            'scope' => 'tingkat',
+            'predicate' => 'Mumtaz',
+        ]);
+    }
+
+    public function test_catatan_predikat_form_menampilkan_nilai_cakupan_yang_dipilih(): void
+    {
+        $admin = $this->makePredikatAdmin();
+
+        foreach ([['Isi tingkat.', 'tingkat'], ['Isi rombel.', 'rombel']] as [$isi, $cakupan]) {
+            $this->actingAs($admin)
+                ->withHeaders(['Accept' => 'application/json'])
+                ->post("/{$admin->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts", $this->catatanPredikatPayload(['Mumtaz' => $isi], $cakupan))
+                ->assertOk();
+        }
+
+        // Form cakupan rombel hanya memuat isi rombel, bukan isi tingkat.
+        $this->assertSame(
+            ['Mumtaz' => 'Isi rombel.'],
+            \App\Models\RaporPredicateNote::mapForScope((string) $this->studyGroup->id, null, (string) $this->ay->id, 'ganjil'),
+        );
+
+        $this->assertSame(
+            ['Mumtaz' => 'Isi tingkat.'],
+            \App\Models\RaporPredicateNote::mapForScope(null, $this->gradeLevelId, (string) $this->ay->id, 'ganjil'),
+        );
+    }
 }

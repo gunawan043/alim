@@ -487,7 +487,7 @@
 
                     {{-- Catatan rapor per predikat (dipakai bila catatan wali kosong) --}}
                     <div class="px-4 pt-2 mb-2">
-                        <details class="predicate-notes-box">
+                        <details class="predicate-notes-box" id="predicate-notes">
                             <summary class="d-flex align-items-center gap-2">
                                 <i class="ri-chat-quote-line"></i>
                                 <span class="fw-semibold">Catatan Rapor per Predikat</span>
@@ -505,6 +505,44 @@
                                 <input type="hidden" name="tab" value="leger">
                                 <input type="hidden" name="leger_mode" value="{{ $legerMode ?? 'sts' }}">
 
+                                @php
+                                    $noteScope = $predicateNoteScope ?? 'rombel';
+                                    // Cakupan luas hanya untuk TU/Waka/KSP; wali kelas
+                                    // tetap bisa menyimpan catatan rombelnya sendiri.
+                                    $noteScopeOptions = $canManageNilaiSettings
+                                        ? \App\Models\RaporPredicateNote::SCOPES
+                                        : ['rombel' => \App\Models\RaporPredicateNote::SCOPES['rombel']];
+                                    if (! $studyGroup->grade_level_id && $noteScope === 'tingkat') {
+                                        $noteScope = 'rombel';
+                                    }
+                                @endphp
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label mb-1" for="predicateNotesScope" style="font-size:11px;font-weight:600;">
+                                            Berlaku untuk
+                                        </label>
+                                        <select name="predicate_notes_scope" id="predicateNotesScope"
+                                                class="form-select form-select-sm" style="font-size:12px;"
+                                                data-predicate-note-scope
+                                                data-url="{{ route('user.schools.nilai-kelas.sts', ['userId' => $userId, 'studyGroupId' => $studyGroup->id, 'tab' => 'leger', 'leger' => $legerMode ?? 'sts', 'academic_year_id' => $selectedAyId, 'semester' => $selectedSemester]) }}">
+                                            @foreach($noteScopeOptions as $scopeValue => $scopeLabel)
+                                                <option value="{{ $scopeValue }}" @selected($noteScope === $scopeValue)>
+                                                    @if($scopeValue === 'rombel')
+                                                        {{ $scopeLabel }} — {{ $studyGroup->name }}
+                                                    @elseif($scopeValue === 'tingkat')
+                                                        {{ $scopeLabel }} — {{ $studyGroup->gradeLevel?->name ?? 'tingkat ini' }}
+                                                    @else
+                                                        {{ $scopeLabel }}
+                                                    @endif
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        <div class="form-text" style="font-size:11px;">
+                                            Catatan rombel menimpa catatan tingkat, catatan tingkat menimpa catatan seluruh satuan pendidikan.
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div class="row g-2">
                                     @foreach(\App\Models\RaporPredicateNote::PREDICATES as $predicate)
                                         <div class="col-md-6 col-xl-4">
@@ -512,11 +550,11 @@
                                             <textarea name="predicate_notes[{{ $predicate }}]" rows="2" maxlength="500"
                                                       class="form-control form-control-sm mb-1"
                                                       style="font-size:12px;"
-                                                      placeholder="Catatan Indonesia untuk predikat {{ $predicate }} — gunakan {santri} untuk nama santri">{{ $predicateNotes[$predicate] ?? '' }}</textarea>
+                                                      placeholder="Catatan Indonesia untuk predikat {{ $predicate }} — gunakan {santri} untuk nama santri">{{ $predicateNotesForm[$predicate] ?? '' }}</textarea>
                                             <textarea name="predicate_notes_ar[{{ $predicate }}]" rows="2" maxlength="500" dir="rtl"
                                                       class="form-control form-control-sm"
                                                       style="font-size:12px;font-family:inherit;"
-                                                      placeholder="الملاحظة العربية — استخدم {santri} لاسم الطالب">{{ $predicateNotesAr[$predicate] ?? '' }}</textarea>
+                                                      placeholder="الملاحظة العربية — استخدم {santri} لاسم الطالب">{{ $predicateNotesFormAr[$predicate] ?? '' }}</textarea>
                                         </div>
                                     @endforeach
                                 </div>
@@ -2877,6 +2915,22 @@ document.addEventListener('input', function (event) {
 });
 </script>
 @if($mapelIsTahfidz ?? false)
+<script>
+// Catatan rapor per predikat — pilihan cakupan (rombel/tingkat/sekolah)
+// memuat ulang nilai form untuk cakupan yang dipilih agar menyimpan satu
+// cakupan tidak menyalin isi cakupan lain.
+(function () {
+    const select = document.querySelector('[data-predicate-note-scope]');
+    if (! select) return;
+
+    select.addEventListener('change', function () {
+        const url = new URL(select.dataset.url, window.location.origin);
+        url.searchParams.set('predicate_notes_scope', select.value);
+        window.location.href = url.toString() + '#predicate-notes';
+    });
+})();
+</script>
+
 <script>
 // Autosave tab Mapel tahfidz — perilaku SAMA dengan tab mapel umum
 // (debounce 1,5 detik, indikator pojok atas, Undo/Redo tabel).

@@ -261,13 +261,13 @@ class RaporNamaSantriTest extends TestCase
         $this->assertStringContainsString(\App\Support\ArabicText::toHtml('الصف السابع أ', false), $htmlArab);
     }
 
-    public function test_label_semester_arab_memakai_mustawa(): void
+    public function test_label_semester_arab_tanpa_awalan_mustawa(): void
     {
         $service = app(\App\Services\Arsip\RaporPdfService::class);
         $labels = $service->labels('ar');
 
-        $this->assertSame('المستوى', $labels['semester']);
-        $this->assertSame('المستوى الأول', $labels['semester_ganjil']);
-        $this->assertSame('المستوى الثاني', $labels['semester_genap']);
+        // Label "المستوى" sengaja dihapus pemilik; cukup ordinalsnya.
+        $this->assertSame(' الأول', $labels['semester_ganjil']);
+        $this->assertSame(' الثاني', $labels['semester_genap']);
     }
 }
