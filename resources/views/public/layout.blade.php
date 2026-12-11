@@ -147,6 +147,8 @@
         <div class="inner">
             <span>&copy; {{ date('Y') }} ALIM</span>
             <a href="{{ url('/tentang') }}">Tentang</a>
+            <a href="{{ url('/privasi') }}">Privasi</a>
+            <a href="{{ url('/hapus-akun') }}">Hapus akun</a>
             <a href="{{ url('/kontak') }}">Kontak</a>
             <a href="{{ url('/syarat') }}">Ketentuan layanan</a>
             <a href="{{ url('/llms.txt') }}">llms.txt</a>
