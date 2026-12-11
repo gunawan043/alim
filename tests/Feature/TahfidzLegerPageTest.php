@@ -286,6 +286,63 @@ class TahfidzLegerPageTest extends TestCase
         );
     }
 
+    public function test_halaqah_ada_tetapi_kosong_tetap_bisa_menyimpan_nilai(): void
+    {
+        \App\Models\TahfidzWeightSetting::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id,
+            'semester' => 'ganjil',
+        ] + ['weight_npt' => 25, 'weight_ziyadah' => 10, 'weight_rabt' => 10, 'weight_tikrar' => 10, 'weight_sts' => 20, 'weight_sas' => 25]);
+
+        $tahfidz = $this->makeSubject('THF', "Tahfizhul Qur'an", TahfidzSubjectResolver::FORMAT_TAHFIDZ);
+        $book = TeacherAdminBook::create([
+            'school_id' => $this->school->id, 'teacher_id' => $this->user->id,
+            'subject_id' => $tahfidz->id, 'study_group_id' => $this->class->id,
+            'academic_year_id' => $this->year->id, 'semester' => 'ganjil', 'is_active' => true,
+        ]);
+
+        // Buku halaqah SUDAH ada, tetapi anggotanya belum ditarik sama sekali.
+        $group = TahfidzGroup::create([
+            'work_unit_id' => $this->school->work_unit_id, 'school_id' => $this->school->id,
+            'academic_year_id' => $this->year->id, 'name' => 'Halaqah Kosong',
+            'gender' => 'putra', 'teacher_id' => $this->user->id, 'is_active' => true,
+        ]);
+        TahfidzGradebook::create([
+            'school_id' => $this->school->id, 'tahfidz_group_id' => $group->id,
+            'subject_id' => $tahfidz->id, 'academic_year_id' => $this->year->id,
+            'semester' => 'ganjil', 'is_active' => true,
+        ]);
+
+        $this->actingAs($this->user)->post(
+            route('user.schools.nilai-kelas.sts.store', ['userId' => $this->user->id, 'studyGroupId' => $this->class->id]),
+            [
+                'tab' => 'mapel_tahfidz',
+                'admin_book_id' => $book->id,
+                'semester' => 'ganjil',
+                'academic_year_id' => $this->year->id,
+                'nilai' => [$this->student->id => [
+                    'npt' => 90, 'ziyadah' => 98, 'rabt' => 90, 'tikrar' => 80,
+                    'sts' => 90, 'sas' => 90, 'nr_final' => '',
+                ]],
+            ],
+            ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'],
+        )->assertOk()->assertJson(['success' => true]);
+
+        // Nilai masuk jalur rombel, bukan ditolak.
+        $score = \App\Models\TahfidzGradebookScore::query()
+            ->whereNull('tahfidz_gradebook_id')
+            ->where('student_id', $this->student->id)
+            ->first();
+
+        $this->assertNotNull($score, 'Halaqah kosong tidak boleh menghalangi penyimpanan nilai.');
+        $this->assertEqualsWithDelta(89.8, (float) $score->nr_final, 0.01);
+
+        // Dan angka itu tampil di leger.
+        $data = app(\App\Services\Nilai\MapelDatasetService::class)
+            ->tahfidzData($book, [$this->student->id], $this->year->id, 'ganjil');
+        $this->assertEqualsWithDelta(89.8, (float) $data['rows'][$this->student->id]['nr_final'], 0.01);
+    }
+
     public function test_nr_final_tahfidz_mengikuti_bobot_dan_tidak_terkunci_manual(): void
     {
         \App\Models\TahfidzWeightSetting::create([

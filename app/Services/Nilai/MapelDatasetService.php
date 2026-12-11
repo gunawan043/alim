@@ -56,9 +56,20 @@ class MapelDatasetService
             ->whereIn('student_id', $studentIds)
             ->get();
 
-        $scores = $rosterScores->concat($scores);
+        // Nilai halaqah menang bila ada. Bila santri hanya punya nilai rombel
+        // (mapel tanpa halaqah, atau halaqah belum ditarik anggotanya), nilai
+        // rombel itu yang dipakai — jangan sampai nilai guru tidak tampil.
+        $rows = [];
 
-        $rows = $scores->keyBy('student_id')->map(fn ($score) => [
+        foreach ($rosterScores as $score) {
+            $rows[$score->student_id] = $score;
+        }
+
+        foreach ($scores as $score) {
+            $rows[$score->student_id] = $score;
+        }
+
+        $rows = collect($rows)->map(fn ($score) => [
             'npt' => $score->npt,
             'ziyadah' => $score->ziyadah,
             'rabt' => $score->rabt,

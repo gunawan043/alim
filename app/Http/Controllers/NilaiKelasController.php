@@ -964,7 +964,7 @@ class NilaiKelasController extends Controller
             }
 
             if (! $groupBook) {
-                $tanpaHalaqah[] = $studentId;
+                $tanpaHalaqah[$studentId] = $row;
 
                 continue;
             }
@@ -977,22 +977,19 @@ class NilaiKelasController extends Controller
             $saved += $service->saveScores($groupBook, [$studentId => $row], $members);
         }
 
-        // Bobot tahfidz milik DEPARTEMEN (TahfidzWeightService); kiriman
-        // `weights` dari halaman guru sengaja diabaikan agar satu sekolah
-        // memakai angka yang sama di semua halaqah.
-
-        if ($saved === 0 && $tanpaHalaqah !== []) {
-            return $this->tahfidzStoreResponse($request, false,
-                'Nilai tidak tersimpan: santri ini belum terdaftar di halaqah mana pun. Tarik santri ke halaqah lewat menu Halaqah Tahfidz, lalu isi nilainya lagi.', 422);
-        }
-
-        $message = $saved.' baris nilai tahfidz tersimpan.';
+        // Santri yang tidak tercakup halaqah mana pun (mis. halaqah sudah ada
+        // tetapi anggotanya belum ditarik) tetap dinilai lewat jalur rombel.
+        // Nilai guru tidak boleh hilang hanya karena halaqah belum siap.
         if ($tanpaHalaqah !== []) {
-            $names = Student::whereIn('id', $tanpaHalaqah)->pluck('name')->implode(', ');
-            $message .= ' Belum masuk halaqah (tidak dinilai): '.$names.'.';
+            $saved += $this->simpanNilaiTahfidzRombel($adminBook, $tanpaHalaqah, $academicYearId, $semester);
         }
 
-        return $this->tahfidzStoreResponse($request, true, $message, 200);
+        if ($saved === 0) {
+            return $this->tahfidzStoreResponse($request, false,
+                'Tidak ada nilai yang tersimpan. Pastikan kolom nilai diisi dan santri termasuk rombel ini.', 422);
+        }
+
+        return $this->tahfidzStoreResponse($request, true, $saved.' baris nilai tahfidz tersimpan.', 200);
     }
 
     private function tahfidzStoreResponse(Request $request, bool $success, string $message, int $status)
@@ -1009,8 +1006,7 @@ class NilaiKelasController extends Controller
      *
      * Nilai disimpan per rombel (tahfidz_gradebook_id NULL) memakai kalkulator
      * dan bobot departemen yang sama dengan buku halaqah, sehingga rapor dan
-     * leger membaca angka yang sama. Ini jalur yang sama dengan buku nilai
-     * guru untuk rombel tanpa halaqah.
+     * leger membaca angka yang sama.
      */
     private function stsStoreTahfidzTanpaHalaqah(
         Request $request,
@@ -1018,6 +1014,35 @@ class NilaiKelasController extends Controller
         string $academicYearId,
         string $semester,
     ) {
+        $saved = $this->simpanNilaiTahfidzRombel(
+            $adminBook,
+            (array) $request->input('nilai', []),
+            $academicYearId,
+            $semester,
+        );
+
+        if ($saved === 0) {
+            return $this->tahfidzStoreResponse($request, false,
+                'Tidak ada nilai yang tersimpan. Pastikan kolom nilai diisi dan santri termasuk rombel ini.', 422);
+        }
+
+        return $this->tahfidzStoreResponse($request, true, $saved.' baris nilai tahfidz tersimpan.', 200);
+    }
+
+    /**
+     * Tulis nilai tahfidz per rombel (tanpa buku halaqah).
+     *
+     * Dipakai saat mapel belum punya buku halaqah, dan untuk santri yang tidak
+     * tercakup halaqah mana pun. Santri di luar rombel buku ini dilewati.
+     *
+     * @param  array<string, array<string, mixed>>  $nilaiData
+     */
+    private function simpanNilaiTahfidzRombel(
+        TeacherAdminBook $adminBook,
+        array $nilaiData,
+        string $academicYearId,
+        string $semester,
+    ): int {
         $roster = StudentClassHistory::query()
             ->where('study_group_id', $adminBook->study_group_id)
             ->where('academic_year_id', $academicYearId)
@@ -1025,9 +1050,8 @@ class NilaiKelasController extends Controller
             ->get(['student_id', 'study_group_id'])
             ->keyBy('student_id');
 
-        if ($roster->isEmpty()) {
-            return $this->tahfidzStoreResponse($request, false,
-                'Rombel ini belum punya santri aktif pada tahun ajaran tersebut.', 422);
+        if ($roster->isEmpty() || $nilaiData === []) {
+            return 0;
         }
 
         $calculator = app(TahfidzGradebookCalculator::class);
@@ -1040,7 +1064,6 @@ class NilaiKelasController extends Controller
         $kkm = $weightService->kkmFor($adminBook);
 
         $saved = 0;
-        $nilaiData = (array) $request->input('nilai', []);
 
         TransaksiKunci::jalankan(function () use ($nilaiData, $roster, $adminBook, $academicYearId, $template, $kkm, $calculator, &$saved) {
             foreach ($nilaiData as $studentId => $row) {
@@ -1103,12 +1126,7 @@ class NilaiKelasController extends Controller
             }
         });
 
-        if ($saved === 0) {
-            return $this->tahfidzStoreResponse($request, false,
-                'Tidak ada nilai yang tersimpan. Pastikan kolom nilai diisi dan santri termasuk rombel ini.', 422);
-        }
-
-        return $this->tahfidzStoreResponse($request, true, $saved.' baris nilai tahfidz tersimpan.', 200);
+        return $saved;
     }
 
     /**
