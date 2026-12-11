@@ -965,6 +965,16 @@
                                             Berlaku untuk seluruh jenis dan bahasa rapor sekolah ini.
                                         </div>
                                     </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small mb-1">Nama rombel pada rapor Arab</label>
+                                        <select name="class_name_arabic" class="form-select form-select-sm" id="classNameArabicSelect">
+                                            <option value="0" @selected(! old('class_name_arabic', $layout['class_name_arabic'] ?? false))>Latin — 10A</option>
+                                            <option value="1" @selected(old('class_name_arabic', $layout['class_name_arabic'] ?? false))>Arab — الصف العاشر أ</option>
+                                        </select>
+                                        <div class="form-text">
+                                            Berlaku untuk seluruh rapor berbahasa Arab sekolah ini. Rapor Indonesia tetap memakai nama rombel Latin.
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <h6 class="mb-2 small fw-semibold"><i class="ri-heading me-1"></i>Judul Rapor</h6>

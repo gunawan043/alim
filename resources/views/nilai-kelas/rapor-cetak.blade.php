@@ -47,6 +47,13 @@
     $semesterText = fn (?string $value) => $isArabic
         ? $label(strtolower((string) $value) === 'genap' ? 'semester_genap' : 'semester_ganjil')
         : ucfirst((string) $value);
+    // Nama rombel pada rapor Arab: Latin ("10A") atau Arab ("الصف العاشر أ"),
+    // mengikuti pengaturan rapor (class_name_arabic).
+    $kelasText = fn (array $data) => ($isArabic && (bool) ($layout['class_name_arabic'] ?? false))
+        ? ($data['KelasAr'] ?? $data['Kelas'] ?? '-')
+        : ($data['Kelas'] ?? '-');
+    // Dipanggil setelah $layout di-merge dengan default (lihat bawah), jadi
+    // nilai true/false dari pengaturan dibaca saat dipakai, bukan saat definisi.
     $cityText = fn (?string $value) => $isArabic
         ? \App\Support\ArabicText::cityName((string) $value)
         : (string) $value;
@@ -467,8 +474,19 @@
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-val,
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-colon,
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-label {
+            border-left: none;
+            border-right: none;
             font-size: {{ $layoutAr['font_size'] }}pt;
             line-height: {{ $layoutAr['table_line_height'] }};
+        }
+
+
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-colon,
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-label {
+            font-size: {{ $layoutAr['font_size'] }}pt;
+            line-height: {{ $layoutAr['table_line_height'] }};
+            border-left: none;
+            border-right: none;
         }
 
         /* Teks Arab: bentuk sambung + urutan visual sudah disusun di PHP
@@ -595,7 +613,13 @@
         body.page-id .info-grid td.val,
         body.page-id .info-grid td.val-name,
         body.page-id .info-grid td.val-wide {
-            width: 55%;
+            width: 65%;
+            padding-left: 1px;
+            padding-right: 1px;
+        }
+
+        body.page-id .info-grid td.val-sms {
+            width: 15%;
             padding-left: 1px;
             padding-right: 1px;
         }
@@ -730,6 +754,7 @@
         table.nilai.sas-layout th.ket-col,
         table.nilai.sas-layout td.ket-col {
             width: {{ $colsSas['ket'] }}%;
+            text-align: center;
         }
         /* Tabel Arab dipaksa LTR. Urutan kolom sudah dibalik manual di DOM
            (kolom No paling kanan), jadi dir="rtl" warisan <html> hanya membuat
@@ -805,6 +830,8 @@
         }
         table.nilai.sas-layout tbody.ringkasan-sas td.r-colon {
             width: {{ $colsSas['kktp'] }}%;
+            border-left: none;
+            border-right: none;
         }
         table.nilai.sas-layout tbody.ringkasan-sas td.r-val {
             width: {{ $colsSas['bobot'] }}%;
@@ -1296,14 +1323,14 @@
     <div class="judul">{!! $text($judulText) !!}</div>
 
     {{-- Info Santri --}}
+    @if($isArabic)
     <table class="info-grid">
-        @if($isArabic)
             {{-- Identitas rapor Arab: 4 kolom (label 15% / isi 55% / label 15% /
                  isi 15%). Kolom Arab di kanan karena naskah dibaca kanan→kiri.
                  Label ditulis tanpa harakat: shaping PHP memecah huruf berharakat
                  menjadi potongan tak tersambung. --}}
             <tr style="font-weight: bold;">
-                <td class="val">{!! $text($semesterText($data['Semester'] ?? '-')) !!}</td>
+                <td class="val val-sms">{!! $text($semesterText($data['Semester'] ?? '-')) !!}</td>
                 <td class="colon">:</td>
                 <td class="lbl">{!! $text('المستوى') !!}</td>
                 <td class="val val-name">{!! $text(($isArabic && ! empty($data['NamaAr'])) ? $data['NamaAr'] : ($data['Nama'] ?? '-')) !!}</td>
@@ -1311,10 +1338,10 @@
                 <td class="lbl">{!! $text('اسم الطالبة') !!}</td>
             </tr>
             <tr style="font-weight: bold;">
-                <td class="val">{{ $num($data['TahunAjaran'] ?? '-') }}</td>
+                <td class="val val-sms">{{ $num($data['TahunAjaran'] ?? '-') }}</td>
                 <td class="colon">:</td>
                 <td class="lbl">{!! $text('العام الدراسي') !!}</td>
-                <td class="val">{!! $text($data['KelasAr'] ?? $data['Kelas'] ?? '-') !!}</td>
+                <td class="val">{!! $text($kelasText($data)) !!}</td>
                 <td class="colon">:</td>
                 <td class="lbl">{!! $text('الفصل') !!}</td>
             </tr>
@@ -1326,14 +1353,16 @@
                 <td class="colon">:</td>
                 <td class="lbl">{!! $text('رقم السجل العام') !!}</td>
             </tr>
+        </table>
         @else
+        <table class="info-grid">
             <tr>
                 <td class="lbl">{!! $text($label('nama')) !!}</td>
                 <td class="colon">:</td>
                 <td class="val val-name">{!! $text($data['Nama'] ?? '-') !!}</td>
                 <td class="lbl">{!! $text($label('semester')) !!}</td>
                 <td class="colon">:</td>
-                <td class="val val-ganjil">{{ ucfirst((string) ($data['Semester'] ?? '-')) }}</td>
+                <td class="val val-sms">{{ ucfirst((string) ($data['Semester'] ?? '-')) }}</td>
             </tr>
             <tr>
                 <td class="lbl">{!! $text($label('kelas')) !!}</td>
@@ -1341,7 +1370,7 @@
                 <td class="val">{!! $text($data['Kelas'] ?? '-') !!}</td>
                 <td class="lbl">{!! $text($label('tahun_ajaran')) !!}</td>
                 <td class="colon">:</td>
-                <td class="val val-ganjil">{{ $data['TahunAjaran'] ?? '-' }}</td>
+                <td class="val val-sms">{{ $data['TahunAjaran'] ?? '-' }}</td>
             </tr>
             <tr>
                 <td class="lbl">{!! $text($label('nis_nisn')) !!}</td>
@@ -1351,8 +1380,8 @@
                 <td class="val val-empty"></td>
                 <td class="val val-empty"></td>
             </tr>
+        </table>
         @endif
-    </table>
 
     {{-- ══════════════════════════════════════════════════════════════════
          SATU TABEL, TIGA BAGIAN.

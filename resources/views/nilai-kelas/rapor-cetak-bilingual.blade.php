@@ -40,6 +40,11 @@
     $semesterAr = fn (?string $value) => strtolower((string) $value) === 'genap'
         ? $la('semester_genap')
         : $la('semester_ganjil');
+    // Nama rombel pada rapor Arab: Latin ("10A") atau Arab ("الصف العاشر أ"),
+    // mengikuti pengaturan rapor (class_name_arabic).
+    $kelasAr = fn (array $data) => ($layout['class_name_arabic'] ?? false)
+        ? ($data['KelasAr'] ?? $data['Kelas'] ?? '—')
+        : ($data['Kelas'] ?? '—');
 
     $layout = array_merge(\App\Models\RaporDistributionSetting::defaultLayout(), $layout ?? []);
     $layoutDefaults = \App\Models\RaporDistributionSetting::defaultLayout();
@@ -686,7 +691,7 @@
                     <td class="colon">:</td>
                     <td class="val">{{ $data['Kelas'] ?? '—' }}</td>
                     <td class="spacer"></td>
-                    <td class="val-ar">{!! $ar($data['KelasAr'] ?? $data['Kelas'] ?? '—') !!}</td>
+                    <td class="val-ar">{!! $ar($kelasAr($data)) !!}</td>
                     <td class="colon">:</td>
                     <td class="lbl-ar">{!! $ar($la('kelas')) !!}</td>
                 </tr>

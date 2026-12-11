@@ -2337,6 +2337,8 @@ class NilaiKelasController extends Controller
             'document_leader_nupy' => 'nullable|string|max:50',
             // Format nama santri: as_is | upper | title.
             'student_name_case' => 'nullable|in:as_is,upper,title',
+            // Nama rombel pada rapor Arab: latin atau arab.
+            'class_name_arabic' => 'nullable|boolean',
             'document_leader_name_ar' => 'nullable|string|max:255',
             // Font naskah Arab untuk rapor berbahasa Arab.
             'arabic_font' => 'nullable|in:'.implode(',', array_keys(RaporDistributionSetting::arabicFontOptions())),
@@ -2433,6 +2435,11 @@ class NilaiKelasController extends Controller
         // ditulis ke kolom dasar — bukan ke dalam blob varian.
         if (! empty($validated['student_name_case'])) {
             $update['student_name_case'] = StudentNameFormatter::normalize($validated['student_name_case']);
+        }
+
+        // Nama rombel rapor Arab juga berlaku untuk seluruh varian dokumen.
+        if ($request->has('class_name_arabic')) {
+            $update['class_name_arabic'] = $request->boolean('class_name_arabic');
         }
 
         // Font Arab juga berlaku untuk seluruh rapor berbahasa Arab sekolah ini.

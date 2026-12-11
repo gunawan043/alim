@@ -218,4 +218,56 @@ class RaporNamaSantriTest extends TestCase
 
         $this->assertSame('Muhammad Abdul Aziz', $data[$student->id]['Nama']);
     }
+
+    public function test_nama_rombel_rapor_arab_bisa_latin_atau_arab(): void
+    {
+        $service = app(\App\Services\Arsip\RaporPdfService::class);
+
+        $grade = GradeLevel::create([
+            'school_id' => $this->school->id, 'level' => 7,
+            'name' => 'Kelas VII', 'fase' => 'D', 'is_active' => true,
+        ]);
+
+        $group = StudyGroup::create([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'grade_level_id' => $grade->id,
+            'name' => '7A', 'code' => '7A-AR', 'capacity' => 30, 'is_active' => true,
+        ]);
+
+        $student = Student::create([
+            'id' => (string) Str::uuid(),
+            'school_id' => $this->school->id,
+            'nisn' => '7777000022',
+            'nis' => 'AR-01',
+            'name' => 'Ahmad',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        $base = RaporDistributionSetting::defaultLayout();
+
+        $htmlLatin = $service->renderHtml(
+            $this->school->id, $group, $this->ay, (string) $this->ay->id, 'ganjil', 'sts', $student, 'ar',
+            array_merge($base, ['class_name_arabic' => false]),
+        );
+        $htmlArab = $service->renderHtml(
+            $this->school->id, $group, $this->ay, (string) $this->ay->id, 'ganjil', 'sts', $student, 'ar',
+            array_merge($base, ['class_name_arabic' => true]),
+        );
+
+        $this->assertStringContainsString('7A', $htmlLatin);
+        $this->assertStringNotContainsString(\App\Support\ArabicText::toHtml('الصف السابع أ', false), $htmlLatin);
+        $this->assertStringContainsString(\App\Support\ArabicText::toHtml('الصف السابع أ', false), $htmlArab);
+    }
+
+    public function test_label_semester_arab_memakai_mustawa(): void
+    {
+        $service = app(\App\Services\Arsip\RaporPdfService::class);
+        $labels = $service->labels('ar');
+
+        $this->assertSame('المستوى', $labels['semester']);
+        $this->assertSame('المستوى الأول', $labels['semester_ganjil']);
+        $this->assertSame('المستوى الثاني', $labels['semester_genap']);
+    }
 }
