@@ -314,6 +314,55 @@ class InstitutionDecreeImportTest extends TestCase
         $this->assertSame('Nama Guru Berubah', $live['matrixRows'][0]['teacher_name']);
     }
 
+    public function test_penandatangan_otomatis_kepala_sekolah_tanpa_izin_penandatangan(): void
+    {
+        // Kepala sekolah hanya ditetapkan di data induk; ia sengaja tidak diberi
+        // izin decree.signer.certifiable (keadaan sebenarnya di produksi).
+        $principal = User::create([
+            'name' => 'Kepala Sekolah Uji',
+            'email' => 'kepala.import@test.local',
+            'password' => bcrypt('password'),
+            'is_active' => true,
+        ]);
+        $this->school->update(['principal_user_id' => $principal->id]);
+
+        $result = $this->importWorkbook($this->workbook(
+            [['nomor_sk' => '008/SK/2026', 'judul' => 'SK Tanpa Penandatangan', 'tahun_ajaran' => '2026/2027', 'tanggal_ditetapkan' => '2026-07-01']],
+            [['nomor_sk' => '008/SK/2026', 'nama_guru' => 'Ahmad Fauzi', 'mapel' => 'Matematika', 'rombel' => '7A', 'jp' => 6]]
+        ));
+
+        $this->assertEmpty($result['errors']);
+        $this->assertSame(1, $result['created']);
+
+        $decree = InstitutionDecree::where('decree_number', '008/SK/2026')->firstOrFail();
+        $this->assertSame($principal->id, $decree->signed_by);
+    }
+
+    public function test_penandatangan_dari_excel_tetap_dihormati(): void
+    {
+        $principal = User::create([
+            'name' => 'Kepala Sekolah Uji',
+            'email' => 'kepala2.import@test.local',
+            'password' => bcrypt('password'),
+            'is_active' => true,
+        ]);
+        $this->school->update(['principal_user_id' => $principal->id]);
+
+        $result = $this->importWorkbook($this->workbook(
+            [[
+                'nomor_sk' => '009/SK/2026',
+                'judul' => 'SK Penandatangan Lain',
+                'tahun_ajaran' => '2026/2027',
+                'tanggal_ditetapkan' => '2026-07-01',
+                'penandatangan_nama' => 'Kepala Sekolah Uji',
+            ]]
+        ));
+
+        $this->assertEmpty($result['errors']);
+        $decree = InstitutionDecree::where('decree_number', '009/SK/2026')->firstOrFail();
+        $this->assertSame($principal->id, $decree->signed_by);
+    }
+
     private function importWorkbook(UploadedFile $file, bool $updateExisting = false): array
     {
         return (new InstitutionDecreeImport($this->school, $this->ay, $updateExisting, $this->importer->id))

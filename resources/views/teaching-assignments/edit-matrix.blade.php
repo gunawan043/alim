@@ -146,8 +146,12 @@
                         <label class="form-label">Penandatangan</label>
                         <select name="signed_by" class="form-select">
                             <option value="">— Pilih —</option>
+                            @php
+                                $defaultSignerId = $decree->signed_by
+                                    ?: app(\App\Services\Documents\SchoolLeaderService::class)->signerForSchool($decree->school ?? null)?->id;
+                            @endphp
                             @foreach($signers as $signer)
-                                <option value="{{ $signer->id }}" {{ old('signed_by', $decree->signed_by) === $signer->id ? 'selected' : '' }}>
+                                <option value="{{ $signer->id }}" {{ (string) old('signed_by', $defaultSignerId) === (string) $signer->id ? 'selected' : '' }}>
                                     {{ $signer->name }} ({{ $signer->getRoleNames()->first() ?? '-' }})
                                 </option>
                             @endforeach

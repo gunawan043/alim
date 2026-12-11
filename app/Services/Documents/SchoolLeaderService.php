@@ -73,6 +73,26 @@ class SchoolLeaderService
     }
 
     /**
+     * Penandatangan baku sebuah satuan pendidikan: kepala sekolah.
+     *
+     * Dipakai jalur simpan SK dan impor SK, supaya `signed_by` selalu terisi
+     * walau kepala sekolah tidak memegang izin `decree.signer.certifiable`.
+     * Data induk `schools.principal_user_id` adalah sumber kebenarannya.
+     */
+    public function signerForSchool(?School $school): ?User
+    {
+        if (! $school) {
+            return null;
+        }
+
+        if ($school->principalUser) {
+            return $school->principalUser;
+        }
+
+        return $school->principal_user_id ? User::find($school->principal_user_id) : null;
+    }
+
+    /**
      * Untuk penandatangan SK yang bukan selalu kepala sekolah.
      *
      * @return array{name: string, display_name: string, nupy: string}

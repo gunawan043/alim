@@ -35,6 +35,7 @@ use App\Services\InstitutionDecreeService;
 use App\Services\Pdf\DocumentPdfService;
 use App\Services\SchoolGroupService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -96,7 +97,7 @@ class InstitutionDecreeController extends Controller
 
         $academicYears = AcademicYear::orderByDesc('name')->get();
         $activeYear = AcademicYear::active()->first();
-        $signers = User::whereIn('id', usersHavingPermission('decree.signer.certifiable'))->orderBy('name')->get();
+        $signers = $this->availableSigners($selectedSchoolId);
         $schools = School::orderBy('name')->get();
 
         // Matrix data — only load if school is selected
@@ -566,6 +567,7 @@ class InstitutionDecreeController extends Controller
         }
 
         $data['school_id'] = $selectedSchoolId;
+        $data = $this->defaultSigner($data, $selectedSchoolId);
 
         try {
             $decree = null;
@@ -1066,6 +1068,10 @@ class InstitutionDecreeController extends Controller
             // Tidak wajib: form edit hanya menampilkan status sebagai badge.
             'status' => 'nullable|in:draft,active,archived',
         ]);
+
+        // Form edit tidak selalu mengirim penandatangan; jangan hapus nilai lama.
+        $data['signed_by'] = $data['signed_by'] ?? $decree->signed_by;
+        $data = $this->defaultSigner($data, $decree->school_id);
 
         // Aktivasi/penonaktifan punya jalur sendiri (tombol) agar SK lain pada
         // sekolah + TA yang sama ikut diarsipkan. Nilai select status diabaikan.
@@ -1620,6 +1626,54 @@ class InstitutionDecreeController extends Controller
             ->with('success', $message)
             ->with('import_errors', $errors)
             ->with('import_warnings', $warnings);
+    }
+
+    /**
+     * Pilihan penandatangan SK: pemegang izin ditambah kepala sekolah pada
+     * satuan pendidikan terpilih. Kepala sekolah sering tidak memegang izin
+     * `decree.signer.certifiable`, sehingga tanpa penggabungan ini dropdown
+     * penandatangan kosong padahal data induk sudah menetapkannya.
+     */
+    private function availableSigners(?string $schoolId = null): Collection
+    {
+        $signers = User::whereIn('id', usersHavingPermission('decree.signer.certifiable'))->get();
+
+        $schools = $schoolId
+            ? School::whereKey($schoolId)->get()
+            : School::all();
+
+        $leader = app(SchoolLeaderService::class);
+        foreach ($schools as $school) {
+            $principal = $leader->signerForSchool($school);
+            if ($principal && ! $signers->contains('id', $principal->id)) {
+                $signers = $signers->push($principal);
+            }
+        }
+
+        return $signers->sortBy('name')->values();
+    }
+
+    /**
+     * Bila formulir tidak memilih penandatangan, isi dengan kepala sekolah —
+     * lalu user yang menyimpan — supaya SK selalu punya penandatangan.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function defaultSigner(array $data, ?string $schoolId): array
+    {
+        if (! empty($data['signed_by'])) {
+            return $data;
+        }
+
+        $school = $schoolId ? School::find($schoolId) : null;
+        $signer = app(SchoolLeaderService::class)->signerForSchool($school) ?: auth()->user();
+
+        if ($signer) {
+            $data['signed_by'] = $signer->id;
+        }
+
+        return $data;
     }
 
     private function assertSchoolAccess(Request $request, string $schoolId): void

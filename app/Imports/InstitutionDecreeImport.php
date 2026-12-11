@@ -14,6 +14,7 @@ use App\Models\StudyGroup;
 use App\Models\Subject;
 use App\Models\User;
 use App\Services\InstitutionDecreeMatrixService;
+use App\Services\Documents\SchoolLeaderService;
 use App\Services\SchoolGroupService;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
@@ -222,10 +223,6 @@ class InstitutionDecreeImport
 
         $decreeType = trim((string) ($row['jenis_sk'] ?? '')) ?: 'SK Pembagian Tugas';
         $signer = $this->resolveSigner($row);
-
-        if ($signer === false) {
-            throw new \RuntimeException('penandatangan tidak ditemukan.');
-        }
 
         $existing = InstitutionDecree::where('decree_number', $number)->first();
 
@@ -586,7 +583,15 @@ class InstitutionDecreeImport
     }
 
     /**
-     * @return User|false|null  false berarti penandatangan diisi tetapi tidak ditemukan
+     * Penandatangan SK.
+     *
+     * Kolom penandatangan bersifat opsional: bila diisi dan cocok, itulah yang
+     * dipakai. Bila kosong — atau namanya tidak dikenal — SK ditandatangani
+     * kepala sekolah (data induk `schools.principal_user_id`), lalu user yang
+     * mengunggah sebagai jalan terakhir. Kepala sekolah tidak harus memegang
+     * izin `decree.signer.certifiable`; penetapan di data induk sudah cukup.
+     *
+     * @return User|null
      */
     private function resolveSigner(array $row)
     {
@@ -594,16 +599,21 @@ class InstitutionDecreeImport
         $name = trim((string) ($row['penandatangan_nama'] ?? ''));
 
         if ($nupy !== '') {
-            return $this->signersByNupy[$this->normalizeKey($nupy)] ?? false;
+            $signer = $this->signersByNupy[$this->normalizeKey($nupy)] ?? null;
+            if ($signer) {
+                return $signer;
+            }
         }
 
         if ($name !== '') {
-            return $this->signersByName[$this->normalizeName($name)] ?? false;
+            $signer = $this->signersByName[$this->normalizeName($name)] ?? null;
+            if ($signer) {
+                return $signer;
+            }
         }
 
-        return $this->school->principal_user_id
-            ? User::find($this->school->principal_user_id)
-            : null;
+        return app(SchoolLeaderService::class)->signerForSchool($this->school)
+            ?: User::find($this->userId);
     }
 
     private function groupsForYear(AcademicYear $academicYear): array
@@ -654,6 +664,14 @@ class InstitutionDecreeImport
         }
 
         $signers = User::whereIn('id', usersHavingPermission('decree.signer.certifiable'))->get();
+
+        // Kepala sekolah tetap boleh dicantumkan di kolom penandatangan walau
+        // tidak memegang izin, karena data induk sudah menetapkannya.
+        $leader = app(SchoolLeaderService::class)->signerForSchool($this->school);
+        if ($leader && ! $signers->contains('id', $leader->id)) {
+            $signers = $signers->push($leader);
+        }
+
         foreach ($signers as $signer) {
             $this->signersByName[$this->normalizeName($signer->name)] = $signer;
         }

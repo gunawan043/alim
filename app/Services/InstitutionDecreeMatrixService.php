@@ -23,6 +23,7 @@ use App\Models\TeacherAdminBook;
 use App\Models\TeachingAssignment;
 use App\Models\User;
 use App\Services\DecreePositionOrdering;
+use App\Services\Documents\SchoolLeaderService;
 use App\Services\GuruPendampingHours;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -1156,7 +1157,7 @@ class InstitutionDecreeMatrixService
             'existing' => $existing,
             'otherTasks' => $otherTasks,
             'academicYears' => AcademicYear::orderByDesc('name')->get(),
-            'signers' => User::whereIn('id', usersHavingPermission('decree.signer.certifiable'))->orderBy('name')->get(),
+            'signers' => $this->availableSigners($decree->school),
             'schools' => School::orderBy('name')->get(),
         ];
     }
@@ -1164,6 +1165,23 @@ class InstitutionDecreeMatrixService
     // ─────────────────────────────────────────────────────────────
     // HELPER
     // ─────────────────────────────────────────────────────────────
+
+    /**
+     * Pilihan penandatangan: pemegang izin ditambah kepala sekolah satuan
+     * pendidikan ini. Kepala sekolah tidak selalu memegang izin, tetapi data
+     * induk tetap menjadikannya penandatangan sah.
+     */
+    private function availableSigners(?School $school): Collection
+    {
+        $signers = User::whereIn('id', usersHavingPermission('decree.signer.certifiable'))->get();
+
+        $principal = app(SchoolLeaderService::class)->signerForSchool($school);
+        if ($principal && ! $signers->contains('id', $principal->id)) {
+            $signers = $signers->push($principal);
+        }
+
+        return $signers->sortBy('name')->values();
+    }
 
     private function resolveTeacherPositions(Collection $teachers, Collection $crossUnits, InstitutionDecree $decree, ?School $school): array
     {
