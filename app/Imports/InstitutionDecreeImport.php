@@ -6,8 +6,10 @@ use App\Support\TransaksiKunci;
 
 use App\Models\AcademicYear;
 use App\Models\AdditionalTaskType;
+use App\Models\Dormitory;
 use App\Models\GtkCrossUnitAssignment;
 use App\Models\GtkEmployment;
+use App\Models\GtkWorkUnit;
 use App\Models\InstitutionDecree;
 use App\Models\School;
 use App\Models\StudyGroup;
@@ -386,7 +388,6 @@ class InstitutionDecreeImport
                 $teacherId = $this->resolveTeacher($row, $rowNumber);
                 $subject = $this->resolveSubject($row, $rowNumber);
                 $group = $this->resolveGroup($row, $academicYear, $rowNumber);
-
                 $hours = (int) round((float) ($row['jp'] ?? $row['jam'] ?? 0));
                 if ($hours <= 0) {
                     throw new \RuntimeException('jp harus lebih besar dari 0.');
@@ -402,6 +403,11 @@ class InstitutionDecreeImport
                     'hours' => $hours,
                     'is_coordinator' => $this->parseBool($row['koordinator'] ?? false),
                 ];
+            } catch (MapelTidakDikenal $e) {
+                // Mapel yang tidak ada di database dilewati, bukan menggagalkan
+                // seluruh baris — SK tetap boleh memuat mapel yang belum
+                // didaftarkan. Dicatat sebagai peringatan agar terlihat.
+                $this->warnings[] = "Sheet MATRIKS baris {$rowNumber} (SK {$decreeNumber}) dilewati: ".$e->getMessage();
             } catch (\Throwable $e) {
                 $this->errors[] = "Sheet MATRIKS baris {$rowNumber} (SK {$decreeNumber}): ".$e->getMessage();
             }
@@ -510,7 +516,7 @@ class InstitutionDecreeImport
             throw new \RuntimeException("mata pelajaran \"{$name}\" ambigu. Gunakan kolom kode_mapel.");
         }
 
-        throw new \RuntimeException("mata pelajaran \"".($name ?: $code)."\" tidak ditemukan.");
+        throw new MapelTidakDikenal("mata pelajaran \"".($name ?: $code)."\" tidak ditemukan.");
     }
 
     private function resolveGroup(array $row, AcademicYear $academicYear, int $rowNumber): StudyGroup
@@ -575,8 +581,16 @@ class InstitutionDecreeImport
         $year = AcademicYear::whereKey($value)->first();
 
         if (! $year) {
+            // Nama tahun ajaran bisa dipakai dua baris (semester ganjil dan
+            // genap). Rombel hanya ada pada satu di antaranya, jadi yang aktif
+            // harus menang — bukan baris pertama tabel.
             $key = $this->normalizeKey($value);
-            $year = AcademicYear::all()->first(fn (AcademicYear $candidate) => $this->normalizeKey($candidate->name) === $key);
+            $matches = AcademicYear::all()
+                ->filter(fn (AcademicYear $candidate) => $this->normalizeKey($candidate->name) === $key)
+                ->values();
+
+            $year = $matches->first(fn (AcademicYear $candidate) => (bool) $candidate->is_active)
+                ?? $matches->first();
         }
 
         return $this->academicYears[$value] = $year;
@@ -643,6 +657,25 @@ class InstitutionDecreeImport
             ->filter()
             ->unique()
             ->values();
+
+        // GTK yang ditempatkan di satuan kerja sekolah ini atau di asramanya
+        // tetap diakui sebagai pengampu SK, walau tidak terdaftar di roster
+        // guru (mis. Kepala Asrama yang juga mengajar). Ini hanya berlaku di
+        // impor SK — roster guru untuk modul lain tidak diubah.
+        $unitIds = collect([$this->school->work_unit_id])
+            ->merge(Dormitory::where('school_id', $this->school->id)
+                ->where('is_active', true)
+                ->whereNotNull('work_unit_id')
+                ->pluck('work_unit_id'))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($unitIds->isNotEmpty()) {
+            $userIds = $userIds->merge(
+                GtkWorkUnit::whereIn('work_unit_id', $unitIds)->pluck('user_id')
+            )->unique()->values();
+        }
 
         foreach (User::whereIn('id', $userIds)->get(['id', 'name']) as $user) {
             $this->teachersByName[$this->normalizeName($user->name)][] = (string) $user->id;

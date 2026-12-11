@@ -363,6 +363,52 @@ class InstitutionDecreeImportTest extends TestCase
         $this->assertSame($principal->id, $decree->signed_by);
     }
 
+    public function test_tahun_ajaran_kembar_memilih_yang_aktif(): void
+    {
+        // Nama tahun ajaran dipakai dua baris (semester ganjil dan genap);
+        // rombel hanya ada pada yang aktif.
+        AcademicYear::create([
+            'name' => '2026/2027',
+            'semester' => 'genap',
+            'is_active' => false,
+            'start_date' => '2027-01-01',
+            'end_date' => '2027-06-30',
+        ]);
+
+        $result = $this->importWorkbook($this->workbook(
+            [['nomor_sk' => '010/SK/2026', 'judul' => 'SK TA Kembar', 'tahun_ajaran' => '2026/2027', 'tanggal_ditetapkan' => '2026-07-01']],
+            [['nomor_sk' => '010/SK/2026', 'nama_guru' => 'Ahmad Fauzi', 'mapel' => 'Matematika', 'rombel' => '7A', 'jp' => 6]]
+        ));
+
+        $this->assertEmpty($result['errors']);
+        $this->assertSame(1, $result['assignments']);
+
+        $decree = InstitutionDecree::where('decree_number', '010/SK/2026')->firstOrFail();
+        $this->assertSame($this->ay->id, $decree->academic_year_id);
+    }
+
+    public function test_mapel_yang_tidak_ada_dilewati_bukan_galat(): void
+    {
+        $result = $this->importWorkbook($this->workbook(
+            [['nomor_sk' => '011/SK/2026', 'judul' => 'SK Mapel Asing', 'tahun_ajaran' => '2026/2027', 'tanggal_ditetapkan' => '2026-07-01']],
+            [
+                ['nomor_sk' => '011/SK/2026', 'nama_guru' => 'Ahmad Fauzi', 'mapel' => 'Matematika', 'rombel' => '7A', 'jp' => 6],
+                ['nomor_sk' => '011/SK/2026', 'nama_guru' => 'Ahmad Fauzi', 'mapel' => 'Mapel Belum Terdaftar', 'rombel' => '7A', 'jp' => 3],
+            ]
+        ));
+
+        $this->assertEmpty($result['errors']);
+        $this->assertSame(1, $result['created']);
+        $this->assertNotEmpty($result['warnings']);
+        $this->assertStringContainsString('Mapel Belum Terdaftar', implode(' ', $result['warnings']));
+
+        $decree = InstitutionDecree::where('decree_number', '011/SK/2026')->firstOrFail();
+        $this->assertSame(
+            1,
+            \App\Models\TeachingAssignment::where('decree_id', $decree->id)->where('status', 'active')->count()
+        );
+    }
+
     private function importWorkbook(UploadedFile $file, bool $updateExisting = false): array
     {
         return (new InstitutionDecreeImport($this->school, $this->ay, $updateExisting, $this->importer->id))
