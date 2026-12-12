@@ -975,6 +975,16 @@
                                             Berlaku untuk seluruh rapor berbahasa Arab sekolah ini. Rapor Indonesia tetap memakai nama rombel Latin.
                                         </div>
                                     </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small mb-1">Angka rata-rata pada rapor</label>
+                                        <select name="rata_decimals" class="form-select form-select-sm">
+                                            <option value="0" @selected((int) old('rata_decimals', $layout['rata_decimals'] ?? 0) === 0)>Bulatkan — 88</option>
+                                            <option value="2" @selected((int) old('rata_decimals', $layout['rata_decimals'] ?? 0) === 2)>Dua desimal — 88.40</option>
+                                        </select>
+                                        <div class="form-text">
+                                            Berlaku untuk seluruh jenis rapor sekolah ini. Nilai per mapel tidak berubah.
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <h6 class="mb-2 small fw-semibold"><i class="ri-heading me-1"></i>Judul Rapor</h6>
@@ -1563,6 +1573,10 @@
             'kop_height', 'ttd_ksp_width', 'ttd_ksp_height',
             'ttd_wali_width', 'ttd_wali_height', 'stamp_width', 'stamp_height',
             'ttd_ksp_margin', 'ttd_wali_margin', 'stamp_margin',
+            // Format angka rata-rata berlaku lintas varian (kolom dasar), jadi
+            // ikut dibaca dari data varian agar pilihan pengguna tidak kembali
+            // ke nilai lama saat tombol varian diklik sebelum menyimpan.
+            'rata_decimals',
         ].forEach(function (key) {
             if (layoutForm && layoutForm.querySelector('[name="' + key + '"]')) {
                 setFormValue(layoutForm, key, layout[key]);

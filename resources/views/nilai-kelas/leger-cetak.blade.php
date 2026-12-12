@@ -211,6 +211,11 @@
                     $nilaiDecimals,
                     $empty,
                 );
+                // Rata-rata mengikuti pengaturan rapor: bulat atau dua desimal utuh.
+                $rataDecimals = (int) ($rataDecimals ?? 0);
+                $fmtRata = fn ($value, string $empty = '—') => $rataDecimals === 2
+                    ? \App\Support\NilaiRounding::format($value, \App\Support\NilaiRounding::DECIMAL, 2, $empty)
+                    : $fmt($value, $empty);
                 $jumlahSts = 0; $countMapel = 0;
                 foreach ($subjectMap as $subject) {
                     $book = $bookMap[$subject->id] ?? null;
@@ -248,7 +253,7 @@
                 @if($isSas)
                     <td class="aggregate">{{ $fmtJumlah($legerJumlahMap[$sid] ?? null) }}</td>
                 @endif
-                <td class="aggregate">{{ $fmt($avgVal) }}</td>
+                <td class="aggregate">{{ $fmtRata($avgVal) }}</td>
                 <td class="aggregate">{{ $rankVal ?? '—' }}</td>
                 <td class="predikat">{{ $predikat }}</td>
                 <td class="sub">{{ $pres['s'] ?? '—' }}</td>

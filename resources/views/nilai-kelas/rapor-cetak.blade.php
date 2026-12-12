@@ -26,14 +26,16 @@
     // Angka (nilai, KKTP, rata-rata, tanggal, dsb.) otomatis jadi angka Arab-Indik.
     // Nol desimal yang tidak perlu dibuang: 98,0 → 98. Pemisah desimal tidak
     // memakai koma maupun pemisah desimal Arab ("٫") yang tampak seperti koma.
-    $num = function ($value) use ($isArabic) {
+    // $keepDecimals = true dipakai angka rata-rata saat pengaturan rapor memilih
+    // dua desimal, agar 88,40 tetap tercetak "88,40" bukan "88,4".
+    $num = function ($value, bool $keepDecimals = false) use ($isArabic) {
         $text = (string) $value;
 
         // Pemisah ribuan ("1.234") atau desimal berkoma ("98,5") dulu jadi
         // titik, baru nol desimal yang tidak perlu dibuang.
         $text = str_replace(',', '.', $text);
 
-        if (preg_match('/^\d+\.0+$/', $text) === 1) {
+        if (! $keepDecimals && preg_match('/^\d+\.0+$/', $text) === 1) {
             $text = substr($text, 0, (int) strpos($text, '.'));
         }
 
@@ -1494,7 +1496,7 @@
                     <td class="r-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
                 </tr>
                 <tr>
-                    <td class="r-val">{{ $num($data['Rata'] ?? '-') }}</td>
+                    <td class="r-val">{{ $num($data['Rata'] ?? '-', (int) ($layout['rata_decimals'] ?? 0) === 2) }}</td>
                     <td class="r-colon">:</td>
                     <td class="r-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
                 </tr>
@@ -1510,8 +1512,8 @@
                 </tr>
                 <tr>
                     <td class="r-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
-                    <td class="r-colon">:</td>
-                    <td class="r-val">{{ $num($data['Rata'] ?? '-') }}</td>
+                    <td class="r-colon1" style="border-left:none; border-right:none;">:</td>
+                    <td class="r-val">{{ $num($data['Rata'] ?? '-', (int) ($layout['rata_decimals'] ?? 0) === 2) }}</td>
                 </tr>
             @endif
         </tbody>
@@ -1536,7 +1538,7 @@
                     <td class="r-label" colspan="2">{!! $text($label('jumlah_nilai')) !!}</td>
                 </tr>
                 <tr>
-                    <td class="r-val">{{ $num($data['Rata'] ?? '-') }}</td>
+                    <td class="r-val">{{ $num($data['Rata'] ?? '-', (int) ($layout['rata_decimals'] ?? 0) === 2) }}</td>
                     <td class="r-colon">:</td>
                     <td class="r-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
                 </tr>
@@ -1553,7 +1555,7 @@
                 <tr>
                     <td class="r-label" colspan="2">{!! $text($label('rata_rata')) !!}</td>
                     <td class="r-colon">:</td>
-                    <td class="r-val">{{ $num($data['Rata'] ?? '-') }}</td>
+                    <td class="r-val">{{ $num($data['Rata'] ?? '-', (int) ($layout['rata_decimals'] ?? 0) === 2) }}</td>
                 </tr>
             @endif
         </tbody>

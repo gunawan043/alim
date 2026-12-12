@@ -364,6 +364,7 @@ class RaporPdfService
         string $jenis,
         Student $student,
         ?string $studentNameCase = null,
+        int $rataDecimals = 0,
     ): array {
         $studentId = $student->id;
         $studyGroupId = $studyGroup->id;
@@ -377,6 +378,12 @@ class RaporPdfService
         // Pembulatan tampilan mengikuti pengaturan sekolah (leger & rapor sama).
         $nilaiRounding = NilaiRounding::forSchool($schoolId);
         $nilaiDecimals = 1;
+
+        // Rata-rata rapor punya format sendiri (pengaturan tata letak): tetap
+        // memakai aturan pembulatan sekolah, hanya jumlah desimalnya berbeda.
+        // Mode DECIMAL supaya 2 desimal tidak ikut dibulatkan ke bulat.
+        $rataDecimals = RaporDistributionSetting::normalizeRataDecimals($rataDecimals);
+        $rataRounding = $rataDecimals === 2 ? NilaiRounding::DECIMAL : $nilaiRounding;
 
         $nilaiMap = [];
         $studentNilaiRows = NilaiSumatif::whereIn('admin_book_id', $bookMap->pluck('id'))
@@ -447,9 +454,9 @@ class RaporPdfService
         // Bila bobot belum tersedia sama sekali, kembali ke rata-rata biasa.
         $rata = null;
         if ($jenis === 'sas' && $bobotTerisi > 0) {
-            $rata = NilaiRounding::round($jumlahTertimbang / $bobotTerisi, $nilaiRounding, $nilaiDecimals);
+            $rata = NilaiRounding::round($jumlahTertimbang / $bobotTerisi, $rataRounding, $rataDecimals);
         } elseif ($jumlahMapel > 0) {
-            $rata = NilaiRounding::round($jumlahNilai / $jumlahMapel, $nilaiRounding, $nilaiDecimals);
+            $rata = NilaiRounding::round($jumlahNilai / $jumlahMapel, $rataRounding, $rataDecimals);
         }
         $predikat = AcademicNilai::predikat($rata);
 
@@ -533,7 +540,7 @@ class RaporPdfService
                 'JumlahTertimbang' => $jumlahMapel > 0
                     ? NilaiRounding::formatTrimmed($jumlahTertimbang, NilaiRounding::DECIMAL, $nilaiDecimals, '-')
                     : '-',
-                'Rata' => NilaiRounding::format($rata, $nilaiRounding, $nilaiDecimals, '-'),
+                'Rata' => NilaiRounding::format($rata, $rataRounding, $rataDecimals, '-'),
                 'Predikat' => $predikat,
                 'Sakit' => $sCount,
                 'Izin' => $iCount,
@@ -657,6 +664,7 @@ class RaporPdfService
         $santri = $this->buildSantriData(
             $schoolId, $studyGroup, $selectedAy, $selectedAyId, $selectedSem, $jenis, $student,
             $layoutSetting?->student_name_case ?? $distributionSetting?->student_name_case,
+            (int) ($layout['rata_decimals'] ?? 0),
         );
 
         $resolver = app(ArabicNameResolver::class);
@@ -767,6 +775,8 @@ class RaporPdfService
         );
         $students = collect($students)->filter(fn ($student) => $student instanceof Student)->values();
         $santri = [];
+        $rataDecimals = (int) (($layoutSetting?->variantLayoutSettings($jenis, $bahasa)
+            ?? RaporDistributionSetting::defaultLayout())['rata_decimals'] ?? 0);
 
         foreach ($students as $student) {
             if (! $student instanceof Student) {
@@ -776,6 +786,7 @@ class RaporPdfService
             $santri += $this->buildSantriData(
                 $schoolId, $studyGroup, $selectedAy, $selectedAyId, $selectedSem, $jenis, $student,
                 $layoutSetting?->student_name_case ?? $distributionSetting?->student_name_case,
+                $rataDecimals,
             );
         }
 

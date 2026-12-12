@@ -6,6 +6,7 @@ use App\Models\AcademicYear;
 use App\Models\AdminPresensiHarian;
 use App\Models\LegerPresensi;
 use App\Models\NilaiSumatif;
+use App\Models\RaporDistributionSetting;
 use App\Models\StudentClassHistory;
 use App\Models\StudyGroup;
 use App\Models\TahfidzJuzProgress;
@@ -38,6 +39,12 @@ class LegerPdfService
         $studyGroupId = $studyGroup->id;
         $nilaiDecimals = 1;
         $nilaiRounding = NilaiRounding::forSchool($schoolId ?? $studyGroup->school_id);
+
+        // Rata-rata leger mengikuti format angka pengaturan rapor.
+        $rataDecimals = (int) (RaporDistributionSetting::forContext(
+            $schoolId ?? $studyGroup->school_id, $selectedAyId, $selectedSem, $studyGroup->grade_level_id
+        )?->variantLayoutSettings($jenis, 'id')['rata_decimals'] ?? 0);
+        $rataRounding = $rataDecimals === 2 ? NilaiRounding::DECIMAL : $nilaiRounding;
 
         $subjectMap = TeacherAdminBook::with('subject')
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
@@ -238,10 +245,10 @@ class LegerPdfService
 
             if ($jenis === 'sas' && $bobotTerisi > 0) {
                 // Rata-rata SAS berbobot, sejalan dengan rapor: Σ(bobot×nilai) ÷ Σbobot.
-                $legerAggMap[$sid] = NilaiRounding::round($tertimbang / $bobotTerisi, $nilaiRounding, $nilaiDecimals);
+                $legerAggMap[$sid] = NilaiRounding::round($tertimbang / $bobotTerisi, $rataRounding, $rataDecimals);
             } else {
                 $legerAggMap[$sid] = $count > 0
-                    ? NilaiRounding::round($total / $count, $nilaiRounding, $nilaiDecimals)
+                    ? NilaiRounding::round($total / $count, $rataRounding, $rataDecimals)
                     : null;
             }
         }
@@ -284,6 +291,7 @@ class LegerPdfService
             'jumlahJuzMap' => $jumlahJuzMap,
             'nilaiRounding' => $nilaiRounding,
             'nilaiDecimals' => $nilaiDecimals,
+            'rataDecimals' => $rataDecimals,
             'componentColumns' => $componentColumns,
             'componentValues' => $componentValues,
             'predicateNotes' => $predicateNotes,

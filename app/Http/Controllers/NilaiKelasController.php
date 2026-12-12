@@ -190,6 +190,13 @@ class NilaiKelasController extends Controller
         // Wizard leger: sheet STS (default) atau SAS.
         $legerMode = in_array($request->input('leger'), ['sts', 'sas'], true) ? $request->input('leger') : 'sts';
 
+        // Kolom Rata-rata leger memakai format angka pengaturan rapor
+        // (bulat atau dua desimal). Kolom nilai lain tidak ikut berubah.
+        $rataDecimals = (int) (RaporDistributionSetting::forContext(
+            $studyGroup->school_id, $selectedAyId, $selectedSemester, $studyGroup->grade_level_id
+        )?->variantLayoutSettings($legerMode, 'id')['rata_decimals'] ?? 0);
+        $rataRounding = $rataDecimals === 2 ? NilaiRounding::DECIMAL : $nilaiRounding;
+
         // Filter kelompok mapel pada leger. Mapel "Pondok + Dinas" tampil di
         // kedua filter, karena ia memang diajarkan di keduanya.
         $legerFilter = in_array($request->input('sumber'), ['pondok', 'dinas'], true)
@@ -533,10 +540,10 @@ class NilaiKelasController extends Controller
 
             if ($legerMode === 'sas' && $bobotTerisi > 0) {
                 // Rata-rata SAS berbobot, sejalan dengan rapor: Σ(bobot×nilai) ÷ Σbobot.
-                $legerAggMap[$sid] = NilaiRounding::round($tertimbang / $bobotTerisi, $nilaiRounding, $nilaiDecimals);
+                $legerAggMap[$sid] = NilaiRounding::round($tertimbang / $bobotTerisi, $rataRounding, $rataDecimals);
             } else {
                 $legerAggMap[$sid] = $count > 0
-                    ? NilaiRounding::round($total / $count, $nilaiRounding, $nilaiDecimals)
+                    ? NilaiRounding::round($total / $count, $rataRounding, $rataDecimals)
                     : null;
             }
         }
@@ -668,7 +675,7 @@ class NilaiKelasController extends Controller
             'bobotMap', 'legerJumlahMap', 'legerValueMap', 'bobotManualMap', 'bobotJpMap', 'kktpLevelMap', 'predicateNotes', 'predicateNotesAr',
             'predicateNoteScope', 'predicateNotesForm', 'predicateNotesFormAr',
             'legerFilter', 'legerSubjectMap', 'legerSubjectIds', 'legerAgamaCount', 'haditsSubjectMap',
-            'nilaiRounding', 'nilaiDecimals', 'canManageNilaiSettings',
+            'nilaiRounding', 'nilaiDecimals', 'canManageNilaiSettings', 'rataDecimals',
             'isArchiveAy', 'activeAyId', 'subjectSource', 'periodNotice', 'groupAyId', 'murniOptional',
             'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap',
             'mapelIsTahfidz', 'tahfidzMapel', 'isHaditsMapel',
@@ -2522,6 +2529,8 @@ class NilaiKelasController extends Controller
             'student_name_case' => 'nullable|in:as_is,upper,title',
             // Nama rombel pada rapor Arab: latin atau arab.
             'class_name_arabic' => 'nullable|boolean',
+            // Angka rata-rata rapor: 0 = dibulatkan, 2 = dua desimal.
+            'rata_decimals' => 'nullable|in:0,2',
             'document_leader_name_ar' => 'nullable|string|max:255',
             // Font naskah Arab untuk rapor berbahasa Arab.
             'arabic_font' => 'nullable|in:'.implode(',', array_keys(RaporDistributionSetting::arabicFontOptions())),
@@ -2623,6 +2632,11 @@ class NilaiKelasController extends Controller
         // Nama rombel rapor Arab juga berlaku untuk seluruh varian dokumen.
         if ($request->has('class_name_arabic')) {
             $update['class_name_arabic'] = $request->boolean('class_name_arabic');
+        }
+
+        // Format angka rata-rata juga berlaku untuk seluruh varian dokumen.
+        if ($request->has('rata_decimals')) {
+            $update['rata_decimals'] = RaporDistributionSetting::normalizeRataDecimals($request->input('rata_decimals'));
         }
 
         // Font Arab juga berlaku untuk seluruh rapor berbahasa Arab sekolah ini.

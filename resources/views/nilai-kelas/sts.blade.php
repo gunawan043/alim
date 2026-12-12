@@ -32,6 +32,17 @@
             $nilaiDecimals,
             $empty,
         );
+        // Kolom Rata-rata mengikuti pengaturan rapor: bulat atau dua desimal.
+        // Dua desimal selalu utuh (88.40), bukan dipangkas jadi 88.4.
+        $rataDecimals = (int) ($rataDecimals ?? 0);
+        $fmtRata = fn ($value, string $empty = '—') => $rataDecimals === 2
+            ? \App\Support\NilaiRounding::format($value, \App\Support\NilaiRounding::DECIMAL, 2, $empty)
+            : \App\Support\NilaiRounding::formatTrimmed(
+                $value !== null ? (float) $value : null,
+                $nilaiRounding,
+                $nilaiDecimals,
+                $empty,
+            );
         // Nilai untuk atribut value input: presisi tetap, nol desimal dibuang.
         $fmtInput = fn ($value) => $value !== null && $value !== ''
             ? \App\Support\NilaiRounding::formatTrimmed((float) $value, \App\Support\NilaiRounding::DECIMAL, 2, '')
@@ -861,7 +872,7 @@
                                             @endif
                                             {{-- Rata-rata --}}
                                             <td class="text-center fw-bold" style="color:var(--bs-primary);" data-col="avg">
-                                                {{ $fmtNilai($avgVal) }}
+                                                {{ $fmtRata($avgVal) }}
                                             </td>
                                             {{-- Peringkat --}}
                                             <td class="text-center" data-col="rank" data-rank>
@@ -1839,6 +1850,16 @@ function syncSearchInput(val) {
 /* ── Format nilai mengikuti pengaturan pembulatan server ── */
 var NILAI_ROUNDING = @json($nilaiRounding ?? 'nearest');
 var NILAI_DECIMALS = @json($nilaiDecimals ?? 1);
+// Kolom Rata-rata mengikuti pengaturan rapor (bulat atau dua desimal).
+var RATA_DECIMALS = @json((int) ($rataDecimals ?? 0));
+
+function formatRata(value, empty) {
+    if (value === null || value === undefined || value === '' || isNaN(Number(value))) {
+        return empty || '---';
+    }
+    if (RATA_DECIMALS === 2) return Number(value).toFixed(2);
+    return formatNilai(value, empty);
+}
 
 function formatNilai(value, empty) {
     if (value === null || value === undefined || value === '' || isNaN(Number(value))) {
@@ -1873,6 +1894,11 @@ function formatJumlah(value, empty) {
 function legerRound(value) {
     if (value === null || value === undefined || isNaN(Number(value))) return null;
     var n = Number(value);
+    // Dua desimal: pakai aturan nilai sekolah (bukan dipaksa bulat).
+    if (RATA_DECIMALS === 2) {
+        if (NILAI_ROUNDING === 'up') return Math.ceil(n * 100) / 100;
+        return Math.round(n * 100) / 100;
+    }
     if (NILAI_ROUNDING === 'nearest') return Math.floor(n + 0.5);
     if (NILAI_ROUNDING === 'up') return Math.ceil(n);
     var d = Math.max(0, parseInt(NILAI_DECIMALS, 10) || 0);
@@ -1971,7 +1997,7 @@ function recalcLeger() {
         else if (plainCount > 0) avg = legerRound(plainTotal / plainCount);
 
         var avgCell = tr.querySelector('td[data-col="avg"]');
-        if (avgCell) avgCell.textContent = avg === null ? '—' : formatNilai(avg);
+        if (avgCell) avgCell.textContent = avg === null ? '—' : formatRata(avg);
 
         var predBadge = tr.querySelector('td[data-pred] span');
         if (predBadge) {

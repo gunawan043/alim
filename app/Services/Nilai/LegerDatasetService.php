@@ -7,6 +7,7 @@ use App\Models\AcademicYear;
 use App\Models\LegerPresensi;
 use App\Models\NilaiSumatif;
 use App\Models\PembiasaanPagi;
+use App\Models\RaporDistributionSetting;
 use App\Models\StudentClassHistory;
 use App\Models\StudyGroup;
 use App\Models\SubjectKktp;
@@ -47,6 +48,12 @@ class LegerDatasetService
         // Aturan pembulatan sekolah — sama dengan halaman leger & tab Mapel.
         $nilaiRounding = NilaiRounding::forSchool($studyGroup->school_id);
         $nilaiDecimals = 1;
+
+        // Rata-rata leger mengikuti format angka pengaturan rapor.
+        $rataDecimals = (int) (RaporDistributionSetting::forContext(
+            $studyGroup->school_id, $selectedAyId, $selectedSem, $studyGroup->grade_level_id
+        )?->variantLayoutSettings($jenis, 'id')['rata_decimals'] ?? 0);
+        $rataRounding = $rataDecimals === 2 ? NilaiRounding::DECIMAL : $nilaiRounding;
 
         $subjectMap = TeacherAdminBook::with('subject')
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
@@ -231,10 +238,10 @@ class LegerDatasetService
             );
 
             if ($jenis === 'sas' && $bobotTerisi > 0) {
-                $legerAggMap[$sid] = NilaiRounding::round($tertimbang / $bobotTerisi, $nilaiRounding, $nilaiDecimals);
+                $legerAggMap[$sid] = NilaiRounding::round($tertimbang / $bobotTerisi, $rataRounding, $rataDecimals);
             } else {
                 $legerAggMap[$sid] = $count > 0
-                    ? NilaiRounding::round($total / $count, $nilaiRounding, $nilaiDecimals)
+                    ? NilaiRounding::round($total / $count, $rataRounding, $rataDecimals)
                     : null;
             }
         }
@@ -264,6 +271,7 @@ class LegerDatasetService
             'jumlahJuzMap' => $jumlahJuzMap,
             'nilaiRounding' => $nilaiRounding,
             'nilaiDecimals' => $nilaiDecimals,
+            'rataDecimals' => $rataDecimals,
             'kktpLevelMap' => $kktpLevelMap,
             'pembiasaanMap' => $pembiasaanMap,
             'tahfidzJuzMap' => $tahfidzJuzMap,

@@ -2611,4 +2611,300 @@ class SumatifHarianDinamisTest extends TestCase
             \App\Models\RaporPredicateNote::mapForScope(null, $this->gradeLevelId, (string) $this->ay->id, 'ganjil'),
         );
     }
+
+    // ─────────────────────────────────────────────────────────────
+    // RATA-RATA RAPOR: dibulatkan atau dua desimal
+    // ─────────────────────────────────────────────────────────────
+
+    /** Simpan nilai STS untuk santri pertama, kembalikan data rapor-nya. */
+    private function raporRataData(int $rataDecimals, float $sts): array
+    {
+        // Mapel harus ada di Peta Kurikulum tingkat ini agar ikut tercetak rapor.
+        \App\Models\GradeLevelSubject::create([
+            'grade_level_id' => $this->gradeLevelId,
+            'subject_id' => $this->subject->id,
+            'academic_year_id' => $this->ay->id,
+            'sort_order' => 1,
+            'track' => 'umum',
+        ]);
+
+        NilaiSumatif::create([
+            'admin_book_id' => $this->book->id,
+            'student_id' => $this->students[0]->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'sts' => $sts,
+        ]);
+
+        $student = $this->students[0]->fresh();
+
+        return app(\App\Services\Arsip\RaporPdfService::class)->buildSantriData(
+            $this->school->id, $this->studyGroup, $this->ay,
+            (string) $this->ay->id, 'ganjil', 'sts', $student, null, $rataDecimals,
+        )[$student->id];
+    }
+
+    public function test_rata_rapor_dibulatkan_saat_pengaturan_bulat(): void
+    {
+        $data = $this->raporRataData(0, 88.4);
+
+        $this->assertSame('88', $data['Rata']);
+    }
+
+    public function test_rata_rapor_dua_desimal_saat_pengaturan_dua_desimal(): void
+    {
+        $data = $this->raporRataData(2, 88);
+
+        // Dua desimal selalu utuh: 88 → "88.00", bukan "88".
+        $this->assertSame('88.00', $data['Rata']);
+    }
+
+    public function test_rata_rapor_dua_desimal_tidak_kehilangan_pecahan(): void
+    {
+        // Dua mapel (88 dan 87) → rata-rata 87,5. Bila dibulatkan jadi "88";
+        // dengan pengaturan dua desimal harus tetap "87.50".
+        \App\Models\GradeLevelSubject::create([
+            'grade_level_id' => $this->gradeLevelId,
+            'subject_id' => $this->subject->id,
+            'academic_year_id' => $this->ay->id,
+            'sort_order' => 1,
+            'track' => 'umum',
+        ]);
+
+        $subject2 = Subject::create([
+            'school_id' => $this->school->id,
+            'code' => 'BIN',
+            'name' => 'Bahasa Indonesia',
+            'credit_hours' => 2,
+            'is_active' => true,
+        ]);
+        \App\Models\GradeLevelSubject::create([
+            'grade_level_id' => $this->gradeLevelId,
+            'subject_id' => $subject2->id,
+            'academic_year_id' => $this->ay->id,
+            'sort_order' => 2,
+            'track' => 'umum',
+        ]);
+        $book2 = TeacherAdminBook::create([
+            'teacher_id' => $this->teacher->id,
+            'subject_id' => $subject2->id,
+            'study_group_id' => $this->studyGroup->id,
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'is_active' => true,
+        ]);
+
+        foreach ([[$this->book, 88], [$book2, 87]] as [$book, $score]) {
+            NilaiSumatif::create([
+                'admin_book_id' => $book->id,
+                'student_id' => $this->students[0]->id,
+                'academic_year_id' => $this->ay->id,
+                'semester' => 'ganjil',
+                'sts' => $score,
+            ]);
+        }
+
+        $student = $this->students[0]->fresh();
+        $data = app(\App\Services\Arsip\RaporPdfService::class)->buildSantriData(
+            $this->school->id, $this->studyGroup, $this->ay,
+            (string) $this->ay->id, 'ganjil', 'sts', $student, null, 2,
+        )[$student->id];
+
+        $this->assertSame('87.50', $data['Rata']);
+        $this->assertSame(AcademicNilai::predikat(87.5), $data['Predikat']);
+    }
+
+    public function test_pilihan_rata_desimal_tetap_terpilih_setelah_disimpan(): void
+    {
+        $admin = $this->makePredikatAdmin();
+
+        $payload = [
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'doc_jenis' => 'sts',
+            'doc_bahasa' => 'id',
+            'apply_scope' => 'all',
+            'rata_decimals' => '2',
+            'margin_top' => 12.5,
+            'margin_right' => 14,
+            'margin_bottom' => 16,
+            'margin_left' => 13,
+            'font_size' => 10.5,
+            'title_font_size' => 15,
+            'info_font_size' => 9.5,
+            'footer_font_size' => 7.5,
+            'line_height' => 1.35,
+            'paper_size' => 'folio',
+        ];
+
+        $this->actingAs($admin)
+            ->post("/{$admin->id}/schools/nilai-kelas/{$this->studyGroup->id}/rapor/layout", $payload)
+            ->assertRedirect();
+
+        // Halaman dibuka lagi: pilihan "Dua desimal" harus tetap terpilih.
+        $html = $this->actingAs($admin)
+            ->get("/{$admin->id}/schools/nilai-kelas/{$this->studyGroup->id}/rapor?academic_year_id={$this->ay->id}&semester=ganjil&doc_jenis=sts&doc_bahasa=id")
+            ->assertOk()
+            ->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/<option value="2"\s+selected[^>]*>Dua desimal/',
+            $html,
+            'Pilihan dua desimal tidak terpilih saat halaman dibuka ulang.',
+        );
+
+        // Simpan nilai 0 harus benar-benar mengembalikan ke bulat.
+        $payload['rata_decimals'] = '0';
+        $this->actingAs($admin)
+            ->post("/{$admin->id}/schools/nilai-kelas/{$this->studyGroup->id}/rapor/layout", $payload)
+            ->assertRedirect();
+
+        $setting = \App\Models\RaporDistributionSetting::forContext(
+            $this->school->id, (string) $this->ay->id, 'ganjil'
+        );
+
+        $this->assertSame(0, (int) $setting->rata_decimals);
+    }
+
+    public function test_pengaturan_rata_desimal_tersimpan_untuk_semua_varian(): void
+    {
+        $admin = $this->makePredikatAdmin();
+
+        $this->actingAs($admin)
+            ->post("/{$admin->id}/schools/nilai-kelas/{$this->studyGroup->id}/rapor/layout", [
+                'academic_year_id' => $this->ay->id,
+                'semester' => 'ganjil',
+                'doc_jenis' => 'sts',
+                'doc_bahasa' => 'id',
+                'apply_scope' => 'all',
+                'rata_decimals' => '2',
+                'margin_top' => 12.5,
+                'margin_right' => 14,
+                'margin_bottom' => 16,
+                'margin_left' => 13,
+                'font_size' => 10.5,
+                'title_font_size' => 15,
+                'info_font_size' => 9.5,
+                'footer_font_size' => 7.5,
+                'line_height' => 1.35,
+                'paper_size' => 'folio',
+            ])->assertRedirect()->assertSessionHas('success');
+
+        $setting = \App\Models\RaporDistributionSetting::forContext(
+            $this->school->id, (string) $this->ay->id, 'ganjil'
+        );
+
+        $this->assertSame(2, (int) $setting->rata_decimals);
+        $this->assertSame(2, $setting->variantLayoutSettings('sas', 'ar')['rata_decimals']);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // LEGER: kolom Rata-rata mengikuti pengaturan rapor
+    // ─────────────────────────────────────────────────────────────
+
+    /** Dua mapel bernilai 88 dan 87 → rata-rata 87,5. */
+    private function siapkanLegerDuaMapel(): void
+    {
+        foreach ([1 => 88, 2 => 87] as $urut => $nilai) {
+            $subject = $urut === 1 ? $this->subject : Subject::create([
+                'school_id' => $this->school->id,
+                'code' => 'BIN'.$urut,
+                'name' => 'Bahasa Indonesia',
+                'credit_hours' => 2,
+                'is_active' => true,
+            ]);
+
+            \App\Models\GradeLevelSubject::create([
+                'grade_level_id' => $this->gradeLevelId,
+                'subject_id' => $subject->id,
+                'academic_year_id' => $this->ay->id,
+                'sort_order' => $urut,
+                'track' => 'umum',
+            ]);
+
+            $book = $urut === 1 ? $this->book : TeacherAdminBook::create([
+                'teacher_id' => $this->teacher->id,
+                'subject_id' => $subject->id,
+                'study_group_id' => $this->studyGroup->id,
+                'school_id' => $this->school->id,
+                'academic_year_id' => $this->ay->id,
+                'semester' => 'ganjil',
+                'is_active' => true,
+            ]);
+
+            NilaiSumatif::create([
+                'admin_book_id' => $book->id,
+                'student_id' => $this->students[0]->id,
+                'academic_year_id' => $this->ay->id,
+                'semester' => 'ganjil',
+                'sts' => $nilai,
+            ]);
+        }
+    }
+
+    private function simpanRataDecimals(int $nilai): void
+    {
+        $setting = \App\Models\RaporDistributionSetting::query()->firstOrNew([
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'grade_level_id' => null,
+        ]);
+        $setting->rata_decimals = $nilai;
+        $setting->save();
+    }
+
+    /** Isi kolom Rata-rata leger untuk santri pertama. */
+    private function rataLegerSantriPertama(): ?string
+    {
+        $this->actingAs($this->teacher);
+        $base = "/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts";
+        $html = $this->get($base."?tab=leger&leger=sts&academic_year_id={$this->ay->id}&semester=ganjil")
+            ->assertOk()
+            ->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/data-col="avg">\s*([^<]*?)\s*<\/td>/',
+            $html,
+            'Sel Rata-rata leger tidak ditemukan.',
+        );
+        preg_match('/data-col="avg">\s*([^<]*?)\s*<\/td>/', $html, $m);
+
+        return trim($m[1]);
+    }
+
+    public function test_leger_rata_dibulatkan_saat_pengaturan_bulat(): void
+    {
+        $this->siapkanLegerDuaMapel();
+        $this->simpanRataDecimals(0);
+
+        // 87,5 dibulatkan setengah ke atas = 88.
+        $this->assertSame('88', $this->rataLegerSantriPertama());
+    }
+
+    public function test_leger_rata_dua_desimal_saat_pengaturan_dua_desimal(): void
+    {
+        $this->siapkanLegerDuaMapel();
+        $this->simpanRataDecimals(2);
+
+        // Dua desimal utuh: 87,5 → "87.50".
+        $this->assertSame('87.50', $this->rataLegerSantriPertama());
+    }
+
+    public function test_leger_rata_dua_desimal_tidak_mengubah_kolom_nilai_mapel(): void
+    {
+        $this->siapkanLegerDuaMapel();
+        $this->simpanRataDecimals(2);
+
+        $this->actingAs($this->teacher);
+        $base = "/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts";
+        $html = $this->get($base."?tab=leger&leger=sts&academic_year_id={$this->ay->id}&semester=ganjil")
+            ->assertOk()
+            ->getContent();
+
+        // Nilai mapel tetap bilangan bulat seperti biasa (bukan 88.00/87.00).
+        $this->assertStringNotContainsString('88.00', $html);
+        $this->assertStringNotContainsString('87.00', $html);
+    }
 }

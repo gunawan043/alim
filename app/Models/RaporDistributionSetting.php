@@ -74,6 +74,7 @@ class RaporDistributionSetting extends Model
         'date_to_title_gap',
         'student_name_case',
         'class_name_arabic',
+        'rata_decimals',
         'arabic_font',
         'show_footer',
         'arabic_leader_with_degrees',
@@ -136,6 +137,7 @@ class RaporDistributionSetting extends Model
         'show_footer' => 'boolean',
         'arabic_leader_with_degrees' => 'boolean',
         'class_name_arabic' => 'boolean',
+        'rata_decimals' => 'integer',
         'footer_border' => 'boolean',
         'footer_padding' => 'float',
         'show_kop' => 'boolean',
@@ -212,6 +214,8 @@ class RaporDistributionSetting extends Model
             // Nama rombel pada rapor Arab: false = Latin ("10A"),
             // true = Arab ("الصف العاشر أ").
             'class_name_arabic' => false,
+            // Angka rata-rata di cetak rapor: 0 = dibulatkan, 2 = dua desimal.
+            'rata_decimals' => 0,
             'footer_border' => false,
             'footer_padding' => 2.0,
             'footer_left' => null,
@@ -269,6 +273,15 @@ class RaporDistributionSetting extends Model
     }
 
     /**
+     * Jumlah desimal rata-rata pada cetak rapor: 0 = dibulatkan, 2 = dua
+     * desimal. Nilai lain dikembalikan ke 0 (perilaku lama).
+     */
+    public static function normalizeRataDecimals($value): int
+    {
+        return (int) $value === 2 ? 2 : 0;
+    }
+
+    /**
      * ID mapel yang masuk rapor, sesuai urutan tampil.
      * Null berarti semua mapel tersedia.
      *
@@ -308,6 +321,10 @@ class RaporDistributionSetting extends Model
         // Font Arab berlaku untuk seluruh rapor berbahasa Arab sekolah ini,
         // jadi selalu ikut nilai dasar — varian lama tidak boleh menimpanya.
         $merged['arabic_font'] = $base['arabic_font'] ?? null;
+
+        // Format angka rata-rata juga lintas varian. Varian lama bisa memuat
+        // nilai bawaan (0) yang akan menimpa pilihan pengguna di kolom dasar.
+        $merged['rata_decimals'] = $base['rata_decimals'] ?? 0;
 
         return $merged;
     }
@@ -400,6 +417,7 @@ class RaporDistributionSetting extends Model
             'show_footer' => (bool) ($this->show_footer ?? $defaults['show_footer']),
             'arabic_leader_with_degrees' => (bool) ($this->arabic_leader_with_degrees ?? $defaults['arabic_leader_with_degrees']),
             'class_name_arabic' => (bool) ($this->class_name_arabic ?? $defaults['class_name_arabic']),
+            'rata_decimals' => self::normalizeRataDecimals($this->rata_decimals ?? $defaults['rata_decimals']),
             'footer_border' => (bool) ($this->footer_border ?? $defaults['footer_border']),
             'footer_padding' => (float) ($this->footer_padding ?? $defaults['footer_padding']),
             'footer_left' => $this->footer_left,
