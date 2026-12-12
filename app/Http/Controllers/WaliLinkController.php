@@ -96,10 +96,15 @@ class WaliLinkController extends Controller
 
     private function authorizePage(Request $request): void
     {
+        $user = $request->user();
+
         abort_unless(
-            WaliLinkAccess::canManage($request->user()),
+            $user !== null && (
+                WaliLinkAccess::canManage($user)
+                || WaliLinkAccess::canValidate($user, $this->tuSchoolScope($request))
+            ),
             403,
-            'Hanya Super Admin atau Tata Usaha yang dapat mengelola penghubungan wali.'
+            'Hanya petugas sekolah (Tata Usaha, Kesiswaan, Waka, Kepala/Wakil Kepala, atau Wali Kelas) yang dapat mengelola penghubungan wali.'
         );
     }
 

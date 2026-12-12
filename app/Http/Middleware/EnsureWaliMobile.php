@@ -27,7 +27,8 @@ class EnsureWaliMobile
                 || $user->activeWaliSantri()->exists()
             );
 
-        $canManageWaliLinks = $user !== null && WaliLinkAccess::canManage($user);
+        $canManageWaliLinks = $user !== null
+            && (WaliLinkAccess::canManage($user) || WaliLinkAccess::canValidate($user));
 
         if (! $isWali && ! $canManageWaliLinks) {
             return response()->json([

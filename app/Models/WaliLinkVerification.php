@@ -24,6 +24,7 @@ class WaliLinkVerification extends Model
         'school_id',
         'token_hash',
         'relationship',
+        'mahrom_name',
         'method',
         'ip_address',
         'user_agent',

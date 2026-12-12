@@ -465,6 +465,12 @@ DELETE /wali-santri/{id}
 
 Gunakan flow `links/*` untuk implementasi baru.
 
+Identitas yang diminta di `preview` hanya `identity_number` (NISN 10 digit atau
+NIK 16 digit santri) dan `mother_name` (nama lengkap ibu kandung). No KK tidak
+dipakai. `mahrom_name` opsional: bila diisi dan cocok dengan nama ayah/wali pada
+data santri, hubungan non-ayah/ibu langsung aktif; selain itu menunggu validasi
+petugas sekolah.
+
 ### 9.3 Anak dan profil
 
 ```text

@@ -107,7 +107,6 @@ class WaliLinkApiTest extends TestCase
     {
         return [
             'identity_number' => (string) $student->nisn,
-            'no_kk' => (string) $student->no_kk,
             'mother_name' => $motherName,
             'relationship' => $relationship,
         ];
@@ -181,6 +180,84 @@ class WaliLinkApiTest extends TestCase
         $this->assertDatabaseCount('wali_santri', 0);
     }
 
+    public function test_link_works_with_nisn_and_mother_name_only(): void
+    {
+        $school = $this->school();
+        $withKk = $this->student($school);
+        $withoutKk = $this->student($school, ['no_kk' => null]);
+        $wali = $this->wali();
+
+        Sanctum::actingAs($wali, ['*']);
+
+        foreach ([$withKk, $withoutKk] as $student) {
+            $payload = $this->previewPayload($student);
+
+            $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/preview', $payload)
+                ->assertOk()
+                ->assertJsonPath('data.student.id', $student->id);
+        }
+    }
+
+    public function test_no_kk_is_not_part_of_the_identity_check(): void
+    {
+        $school = $this->school();
+        $student = $this->student($school);
+        $wali = $this->wali();
+
+        Sanctum::actingAs($wali, ['*']);
+
+        // No KK tidak lagi dipakai: isian yang tidak cocok pun diabaikan.
+        $payload = $this->previewPayload($student);
+        $payload['no_kk'] = '9999999999999999';
+
+        $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/preview', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.student.id', $student->id);
+    }
+
+    public function test_ambiguous_mother_name_offers_candidates_instead_of_mismatch(): void
+    {
+        $school = $this->school();
+        $first = $this->student($school, ['name' => 'Latifa Dinayyatun Umami', 'mother_name' => 'Rabiatun Adawiah']);
+        $second = $this->student($school, [
+            'name' => 'Abdurrahman Zubair',
+            'nisn' => $this->digits(10),
+            'nik' => $this->digits(16),
+            'mother_name' => 'RABIATUN ADAWIYAH',
+        ]);
+        $wali = $this->wali();
+
+        Sanctum::actingAs($wali, ['*']);
+
+        // NISN hanya milik satu santri, jadi pencarian tetap satu kandidat.
+        $single = $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/preview', [
+            'identity_number' => (string) $first->nisn,
+            'mother_name' => 'Rabiatun Adawiah',
+            'relationship' => 'ibu',
+        ]);
+        $single->assertOk()->assertJsonPath('data.student.id', $first->id);
+
+        // NIK di produksi tidak selalu unik (mis. tertukar NIK ayah/ibu),
+        // sehingga beberapa santri dengan nama ibu mirip harus ditawarkan
+        // sebagai pilihan — bukan pesan "data belum cocok". Indeks unik NIK
+        // di database tes dilepas dulu agar kondisi itu bisa disimulasikan.
+        $sharedNik = $this->digits(16);
+        \Illuminate\Support\Facades\Schema::table('students', function ($table) {
+            $table->dropUnique(['nik']);
+        });
+        $first->forceFill(['nik' => $sharedNik])->save();
+        $second->forceFill(['nik' => $sharedNik])->save();
+
+        $ambiguous = $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/preview', [
+            'identity_number' => $sharedNik,
+            'mother_name' => 'Rabiatun Adawiah',
+            'relationship' => 'ibu',
+        ]);
+
+        $ambiguous->assertStatus(409)->assertJsonPath('errors.code', 'WALI_LINK_AMBIGUOUS');
+        $this->assertCount(2, $ambiguous->json('errors.candidates'));
+    }
+
     public function test_identity_field_accepts_nik_as_alternative_to_nisn(): void
     {
         $school = $this->school();
@@ -238,8 +315,172 @@ class WaliLinkApiTest extends TestCase
         ]);
     }
 
-    public function test_student_with_five_active_guardians_cannot_be_linked(): void
+    public function test_grandparent_listed_in_student_mahrom_data_is_active_immediately(): void
     {
+        $school = $this->school();
+        $student = $this->student($school, [
+            'father_name' => 'Muhammad Yusuf',
+            'guardian_name' => 'H. Abdul Karim',
+        ]);
+        $wali = $this->wali();
+
+        Sanctum::actingAs($wali, ['*']);
+
+        $payload = $this->previewPayload($student, 'Siti Aisyah', 'kakek');
+        $payload['mahrom_name'] = 'H. Abdul Karim';
+
+        $preview = $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/preview', $payload);
+        $preview->assertOk()->assertJsonPath('data.requires_approval', false);
+
+        $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/confirm', [
+            'verification_token' => (string) $preview->json('data.verification_token'),
+        ])->assertCreated()->assertJsonPath('data.status', 'active');
+
+        $this->assertDatabaseHas('wali_santri', [
+            'user_id' => $wali->id,
+            'student_id' => $student->id,
+            'role' => 'kakek',
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_relative_whose_account_name_is_in_mahrom_list_is_active_immediately(): void
+    {
+        $school = $this->school();
+        $student = $this->student($school);
+        \App\Models\StudentMahrom::create([
+            'student_id' => $student->id,
+            'name' => 'Hasan Basri',
+            'relationship' => 'paman',
+            'is_active' => true,
+        ]);
+        $wali = $this->wali('Hasan Basri');
+
+        Sanctum::actingAs($wali, ['*']);
+
+        $preview = $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/preview', $this->previewPayload($student, 'Siti Aisyah', 'paman'));
+        $preview->assertOk()->assertJsonPath('data.requires_approval', false);
+
+        $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/confirm', [
+            'verification_token' => (string) $preview->json('data.verification_token'),
+        ])->assertCreated()->assertJsonPath('data.status', 'active');
+    }
+
+    public function test_relative_using_mothers_name_as_mahrom_name_still_waits_for_validation(): void
+    {
+        $school = $this->school();
+        $student = $this->student($school);
+        \App\Models\StudentMahrom::create([
+            'student_id' => $student->id,
+            'name' => 'Siti Aisah',
+            'relationship' => 'ibu',
+            'is_active' => true,
+        ]);
+        $wali = $this->wali('Siti Aisah');
+
+        Sanctum::actingAs($wali, ['*']);
+
+        $payload = $this->previewPayload($student, 'Siti Aisyah', 'bibi');
+        $payload['mahrom_name'] = 'Siti Aisah';
+
+        $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/preview', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.requires_approval', true);
+    }
+
+    public function test_relative_not_listed_in_mahrom_data_waits_for_school_validation(): void
+    {
+        $school = $this->school();
+        $student = $this->student($school, ['guardian_name' => 'Abdul Karim']);
+        $wali = $this->wali();
+
+        Sanctum::actingAs($wali, ['*']);
+
+        // Nama ibu cocok untuk menemukan santri, tetapi pendaftar mengaku
+        // paman dengan nama lain → bukan mahrom terdaftar → pending.
+        $preview = $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/preview', $this->previewPayload($student, 'Siti Aisyah', 'paman'));
+        $preview->assertOk()->assertJsonPath('data.requires_approval', true);
+
+        $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/confirm', [
+            'verification_token' => (string) $preview->json('data.verification_token'),
+        ])->assertStatus(202)->assertJsonPath('data.status', 'pending');
+    }
+
+    public function test_pending_request_notifies_kesiswaan_and_homeroom_teacher(): void
+    {
+        $school = $this->school();
+        $student = $this->student($school);
+        $wali = $this->wali();
+
+        $kesiswaan = $this->tataUsaha($school, 'Waka Kesiswaan');
+        $waliKelas = User::factory()->create(['name' => 'Wali Kelas', 'is_active' => true]);
+
+        $academicYear = \App\Models\AcademicYear::create([
+            'name' => '2026/2027',
+            'is_active' => true,
+        ]);
+        $gradeLevel = \App\Models\GradeLevel::create([
+            'school_id' => $school->id,
+            'level' => 7,
+            'name' => 'Kelas 7',
+            'fase' => 'D',
+            'is_active' => true,
+        ]);
+        $studyGroup = \App\Models\StudyGroup::create([
+            'school_id' => $school->id,
+            'academic_year_id' => $academicYear->id,
+            'grade_level_id' => $gradeLevel->id,
+            'name' => 'VII A',
+            'homeroom_teacher_id' => $waliKelas->id,
+            'is_active' => true,
+        ]);
+        \App\Models\StudentClassHistory::create([
+            'student_id' => $student->id,
+            'study_group_id' => $studyGroup->id,
+            'academic_year_id' => $academicYear->id,
+            'is_active' => true,
+        ]);
+
+        Sanctum::actingAs($wali, ['*']);
+
+        $preview = $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/preview', $this->previewPayload($student, 'Siti Aisyah', 'wali'));
+        $this->postJson('/api/mobile/v1/'.$wali->id.'/wali/links/confirm', [
+            'verification_token' => (string) $preview->json('data.verification_token'),
+        ])->assertStatus(202);
+
+        $this->assertDatabaseHas('notifications_universal', [
+            'user_id' => $kesiswaan->id,
+            'action' => 'wali_link_pending',
+        ]);
+        $this->assertDatabaseHas('notifications_universal', [
+            'user_id' => $waliKelas->id,
+            'action' => 'wali_link_pending',
+        ]);
+    }
+
+    public function test_kesiswaan_can_validate_pending_link(): void
+    {
+        $school = $this->school();
+        $student = $this->student($school);
+        $wali = $this->wali();
+        $kesiswaan = $this->tataUsaha($school, 'Waka Kesiswaan');
+
+        $link = WaliSantri::create([
+            'user_id' => $wali->id,
+            'student_id' => $student->id,
+            'school_id' => $school->id,
+            'role' => 'wali',
+            'status' => 'pending',
+        ]);
+
+        Sanctum::actingAs($kesiswaan, ['*']);
+
+        $this->postJson("/api/mobile/v1/{$kesiswaan->id}/wali/links/admin/{$link->id}/approve")
+            ->assertOk()
+            ->assertJsonPath('data.wali_santri.status', 'active');
+    }
+
+    public function test_student_with_five_active_guardians_cannot_be_linked(): void    {
         $school = $this->school();
         $student = $this->student($school);
         $newWali = $this->wali();

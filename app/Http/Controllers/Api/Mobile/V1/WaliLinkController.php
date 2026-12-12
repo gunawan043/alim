@@ -26,9 +26,11 @@ class WaliLinkController extends Controller
     {
         $validated = $request->validate([
             'identity_number' => ['required', 'string', 'digits_between:10,16'],
-            'no_kk' => ['required', 'string', 'digits:16'],
             'mother_name' => ['required', 'string', 'min:3', 'max:255'],
             'relationship' => ['required', Rule::in(WaliLinkService::VALID_RELATIONSHIPS)],
+            // Nama mahrom yang diisi wali. Bila cocok dengan data mahrom
+            // santri, hubungan non-ayah/ibu langsung aktif.
+            'mahrom_name' => ['nullable', 'string', 'min:3', 'max:255'],
             'student_id' => ['nullable', 'uuid', 'exists:students,id'],
         ]);
 
@@ -93,6 +95,7 @@ class WaliLinkController extends Controller
             'student_id' => ['required', 'uuid', 'exists:students,id'],
             'identity_number' => ['required', 'string', 'digits_between:10,16'],
             'relationship' => ['required', Rule::in(WaliLinkService::VALID_RELATIONSHIPS)],
+            'mahrom_name' => ['nullable', 'string', 'min:3', 'max:255'],
         ]);
 
         try {

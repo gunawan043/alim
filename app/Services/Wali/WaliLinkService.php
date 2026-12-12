@@ -17,23 +17,33 @@ use Illuminate\Support\Str;
  * Penghubungan wali–santri berbasis verifikasi identitas.
  *
  * Alur: preview (menampilkan data santri + token) → confirm (membuat link).
- * - Ayah/ibu dengan data cocok → link langsung aktif.
- * - Wali non-orang tua → link pending sampai disetujui sekolah (TU).
+ * - Mahrom (ayah/ibu, atau hubungan lain yang namanya tercatat di data
+ *   mahrom santri) → link langsung aktif.
+ * - Wali non-mahrom → link pending sampai divalidasi petugas sekolah.
  *
- * Data yang dicocokkan: NISN (10 digit) atau NIK (16 digit), No KK, dan
- * nama ibu kandung dengan toleransi typo ≥85%. Email/No HP tidak dipakai
- * untuk mencocokkan hubungan.
+ * Data yang dicocokkan hanya NISN (10 digit) atau NIK (16 digit) dan nama ibu
+ * kandung dengan toleransi typo ≥90%. No KK sengaja tidak dipakai: KK memuat
+ * seluruh anggota keluarga, sehingga tidak membuktikan hubungan dengan santri.
+ * Email/No HP juga tidak dipakai untuk mencocokkan hubungan.
  */
 class WaliLinkService
 {
     public const TOKEN_TTL_MINUTES = 10;
 
-    public const NAME_SIMILARITY_THRESHOLD = 0.85;
+    public const NAME_SIMILARITY_THRESHOLD = 0.9;
 
     public const MAX_WALI_PER_STUDENT = 5;
 
     /** Hubungan yang langsung aktif tanpa approval sekolah. */
     public const AUTO_APPROVE_RELATIONSHIPS = ['ayah', 'ibu'];
+
+    /**
+     * Ambang pencocokan nama untuk mahrom non-ayah/ibu: harus cocok persis
+     * dengan data mahrom santri, bukan toleransi typo 0.85 seperti pencarian
+     * santri. Angka ini cukup longgar untuk beda ejaan kecil ("Siti Aisah"
+     * vs "Siti Aisyah") tetapi tidak lolos untuk nama lain.
+     */
+    public const MAHROM_NAME_THRESHOLD = 0.9;
 
     /** Hubungan yang menunggu persetujuan sekolah. */
     public const VALID_RELATIONSHIPS = ['ayah', 'ibu', 'kakek', 'nenek', 'paman', 'bibi', 'wali', 'lainnya'];
@@ -46,7 +56,6 @@ class WaliLinkService
     public function preview(User $user, array $data): array
     {
         [$identity, $type] = $this->parseIdentity((string) ($data['identity_number'] ?? ''));
-        $noKk = $this->digits((string) ($data['no_kk'] ?? ''));
         $motherName = (string) ($data['mother_name'] ?? '');
         $relationship = (string) ($data['relationship'] ?? '');
 
@@ -63,8 +72,10 @@ class WaliLinkService
             ->where($type, $identity)
             ->get();
 
+        $motherName = $this->normalizeName($motherName);
+
         $matches = $students
-            ->filter(fn (Student $student) => $this->matchesStudent($student, $type, $noKk, $motherName))
+            ->filter(fn (Student $student) => $this->matchesMotherName($student, $motherName))
             ->values();
 
         $forcedStudentId = $data['student_id'] ?? null;
@@ -75,21 +86,29 @@ class WaliLinkService
 
         if ($matches->isEmpty()) {
             throw new ServiceErrorCode(
-                'Data tidak cocok. Periksa kembali identitas santri, No KK, dan nama ibu kandung.',
+                'Data belum cocok dengan data sekolah. Periksa lagi NISN/NIK milik santri dan nama lengkap ibu kandung. Bila sudah benar, hubungi tata usaha sekolah agar data santri diperbarui.',
                 422,
                 ['code' => 'WALI_LINK_MISMATCH']
             );
         }
 
         if ($matches->count() > 1) {
+            // Data sekolah memuat beberapa santri dengan NISN/NIK dan nama ibu
+            // yang mirip (mis. kakak-adik atau ejaan nama ibu berbeda tipis).
+            // Jangan hentikan wali — tampilkan pilihan agar ia menentukan
+            // sendiri santri yang dimaksud, lalu identitas anak dikonfirmasi
+            // ulang lewat alur saudara.
+            $matches = $matches->values();
+
             return [
                 'ambiguous' => true,
-                'message' => 'Ditemukan lebih dari satu santri yang cocok. Pilih data yang benar.',
+                'code' => 'WALI_LINK_AMBIGUOUS',
+                'message' => 'Data sekolah memuat lebih dari satu santri dengan nama ibu yang mirip. Pilih santri yang benar.',
                 'candidates' => $matches->map(fn (Student $student) => $this->formatCandidate($student))->values()->all(),
             ];
         }
 
-        return $this->preparePreview($user, $matches->first(), $relationship);
+        return $this->preparePreview($user, $matches->first(), $relationship, (string) ($data['mahrom_name'] ?? ''));
     }
 
     /**
@@ -153,8 +172,7 @@ class WaliLinkService
             );
         }
 
-        $isParent = in_array($verification->relationship, self::AUTO_APPROVE_RELATIONSHIPS, true);
-        $isActive = $isParent;
+        $isActive = $this->isMahromLink($student, $verification->relationship, (string) $verification->mahrom_name, $user);
 
         $link = TransaksiKunci::jalankan(function () use ($verification, $student, $user, $isActive, $activeCount) {
             $link = WaliSantri::create([
@@ -179,6 +197,8 @@ class WaliLinkService
             $link->id
         );
 
+        // Baik pengajuan mahrom (langsung aktif) maupun non-mahrom (menunggu
+        // validasi) tetap diberitahukan ke petugas sekolah lewat WA.
         app(WaliLinkNotifier::class)->notifySchool($link, $isActive ? 'active' : 'pending');
 
         return [
@@ -299,7 +319,7 @@ class WaliLinkService
             throw new ServiceErrorCode('Hubungan wali tidak valid.', 422, ['code' => 'INVALID_RELATIONSHIP']);
         }
 
-        return $this->preparePreview($user, $student, $relationship);
+        return $this->preparePreview($user, $student, $relationship, (string) ($data['mahrom_name'] ?? ''));
     }
 
     /**
@@ -453,7 +473,7 @@ class WaliLinkService
     /**
      * @return array<string, mixed>
      */
-    private function preparePreview(User $user, Student $student, string $relationship): array
+    private function preparePreview(User $user, Student $student, string $relationship, string $mahromName = ''): array
     {
         $existing = WaliSantri::where('user_id', $user->id)
             ->where('student_id', $student->id)
@@ -504,6 +524,7 @@ class WaliLinkService
             'school_id' => $student->school_id,
             'token_hash' => hash('sha256', $plainToken),
             'relationship' => $relationship,
+            'mahrom_name' => $mahromName !== '' ? $mahromName : null,
             'method' => 'identity',
             'ip_address' => request()?->ip(),
             'user_agent' => Str::limit((string) request()?->userAgent(), 1000),
@@ -514,7 +535,7 @@ class WaliLinkService
             'ambiguous' => false,
             'already_linked' => false,
             'status' => 'preview',
-            'requires_approval' => ! in_array($relationship, self::AUTO_APPROVE_RELATIONSHIPS, true),
+            'requires_approval' => ! $this->isMahromLink($student, $relationship, $mahromName, $user),
             'student' => $this->formatStudent($student),
             'relationship' => $relationship,
             'guardians_count' => $activeCount,
@@ -524,19 +545,67 @@ class WaliLinkService
         ];
     }
 
-    private function matchesStudent(Student $student, string $type, string $noKk, string $motherName): bool
+    /**
+     * Apakah hubungan ini termasuk mahrom yang langsung aktif:
+     * - ayah/ibu (mahrom kandung), atau
+     * - hubungan lain yang nama wali (nama akun atau `mahrom_name` yang
+     *   diisi) tercatat di data mahrom santri: daftar `student_mahroms`
+     *   aktif atau nama wali santri di biodata.
+     * Catatan ayah/ibu di data mahrom tidak dipakai untuk hubungan lain, agar
+     * kerabat tidak bisa aktif hanya dengan mengetik nama ibu/ayah santri.
+     * Selain itu menunggu validasi petugas sekolah.
+     */
+    private function isMahromLink(Student $student, string $relationship, string $mahromName, ?User $user = null): bool
     {
-        $studentKk = $this->digits((string) $student->no_kk);
+        if (in_array($relationship, self::AUTO_APPROVE_RELATIONSHIPS, true)) {
+            return true;
+        }
 
-        if ($studentKk !== '') {
-            if (! hash_equals($studentKk, $noKk)) {
-                return false;
-            }
-        } elseif ($type !== 'nik') {
-            // Data KK santri kosong → wajib verifikasi lewat NIK.
+        $needles = collect([$mahromName, (string) $user?->name])
+            ->map(fn (string $name) => $this->normalizeName($name))
+            ->filter()
+            ->unique();
+
+        if ($needles->isEmpty()) {
             return false;
         }
 
+        $parents = collect([$student->mother_name, $student->father_name])
+            ->map(fn ($name) => $this->normalizeName((string) $name))
+            ->filter();
+
+        $listed = $student->mahroms()
+            ->where('is_active', true)
+            ->whereNotIn('relationship', self::AUTO_APPROVE_RELATIONSHIPS)
+            ->pluck('name')
+            ->push($student->guardian_name)
+            ->map(fn ($name) => $this->normalizeName((string) $name))
+            ->filter()
+            ->reject(fn (string $name) => $parents->contains($name));
+
+        foreach ($needles as $needle) {
+            if ($parents->contains(fn (string $parent) => $this->nameSimilarity($needle, $parent) >= self::MAHROM_NAME_THRESHOLD)) {
+                continue;
+            }
+
+            foreach ($listed as $name) {
+                if ($name === $needle || $this->nameSimilarity($needle, $name) >= self::MAHROM_NAME_THRESHOLD) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Cocok bila nama ibu kandung mirip (≥ ambang). NISN/NIK sudah dipakai
+     * untuk mengambil kandidat, No KK tidak dipakai. Brute force dibatasi
+     * rate limiter `wali-link`; hubungan selain mahrom tetap menunggu
+     * validasi sekolah.
+     */
+    private function matchesMotherName(Student $student, string $motherName): bool
+    {
         return $this->nameSimilarity($motherName, (string) $student->mother_name)
             >= self::NAME_SIMILARITY_THRESHOLD;
     }

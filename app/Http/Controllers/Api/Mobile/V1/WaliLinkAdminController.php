@@ -15,8 +15,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Pengelolaan penghubungan wali oleh sekolah:
- * Super Admin/System Admin atau role Satuan Pendidikan dengan jabatan Tata Usaha.
+ * Pengelolaan penghubungan wali oleh sekolah: Super Admin/System Admin, atau
+ * petugas sekolah (Tata Usaha, Kesiswaan, Waka, Kepala/Wakil Kepala, Wali Kelas)
+ * untuk santri di sekolahnya.
  */
 class WaliLinkAdminController extends Controller
 {
@@ -90,10 +91,15 @@ class WaliLinkAdminController extends Controller
 
     private function authorizeManage(Request $request): void
     {
+        $user = $request->user();
+
         abort_unless(
-            WaliLinkAccess::canManage($request->user()),
+            $user !== null && (
+                WaliLinkAccess::canManage($user)
+                || WaliLinkAccess::canValidate($user, $this->schoolScope($request))
+            ),
             403,
-            'Hanya Super Admin atau Tata Usaha yang dapat mengelola penghubungan wali.'
+            'Hanya petugas sekolah (Tata Usaha, Kesiswaan, Waka, Kepala/Wakil Kepala, atau Wali Kelas) yang dapat mengelola penghubungan wali.'
         );
     }
 
