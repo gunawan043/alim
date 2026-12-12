@@ -141,8 +141,9 @@ class PulihkanNilaiManualTest extends TestCase
         $this->assertFalse((bool) $row->nr_murni_manual);
         // RS 89,19 dibulatkan 89; RSA (75+80)/2 = 77,5 → NR Murni 83,25.
         $this->assertSame(83.25, (float) $row->nr_murni);
-        // Rumus berbobot = 80,38, di bawah NR Murni → dipakai 83,25.
-        $this->assertSame(83.25, (float) $row->nr_final);
+        // Rumus berbobot = 80,38, di bawah NR Murni → dipakai 83,25,
+        // dibulatkan ke terdekat sesuai aturan sekolah menjadi 83.
+        $this->assertSame(83.0, (float) $row->nr_final);
     }
 
     public function test_koreksi_guru_yang_berbeda_dari_rumus_tidak_dilepas(): void
