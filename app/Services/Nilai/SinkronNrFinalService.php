@@ -20,10 +20,10 @@ use Illuminate\Support\Facades\Log;
  *  - Hanya buku periode aktif & tidak dikunci yang diselaraskan.
  *  - Nilai turunan (RSA, NR Murni, NR Final) dihitung ulang dari RS/STS/SAS
  *    yang tersimpan.
- *  - NR Final yang lebih kecil dari NR Murni selalu dikembalikan ke rumus,
- *    termasuk bila terkunci manual.
- *  - Koreksi manual yang berbeda dari rumus tetapi tidak di bawah NR Murni
- *    dipertahankan.
+ *  - NR Final otomatis disamakan dengan angka tampil (aturan pembulatan
+ *    sekolah).
+ *  - Koreksi manual guru dipertahankan apa adanya, termasuk yang lebih kecil
+ *    dari NR Murni.
  */
 class SinkronNrFinalService
 {
@@ -166,11 +166,20 @@ class SinkronNrFinalService
                 continue;
             }
 
-            // Ketetapan pemilik: NR Final tidak boleh di bawah NR Murni,
-            // termasuk nilai yang dikunci manual. Penanda manual tetap
-            // dipertahankan, hanya angkanya dinaikkan.
+            // Baris yang disamakan di sini hanya angka OTOMATIS; koreksi
+            // manual guru (termasuk yang lebih kecil dari NR Murni) tidak
+            // pernah ditulis ulang.
             $row->nr_final = $hitung['nr_final'];
             $row->saveQuietly();
+
+            // Penanda koreksi manual dilepas bila NR Final kembali sama
+            // dengan rumus. Tanpa ini baris tetap dianggap manual sehingga
+            // angka otomatisnya tidak pernah disamakan lagi dengan aturan
+            // pembulatan sekolah.
+            if ($row->nr_final_manual && $hitung['kembali_otomatis']) {
+                $row->nr_final_manual = false;
+                $row->saveQuietly();
+            }
 
             $hasil['baris']++;
             $hasil['nrm'] += $hitung['nrm_berubah'] ? 1 : 0;
@@ -179,7 +188,9 @@ class SinkronNrFinalService
 
         if ($hasil['baris'] > 0) {
             // Pakai RS tersimpan agar tidak ada komponen yang terhitung ulang
-            // di luar aturan; NR Final manual tidak tersentuh.
+            // di luar aturan. Penyamaan di atas adalah angka OTOMATIS — bila
+            // ditulis sebagai manual, recalc tidak menyentuhnya dan NR Final
+            // berhenti mengikuti aturan pembulatan sekolah.
             app(SumatifHarianService::class)->recalcByBook($book, true);
         }
 
@@ -197,7 +208,7 @@ class SinkronNrFinalService
      * Hitung keadaan seharusnya satu baris. Null bila datanya belum lengkap
      * sehingga turunan tidak bisa dihitung.
      *
-     * @return array{berubah:bool, nr_final:?float, nrm_berubah:bool, rsa_berubah:bool}|null
+     * @return array{berubah:bool, nr_final:?float, nrm_berubah:bool, rsa_berubah:bool, kembali_otomatis:bool}|null
      */
     private function hitungBaris(TeacherAdminBook $book, NilaiSumatif $row): ?array
     {
@@ -230,20 +241,30 @@ class SinkronNrFinalService
         $nrfBerubah = $nrFinal !== null
             && ($row->nr_final === null || abs((float) $row->nr_final - $nrFinal) > self::TOLERANSI);
 
-        // NR Final manual = keputusan guru. Nilai manual dipertahankan kecuali
-        // jatuh di bawah NR Murni: ketetapan pemilik, NR Final tidak boleh
-        // lebih kecil dari NR Murni (berlaku juga untuk nilai manual).
-        $diBawahMurni = $nrMurni !== null
-            && ($row->nr_final === null || (float) $row->nr_final < $nrMurni);
+        // Angka tersimpan sudah sama dengan rumus, tetapi tampilannya masih
+        // menyalahi aturan pembulatan sekolah (mis. tersimpan 83,25 saat
+        // sekolah memakai pembulatan ke terdekat). Selama baris tidak dianggap
+        // koreksi guru, nilainya disamakan dengan angka yang tampil.
+        $tampil = $nrFinal !== null
+            ? \App\Support\NilaiRounding::round($nrFinal, \App\Support\NilaiRounding::forSchool($book->school_id))
+            : null;
+        $tampilBerbeda = $tampil !== null
+            && ($row->nr_final === null || abs((float) $row->nr_final - $tampil) > self::TOLERANSI);
 
+        // NR Final manual = keputusan guru dan dipertahankan apa adanya,
+        // termasuk bila angkanya lebih kecil dari NR Murni.
         $berubah = $nrmBerubah || $rsaBerubah
-            || ($row->nr_final_manual ? $diBawahMurni : $nrfBerubah);
+            || (! $row->nr_final_manual && $tampilBerbeda);
 
         return [
             'berubah' => $berubah,
-            'nr_final' => $nrFinal,
+            // Baris otomatis selalu ditulis dengan angka yang TAMPIL, bukan
+            // angka mentah rumus — penyamaan tidak boleh mengembalikan desimal.
+            'nr_final' => $row->nr_final_manual ? $nrFinal : $tampil,
             'nrm_berubah' => $nrmBerubah,
             'rsa_berubah' => $rsaBerubah,
+            // Isian manual yang sudah sama dengan rumus bukan lagi koreksi.
+            'kembali_otomatis' => (bool) $row->nr_final_manual && ! $nrfBerubah,
         ];
     }
 }

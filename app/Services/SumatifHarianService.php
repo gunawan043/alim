@@ -310,17 +310,19 @@ class SumatifHarianService
             $current = $row->{$key};
             $current = is_array($current) ? $current : [];
 
-            $values = [];
+            // Jangan menimpa $values milik kolom SH (di atas) — hitungan
+            // turunan di applyDerived() butuh nilai SH untuk menghitung RS.
+            $komponenValues = [];
             foreach ($columns as $col) {
                 $raw = $hasInput
                     ? ($input[$key][$col['id']] ?? null)
                     : ($current[$col['id']] ?? null);
-                $values[$col['id']] = $this->numericOrNull($raw);
+                $komponenValues[$col['id']] = $this->numericOrNull($raw);
             }
 
-            $filled = array_filter($values, fn ($v) => $v !== null);
+            $filled = array_filter($komponenValues, fn ($v) => $v !== null);
             $row->{$key} = $filled !== [] ? $filled : null;
-            $row->{$jenis} = $komponen->average($values, $columns);
+            $row->{$jenis} = $komponen->average($komponenValues, $columns);
         }
 
         // Raport STS selalu otomatis (rata-rata NR Murni & STS); isian diabaikan.
@@ -527,21 +529,25 @@ class SumatifHarianService
         );
 
         // NR Final dihitung dari NR Murni; guru masih boleh mengoreksinya.
-        // Ketetapan pemilik: NR Final tidak boleh lebih kecil dari NR Murni —
-        // berlaku juga untuk isian manual guru.
+        // Isian manual guru dipakai apa adanya, termasuk bila lebih kecil dari
+        // NR Murni — koreksi itu keputusan guru. Lantai NR Murni hanya berlaku
+        // untuk angka otomatis.
         if (! $row->nr_final_manual) {
-            $row->nr_final = NilaiSumatif::calcNrFinalDariMurni(
-                $row->nr_murni !== null ? (float) $row->nr_murni : null,
-                $rs,
-                $sts,
-                $sas,
-                $wRs,
-                $wSts,
-                $wSas,
+            // Aturan pembulatan sekolah diterapkan saat menyimpan, bukan hanya
+            // saat menampilkan: kolom NR Final di tab Mapel leger & buku nilai
+            // tidak boleh menyisakan angka desimal (83,25 → 83).
+            $row->nr_final = \App\Support\NilaiRounding::round(
+                NilaiSumatif::calcNrFinalDariMurni(
+                    $row->nr_murni !== null ? (float) $row->nr_murni : null,
+                    $rs,
+                    $sts,
+                    $sas,
+                    $wRs,
+                    $wSts,
+                    $wSas,
+                ),
+                \App\Support\NilaiRounding::forSchool($book->school_id),
             );
-        } elseif ($row->nr_murni !== null && $row->nr_final !== null
-            && (float) $row->nr_final < (float) $row->nr_murni) {
-            $row->nr_final = round((float) $row->nr_murni, 2);
         }
     }
 
