@@ -60,6 +60,7 @@ class LegerDatasetService
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
             ->where('semester', $selectedSem)
+            ->where('is_active', true)
             ->get()
             ->groupBy('subject_id')
             ->map(fn ($books, $subjectId) => $books->first())
@@ -79,6 +80,7 @@ class LegerDatasetService
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
             ->where('semester', $selectedSem)
+            ->where('is_active', true)
             ->whereIn('subject_id', $subjectMap->pluck('id')->all())
             ->pluck('id')
             ->all();
@@ -115,6 +117,7 @@ class LegerDatasetService
                 ->where('study_group_id', $studyGroupId)
                 ->where('academic_year_id', $selectedAyId)
                 ->where('semester', $selectedSem)
+                ->where('is_active', true)
                 ->first(),
         ]);
 

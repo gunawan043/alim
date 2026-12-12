@@ -209,12 +209,15 @@ class NilaiKelasController extends Controller
             ? 0
             : $this->ensureBooksForSemester($schoolId, $studyGroupId, $selectedAyId, $selectedSemester, $userId);
 
-        // Semua mapel di kelas ini (dari TeacherAdminBook) + sorting: Agama → Arab → Hadits → Umum
+        // Semua mapel AKTIF di kelas ini (dari TeacherAdminBook) + sorting: Agama → Arab → Hadits → Umum.
+        // Buku yang dilepas dari rombel (is_active=false) tidak boleh muncul lagi
+        // di leger maupun tab Mapel, termasuk saat id-nya masih tersimpan di URL.
         $subjectMap = TeacherAdminBook::with('subject')
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
             ->where('semester', $selectedSemester)
+            ->where('is_active', true)
             ->get()
             ->groupBy('subject_id')
             ->map(fn ($books, $subjectId) => $books->first())
@@ -263,6 +266,7 @@ class NilaiKelasController extends Controller
             ->where('study_group_id', $studyGroupId)
             ->where('academic_year_id', $selectedAyId)
             ->where('semester', $selectedSemester)
+            ->where('is_active', true)
             ->orderBy(function ($q) {
                 $q->select('name')
                     ->from('subjects')
@@ -275,10 +279,12 @@ class NilaiKelasController extends Controller
             ? $request->admin_book_id
             : $firstBook?->id;
 
-        // AdminBook yang sedang aktif di tab
+        // AdminBook yang sedang aktif di tab. Buku nonaktif ditolak agar mapel
+        // yang sudah dilepas tidak bisa dibuka lewat URL lama.
         $activeBook = $selectedBookId
             ? TeacherAdminBook::with('subject')
                 ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                ->where('is_active', true)
                 ->find($selectedBookId)
             : $firstBook;
 
@@ -2234,6 +2240,7 @@ class NilaiKelasController extends Controller
             ->where('study_group_id', $studyGroup->id)
             ->where('academic_year_id', $academicYearId)
             ->where('semester', $semester)
+            ->where('is_active', true)
             ->when($onlyBook, fn ($query) => $query->whereKey($onlyBook->id))
             ->get();
 
