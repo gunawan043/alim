@@ -3,7 +3,6 @@
 namespace App\Services\Arsip;
 
 use App\Models\AcademicYear;
-use App\Models\AdminPresensiHarian;
 use App\Models\DocumentSignature;
 use App\Models\NilaiSumatif;
 use App\Models\RaporDistributionSetting;
@@ -19,6 +18,7 @@ use App\Services\Documents\DocumentSigningService;
 use App\Services\Documents\DocumentVisualService;
 use App\Services\Documents\SchoolLeaderService;
 use App\Services\Ljk\LjkPdfFonts;
+use App\Services\Nilai\LegerDatasetService;
 use App\Services\RaporSubjectOrderService;
 use App\Services\SchoolUnitService;
 use App\Services\TahfidzRaporService;
@@ -395,14 +395,18 @@ class RaporPdfService
             $nilaiMap[$n->admin_book_id] = $n;
         }
 
-        $presensiRaw = AdminPresensiHarian::where('academic_year_id', $selectedAyId)
-            ->where('study_group_id', $studyGroupId)
-            ->where('student_id', $studentId)
-            ->where('semester', $selectedSem)->get();
+        // Catatan kehadiran memakai rekap yang SAMA dengan leger: S = hadir +
+        // terlambat, I = izin + sakit, A = alpa, dan angka rekap yang diisi
+        // manual di leger (admin_leger_presensi) menang atas absensi harian.
+        // Absensi harian menyimpan status "hadir/terlambat/izin/sakit/alpa",
+        // bukan huruf "S/I/A", sehingga hitungan lama selalu nol dan rapor
+        // menampilkan "—" walau absensi maupun leger sudah terisi.
+        $presensiRekap = app(LegerDatasetService::class)
+            ->presensiMap((string) $studyGroupId, (string) $selectedAyId, (string) $selectedSem)[$studentId] ?? null;
 
-        $sCount = $presensiRaw->where('status', 'S')->count();
-        $iCount = $presensiRaw->where('status', 'I')->count();
-        $aCount = $presensiRaw->where('status', 'A')->count();
+        $sCount = $presensiRekap['s'] ?? null;
+        $iCount = $presensiRekap['i'] ?? null;
+        $aCount = $presensiRekap['a'] ?? null;
 
         $mapelRows = [];
         $jumlahNilai = 0;

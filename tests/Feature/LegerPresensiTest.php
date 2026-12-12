@@ -93,6 +93,30 @@ class LegerPresensiTest extends TestCase
     }
 
     /**
+     * Regresi: rapor sempat membaca admin_presensi_harian dengan status huruf
+     * "S/I/A", padahal status yang tersimpan "hadir/terlambat/izin/sakit/alpa".
+     * Akibatnya catatan kehadiran rapor selalu "—" walau absensi sudah diisi.
+     */
+    public function test_rapor_menghitung_absensi_harian_tanpa_rekap_manual(): void
+    {
+        $this->catatAbsensi(['hadir', 'hadir', 'terlambat', 'izin', 'sakit', 'alpa']);
+
+        $data = app(\App\Services\Arsip\RaporPdfService::class)->buildSantriData(
+            $this->school->id,
+            $this->studyGroup,
+            $this->ay,
+            $this->ay->id,
+            'ganjil',
+            'sas',
+            $this->santri,
+        )[$this->santri->id];
+
+        $this->assertSame(3, $data['Sakit'], 'hadir + terlambat tercetak sebagai S.');
+        $this->assertSame(2, $data['Izin'], 'izin + sakit tercetak sebagai I.');
+        $this->assertSame(1, $data['Alpa']);
+    }
+
+    /**
      * Panggil helper privat controller tanpa melewati middleware otorisasi,
      * karena yang diuji aturan S/I/A-nya, bukan hak akses leger.
      */
