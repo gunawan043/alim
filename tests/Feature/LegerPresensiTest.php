@@ -11,6 +11,7 @@ use App\Models\School;
 use App\Models\Student;
 use App\Models\StudentClassHistory;
 use App\Models\StudyGroup;
+use App\Services\Arsip\RaporPdfService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -90,6 +91,37 @@ class LegerPresensiTest extends TestCase
         $this->assertSame(5, $map[$this->santri->id]['s']);
         $this->assertSame(0, $map[$this->santri->id]['i']);
         $this->assertSame(0, $map[$this->santri->id]['a']);
+    }
+
+    /**
+     * Catatan kehadiran rapor memakai rekap yang sama dengan leger: angka
+     * manual di leger harus ikut tercetak (bukan "—").
+     */
+    public function test_rapor_memakai_rekap_leger(): void
+    {
+        LegerPresensi::create([
+            'study_group_id' => $this->studyGroup->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'student_id' => $this->santri->id,
+            's' => 80,
+            'i' => 4,
+            'a' => 1,
+        ]);
+
+        $data = app(RaporPdfService::class)->buildSantriData(
+            $this->school->id,
+            $this->studyGroup,
+            $this->ay,
+            $this->ay->id,
+            'ganjil',
+            'sas',
+            $this->santri,
+        )[$this->santri->id];
+
+        $this->assertSame(80, $data['Sakit'], 'S leger tercetak di rapor.');
+        $this->assertSame(4, $data['Izin']);
+        $this->assertSame(1, $data['Alpa']);
     }
 
     /**
