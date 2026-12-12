@@ -2105,8 +2105,10 @@ class SumatifHarianDinamisTest extends TestCase
 
         $row->refresh();
         $this->assertFalse((bool) $row->nr_final_manual);
-        // Rumus berbobot 84,5, di bawah NR Murni 85 → dipakai 85.
-        $this->assertSame(85.0, (float) $row->nr_final, 'NR Final tidak boleh di bawah NR Murni.');
+        // Lantai NR Murni dinonaktifkan (2026-12-12): rumus berbobot 84,5
+        // dipakai apa adanya walau di bawah NR Murni 85, lalu dibulatkan.
+        $this->assertSame(85.0, (float) $row->nr_final, 'NR Final otomatis mengikuti rumus dan aturan pembulatan.');
+        $this->assertSame(85.0, (float) $row->nr_murni);
     }
 
     public function test_nr_final_manual_dari_buku_nilai_dan_formatif_penghargaan(): void
@@ -2202,26 +2204,26 @@ class SumatifHarianDinamisTest extends TestCase
             ->where('student_id', $sid)
             ->firstOrFail();
         // RS 92 (sudah bulat) + RSA 85 → NR Murni 88,5;
-        // rumus berbobot = 86,75, di bawah NR Murni → 88,5, lalu dibulatkan
-        // ke terdekat menjadi 89 saat disimpan.
+        // rumus berbobot = 86,75. Lantai NR Murni dinonaktifkan (2026-12-12),
+        // jadi 86,75 dipakai apa adanya lalu dibulatkan ke terdekat menjadi 87.
         $this->assertSame(88.5, (float) $row->nr_murni, 'NR Murni tetap presisi.');
-        $this->assertSame(89.0, (float) $row->nr_final, 'NR Final otomatis mengikuti aturan pembulatan sekolah.');
+        $this->assertSame(87.0, (float) $row->nr_final, 'NR Final otomatis mengikuti rumus & aturan pembulatan sekolah.');
         $this->assertFalse((bool) $row->nr_final_manual);
 
         // Angka sisa rumus lama (masih desimal) ikut disamakan oleh penyamaan
         // NR Final otomatis yang berjalan saat halaman nilai dibuka.
-        $row->forceFill(['nr_final' => 88.5])->saveQuietly();
+        $row->forceFill(['nr_final' => 86.75])->saveQuietly();
         app(\App\Services\Nilai\SinkronNrFinalService::class)->terapkan();
-        $this->assertSame(89.0, (float) $row->fresh()->nr_final);
+        $this->assertSame(87.0, (float) $row->fresh()->nr_final);
         $this->assertFalse((bool) $row->fresh()->nr_final_manual, 'NR Final yang disamakan tetap otomatis.');
 
         // Nilai tersimpan yang hanya berbeda pembulatan (75,75 vs 76) tetap
         // ditulis sebagai angka tampil, bukan dikembalikan ke angka mentah.
-        $row->forceFill(['nr_final' => 88.5])->saveQuietly();
+        $row->forceFill(['nr_final' => 86.75])->saveQuietly();
         app(\App\Services\Nilai\SinkronNrFinalService::class)->terapkan();
-        $this->assertSame(89.0, (float) $row->fresh()->nr_final);
+        $this->assertSame(87.0, (float) $row->fresh()->nr_final);
         app(\App\Services\Nilai\SinkronNrFinalService::class)->terapkan();
-        $this->assertSame(89.0, (float) $row->fresh()->nr_final, 'Penyamaan berulang tidak mengembalikan desimal.');
+        $this->assertSame(87.0, (float) $row->fresh()->nr_final, 'Penyamaan berulang tidak mengembalikan desimal.');
 
         // Koreksi manual guru TIDAK ikut dibulatkan.
         $row->forceFill(['nr_final_manual' => true, 'nr_final' => 90.25])->saveQuietly();
@@ -2307,11 +2309,11 @@ class SumatifHarianDinamisTest extends TestCase
 
         $row->refresh();
         // RS 100 → NR Murni = (100 + 77,5) / 2 = 88,75;
-        // rumus berbobot = 83,13, di bawah NR Murni → dipakai 88,75,
-        // dibulatkan ke terdekat sesuai aturan sekolah menjadi 89.
+        // rumus berbobot = 83,13. Lantai NR Murni dinonaktifkan (2026-12-12),
+        // jadi 83,13 dipakai apa adanya lalu dibulatkan menjadi 83.
         $this->assertSame('100.00', $row->rs);
         $this->assertSame(88.75, (float) $row->nr_murni);
-        $this->assertSame(89.0, (float) $row->nr_final);
+        $this->assertSame(83.0, (float) $row->nr_final);
         $this->assertFalse((bool) $row->nr_final_manual);
     }
 

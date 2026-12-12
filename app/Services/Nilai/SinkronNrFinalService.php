@@ -22,8 +22,9 @@ use Illuminate\Support\Facades\Log;
  *    yang tersimpan.
  *  - NR Final otomatis disamakan dengan angka tampil (aturan pembulatan
  *    sekolah).
- *  - Koreksi manual guru dipertahankan apa adanya, termasuk yang lebih kecil
- *    dari NR Murni.
+ *  - Koreksi manual guru dipertahankan apa adanya, baik lebih besar maupun
+ *    lebih kecil dari NR Murni. Lantai NR Murni dinonaktifkan lewat
+ *    NilaiSumatif::NR_FINAL_MIN_NR_MURNI.
  */
 class SinkronNrFinalService
 {
@@ -167,8 +168,8 @@ class SinkronNrFinalService
             }
 
             // Baris yang disamakan di sini hanya angka OTOMATIS; koreksi
-            // manual guru (termasuk yang lebih kecil dari NR Murni) tidak
-            // pernah ditulis ulang.
+            // manual guru (lebih besar maupun lebih kecil dari NR Murni)
+            // tidak pernah ditulis ulang.
             $row->nr_final = $hitung['nr_final'];
             $row->saveQuietly();
 
@@ -252,7 +253,7 @@ class SinkronNrFinalService
             && ($row->nr_final === null || abs((float) $row->nr_final - $tampil) > self::TOLERANSI);
 
         // NR Final manual = keputusan guru dan dipertahankan apa adanya,
-        // termasuk bila angkanya lebih kecil dari NR Murni.
+        // baik lebih besar maupun lebih kecil dari NR Murni.
         $berubah = $nrmBerubah || $rsaBerubah
             || (! $row->nr_final_manual && $tampilBerbeda);
 

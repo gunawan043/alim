@@ -150,22 +150,36 @@ class NilaiSumatif extends Model
     }
 
     /**
+     * Lantai NR Final: bila aktif, NR Final tidak boleh lebih kecil dari
+     * NR Murni (hasil rumus berbobot di bawah NR Murni diganti NR Murni).
+     *
+     * DINONAKTIFKAN sejak 2026-12-12 atas permintaan pemilik: guru bebas
+     * mengisi NR Final, baik lebih besar maupun lebih kecil dari NR Murni.
+     * Aktifkan lagi dengan mengembalikan nilainya menjadi true.
+     */
+    public const NR_FINAL_MIN_NR_MURNI = false;
+
+    /**
      * NR Final dari NR Murni: (NR Murni × wRs + STS × wSts + SAS × wSas) / 100.
      *
      * NR Murni sendiri sudah memuat RS, jadi bobot RS di sini diterapkan pada
      * NR Murni. Bila STS/SAS belum lengkap, dipakai rumus RS seperti biasa
      * supaya nilai tidak mendadak kosong.
      *
-     * Ketetapan pemilik (2026-12-11): NR Final TIDAK BOLEH lebih kecil dari
-     * NR Murni. Bila hasil rumus berbobot jatuh di bawah NR Murni, dipakai
-     * NR Murni apa adanya.
+     * Lantai NR Murni (lihat NR_FINAL_MIN_NR_MURNI) dinonaktifkan: hasil
+     * rumus dipakai apa adanya, boleh di bawah NR Murni.
      */
     public static function calcNrFinalDariMurni(?float $nrMurni, ?float $rs, ?float $sts, ?float $sas, float $wRs, float $wSts, float $wSas): ?float
     {
         if ($nrMurni !== null && $sts !== null && $sas !== null) {
             $hasil = round(($nrMurni * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2);
 
-            if ($hasil < $nrMurni) {
+            // ── Lantai NR Murni (dimatikan 2026-12-12) ──
+            // Ketetapan lama: NR Final otomatis tidak boleh lebih kecil dari
+            // NR Murni. Untuk mengaktifkan lagi, ubah konstanta
+            // NR_FINAL_MIN_NR_MURNI menjadi true — blok di bawah langsung
+            // berlaku kembali tanpa perubahan lain.
+            if (self::NR_FINAL_MIN_NR_MURNI && $hasil < $nrMurni) {
                 return round($nrMurni, 2);
             }
 
