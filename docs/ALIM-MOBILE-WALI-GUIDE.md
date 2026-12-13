@@ -1098,6 +1098,10 @@ Jangan cache data kesehatan secara permanen di perangkat.
 
 ---
 
+### Feed Instagram Beranda
+
+`GET /api/mobile/v1/{userId}/wali/instagram` → `{handle, profile_url, posts[]}` (maks. 10, di-cache 60 menit; bila Instagram gagal dipakai data terakhir). Token akun profesional @ponpesabuhurairah diisi di `.env` produksi sebagai `INSTAGRAM_ACCESS_TOKEN` (long-lived, 60 hari) dan diperpanjang tiap Senin 03.30 oleh `instagram:refresh-token` (disimpan terenkripsi di `system_settings`). Token tidak pernah dikirim ke aplikasi. Tanpa token, `posts` kosong dan aplikasi menampilkan kartu profil saja.
+
 ## 20. Checklist backend sebelum release
 
 - [ ] Seluruh test mobile lulus

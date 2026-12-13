@@ -23,6 +23,7 @@ use App\Services\TotpService;
 use App\Support\AbilityRegistry;
 use App\Support\TokenExpiration;
 use App\Support\TokenName;
+use App\Support\WaliLinkAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -676,17 +677,37 @@ class AuthController extends Controller
 
         $schools = $this->schoolsFor($user);
         $activeSchoolId = $request->attributes->get('schoolContextId');
+        $linkSummary = $this->linkSummaryFor($user, $students->count());
 
         return response()->json([
             'success' => true,
             'data' => [
                 'user' => $this->formatUser($user),
-                'students' => $students,
+                'students' => $students->values(),
                 'schools' => $schools,
                 'active_school_id' => $activeSchoolId,
                 'requires_school_selection' => count($schools) > 0 && $activeSchoolId === null,
+                'link_summary' => $linkSummary,
+                // Wali tanpa tautan santri aktif wajib menghubungkan anak dulu
+                // sebelum masuk Beranda. Petugas pengelola tautan dikecualikan.
+                'requires_child_link' => $linkSummary['active'] === 0
+                    && (bool) $user->is_wali
+                    && ! WaliLinkAccess::canManage($user),
             ],
         ]);
+    }
+
+    /**
+     * Ringkasan tautan wali–santri untuk gerbang "hubungkan anak" di aplikasi.
+     *
+     * @return array{active: int, pending: int}
+     */
+    private function linkSummaryFor(User $user, int $activeWithStudent): array
+    {
+        return [
+            'active' => $activeWithStudent,
+            'pending' => WaliSantri::where('user_id', $user->id)->pending()->count(),
+        ];
     }
 
     // ── PUT /api/mobile/v1/auth/me ───────────────────────────────────────────

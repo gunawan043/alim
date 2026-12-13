@@ -11,7 +11,7 @@
         memantau perkembangan anak. Data santri adalah amanah: aplikasi hanya menampilkan
         apa yang diperlukan wali dan tidak membagikannya kepada pihak lain.
     </p>
-    <p><small>Berlaku sejak 11 Desember 2026.</small></p>
+    <p><small>Berlaku sejak 12 Desember 2026.</small></p>
 
     <h2>1. Data yang dikumpulkan</h2>
     <ul>
@@ -19,6 +19,10 @@
         <li><strong>Data perangkat</strong> — nama/jenis perangkat untuk daftar sesi, serta token notifikasi.</li>
         <li><strong>Lokasi perkiraan</strong> — bukan lokasi persis, hanya saat Anda membuka arah kiblat atau
             jadwal shalat. Lokasi diolah di ponsel dan tidak dikirim ke server.</li>
+        <li><strong>Suara (mikrofon)</strong> — hanya saat Anda menekan tombol Simak di Muraja'ah, untuk mengikuti
+            bacaan anak. Suara diubah menjadi teks oleh layanan pengenal suara bawaan ponsel (Google atau Apple),
+            tidak direkam, tidak disimpan, dan tidak dikirim ke server ALIM. Catatan muraja'ah hanya tersimpan di
+            ponsel.</li>
     </ul>
 
     <h2>2. Asal data santri</h2>
@@ -38,7 +42,7 @@
     <h2>4. Berbagi data</h2>
     <p>
         Data tidak dibagikan untuk kepentingan pihak lain. Layanan pendukung yang dipakai:
-        Google (masuk dengan Google dan pengiriman notifikasi). Teks dan audio Al-Qur'an diambil
+        Google (masuk dengan Google, pengiriman notifikasi, dan pengenal suara di Android) serta Apple (pengenal suara di iPhone). Teks dan audio Al-Qur'an diambil
         dari layanan Al-Qur'an publik tanpa mengirim data pribadi Anda.
     </p>
 

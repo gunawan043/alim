@@ -14,6 +14,14 @@ return [
     |
     */
 
+    // Feed Instagram resmi pondok untuk Beranda aplikasi wali.
+    'instagram' => [
+        'handle' => env('INSTAGRAM_HANDLE', 'ponpesabuhurairah'),
+        'access_token' => env('INSTAGRAM_ACCESS_TOKEN'),
+        'graph_url' => env('INSTAGRAM_GRAPH_URL', 'https://graph.instagram.com'),
+        'cache_minutes' => (int) env('INSTAGRAM_CACHE_MINUTES', 60),
+    ],
+
     'mailgun' => [
         'domain' => env('MAILGUN_DOMAIN'),
         'secret' => env('MAILGUN_SECRET'),

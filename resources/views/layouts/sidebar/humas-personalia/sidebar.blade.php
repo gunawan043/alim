@@ -689,6 +689,13 @@
     </li>
 
     <li class="nav-item">
+        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.humas.sliders.']) ? ' active' : '' }}"
+           href="{{ $humasUrl('user.humas.sliders.index') }}">
+            <i class="ri-gallery-view-2-line"></i><span>Slider Beranda</span>
+        </a>
+    </li>
+
+    <li class="nav-item">
         <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.broadcasts.']) ? ' active' : '' }}"
            href="{{ route('user.broadcasts.index', ['userId' => $userId]) }}">
             <i class="ri-send-plane-2-line"></i><span>Broadcast</span>

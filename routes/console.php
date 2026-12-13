@@ -27,3 +27,6 @@ Schedule::command('dormitory:process-overdue')->everyMinute()->withoutOverlappin
 
 // Pengingat operasional Laboratorium IPA.
 Schedule::command('lab:send-reminders')->dailyAt('07:20')->withoutOverlapping();
+
+// Perpanjang token Instagram feed Beranda wali (berlaku 60 hari).
+Schedule::command('instagram:refresh-token')->weeklyOn(1, '03:30')->withoutOverlapping();

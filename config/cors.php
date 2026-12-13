@@ -30,7 +30,12 @@ return [
 
     'allowed_origins_patterns' => [],
 
-    'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'X-CSRF-TOKEN', 'X-XSRF-TOKEN'],
+    // X-Active-School-Id, X-App-Version, X-Request-ID: kontrak header aplikasi
+    // mobile wali (build web Expo memerlukannya lolos preflight).
+    'allowed_headers' => [
+        'Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'X-CSRF-TOKEN', 'X-XSRF-TOKEN',
+        'X-Active-School-Id', 'X-App-Version', 'X-Request-ID',
+    ],
 
     'exposed_headers' => [],
 

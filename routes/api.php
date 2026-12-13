@@ -153,6 +153,12 @@ Route::prefix('mobile/v1')->group(function () {
         });
 
         // Survei kepuasan
+        // Instagram resmi pondok (Beranda)
+        Route::get('instagram', [\App\Http\Controllers\Api\Mobile\V1\WaliInstagramController::class, 'index']);
+
+        // Slider Beranda (rasio 150:61) — global, sekolah, atau asrama anak wali
+        Route::get('sliders', [\App\Http\Controllers\Api\Mobile\V1\SliderController::class, 'index'])->middleware('ability:announcement.read');
+
         Route::get('surveys', [WaliSurveyController::class, 'index'])->middleware('ability:survey.read');
         Route::get('surveys/{id}', [WaliSurveyController::class, 'show'])->whereUuid('id')->middleware('ability:survey.read');
         Route::post('surveys/{id}', [WaliSurveyController::class, 'submit'])->whereUuid('id')->middleware('ability:survey.write');

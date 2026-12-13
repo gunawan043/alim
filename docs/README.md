@@ -42,6 +42,8 @@ Indeks ini membantu menemukan dokumen yang menjadi acuan implementasi. Dokumen b
 - `RANGKUMAN-SISTEM-ALIM.md`
 - `CHANGELOG-2026-10.md`
 - `features/`
+  - `features/NILAI-DAN-TAHFIDZ.md` — modul nilai & tahfidz (web)
+  - `features/ALIM-MOBILE-NILAI-TAHFIDZ-API.md` — kontrak API mobile nilai & tahfidz
 - `asrama/`
 - `testing/`
 

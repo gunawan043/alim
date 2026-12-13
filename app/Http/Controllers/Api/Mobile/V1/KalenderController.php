@@ -30,8 +30,10 @@ class KalenderController extends Controller
         // Dormitory ids not used by Kaldik — removed dead query
         // $dormitoryIds = ... (dead code removed)
 
+        // Agenda pribadi staf (visibility=pribadi) hanya untuk pemiliknya — jangan ke wali.
         $query = Kaldik::with(['workUnit:id,name'])
-            ->where('is_active', true);
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('visibility')->orWhere('visibility', '!=', Kaldik::VISIBILITY_PRIBADI));
 
         // Filter by academic year with school context
         $academicYearId = AcademicYear::where(function ($q) use ($schoolId) {

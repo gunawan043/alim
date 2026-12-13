@@ -621,6 +621,22 @@ $pendingRewardApprovals = ($canApproveRewards && $asramaUuid)
 
 
 {{-- ================================================================
+     PUBLIKASI
+================================================================= --}}
+<li class="menu-title">
+    <span>Publikasi</span>
+</li>
+
+<li class="nav-item">
+    <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.humas.sliders.']) ? ' active' : '' }}"
+       href="{{ route('user.humas.sliders.index', ['userId' => $userId]) }}">
+        <i class="ri-gallery-view-2-line"></i>
+        <span>Slider Beranda</span>
+    </a>
+</li>
+
+
+{{-- ================================================================
      SARANA & PRASARANA
 ================================================================= --}}
 <li class="menu-title">
