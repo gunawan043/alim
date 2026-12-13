@@ -6,7 +6,9 @@ namespace App\Http\Controllers\Api\Mobile\V1;
 
 use App\Http\Controllers\Controller;
 use App\Mail\PasswordChangedMail;
+use App\Models\PasswordOtp;
 use App\Models\User;
+use App\Services\Notifications\WhatsAppGatewayService;
 use App\Services\SecurityNotificationService;
 use App\Services\SecurityPolicy;
 use Illuminate\Auth\Events\PasswordReset;
@@ -25,6 +27,12 @@ use Illuminate\Validation\ValidationException;
 
 class ForgotPasswordController extends Controller
 {
+    private const MAX_OTP_ATTEMPTS = 5;
+
+    private const OTP_RESEND_SECONDS = 60;
+
+    private const GENERIC_WA_MESSAGE = 'Jika nomor terdaftar, kode OTP akan dikirim lewat WhatsApp.';
+
     // ── POST /api/mobile/v1/auth/forgot-password ───────────────────────
 
     public function forgotPassword(Request $request): JsonResponse
@@ -120,5 +128,172 @@ class ForgotPasswordController extends Controller
         throw ValidationException::withMessages([
             'email' => ['Token reset tidak valid atau sudah kadaluarsa.'],
         ]);
+    }
+
+    // ── POST /api/mobile/v1/auth/forgot-password/whatsapp ──────────────
+
+    /**
+     * Kirim OTP reset password ke WhatsApp akun. Respons selalu sama
+     * (nomor terdaftar/tidak) agar tidak bisa dipakai menebak akun.
+     */
+    public function forgotPasswordWhatsApp(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'no_hp' => ['required', 'string', 'max:20', 'regex:/^[0-9+\s\-]{8,20}$/'],
+        ]);
+
+        $gateway = app(WhatsAppGatewayService::class);
+        $phone = $gateway->normalizePhone($validated['no_hp']);
+        $this->throttle('mobile-wa-otp-request', (string) $phone, $request, 'no_hp');
+
+        $user = $this->userByPhone($phone);
+        $minutes = SecurityPolicy::otpExpiryMinutes();
+
+        if ($user) {
+            $existing = PasswordOtp::where('user_id', $user->id)->first();
+            $recentlySent = $existing?->last_sent_at && $existing->last_sent_at->diffInSeconds(now()) < self::OTP_RESEND_SECONDS;
+
+            if (! $recentlySent) {
+                $otp = (string) random_int(100000, 999999);
+                PasswordOtp::updateOrCreate(['user_id' => $user->id], [
+                    'otp_hash' => Hash::make($otp),
+                    'expires_at' => now()->addMinutes($minutes),
+                    'attempts' => 0,
+                    'used_at' => null,
+                    'last_sent_at' => now(),
+                ]);
+
+                $sent = $gateway->send($user->no_hp, "Kode reset password ALIM Anda: *{$otp}*\n\nBerlaku {$minutes} menit. Jangan berikan kode ini kepada siapa pun, termasuk petugas sekolah.", [
+                    'context' => 'mobile_password_otp',
+                    'user_id' => $user->id,
+                ]);
+
+                if (! $sent) {
+                    Log::warning('OTP reset WhatsApp gagal dikirim (mobile)', ['user_id' => $user->id]);
+                }
+
+                app(SecurityNotificationService::class)->passwordForgot($user, $request);
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => self::GENERIC_WA_MESSAGE,
+            'data' => ['expires_in_minutes' => $minutes, 'resend_after_seconds' => self::OTP_RESEND_SECONDS],
+        ]);
+    }
+
+    // ── POST /api/mobile/v1/auth/reset-password/whatsapp ───────────────
+
+    public function resetPasswordWhatsApp(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'no_hp' => ['required', 'string', 'max:20', 'regex:/^[0-9+\s\-]{8,20}$/'],
+            'otp' => ['required', 'digits:6'],
+            'password' => ['required', 'confirmed', PasswordRule::min(SecurityPolicy::passwordMinLength())],
+        ]);
+
+        $phone = app(WhatsAppGatewayService::class)->normalizePhone($validated['no_hp']);
+        $this->throttle('mobile-wa-otp-verify', (string) $phone, $request, 'otp');
+
+        $invalid = fn () => ValidationException::withMessages([
+            'otp' => ['Kode OTP salah atau sudah kedaluwarsa.'],
+        ]);
+
+        $user = $this->userByPhone($phone);
+        $otpData = $user
+            ? PasswordOtp::where('user_id', $user->id)->whereNull('used_at')->where('expires_at', '>', now())->first()
+            : null;
+
+        if (! $user || ! $otpData) {
+            throw $invalid();
+        }
+
+        if ($otpData->attempts >= self::MAX_OTP_ATTEMPTS) {
+            throw ValidationException::withMessages([
+                'otp' => ['Terlalu banyak percobaan. Minta kode OTP baru.'],
+            ]);
+        }
+
+        if (! Hash::check($validated['otp'], $otpData->otp_hash)) {
+            $otpData->forceFill(['attempts' => $otpData->attempts + 1])->save();
+            throw $invalid();
+        }
+
+        DB::transaction(function () use ($user, $validated) {
+            $user->forceFill([
+                'password' => Hash::make($validated['password']),
+                'remember_token' => Str::random(60),
+                'failed_login_attempts' => 0,
+                'locked_until' => null,
+                'locked_at' => null,
+            ])->save();
+
+            PasswordOtp::where('user_id', $user->id)->delete();
+
+            if (Schema::hasTable('sessions')) {
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+            }
+
+            if (method_exists($user, 'tokens')) {
+                $user->tokens()->delete();
+            }
+
+            event(new PasswordReset($user));
+        });
+
+        app(SecurityNotificationService::class)->passwordReset($user, $request);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password berhasil direset. Silakan login dengan password baru.',
+        ]);
+    }
+
+    /** Satu akun aktif dengan nomor ini; null bila tidak ada atau ganda. */
+    private function userByPhone(?string $phone): ?User
+    {
+        if (! $phone || strlen($phone) < 10) {
+            return null;
+        }
+
+        $gateway = app(WhatsAppGatewayService::class);
+        $matches = User::query()
+            ->where('is_active', true)
+            // Nomor tersimpan bisa memakai spasi/tanda hubung/plus → cocokkan digit saja.
+            ->whereRaw(
+                "REPLACE(REPLACE(REPLACE(REPLACE(no_hp, ' ', ''), '-', ''), '+', ''), '.', '') LIKE ?",
+                ['%'.substr($phone, -9)]
+            )
+            ->limit(10)
+            ->get()
+            ->filter(fn (User $user) => $gateway->normalizePhone($user->no_hp) === $phone);
+
+        if ($matches->count() !== 1) {
+            if ($matches->count() > 1) {
+                Log::warning('OTP reset WhatsApp: nomor dipakai lebih dari satu akun', ['count' => $matches->count()]);
+            }
+
+            return null;
+        }
+
+        return $matches->first();
+    }
+
+    private function throttle(string $prefix, string $phone, Request $request, string $field): void
+    {
+        $keys = [$prefix.':'.sha1($phone.'|'.$request->ip()), $prefix.':'.sha1($phone)];
+
+        foreach ($keys as $key) {
+            if (RateLimiter::tooManyAttempts($key, 5)) {
+                throw ValidationException::withMessages([
+                    $field => ['Terlalu banyak permintaan. Coba lagi beberapa menit lagi.'],
+                ]);
+            }
+        }
+
+        foreach ($keys as $key) {
+            RateLimiter::hit($key, 900);
+        }
     }
 }

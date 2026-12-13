@@ -110,6 +110,8 @@ Route::prefix('mobile/v1')->group(function () {
         // ── FORGOT / RESET PASSWORD (Sprint 2) ───────────────────────
         Route::post('forgot-password', [ForgotPasswordController::class, 'forgotPassword'])->middleware('throttle:login');
         Route::post('reset-password', [ForgotPasswordController::class, 'resetPassword'])->middleware('throttle:login');
+        Route::post('forgot-password/whatsapp', [ForgotPasswordController::class, 'forgotPasswordWhatsApp'])->middleware('throttle:login');
+        Route::post('reset-password/whatsapp', [ForgotPasswordController::class, 'resetPasswordWhatsApp'])->middleware('throttle:login');
 
         // Authenticated routes
         Route::middleware('auth:sanctum')->group(function () {
@@ -241,6 +243,8 @@ Route::prefix('mobile/v1')->group(function () {
 
         // ── NOTIFICATIONS ──────────────────────────────────────────────────
         Route::get('notifications', [NotificationController::class, 'index'])->middleware('ability:notification.read');
+        Route::get('notification-preferences', [\App\Http\Controllers\Api\Mobile\V1\NotificationPreferenceController::class, 'show'])->middleware('ability:notification.read');
+        Route::put('notification-preferences', [\App\Http\Controllers\Api\Mobile\V1\NotificationPreferenceController::class, 'update'])->middleware('ability:notification.write');
         Route::put('notifications/{id}/read', [NotificationController::class, 'markRead'])->middleware('ability:notification.write');
 
         // ── DORMITORY PERMIT ─────────────────────────────────────────────

@@ -60,11 +60,11 @@ class WaliReportController extends Controller
             ],
             'period' => ['month' => $month, 'year' => $year],
             'attendance' => $this->attendanceSummary($link->student_id, $month, $year),
-            'permits' => $this->permitSummary($link->student_id),
-            'visits' => $this->visitSummary($link->student_id),
-            'tahfidz' => $this->tahfidzSummary($link->student_id),
-            'violations' => $this->violationSummary($link->student_id),
-            'achievements' => $this->achievementSummary($link->student_id),
+            'permits' => $this->permitSummary($link->student_id, $month, $year),
+            'visits' => $this->visitSummary($link->student_id, $month, $year),
+            'tahfidz' => $this->tahfidzSummary($link->student_id, $month, $year),
+            'violations' => $this->violationSummary($link->student_id, $month, $year),
+            'achievements' => $this->achievementSummary($link->student_id, $month, $year),
             'rewards' => $this->rewardSummary($link->student_id),
             'raport' => $this->raportSummary($link->student_id),
         ])->values();
@@ -106,7 +106,7 @@ class WaliReportController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function permitSummary(string $studentId): array
+    private function permitSummary(string $studentId, int $month, int $year): array
     {
         $counts = DormitoryPermit::where('student_id', $studentId)
             ->selectRaw('status, COUNT(*) as total')
@@ -115,7 +115,14 @@ class WaliReportController extends Controller
 
         $latest = DormitoryPermit::where('student_id', $studentId)->latest('created_at')->first();
 
+        $inMonth = DormitoryPermit::where('student_id', $studentId)
+            ->whereMonth('departure_datetime', $month)
+            ->whereYear('departure_datetime', $year)
+            ->whereNotIn('status', [DormitoryPermit::STATUS_REJECTED])
+            ->count();
+
         return [
+            'in_month' => $inMonth,
             'total' => (int) $counts->sum(),
             'pending' => (int) ($counts['pending'] ?? 0),
             'approved' => (int) ($counts['approved'] ?? 0),
@@ -133,12 +140,18 @@ class WaliReportController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function visitSummary(string $studentId): array
+    private function visitSummary(string $studentId, int $month, int $year): array
     {
         $total = DormitoryVisitLog::where('student_id', $studentId)->count();
         $latest = DormitoryVisitLog::where('student_id', $studentId)->latest('created_at')->first();
 
+        $inMonth = DormitoryVisitLog::where('student_id', $studentId)
+            ->whereMonth('expected_arrival_datetime', $month)
+            ->whereYear('expected_arrival_datetime', $year)
+            ->count();
+
         return [
+            'in_month' => $inMonth,
             'total' => $total,
             'latest' => $latest ? [
                 'id' => $latest->id,
@@ -152,14 +165,27 @@ class WaliReportController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function tahfidzSummary(string $studentId): array
+    private function tahfidzSummary(string $studentId, int $month, int $year): array
     {
         $progress = TahfidzJuzProgress::where('student_id', $studentId)->get();
         $lastSetoran = TahfidzSetoran::where('student_id', $studentId)->latest('setoran_date')->first();
 
+        $monthSetoran = TahfidzSetoran::where('student_id', $studentId)
+            ->whereMonth('setoran_date', $month)
+            ->whereYear('setoran_date', $year)
+            ->get(['halaman_start', 'halaman_end', 'jumlah_halaman', 'setoran_type']);
+
         return [
-            'juz_completed' => $progress->where('status', 'selesai')->count(),
-            'juz_in_progress' => $progress->where('status', 'berjalan')->count(),
+            'setoran_in_month' => $monthSetoran->count(),
+            'ziyadah_pages_in_month' => (float) $monthSetoran
+                ->where('setoran_type', 'ziyadah')
+                ->sum(fn ($s) => $s->jumlah_halaman !== null
+                    ? (float) $s->jumlah_halaman
+                    : ($s->halaman_start !== null && $s->halaman_end !== null
+                        ? max(0, (int) $s->halaman_end - (int) $s->halaman_start + 1)
+                        : 0)),
+            'juz_completed' => $progress->whereIn('status', ['selesai_ziyadah', 'sudah_tasmi'])->count(),
+            'juz_in_progress' => $progress->where('status', 'sedang')->count(),
             'average_score' => $progress->avg('avg_nilai_setoran') !== null
                 ? round((float) $progress->avg('avg_nilai_setoran'), 1)
                 : null,
@@ -176,11 +202,20 @@ class WaliReportController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function violationSummary(string $studentId): array
+    private function violationSummary(string $studentId, int $month, int $year): array
     {
         $rows = ViolationPoint::where('student_id', $studentId)->get();
 
+        $monthRows = $rows->filter(fn ($row) => $row->violation_date
+            && (int) $row->violation_date->month === $month
+            && (int) $row->violation_date->year === $year);
+
         return [
+            'in_month' => [
+                'records' => $monthRows->count(),
+                'points' => (int) $monthRows->sum('points'),
+                'latest' => $monthRows->sortByDesc('violation_date')->first()?->violation_type,
+            ],
             'total_points' => (int) $rows->sum('points'),
             'total_records' => $rows->count(),
             'recent' => $rows->sortByDesc('violation_date')->take(3)->map(fn ($row) => [
@@ -195,11 +230,15 @@ class WaliReportController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function achievementSummary(string $studentId): array
+    private function achievementSummary(string $studentId, int $month, int $year): array
     {
         $rows = StudentAchievement::where('student_id', $studentId)->get();
 
         return [
+            'in_month' => $rows->filter(fn ($row) => $row->event_date
+                && (int) $row->event_date->month === $month
+                && (int) $row->event_date->year === $year)
+                ->pluck('event_name')->filter()->values()->all(),
             'total' => $rows->count(),
             'recent' => $rows->sortByDesc('event_date')->take(3)->map(fn ($row) => [
                 'name' => $row->event_name,

@@ -18,6 +18,7 @@ class NotificationPreference extends Model
         'push_enabled',
         'lesson_reminder',
         'late_notification',
+        'topics',
     ];
 
     protected $casts = [
@@ -26,6 +27,7 @@ class NotificationPreference extends Model
         'push_enabled' => 'boolean',
         'lesson_reminder' => 'boolean',
         'late_notification' => 'boolean',
+        'topics' => 'array',
     ];
 
     protected static function boot(): void
@@ -75,5 +77,42 @@ class NotificationPreference extends Model
             'lesson_reminder' => true,
             'late_notification' => true,
         ];
+    }
+
+    /** Topik yang bisa diatur dari aplikasi wali. */
+    public const TOPICS = ['pengumuman', 'kehadiran', 'perizinan', 'akademik', 'kesehatan', 'shalat'];
+
+    /** Modul notifikasi → topik aplikasi wali (modul lain selalu dikirim). */
+    private const MODULE_TOPIC = [
+        'dormitory' => 'perizinan',
+        'boarding' => 'perizinan',
+        'academic' => 'akademik',
+        'education' => 'akademik',
+        'kurikulum' => 'akademik',
+        'uks' => 'kesehatan',
+        'kaldik' => 'pengumuman',
+        'humas' => 'pengumuman',
+        'announcement' => 'pengumuman',
+        'attendance' => 'kehadiran',
+    ];
+
+    /** @return array<string, bool> */
+    public function topicMap(): array
+    {
+        $saved = is_array($this->topics) ? $this->topics : [];
+        $map = [];
+        foreach (self::TOPICS as $topic) {
+            $map[$topic] = array_key_exists($topic, $saved) ? (bool) $saved[$topic] : true;
+        }
+
+        return $map;
+    }
+
+    /** Topik modul ini dimatikan pengguna → jangan kirim WA/push (catatan in-app tetap). */
+    public function allowsModule(?string $module): bool
+    {
+        $topic = self::MODULE_TOPIC[(string) $module] ?? null;
+
+        return $topic === null || ($this->topicMap()[$topic] ?? true);
     }
 }

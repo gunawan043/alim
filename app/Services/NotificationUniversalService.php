@@ -312,6 +312,8 @@ class NotificationUniversalService
         // Preferensi pengguna (default aktif semua bila belum diatur).
         $prefs = NotificationPreference::forUser($user);
         $action = (string) ($data['action'] ?? $notification->action ?? 'system');
+        // Topik yang dimatikan wali di aplikasi → tanpa WA/push (catatan in-app tetap).
+        $topicAllowed = $prefs->allowsModule($data['module'] ?? $notification->module ?? null);
 
         $emailEnabled = (string) setting('email_notifications', '1') !== '0';
         $whatsappEnabled = (string) setting('whatsapp_notifications', '1') !== '0';
@@ -324,7 +326,7 @@ class NotificationUniversalService
         }
 
         // WhatsApp
-        if (($data['send_whatsapp'] ?? false) && $whatsappEnabled && $prefs->whatsapp_enabled
+        if (($data['send_whatsapp'] ?? false) && $whatsappEnabled && $prefs->whatsapp_enabled && $topicAllowed
             && $this->channelAllowed($action, 'wa')) {
             $phone = $this->phoneFor($user);
             if ($phone) {
@@ -333,7 +335,7 @@ class NotificationUniversalService
         }
 
         // Push Notification (Web)
-        if (($data['send_push'] ?? false) && $pushEnabled && $prefs->push_enabled
+        if (($data['send_push'] ?? false) && $pushEnabled && $prefs->push_enabled && $topicAllowed
             && $this->channelAllowed($action, 'push')) {
             $this->sendPushNotification($user, $notification);
         }

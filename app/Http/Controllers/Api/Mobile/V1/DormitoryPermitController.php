@@ -173,6 +173,8 @@ class DormitoryPermitController extends Controller
             'companion_phone' => $p->companion_phone,
             'approval_note' => $p->approval_note,
             'created_at' => $p->created_at?->toIso8601String(),
+            // QR kartu izin: hanya untuk izin aktif yang tokennya tidak dicabut petugas.
+            'scan_token' => $this->activeScanToken($p),
         ];
 
         if ($withStudent && $p->student) {
@@ -184,5 +186,16 @@ class DormitoryPermitController extends Controller
         }
 
         return $payload;
+    }
+
+    private function activeScanToken(DormitoryPermit $p): ?string
+    {
+        $active = [DormitoryPermit::STATUS_APPROVED, DormitoryPermit::STATUS_OVERDUE, DormitoryPermit::STATUS_PICKED_UP];
+
+        if (! in_array($p->status, $active, true) || $p->scan_token_revoked_at) {
+            return null;
+        }
+
+        return $p->getOrCreateScanToken();
     }
 }
