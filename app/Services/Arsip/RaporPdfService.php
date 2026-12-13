@@ -398,9 +398,11 @@ class RaporPdfService
         // Catatan kehadiran memakai rekap yang SAMA dengan leger: S = hadir +
         // terlambat, I = izin + sakit, A = alpa, dan angka rekap yang diisi
         // manual di leger (admin_leger_presensi) menang atas absensi harian.
-        // Tanpa ini rapor menampilkan "—" walau leger sudah terisi.
+        // Absensi harian menyimpan status "hadir/terlambat/izin/sakit/alpa",
+        // bukan huruf "S/I/A", sehingga hitungan lama selalu nol dan rapor
+        // menampilkan "—" walau absensi maupun leger sudah terisi.
         $presensiRekap = app(LegerDatasetService::class)
-            ->presensiMap($studyGroupId, (string) $selectedAyId, (string) $selectedSem)[$studentId] ?? null;
+            ->presensiMap((string) $studyGroupId, (string) $selectedAyId, (string) $selectedSem)[$studentId] ?? null;
 
         $sCount = $presensiRekap['s'] ?? null;
         $iCount = $presensiRekap['i'] ?? null;

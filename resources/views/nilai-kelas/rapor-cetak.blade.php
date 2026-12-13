@@ -1051,6 +1051,7 @@
         }
         body.ar table.nilai tbody.catatan-box td.wali-col .ar-paragraph {
             margin: 0 auto;
+    text-align: center !important;
         }
         table.nilai tbody.catatan-box td.hdr {
             font-weight: bold;
@@ -1364,7 +1365,7 @@
                 <td class="val val-name">{!! $text($data['Nama'] ?? '-') !!}</td>
                 <td class="lbl">{!! $text($label('semester')) !!}</td>
                 <td class="colon">:</td>
-                <td class="val val-sms">{{ ucfirst((string) ($data['Semester'] ?? '-')) }}</td>
+                <td class="">{{ ucfirst((string) ($data['Semester'] ?? '-')) }}</td>
             </tr>
             <tr>
                 <td class="lbl">{!! $text($label('kelas')) !!}</td>
@@ -1372,15 +1373,12 @@
                 <td class="val">{!! $text($data['Kelas'] ?? '-') !!}</td>
                 <td class="lbl">{!! $text($label('tahun_ajaran')) !!}</td>
                 <td class="colon">:</td>
-                <td class="val val-sms">{{ $data['TahunAjaran'] ?? '-' }}</td>
+                <td class="">{{ $data['TahunAjaran'] ?? '-' }}</td>
             </tr>
             <tr>
                 <td class="lbl">{!! $text($label('nis_nisn')) !!}</td>
                 <td class="colon">:</td>
-                <td class="val val-wide">{!! $data['NIS'] ?? '-' !!} / {{ $data['NISN'] ?? '-' }}</td>
-                <td class="val val-empty"></td>
-                <td class="val val-empty"></td>
-                <td class="val val-empty"></td>
+                <td class="">{!! $data['NIS'] ?? '-' !!} / {{ $data['NISN'] ?? '-' }}</td>
             </tr>
         </table>
         @endif
@@ -1489,7 +1487,7 @@
                 <tr>
                     <td class="pred-blok" rowspan="2" colspan="3">
                         <span class="pred-value" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($pred($data['Predikat'] ?? '-')) !!} : </span>
-                        <span class="pred-label" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($label('predikat')) !!}</span>
+                        <span class="pred-label ms-1" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($label('predikat')) !!}</span>
                     </td>
                     <td class="r-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
                     <td class="r-colon">:</td>
@@ -1506,8 +1504,8 @@
                     <td class="r-colon">:</td>
                     <td class="r-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
                     <td class="pred-blok" rowspan="2" colspan="3">
-                        <span class="pred-label">{!! $text($label('predikat')) !!} :</span>
-                        <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                        <span class="pred-label">{!! $text($label('predikat')) !!} : </span>
+                        <span class="pred-value ms-1"> {!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
                     </td>
                 </tr>
                 <tr>
@@ -1548,8 +1546,8 @@
                     <td class="r-colon">:</td>
                     <td class="r-val">{{ $num($data['Jumlah'] ?? '-') }}</td>
                     <td class="pred-blok" rowspan="2">
-                        <span class="pred-label">{!! $text($label('predikat')) !!} :</span>
-                        <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                        <span class="pred-label">{!! $text($label('predikat')) !!} : </span>
+                        <span class="pred-value ms-1">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
                     </td>
                 </tr>
                 <tr>
@@ -1666,15 +1664,15 @@
                         <table class="kehadiran" dir="ltr">
                             <tr>
                                 <td class="k-lbl">1. {!! $text($label('sakit')) !!}</td>
-                                <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Sakit'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                                <td class="k-val"><span class="k-colon">:</span><span style="margin-right:10px">{{ $num($data['Sakit'] ?? '-') }}</span> {!! $text($label('hari')) !!}</td>
                             </tr>
                             <tr>
                                 <td class="k-lbl">2. {!! $text($label('izin')) !!}</td>
-                                <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Izin'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                                <td class="k-val"><span class="k-colon">:</span><span style="margin-right:10px">{{ $num($data['Izin'] ?? '-') }}</span> {!! $text($label('hari')) !!}</td>
                             </tr>
                             <tr>
                                 <td class="k-lbl">3. {!! $text($label('alpa')) !!}</td>
-                                <td class="k-val"><span class="k-colon">:</span>{{ $num($data['Alpa'] ?? '-') }} {!! $text($label('hari')) !!}</td>
+                                <td class="k-val"><span class="k-colon">:</span><span style="margin-right:10px">{{ $num($data['Alpa'] ?? '-') }}</span> {!! $text($label('hari')) !!}</td>
                             </tr>
                         </table>
                     </div>
@@ -1739,7 +1737,7 @@
                     <div style="display: inline-block; text-align: right;">
                         <table class="date-lines" dir="rtl">
                             <tr>
-                                <td style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm; text-align: right;">{!! $text($masehiDate) !!}</td>
+                                <td style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm; text-align: right;"><span style="text-decoration: underline; text-underline-offset: 4px;">{!! $text($masehiDate) !!}</span></td>
                                 <td class="date-city" style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;">,{!! $text($cityText($printCity)) !!}</td>
                             </tr>
                             <tr>
@@ -1755,7 +1753,7 @@
                         <table class="date-lines date-lines-auto" dir="ltr">
                             <tr>
                                 <td class="date-city" style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;">{!! $text($cityText($printCity)) !!},</td>
-                                <td style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;">{!! $text($masehiDate) !!}</td>
+                                <td style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;"><span style="text-decoration: underline; text-underline-offset: 4px;">{!! $text($masehiDate) !!}</span></td>
                             </tr>
                             <tr>
                                 <td class="date-city">&nbsp;</td>

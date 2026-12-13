@@ -11,7 +11,6 @@ use App\Models\School;
 use App\Models\Student;
 use App\Models\StudentClassHistory;
 use App\Models\StudyGroup;
-use App\Services\Arsip\RaporPdfService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -94,22 +93,15 @@ class LegerPresensiTest extends TestCase
     }
 
     /**
-     * Catatan kehadiran rapor memakai rekap yang sama dengan leger: angka
-     * manual di leger harus ikut tercetak (bukan "—").
+     * Regresi: rapor sempat membaca admin_presensi_harian dengan status huruf
+     * "S/I/A", padahal status yang tersimpan "hadir/terlambat/izin/sakit/alpa".
+     * Akibatnya catatan kehadiran rapor selalu "—" walau absensi sudah diisi.
      */
-    public function test_rapor_memakai_rekap_leger(): void
+    public function test_rapor_menghitung_absensi_harian_tanpa_rekap_manual(): void
     {
-        LegerPresensi::create([
-            'study_group_id' => $this->studyGroup->id,
-            'academic_year_id' => $this->ay->id,
-            'semester' => 'ganjil',
-            'student_id' => $this->santri->id,
-            's' => 80,
-            'i' => 4,
-            'a' => 1,
-        ]);
+        $this->catatAbsensi(['hadir', 'hadir', 'terlambat', 'izin', 'sakit', 'alpa']);
 
-        $data = app(RaporPdfService::class)->buildSantriData(
+        $data = app(\App\Services\Arsip\RaporPdfService::class)->buildSantriData(
             $this->school->id,
             $this->studyGroup,
             $this->ay,
@@ -119,8 +111,8 @@ class LegerPresensiTest extends TestCase
             $this->santri,
         )[$this->santri->id];
 
-        $this->assertSame(80, $data['Sakit'], 'S leger tercetak di rapor.');
-        $this->assertSame(4, $data['Izin']);
+        $this->assertSame(3, $data['Sakit'], 'hadir + terlambat tercetak sebagai S.');
+        $this->assertSame(2, $data['Izin'], 'izin + sakit tercetak sebagai I.');
         $this->assertSame(1, $data['Alpa']);
     }
 

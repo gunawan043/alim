@@ -1460,7 +1460,7 @@
                                 <span class="badge bg-primary-subtle text-primary">RS</span>
                                 <span class="text-muted">= Rata-rata Asesmen Harian × 50%</span>
                                 <span class="badge bg-success-subtle text-success">NR Final</span>
-                                <span class="text-muted">boleh dikoreksi manual (kosongkan untuk kembali otomatis) &bull; tersimpan otomatis saat mengetik.</span>
+                                <span class="text-muted">boleh dikoreksi manual — lebih besar atau lebih kecil dari NR Murni (kosongkan untuk kembali otomatis) &bull; tersimpan otomatis saat mengetik.</span>
                             </div>
                         </div>
                     </div>
