@@ -357,6 +357,9 @@ class WaliChildInformationController extends Controller
         ], 'Kontak guru berhasil diambil.');
     }
 
+    /** Jangkauan ujian yang sudah lewat (hari) untuk riwayat di aplikasi wali. */
+    private const EXAM_PAST_DAYS = 30;
+
     public function examSchedules(Request $request, string $studentId): JsonResponse
     {
         $student = $this->student($request, $studentId);
@@ -368,8 +371,10 @@ class WaliChildInformationController extends Controller
 
         $records = ExamSchedule::with(['subject:id,name', 'teacher:id,name'])
             ->where('study_group_id', $current->study_group_id)
-            ->where('tanggal_ujian', '>=', now()->toDateString())
+            // Ujian 30 hari terakhir ikut dikirim untuk tab "Selesai" di aplikasi.
+            ->where('tanggal_ujian', '>=', now()->subDays(self::EXAM_PAST_DAYS)->toDateString())
             ->orderBy('tanggal_ujian')
+            ->orderBy('waktu_mulai')
             ->get()
             ->map(fn (ExamSchedule $row) => [
                 'id' => $row->id,

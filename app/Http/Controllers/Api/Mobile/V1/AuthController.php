@@ -673,6 +673,8 @@ class AuthController extends Controller
                 'role' => $link->role,
                 'is_primary' => $link->is_primary,
                 'school' => $link->student->school?->name,
+                // L/P — aplikasi memakai ini untuk tema & maskot santri.
+                'gender' => in_array($link->student->gender, ['L', 'P'], true) ? $link->student->gender : null,
             ]);
 
         $schools = $this->schoolsFor($user);
