@@ -1867,7 +1867,7 @@
                                 <td class="date-city" style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;">،{!! $text($cityText($printCity)) !!}</td>
                             </tr>
                             <tr>
-                                <td>ه {!! $text($hijriLine) !!}</td>
+                                <td style="text-align: right;">ه {!! $text($hijriLine) !!}</td>
                                 <td class="date-city">&nbsp;</td>
                             </tr>
                         </table>
