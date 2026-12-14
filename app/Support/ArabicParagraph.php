@@ -29,8 +29,10 @@ final class ArabicParagraph
      * @param  string  $text  teks asli (boleh multi-baris, akan dirapikan)
      * @param  float  $widthMm  lebar isi kolom yang tersedia (mm)
      * @param  float  $fontPt  ukuran font cetak (pt)
+     * @param  bool  $center  teks pendek yang dipenggal per baris tanpa
+     *                        pemecahan kalimat, rata tengah (judul kolom)
      */
-    public static function html(?string $text, float $widthMm, float $fontPt): string
+    public static function html(?string $text, float $widthMm, float $fontPt, bool $center = false): string
     {
         $text = trim((string) $text);
 
@@ -52,6 +54,16 @@ final class ArabicParagraph
                 continue;
             }
 
+            // Satu baris utuh: dipakai untuk label pendek (judul kolom) yang
+            // memang harus penggal per baris, bukan mengalir sebagai kalimat.
+            if ($center) {
+                foreach (self::wrapSentence($paragraph, $widthMm, $fontPt) as $line) {
+                    $lines[] = $line;
+                }
+
+                continue;
+            }
+
             foreach (self::splitSentences($paragraph) as $sentence) {
                 foreach (self::wrapSentence($sentence, $widthMm, $fontPt) as $line) {
                     $lines[] = $line;
@@ -63,7 +75,7 @@ final class ArabicParagraph
             return '';
         }
 
-        $style = 'width: '.round($widthMm, 2).'mm; text-align: right;';
+        $style = 'width: '.round($widthMm, 2).'mm; text-align: '.($center ? 'center' : 'right').';';
 
         return '<div class="ar-paragraph" style="'.$style.'">'.implode('', $lines).'</div>';
     }

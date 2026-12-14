@@ -889,7 +889,11 @@
             white-space: nowrap;
         }
         /* Indonesia: label di kiri, nilai rata tengah, predikat rata kiri
-           dengan label & nilai berjarak tetap agar kedua baris sejajar. */
+           dengan label & nilai berjarak tetap agar kedua baris sejajar.
+           Predikat dan label ditengahkan di dalam kotaknya sendiri: dengan
+           rata tengah, predikat satu kata (MUMTAZ) dan dua kata
+           (MUMTAZ MURTAFI') sama-sama berada di tengah kolom dan tidak
+           tampak menempel ke titik dua di kiri. */
         body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-label {
             display: inline-block;
             width: 26%;
@@ -899,6 +903,11 @@
             display: inline-block;
             width: 62%;
             text-align: center;
+        }
+        /* Predikat panjang (dua kata) tidak boleh turun baris: bila turun,
+           kata kedua masuk ke baris baru dan jaraknya ke titik dua hilang. */
+        body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
+            white-space: nowrap;
         }
         /* Arab: urutan sel sudah dibalik di DOM. Tanpa direction: rtl —
            urutan kata sudah disusun visual oleh PHP. */
@@ -1036,6 +1045,8 @@
             width: 50%;
             text-align: center;
             font-weight: bold;
+            /* Predikat dua kata tidak boleh turun baris (lihat SAS). */
+            white-space: nowrap;
         }
         body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok {
             text-align: right;
@@ -1471,12 +1482,18 @@
                         <th class="bobot-col">{!! $text('الحصص') !!}</th>
                     @endif
                     <th class="kkm">
-                        {{-- Dipenggal per baris dari PHP: kolom KKM sempit,
-                             sedangkan Dompdf membungkus teks Arab di POSISI
-                             KARAKTER (bukan di spasi) sehingga kata terpotong
-                             di tengah dan urutannya berubah. --}}
-                        <span>{!! $text('تحديد') !!} {!! $text('المواصفات') !!}</span>
-                        <span>{!! $text('للنجاح') !!}</span>
+                        {{-- Dipenggal per baris di PHP dari lebar kolom KKM yang
+                             sebenarnya, sama seperti catatan wali: Dompdf
+                             membungkus teks Arab di POSISI KARAKTER (bukan di
+                             spasi) sehingga kata terpotong dan urutannya
+                             berubah. --}}
+                        {!! \App\Support\ArabicParagraph::html(
+                            'تحديد المواصفات للنجاح',
+                            $colsSas['kktp'] * 0.01 * $tableWidthMm
+                                - (float) ($layout['table_row_padding'] ?? 0.5) * 2 - 4,
+                            (float) ($layout['font_size'] ?? 8.5),
+                            true
+                        ) !!}
                     </th>
                     <th class="mapel">{!! $text('المواد الدراسية') !!}</th>
                     <th class="no">{!! $text('الرقم') !!}</th>
@@ -1567,7 +1584,7 @@
                     <td class="r-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
                     <td class="pred-blok" rowspan="2" colspan="3">
                         <span class="pred-label">{!! $text($label('predikat')) !!} : </span>
-                        <span class="pred-value ms-1"> {!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                        <span class="pred-value ms-1">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
                     </td>
                 </tr>
                 <tr>
