@@ -915,9 +915,11 @@
             text-align: right;
             white-space: normal;
         }
-        /* Arab SAS: predikat dan label ":" tidak boleh menempel. Nilai
-           predikat diberi jarak dari tanda titik dua di sebelah kanannya. */
+        /* Arab SAS: predikat dan label ":" tidak boleh menempel. Span nilai
+           predikat dibuat inline-block agar padding benar-benar berlaku
+           (padding diabaikan pada elemen inline). */
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
+            display: inline-block;
             padding-right: 2mm;
         }
 
@@ -1028,6 +1030,7 @@
         /* Arab STS: sama seperti SAS, predikat diberi jarak dari ":" agar
            tidak tampak menumpuk. */
         body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
+            display: inline-block;
             padding-right: 2mm;
         }
 
