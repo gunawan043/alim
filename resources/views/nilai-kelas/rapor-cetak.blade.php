@@ -17,7 +17,7 @@
         ? ([
             "Mumtaz Murtafi'" => 'ممتاز مرتفع',
             'Mumtaz' => 'ممتاز',
-            'Jayyid Jiddan' => 'جيد جدا',
+            'Jayyid Jiddan' => 'جيد جداً',
             'Jayyid' => 'جيد',
             'Maqbul' => 'مقبول',
             'Roosib' => 'راسب',
@@ -491,6 +491,15 @@
             border-right: none;
         }
 
+        /* Label "jumlah nilai" & "rata-rata" di rapor Arab membentang 2 kolom
+           (colspan) dan berada di sel TERAKHIR baris — jadi tepi kanannya
+           adalah tepi kanan tabel. Tanpa border kanan di sini, garis tepi
+           kanan tabel terputus tepat di baris Jumlah & Rata-rata. */
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-label,
+        body.ar table.nilai.sts-layout tbody.ringkasan-sts td.r-label {
+            border-right: {{ $borderWidth }}mm solid #000;
+        }
+
         /* Teks Arab: bentuk sambung + urutan visual sudah disusun di PHP
            (ArabicText), persis seperti naskah soal Arab. JANGAN memakai
            direction: rtl / unicode-bidi di sini — Dompdf akan membalik
@@ -915,12 +924,17 @@
             text-align: right;
             white-space: normal;
         }
-        /* Arab SAS: predikat dan label ":" tidak boleh menempel. Span nilai
-           predikat dibuat inline-block agar padding benar-benar berlaku
-           (padding diabaikan pada elemen inline). */
+        /* Arab SAS: predikat dan label ":" tidak boleh menempel. Jarak ditulis
+           sebagai margin pada span (bukan padding) agar tidak bergantung pada
+           display elemen inline. */
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
             display: inline-block;
-            padding-right: 2mm;
+            margin-right: 2mm;
+        }
+        /* Arab SAS: tanda ":" dipisahkan dari label "predikat" di kanannya. */
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-sep {
+            display: inline-block;
+            margin-left: 1.5mm;
         }
 
         /* Tinggi baris data dikunci agar seragam; header, ringkasan, dan
@@ -1031,7 +1045,11 @@
            tidak tampak menumpuk. */
         body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
             display: inline-block;
-            padding-right: 2mm;
+            margin-right: 2mm;
+        }
+        body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-sep {
+            display: inline-block;
+            margin-left: 1.5mm;
         }
 
         /* ── Catatan (tbody di dalam tabel nilai) ── */
@@ -1445,9 +1463,12 @@
                         <th class="bobot-col">{!! $text('الحصص') !!}</th>
                     @endif
                     <th class="kkm">
-                        <span>{!! $text('تحديد المواصفات للنجاح') !!}</span> 
-                        <!-- <span>{!! $text('المواصفات') !!}</span> 
-                        <span>{!! $text('للنجاح') !!}</span> -->
+                        {{-- Dipenggal per baris dari PHP: kolom KKM sempit,
+                             sedangkan Dompdf membungkus teks Arab di POSISI
+                             KARAKTER (bukan di spasi) sehingga kata terpotong
+                             di tengah dan urutannya berubah. --}}
+                        <span>{!! $text('تحديد') !!} {!! $text('المواصفات') !!}</span>
+                        <span>{!! $text('للنجاح') !!}</span>
                     </th>
                     <th class="mapel">{!! $text('المواد الدراسية') !!}</th>
                     <th class="no">{!! $text('الرقم') !!}</th>
@@ -1519,7 +1540,7 @@
             @if($isArabic)
                 <tr>
                     <td class="pred-blok" rowspan="2" colspan="3">
-                        <span class="pred-value" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($pred($data['Predikat'] ?? '-')) !!} : </span>
+                        <span class="pred-value" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span><span class="pred-sep">:</span>
                         <span class="pred-label ms-1" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($label('predikat')) !!}</span>
                     </td>
                     <td class="r-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
@@ -1561,7 +1582,7 @@
             @if($isArabic)
                 <tr>
                     <td class="pred-blok" rowspan="2">
-                        <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!} : </span>
+                        <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span><span class="pred-sep">:</span>
                         <span class="pred-label">{!! $text($label('predikat')) !!}</span>
                     </td>
                     <td class="r-val">{{ $num($data['Jumlah'] ?? '-') }}</td>
