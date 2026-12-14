@@ -926,11 +926,14 @@
         }
         /* Arab SAS: predikat diberi jarak dari ":" dan ":" diberi jarak dari
            label "predikat". Jarak ditulis sebagai lebar tetap pada span
-           (Dompdf tidak menerapkan margin pada inline-block teks Arab). */
+           (Dompdf tidak menerapkan margin pada inline-block teks Arab).
+           Baris predikat TIDAK boleh membungkus: predikat dua kata
+           ("ممتاز مرتفع") akan turun baris dan jaraknya hilang. */
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
             display: inline-block;
             min-width: 1em;
             padding-left: 2.5mm;
+            white-space: nowrap;
         }
         /* Arab SAS: tanda ":" dipisahkan dari label "predikat" di kanannya. */
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-sep {
@@ -1049,6 +1052,7 @@
             display: inline-block;
             min-width: 1em;
             padding-left: 2.5mm;
+            white-space: nowrap;
         }
         body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-sep {
             display: inline-block;
