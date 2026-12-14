@@ -17,7 +17,7 @@
         ? ([
             "Mumtaz Murtafi'" => 'ممتاز مرتفع',
             'Mumtaz' => 'ممتاز',
-            'Jayyid Jiddan' => 'جيد جداً',
+            'Jayyid Jiddan' => 'جيد جدا',
             'Jayyid' => 'جيد',
             'Maqbul' => 'مقبول',
             'Roosib' => 'راسب',
@@ -890,14 +890,12 @@
         }
         /* Indonesia: label di kiri, nilai rata tengah, predikat rata kiri
            dengan label & nilai berjarak tetap agar kedua baris sejajar.
-           Predikat dan label ditengahkan di dalam kotaknya sendiri: dengan
-           rata tengah, predikat satu kata (MUMTAZ) dan dua kata
-           (MUMTAZ MURTAFI') sama-sama berada di tengah kolom dan tidak
-           tampak menempel ke titik dua di kiri. */
+           Label predikat ditengahkan di kotaknya sendiri sehingga jarak ke
+           ":" di kanannya selalu sama, berapa pun panjang labelnya. */
         body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-label {
             display: inline-block;
             width: 26%;
-            text-align: left;
+            text-align: center;
         }
         body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
             display: inline-block;
@@ -944,10 +942,18 @@
             padding-left: 2.5mm;
             white-space: nowrap;
         }
-        /* Arab SAS: tanda ":" dipisahkan dari label "predikat" di kanannya. */
+        /* Arab SAS: tanda ":" dipisahkan dari label "predikat" di kanannya.
+           Label predikat memakai lebar tetap & rata tengah agar jarak ke ":"
+           dan ke border kanan sel selalu sama, berapa pun panjang
+           predikatnya (ممتاز vs ممتاز مرتفع). */
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-sep {
             display: inline-block;
             min-width: 1.5mm;
+            text-align: center;
+        }
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-label {
+            display: inline-block;
+            min-width: 12mm;
             text-align: center;
         }
 
@@ -1038,7 +1044,7 @@
         body.page-id table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-label {
             display: inline-block;
             width: 45%;
-            text-align: left;
+            text-align: center;
         }
         body.page-id table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
             display: inline-block;
@@ -1068,6 +1074,13 @@
         body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-sep {
             display: inline-block;
             min-width: 1.5mm;
+            text-align: center;
+        }
+        /* Arab STS: label predikat berlebar tetap & rata tengah, sama seperti
+           SAS, agar jarak ke ":" dan border seragam. */
+        body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-label {
+            display: inline-block;
+            min-width: 12mm;
             text-align: center;
         }
 
