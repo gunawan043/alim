@@ -1429,8 +1429,7 @@
                 <td class="val val-name">{!! \App\Support\ArabicParagraph::html(
                     ($isArabic && ! empty($data['NamaAr'])) ? $data['NamaAr'] : ($data['Nama'] ?? '-'),
                     $layoutAr['ident_name_width'] * 0.01 * $tableWidthAr - 4,
-                    $layoutAr['info_font_size'],
-                    true
+                    $layoutAr['info_font_size']
                 ) !!}</td>
                 <td class="colon">:</td>
                 <td class="lbl">{!! $text('اسم الطالبة') !!}</td>
