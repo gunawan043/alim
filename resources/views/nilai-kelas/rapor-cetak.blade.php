@@ -873,36 +873,44 @@
         table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok {
             width: {{ $colsSas['nilai'] + $colsSas['jumlah'] + $colsSas['ket'] }}%;
             text-align: left;
-            padding-left: 6px;
+            /* Blok digeser ke kanan dari garis kolom NILAI supaya "PREDIKAT"
+               tidak menempel ke garis itu, juga tidak memakai ruang kolom
+               sebelahnya. */
+            padding-left: 8mm;
             font-size: {{ $predFontSize }}pt;
-            white-space: normal;
+            /* Satu baris saja: "PREDIKAT : MUMTAZ MURTAFI'" tidak boleh
+               terpecah menjadi dua baris berapa pun panjang predikatnya. */
+            white-space: nowrap;
         }
         table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-label {
             text-align: left;
             font-size: {{ $predFontSize }}pt;
+            /* Label dan predikat berukuran SAMA: keduanya tebal. */
+            font-weight: bold;
             white-space: nowrap;
             text-transform: {{ $isArabic ? 'none' : 'uppercase' }};
         }
         table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
             text-align: left;
             font-size: {{ $predFontSize }}pt;
+            font-weight: bold;
             line-height: 1.2;
             white-space: nowrap;
         }
-        /* Indonesia: label di kiri, nilai rata tengah, predikat rata kiri
-           dengan label & nilai berjarak tetap agar kedua baris sejajar.
-           Label predikat rata KANAN di kotaknya sendiri: tanda ":" yang
-           menempel di ujung label jadi selalu dekat dengan predikat,
-           berapa pun panjang predikatnya. */
+        /* Indonesia: label dan predikat berada pada SATU baris
+           ("PREDIKAT : MUMTAZ MURTAFI'"). Lebar label dibuat tetap (inline-block)
+           agar tanda ":" selalu di posisi yang sama untuk semua predikat;
+           predikat diberi jarak setelah ":" supaya tidak menempel. */
         body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-label {
             display: inline-block;
             width: 26%;
             text-align: right;
         }
         body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
-            display: inline-block;
-            width: 62%;
-            text-align: center;
+            display: inline;
+            text-align: left;
+            /* Jarak antara ":" dan predikat. */
+            padding-left: 2mm;
         }
         /* Predikat panjang (dua kata) tidak boleh turun baris: bila turun,
            kata kedua masuk ke baris baru dan jaraknya ke titik dua hilang. */
@@ -1037,13 +1045,17 @@
         table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok {
             width: {{ $cols['ket'] }}%;
             text-align: left;
-            padding-left: 6px;
+            /* Sama seperti SAS: blok digeser dari garis kolom di kirinya. */
+            padding-left: 8mm;
             font-size: {{ $predFontSize }}pt;
-            white-space: normal;
+            /* Indonesia: satu baris saja ("PREDIKAT : MUMTAZ MURTAFI'"). */
+            white-space: {{ $isArabic ? 'normal' : 'nowrap' }};
         }
         table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-label,
         table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
             font-size: {{ $predFontSize }}pt;
+            /* Label dan predikat berukuran SAMA: keduanya tebal. */
+            font-weight: bold;
             white-space: {{ $isArabic ? 'normal' : 'nowrap' }};
         }
         body.page-id table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-label {
@@ -1053,10 +1065,9 @@
             text-align: right;
         }
         body.page-id table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
-            display: inline-block;
-            width: 50%;
-            text-align: center;
-            font-weight: bold;
+            display: inline;
+            text-align: left;
+            padding-left: 2mm;
             /* Predikat dua kata tidak boleh turun baris (lihat SAS). */
             white-space: nowrap;
         }
@@ -1605,8 +1616,10 @@
                     <td class="r-colon">:</td>
                     <td class="r-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
                     <td class="pred-blok" rowspan="2" colspan="3">
-                        <span class="pred-label">{!! $text($label('predikat')) !!} : </span>
-                        <span class="pred-value ms-1">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                        {{-- Satu baris tanpa spasi di antara span: spasi/baris
+                             baru di HTML menjadi titik pembungkusan Dompdf
+                             sehingga "PREDIKAT : MUMTAZ MURTAFI'" terpecah. --}}
+                        <span class="pred-label">{!! $text($label('predikat')) !!}&nbsp;:&nbsp;</span><span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
                     </td>
                 </tr>
                 <tr>
@@ -1647,8 +1660,7 @@
                     <td class="r-colon">:</td>
                     <td class="r-val">{{ $num($data['Jumlah'] ?? '-') }}</td>
                     <td class="pred-blok" rowspan="2">
-                        <span class="pred-label">{!! $text($label('predikat')) !!} : </span>
-                        <span class="pred-value ms-1">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                        <span class="pred-label">{!! $text($label('predikat')) !!}&nbsp;:&nbsp;</span><span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
                     </td>
                 </tr>
                 <tr>
