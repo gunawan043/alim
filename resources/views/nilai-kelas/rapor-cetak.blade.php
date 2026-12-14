@@ -1482,18 +1482,16 @@
                         <th class="bobot-col">{!! $text('الحصص') !!}</th>
                     @endif
                     <th class="kkm">
-                        {{-- Dipenggal per baris di PHP dari lebar kolom KKM yang
-                             sebenarnya, sama seperti catatan wali: Dompdf
-                             membungkus teks Arab di POSISI KARAKTER (bukan di
-                             spasi) sehingga kata terpotong dan urutannya
-                             berubah. --}}
-                        {!! \App\Support\ArabicParagraph::html(
-                            'تحديد المواصفات للنجاح',
-                            $colsSas['kktp'] * 0.01 * $tableWidthMm
-                                - (float) ($layout['table_row_padding'] ?? 0.5) * 2 - 4,
-                            (float) ($layout['font_size'] ?? 8.5),
-                            true
-                        ) !!}
+                        {{-- Dua baris tetap, seperti naskah:
+                               تحديد المواصفات
+                               للنجاح
+                             Dipenggal dari PHP (bukan diserahkan ke Dompdf,
+                             yang membungkus teks Arab di POSISI KARAKTER
+                             sehingga kata terpotong dan urutannya berubah).
+                             Lebar kolom KKTP (bawaan 15,5%) disesuaikan agar
+                             baris pertama muat satu baris. --}}
+                        <span>{!! $text('تحديد المواصفات') !!}</span><br>
+                        <span>{!! $text('للنجاح') !!}</span>
                     </th>
                     <th class="mapel">{!! $text('المواد الدراسية') !!}</th>
                     <th class="no">{!! $text('الرقم') !!}</th>
