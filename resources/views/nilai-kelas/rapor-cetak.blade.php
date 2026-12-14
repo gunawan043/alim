@@ -1628,11 +1628,11 @@
                     <td class="r-colon">:</td>
                     <td class="r-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
                     <td class="pred-blok" rowspan="2" colspan="3">
-                        {{-- Satu baris tanpa spasi di antara label, ":",
-                             dan predikat: spasi/baris baru di HTML menjadi
-                             titik pembungkusan Dompdf sehingga
-                             "PREDIKAT : MUMTAZ MURTAFI'" terpecah. --}}
-                        {!! $text($label('predikat')) !!}&nbsp;:&nbsp;{!! $text($pred($data['Predikat'] ?? '-')) !!}
+                        {{-- Label dan predikat satu baris utuh. Label dibungkus
+                             span ber-uppercase: teksnya berasal dari data
+                             ("Predikat"), sedangkan CSS text-transform tidak
+                             berlaku pada teks polos tanpa elemen. --}}
+                        <span style="text-transform: uppercase;">{!! $text($label('predikat')) !!}</span>&nbsp;:&nbsp;{!! $text($pred($data['Predikat'] ?? '-')) !!}
                     </td>
                 </tr>
                 <tr>
@@ -1673,7 +1673,7 @@
                     <td class="r-colon">:</td>
                     <td class="r-val">{{ $num($data['Jumlah'] ?? '-') }}</td>
                     <td class="pred-blok" rowspan="2">
-                        <span class="pred-label">{!! $text($label('predikat')) !!}&nbsp;:&nbsp;</span>{!! $text($pred($data['Predikat'] ?? '-')) !!}
+                        <span class="pred-label" style="text-transform: uppercase;">{!! $text($label('predikat')) !!}</span>&nbsp;:&nbsp;{!! $text($pred($data['Predikat'] ?? '-')) !!}
                     </td>
                 </tr>
                 <tr>
@@ -1863,11 +1863,11 @@
                     <div style="display: inline-block; text-align: right;">
                         <table class="date-lines" dir="rtl">
                             <tr>
-                                <td style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm; text-align: right;"><span style="text-decoration: underline; text-underline-offset: 4px;">{!! $text($masehiDate) !!}</span></td>
+                                <td style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm; text-align: right;"><span style="text-decoration: underline; text-underline-offset: 4px;">م {!! $text($masehiDate) !!}</span></td>
                                 <td class="date-city" style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;">،{!! $text($cityText($printCity)) !!}</td>
                             </tr>
                             <tr>
-                                <td>{!! $text($hijriLine) !!}</td>
+                                <td>ه {!! $text($hijriLine) !!}</td>
                                 <td class="date-city">&nbsp;</td>
                             </tr>
                         </table>
