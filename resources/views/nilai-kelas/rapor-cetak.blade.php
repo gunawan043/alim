@@ -1610,7 +1610,7 @@
             @if($isArabic)
                 <tr>
                     <td class="pred-blok" rowspan="2" colspan="3">
-                        <span class="pred-value" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span><span class="pred-sep"> : </span>
+                        <span class="pred-value" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span><span class="pred-sep">:</span>
                         <span class="pred-label ms-1" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($label('predikat')) !!}</span>
                     </td>
                     <td class="r-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
