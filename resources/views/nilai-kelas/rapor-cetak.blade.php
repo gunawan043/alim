@@ -451,9 +451,10 @@
         }
         body.ar .info-grid td.val-name {
             width: {{ $layoutAr['ident_name_width'] }}%;
-            white-space: normal;
-            word-wrap: break-word;
-            overflow-wrap: break-word;
+            /* Nama Arab dipenggal per baris di PHP (ArabicParagraph), jadi
+               sel ini tidak boleh membungkus ulang di posisi karakter. */
+            white-space: nowrap;
+            text-align: right;
         }
         body.ar .info-grid td.val-wide {
             width: 15%;
@@ -1425,7 +1426,12 @@
                 <td class="val val-sms">{!! $text($semesterText($data['Semester'] ?? '-')) !!}</td>
                 <td class="colon">:</td>
                 <td class="lbl">{!! $text('المستوى') !!}</td>
-                <td class="val val-name">{!! $text(($isArabic && ! empty($data['NamaAr'])) ? $data['NamaAr'] : ($data['Nama'] ?? '-')) !!}</td>
+                <td class="val val-name">{!! \App\Support\ArabicParagraph::html(
+                    ($isArabic && ! empty($data['NamaAr'])) ? $data['NamaAr'] : ($data['Nama'] ?? '-'),
+                    $layoutAr['ident_name_width'] * 0.01 * $tableWidthAr - 4,
+                    $layoutAr['info_font_size'],
+                    true
+                ) !!}</td>
                 <td class="colon">:</td>
                 <td class="lbl">{!! $text('اسم الطالبة') !!}</td>
             </tr>
