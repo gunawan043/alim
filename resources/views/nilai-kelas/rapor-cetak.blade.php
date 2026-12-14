@@ -924,17 +924,19 @@
             text-align: right;
             white-space: normal;
         }
-        /* Arab SAS: predikat dan label ":" tidak boleh menempel. Jarak ditulis
-           sebagai margin pada span (bukan padding) agar tidak bergantung pada
-           display elemen inline. */
+        /* Arab SAS: predikat diberi jarak dari ":" dan ":" diberi jarak dari
+           label "predikat". Jarak ditulis sebagai lebar tetap pada span
+           (Dompdf tidak menerapkan margin pada inline-block teks Arab). */
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
             display: inline-block;
-            margin-right: 2mm;
+            min-width: 1em;
+            padding-left: 2.5mm;
         }
         /* Arab SAS: tanda ":" dipisahkan dari label "predikat" di kanannya. */
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-sep {
             display: inline-block;
-            margin-left: 1.5mm;
+            min-width: 1.5mm;
+            text-align: center;
         }
 
         /* Tinggi baris data dikunci agar seragam; header, ringkasan, dan
@@ -1045,11 +1047,13 @@
            tidak tampak menumpuk. */
         body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
             display: inline-block;
-            margin-right: 2mm;
+            min-width: 1em;
+            padding-left: 2.5mm;
         }
         body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-sep {
             display: inline-block;
-            margin-left: 1.5mm;
+            min-width: 1.5mm;
+            text-align: center;
         }
 
         /* ── Catatan (tbody di dalam tabel nilai) ── */
