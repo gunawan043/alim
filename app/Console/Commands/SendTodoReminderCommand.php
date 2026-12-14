@@ -115,6 +115,10 @@ class SendTodoReminderCommand extends Command
                 // Dispatch email job if queue is configured
                 dispatch(new SendTodoReminderJob($todo));
 
+                // Tandai sudah direminder agar tidak dikirim ulang tiap menit
+                // oleh jadwal berikutnya (lihat scopeNeedsReminder).
+                $todo->forceFill(['reminder_sent_at' => now()])->saveQuietly();
+
                 $stats['sent']++;
             } catch (\Exception $e) {
                 $stats['errors']++;

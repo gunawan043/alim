@@ -32,6 +32,7 @@ class Todo extends Model
         'due_date',
         'due_time',
         'reminder_at',
+        'reminder_sent_at',
         'started_at',
         'completed_at',
         'status',
@@ -51,6 +52,7 @@ class Todo extends Model
     protected $casts = [
         'due_date' => 'date',
         'reminder_at' => 'datetime',
+        'reminder_sent_at' => 'datetime',
         'started_at' => 'datetime',
         'completed_at' => 'datetime',
         'delegated_at' => 'datetime',
@@ -282,9 +284,19 @@ class Todo extends Model
             ->whereNotIn('status', ['selesai', 'dibatalkan']);
     }
 
+    /**
+     * Todo yang perlu direminder: reminder_at sudah lewat dan BELUM pernah
+     * dikirimi reminder.
+     *
+     * Syarat reminder_sent_at IS NULL wajib ada. Tanpa itu, command yang
+     * berjalan tiap menit akan mengirim ulang email yang sama terus-menerus
+     * untuk todo yang reminder_at-nya sudah lewat (insiden 14 Des 2026:
+     * satu todo dikirim 11.779 kali hingga database korup).
+     */
     public function scopeNeedsReminder($query)
     {
         return $query->whereNotNull('reminder_at')
+            ->whereNull('reminder_sent_at')
             ->where('reminder_at', '<=', now())
             ->whereNotIn('status', ['selesai', 'dibatalkan']);
     }
