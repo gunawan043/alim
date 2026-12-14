@@ -17,7 +17,7 @@
         ? ([
             "Mumtaz Murtafi'" => 'ممتاز مرتفع',
             'Mumtaz' => 'ممتاز',
-            'Jayyid Jiddan' => 'جيد جدًا',
+            'Jayyid Jiddan' => 'جيد جدا',
             'Jayyid' => 'جيد',
             'Maqbul' => 'مقبول',
             'Roosib' => 'راسب',
@@ -475,7 +475,7 @@
            ini lebih spesifik daripada aturan umum ringkasan-sas). */
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-val,
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-colon,
-        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.r-label {
+        body.table.nilai.sas-layout tbody.ringkasan-sas td.r-label {
             border-left: none;
             border-right: none;
             font-size: {{ $layoutAr['font_size'] }}pt;
@@ -769,6 +769,14 @@
         body.ar table.nilai.sas-layout td.no {
             border: {{ $borderWidth }}mm solid #000;
         }
+        /* Kolom No adalah kolom TERAKHIR tabel Arab (DOM LTR). Bila lebar
+           kolom-kolom sebelumnya melebihi lebar tabel, kolom ini mengecil dan
+           Dompdf memotong tepi kanan tabel. Beri lebar minimum supaya angka
+           nomor muat satu baris dan tepi kanan tetap tergambar. */
+        body.ar table.nilai.sas-layout th.no,
+        body.ar table.nilai.sas-layout td.no {
+            min-width: 6mm;
+        }
         table.nilai.sts-layout td.ket-col {
             text-align: center;
             width: {{ $cols['ket'] }}%;
@@ -801,6 +809,18 @@
         table.nilai tbody.blok-separator td.sep-edge {
             border-left: none;
             border-right: none;
+        }
+        /* Tepi kanan tabel Arab (kolom No) tidak boleh hilang pada baris
+           pemisah: baris ini tidak punya sel ber-border, sehingga garis tepi
+           kanan tabel terputus di antara bagian. Kolom No juga tidak boleh
+           membungkus isinya — Dompdf menjatuhkan border kanan tabel bila
+           lebar kolom terakhir meluber dari lebar tabel. */
+        body.ar table.nilai tbody.blok-separator td.sep-edge {
+            border-right: {{ $borderWidth }}mm solid #000;
+        }
+        body.ar table.nilai td.no,
+        body.ar table.nilai th.no {
+            white-space: nowrap;
         }
 
         /* ── Ringkasan SAS (tbody di dalam tabel nilai) ──
@@ -894,6 +914,11 @@
         body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
             text-align: right;
             white-space: normal;
+        }
+        /* Arab SAS: predikat dan label ":" tidak boleh menempel. Nilai
+           predikat diberi jarak dari tanda titik dua di sebelah kanannya. */
+        body.ar table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
+            padding-right: 2mm;
         }
 
         /* Tinggi baris data dikunci agar seragam; header, ringkasan, dan
@@ -999,6 +1024,11 @@
         body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-label,
         body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
             text-align: right;
+        }
+        /* Arab STS: sama seperti SAS, predikat diberi jarak dari ":" agar
+           tidak tampak menumpuk. */
+        body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
+            padding-right: 2mm;
         }
 
         /* ── Catatan (tbody di dalam tabel nilai) ── */
@@ -1412,9 +1442,9 @@
                         <th class="bobot-col">{!! $text('الحصص') !!}</th>
                     @endif
                     <th class="kkm">
-                        <span>{!! $text('تحديد') !!}</span> 
-                        <span>{!! $text('المواصفات') !!}</span> 
-                        <span>{!! $text('للنجاح') !!}</span>
+                        <span>{!! $text('تحديد المواصفات للنجاح') !!}</span> 
+                        <!-- <span>{!! $text('المواصفات') !!}</span> 
+                        <span>{!! $text('للنجاح') !!}</span> -->
                     </th>
                     <th class="mapel">{!! $text('المواد الدراسية') !!}</th>
                     <th class="no">{!! $text('الرقم') !!}</th>
@@ -1709,7 +1739,7 @@
             // Tanggal: "Kota, <Masehi>" lalu "<Hijriah>" di baris berikutnya.
             // Angka hari kedua baris dibuat sejajar seperti rapor Indonesia:
             // baris Hijriah diberi pengunci lebar selebar kota + koma.
-            $masehiDate = $printMasehiText.($isArabic ? ' مـ' : ' M');
+            $masehiDate = $printMasehiText.($isArabic ? ' م' : ' M');
             $hijriLine = $printHijriText;
             // Rapor Arab: tanggal dipecah per potongan. Bila satu baris campuran
             // ("١٩ ديسمبر ٢٠٢٦ مـ") di-shape utuh, toHtml membalik semua segmen
@@ -1738,7 +1768,7 @@
                         <table class="date-lines" dir="rtl">
                             <tr>
                                 <td style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm; text-align: right;"><span style="text-decoration: underline; text-underline-offset: 4px;">{!! $text($masehiDate) !!}</span></td>
-                                <td class="date-city" style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;">,{!! $text($cityText($printCity)) !!}</td>
+                                <td class="date-city" style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;">،{!! $text($cityText($printCity)) !!}</td>
                             </tr>
                             <tr>
                                 <td>{!! $text($hijriLine) !!}</td>

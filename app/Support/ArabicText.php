@@ -279,7 +279,9 @@ final class ArabicText
                 9 => 'رمضان', 10 => 'شوّال', 11 => 'ذو القِعدة', 12 => 'ذو الحِجّة',
             ];
 
-            return self::digits((string) $hijri->day).' '.$months[(int) $hijri->month].' '.self::digits((string) $hijri->year).' هـ';
+            // Tahun Hijriah ditulis tanpa "هـ": strip di atas huruf م dan ه
+            // pada bentuk sambung "هـ" mudah terbaca sebagai garis coret.
+            return self::digits((string) $hijri->day).' '.$months[(int) $hijri->month].' '.self::digits((string) $hijri->year);
         } catch (\Throwable) {
             return '';
         }
@@ -566,10 +568,26 @@ final class ArabicText
         $chars = preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $codes = array_map(static fn (string $c) => mb_ord($c, 'UTF-8'), $chars);
 
+        // Kata "الله" (lafal Allah) memakai lam-lam-hamzah yang menyatu
+        // menjadi lam bertasydid: alif lam kedua tidak dicetak, dan lam
+        // pertama memakai bentuk tasydid (U+FEFB/U+FEFC). Bentuk inilah yang
+        // lazim pada penulisan Arab, sehingga "لله" tidak tercetak sebagai
+        // dua lam terpisah. Harakat yang menempel pada alif lam kedua ikut
+        // dibuang bersama alifnya.
         $out = [];
         $count = count($codes);
 
         for ($i = 0; $i < $count; $i++) {
+            if ($codes[$i] === 0x0627
+                && ($codes[$i + 1] ?? null) === 0x0644
+                && ($codes[$i + 2] ?? null) === 0x0644
+                && ($codes[$i + 3] ?? null) === 0x0647) {
+                $out[] = mb_chr(self::LAM_ALEF[0x0627][self::previousJoins($codes, $i) ? 1 : 0], 'UTF-8');
+                $i += 2;
+
+                continue;
+            }
+
             $code = $codes[$i];
 
             if (in_array($code, self::TRANSPARENT, true)) {
