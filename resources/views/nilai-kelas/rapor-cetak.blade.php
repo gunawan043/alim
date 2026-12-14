@@ -967,6 +967,14 @@
             padding-left: 2.5mm;
             white-space: nowrap;
         }
+        /* Arab: jarak nyata antara predikat dan ":" (SAS & STS). Dompdf
+           mengabaikan padding pada span Arab, jadi jarak ditulis sebagai
+           karakter &nbsp; dengan ukuran font — pasti ikut tercetak. */
+        body.ar table.nilai tbody.ringkasan-sas td.pred-blok .pred-gap,
+        body.ar table.nilai tbody.ringkasan-sts td.pred-blok .pred-gap {
+            display: inline-block;
+            min-width: 2mm;
+        }
         /* Arab SAS: tanda ":" dipisahkan dari label "predikat" di kanannya.
            Label predikat memakai lebar tetap & rata tengah agar jarak ke ":"
            dan ke border kanan sel selalu sama, berapa pun panjang
@@ -1610,7 +1618,7 @@
             @if($isArabic)
                 <tr>
                     <td class="pred-blok" rowspan="2" colspan="3">
-                        <span class="pred-value" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span><span class="pred-sep">:</span>
+                        <span class="pred-value" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span><span class="pred-gap">&nbsp;</span><span class="pred-sep">:</span>
                         <span class="pred-label ms-1" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($label('predikat')) !!}</span>
                     </td>
                     <td class="r-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
@@ -1655,7 +1663,7 @@
             @if($isArabic)
                 <tr>
                     <td class="pred-blok" rowspan="2">
-                        <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span><span class="pred-sep">:</span>
+                        <span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span><span class="pred-gap">&nbsp;</span><span class="pred-sep">:</span>
                         <span class="pred-label">{!! $text($label('predikat')) !!}</span>
                     </td>
                     <td class="r-val">{{ $num($data['Jumlah'] ?? '-') }}</td>
