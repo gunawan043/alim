@@ -1904,7 +1904,7 @@
         <tr class="ttd-head-row">
             <td class="ttd-col"></td>
             <td class="ttd-col"></td>
-            <td class="ttd-col ttd-col-head"><div class="ttd-title">Mengetahui</div></td>
+            <td class="ttd-col ttd-col-head"><div class="ttd-title">Mengetahui,</div></td>
         </tr>
         @endif
         <tr class="ttd-head-row">
