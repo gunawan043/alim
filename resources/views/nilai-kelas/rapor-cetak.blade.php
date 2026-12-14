@@ -245,6 +245,14 @@
     // dari ukuran font tabel seperti naskah lama.
     $predFontSize = (float) ($layout['predikat_font_size'] ?? ((float) $layout['font_size'] + 2));
     $predFontSizeAr = $predFontSize + 1;
+    // Lebar sel blok predikat STS (kolom Keterangan versi STS). Harus cukup
+    // untuk satu baris "PREDIKAT : MUMTAZ MURTAFI'" pada ukuran font
+    // predikat; sel yang lebih sempit membuat Dompdf memecah teksnya.
+    // Perkiraan lebar rata-rata huruf kapital Times Bold ≈ 0,68 em.
+    $predTextMm = $isArabic
+        ? 45.0
+        : round(26 * $predFontSize * 0.68 * 0.352778, 2);
+    $predBlokWidthMm = round(max(52.0, $predTextMm + 6.0), 2);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ $isArabic ? 'ar' : 'id' }}" dir="{{ $isArabic ? 'rtl' : 'ltr' }}">
@@ -432,12 +440,10 @@
         body.ar .info-grid td.colon {
             text-align: center;
         }
-        /* Lebar kolom identitas rapor Arab: label 15% / isi kiri 15% /
-           label 15% / isi kanan (nama) mengikuti pengaturan. Kolom kanan
-           dibuat lebar agar nama santri panjang tidak mudah terpotong. */
-        body.ar .info-grid {
-            table-layout: fixed;
-        }
+        /* Lebar kolom identitas rapor Arab. Kolom kiri (Semester & Tahun
+           Ajaran) diberi lebar yang sama dengan kolom isi kanan (nama) agar
+           ketiga label berdiri di satu garis vertikal, dan kedua tanda ":"
+           sejajar. */
         body.ar .info-grid td.lbl {
             width: 15%;
             white-space: nowrap;
@@ -446,7 +452,7 @@
             width: 1.5%;
         }
         body.ar .info-grid td.val {
-            width: 15%;
+            width: {{ $layoutAr['ident_name_width'] }}%;
             white-space: nowrap;
         }
         body.ar .info-grid td.val-name {
@@ -457,10 +463,10 @@
             text-align: right;
         }
         body.ar .info-grid td.val-wide {
-            width: 15%;
+            width: {{ $layoutAr['ident_name_width'] }}%;
         }
         body.ar .info-grid td.val-empty {
-            width: 15%;
+            width: {{ $layoutAr['ident_name_width'] }}%;
         }
 
         /* Rapor Arab: tabel identitas dan TTD dikunci selebar isi halaman
@@ -826,7 +832,7 @@
            membungkus isinya — Dompdf menjatuhkan border kanan tabel bila
            lebar kolom terakhir meluber dari lebar tabel. */
         body.ar table.nilai tbody.blok-separator td.sep-edge {
-            border-right: {{ $borderWidth }}mm solid #000;
+            border-right: none;
         }
         body.ar table.nilai td.no,
         body.ar table.nilai th.no {
@@ -868,19 +874,23 @@
         table.nilai.sas-layout tbody.ringkasan-sas td.r-val {
             width: {{ $colsSas['bobot'] }}%;
         }
-        /* Blok PREDIKAT mulai di kolom Nilai (sisa lebar tabel). Ukuran font
-           mengikuti pengaturan "Ukuran Font Predikat". */
+        /* SAS: blok PREDIKAT mulai di kolom Nilai. Geseran 8mm dihitung dari
+           garis kolom NILAI, dan ruang sisa hingga border kanan tabel diambil
+           dari kolom Jumlah + Keterangan; pada lebar bawaan ruang sisa itu
+           hanya ~3mm sehingga predikat "MUMTAZ MURTAFI'" menempel ke border.
+           padding diganti 3mm agar tetap berjarak di semua lebar kolom. */
         table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok {
             width: {{ $colsSas['nilai'] + $colsSas['jumlah'] + $colsSas['ket'] }}%;
             text-align: left;
-            /* Blok digeser ke kanan dari garis kolom NILAI supaya "PREDIKAT"
-               tidak menempel ke garis itu, juga tidak memakai ruang kolom
-               sebelahnya. */
-            padding-left: 8mm;
+            padding-left: 3mm;
             font-size: {{ $predFontSize }}pt;
             /* Satu baris saja: "PREDIKAT : MUMTAZ MURTAFI'" tidak boleh
                terpecah menjadi dua baris berapa pun panjang predikatnya. */
             white-space: nowrap;
+            /* Sel predikat membentang dua baris (rowspan): teksnya dipusatkan
+               vertikal agar "PREDIKAT : ..." duduk di tengah tinggi blok dan
+               tidak menempel ke baris atas/bawah. */
+            vertical-align: middle;
         }
         table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-label {
             text-align: left;
@@ -901,12 +911,17 @@
            ("PREDIKAT : MUMTAZ MURTAFI'"). Lebar label dibuat tetap (inline-block)
            agar tanda ":" selalu di posisi yang sama untuk semua predikat;
            predikat diberi jarak setelah ":" supaya tidak menempel. */
-        body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-label {
+        /* SAS & STS sama-sama satu kolom (KETERANGAN), jadi lebarnya harus
+           identik: lebar label dalam mm dihitung dari kolom Keterangan itu,
+           bukan persen sel — persen membuat SAS & STS berbeda. */
+        body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-label,
+        body.page-id table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-label {
             display: inline-block;
-            width: 26%;
+            width: {{ round($colsSas['ket'] * 0.01 * $tableWidthId - 3 - 2, 2) }}mm;
             text-align: right;
         }
-        body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
+        body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value,
+        body.page-id table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
             display: inline;
             text-align: left;
             /* Jarak antara ":" dan predikat. */
@@ -1042,14 +1057,21 @@
             width: {{ $cols['nilai'] }}%;
             text-align: center;
         }
+        /* Kolom KETERANGAN STS memuat kolom Keterangan + Jumlah SAS. Bila
+           lebarnya kurang dari lebar teks predikat, Dompdf memecah baris di
+           spasi dan menyusunnya sebagai blok — label dan nilai lalu turun
+           baris. Karena itu selnya dikunci selebar teks predikat (dihitung
+           dari ukuran font pengaturan) dan sisanya diambil kolom Mapel. */
         table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok {
-            width: {{ $cols['ket'] }}%;
+            width: {{ $predBlokWidthMm }}mm;
             text-align: left;
             /* Sama seperti SAS: blok digeser dari garis kolom di kirinya. */
-            padding-left: 8mm;
+            padding-left: 3mm;
             font-size: {{ $predFontSize }}pt;
             /* Indonesia: satu baris saja ("PREDIKAT : MUMTAZ MURTAFI'"). */
             white-space: {{ $isArabic ? 'normal' : 'nowrap' }};
+            /* Sama seperti SAS: sel rowspan, teks dipusatkan vertikal. */
+            vertical-align: middle;
         }
         table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-label,
         table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
@@ -1058,19 +1080,9 @@
             font-weight: bold;
             white-space: {{ $isArabic ? 'normal' : 'nowrap' }};
         }
-        body.page-id table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-label {
-            display: inline-block;
-            width: 45%;
-            /* Sama seperti SAS: ":" di ujung label harus dekat predikat. */
-            text-align: right;
-        }
-        body.page-id table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
-            display: inline;
-            text-align: left;
-            padding-left: 2mm;
-            /* Predikat dua kata tidak boleh turun baris (lihat SAS). */
-            white-space: nowrap;
-        }
+        /* Indonesia STS: label & nilai predikat memakai lebar/posisi yang
+           SAMA dengan SAS (lihat aturan gabungan di blok SAS) karena
+           keduanya berada di satu kolom KETERANGAN. */
         body.ar table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok {
             text-align: right;
             padding-right: 6px;
@@ -1616,10 +1628,11 @@
                     <td class="r-colon">:</td>
                     <td class="r-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
                     <td class="pred-blok" rowspan="2" colspan="3">
-                        {{-- Satu baris tanpa spasi di antara span: spasi/baris
-                             baru di HTML menjadi titik pembungkusan Dompdf
-                             sehingga "PREDIKAT : MUMTAZ MURTAFI'" terpecah. --}}
-                        <span class="pred-label">{!! $text($label('predikat')) !!}&nbsp;:&nbsp;</span><span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                        {{-- Satu baris tanpa spasi di antara label, ":",
+                             dan predikat: spasi/baris baru di HTML menjadi
+                             titik pembungkusan Dompdf sehingga
+                             "PREDIKAT : MUMTAZ MURTAFI'" terpecah. --}}
+                        {!! $text($label('predikat')) !!}&nbsp;:&nbsp;{!! $text($pred($data['Predikat'] ?? '-')) !!}
                     </td>
                 </tr>
                 <tr>
@@ -1660,7 +1673,7 @@
                     <td class="r-colon">:</td>
                     <td class="r-val">{{ $num($data['Jumlah'] ?? '-') }}</td>
                     <td class="pred-blok" rowspan="2">
-                        <span class="pred-label">{!! $text($label('predikat')) !!}&nbsp;:&nbsp;</span><span class="pred-value">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span>
+                        <span class="pred-label">{!! $text($label('predikat')) !!}&nbsp;:&nbsp;</span>{!! $text($pred($data['Predikat'] ?? '-')) !!}
                     </td>
                 </tr>
                 <tr>
@@ -1754,17 +1767,17 @@
                     <div class="catatan-body">
                         <table class="kehadiran" dir="rtl">
                             <tr>
-                                <td class="k-val1">{!! $text($label('hari')) !!} {{ $num($data['Sakit'] ?? '-') }}<span class="k-colon">:</span></td>
+                                <td class="k-val1">{!! $text($label('hari')) !!} <span style="margin-left:15px"></span> {{ $num($data['Sakit'] ?? '0') }}<span class="k-colon">:</span></td>
                                 <td class="k-lbl1"> {!! $text($label('sakit')) !!}</td>
                                 <td>.{!! $num(1) !!}</td>
                             </tr>
                             <tr>
-                                <td class="k-val1">{!! $text($label('hari')) !!} {{ $num($data['Izin'] ?? '-') }}<span class="k-colon">:</span></td>
+                                <td class="k-val1">{!! $text($label('hari')) !!} <span style="margin-left:15px"></span> {{ $num($data['Izin'] ?? '0') }}<span class="k-colon">:</span></td>
                                 <td class="k-lbl1">{!! $text($label('izin')) !!}</td>
                                 <td>.{!! $num(2) !!}</td>
                             </tr>
                             <tr>
-                                <td class="k-val1">{!! $text($label('hari')) !!} {{ $num($data['Alpa'] ?? '-') }}<span class="k-colon">:</span></td>
+                                <td class="k-val1">{!! $text($label('hari')) !!} <span style="margin-left:15px"></span> {{ $num($data['Alpa'] ?? '0') }}<span class="k-colon">:</span></td>
                                 <td class="k-lbl1">{!! $text($label('alpa')) !!}</td>
                                 <td>.{!! $num(3) !!}</td>
                             </tr>
@@ -1777,15 +1790,15 @@
                         <table class="kehadiran" dir="ltr">
                             <tr>
                                 <td class="k-lbl">1. {!! $text($label('sakit')) !!}</td>
-                                <td class="k-val"><span class="k-colon">:</span><span style="margin-right:10px">{{ $num($data['Sakit'] ?? '-') }}</span> {!! $text($label('hari')) !!}</td>
+                                <td class="k-val"><span class="k-colon">:</span><span style="margin-right:10px">{{ $num($data['Sakit'] ?? '0') }}</span> {!! $text($label('hari')) !!}</td>
                             </tr>
                             <tr>
                                 <td class="k-lbl">2. {!! $text($label('izin')) !!}</td>
-                                <td class="k-val"><span class="k-colon">:</span><span style="margin-right:10px">{{ $num($data['Izin'] ?? '-') }}</span> {!! $text($label('hari')) !!}</td>
+                                <td class="k-val"><span class="k-colon">:</span><span style="margin-right:10px">{{ $num($data['Izin'] ?? '0') }}</span> {!! $text($label('hari')) !!}</td>
                             </tr>
                             <tr>
                                 <td class="k-lbl">3. {!! $text($label('alpa')) !!}</td>
-                                <td class="k-val"><span class="k-colon">:</span><span style="margin-right:10px">{{ $num($data['Alpa'] ?? '-') }}</span> {!! $text($label('hari')) !!}</td>
+                                <td class="k-val"><span class="k-colon">:</span><span style="margin-right:10px">{{ $num($data['Alpa'] ?? '0') }}</span> {!! $text($label('hari')) !!}</td>
                             </tr>
                         </table>
                     </div>
