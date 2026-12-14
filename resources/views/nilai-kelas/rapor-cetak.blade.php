@@ -890,12 +890,13 @@
         }
         /* Indonesia: label di kiri, nilai rata tengah, predikat rata kiri
            dengan label & nilai berjarak tetap agar kedua baris sejajar.
-           Label predikat ditengahkan di kotaknya sendiri sehingga jarak ke
-           ":" di kanannya selalu sama, berapa pun panjang labelnya. */
+           Label predikat rata KANAN di kotaknya sendiri: tanda ":" yang
+           menempel di ujung label jadi selalu dekat dengan predikat,
+           berapa pun panjang predikatnya. */
         body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-label {
             display: inline-block;
             width: 26%;
-            text-align: center;
+            text-align: right;
         }
         body.page-id table.nilai.sas-layout tbody.ringkasan-sas td.pred-blok .pred-value {
             display: inline-block;
@@ -1047,7 +1048,8 @@
         body.page-id table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-label {
             display: inline-block;
             width: 45%;
-            text-align: center;
+            /* Sama seperti SAS: ":" di ujung label harus dekat predikat. */
+            text-align: right;
         }
         body.page-id table.nilai.sts-layout tbody.ringkasan-sts td.pred-blok .pred-value {
             display: inline-block;
@@ -1580,7 +1582,7 @@
             @if($isArabic)
                 <tr>
                     <td class="pred-blok" rowspan="2" colspan="3">
-                        <span class="pred-value" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span><span class="pred-sep">:</span>
+                        <span class="pred-value" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($pred($data['Predikat'] ?? '-')) !!}</span><span class="pred-sep"> : </span>
                         <span class="pred-label ms-1" style="font-size: {{ $predFontSizeAr }}pt;">{!! $text($label('predikat')) !!}</span>
                     </td>
                     <td class="r-val">{{ $num($data['JumlahTertimbang'] ?? '-') }}</td>
