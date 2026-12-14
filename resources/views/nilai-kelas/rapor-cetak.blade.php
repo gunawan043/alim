@@ -1863,7 +1863,7 @@
                     <div style="display: inline-block; text-align: right;">
                         <table class="date-lines" dir="rtl">
                             <tr>
-                                <td style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm; text-align: right;"><span style="text-decoration: underline; text-underline-offset: 4px;">م {!! $text($masehiDate) !!}</span></td>
+                                <td style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm; text-align: right;"><span style="text-decoration: underline; text-underline-offset: 4px;">{!! $text($masehiDate) !!}</span></td>
                                 <td class="date-city" style="padding-bottom: {{ max(0, (float) ($layout['date_line_gap'] ?? -2)) }}mm;">،{!! $text($cityText($printCity)) !!}</td>
                             </tr>
                             <tr>
