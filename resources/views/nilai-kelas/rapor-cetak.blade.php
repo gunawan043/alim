@@ -955,6 +955,9 @@
             display: inline-block;
             min-width: 12mm;
             text-align: center;
+            /* Jarak ke tepi kanan sel (border) — class Bootstrap ms-1 tidak
+               berlaku di PDF Dompdf. */
+            padding-right: 3mm;
         }
 
         /* Tinggi baris data dikunci agar seragam; header, ringkasan, dan
@@ -1082,6 +1085,7 @@
             display: inline-block;
             min-width: 12mm;
             text-align: center;
+            padding-right: 3mm;
         }
 
         /* ── Catatan (tbody di dalam tabel nilai) ── */
