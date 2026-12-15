@@ -1199,13 +1199,35 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             if (selectedLabel) selectedLabel.textContent = ids.length;
             if (returnIds) returnIds.innerHTML = hiddenInputs(ids);
-            if (checkAll) checkAll.checked = checks.length > 0 && ids.length === checks.length;
+            if (checkAll) {
+                var vis = visibleChecks();
+                var visChecked = vis.filter(function (c) { return c.checked; }).length;
+                checkAll.checked = vis.length > 0 && visChecked === vis.length;
+                checkAll.indeterminate = visChecked > 0 && visChecked < vis.length;
+            }
+        }
+
+        // Hanya baris yang terlihat (tidak tersembunyi oleh filter/pencarian) yang dipilih massal.
+        function visibleChecks() {
+            return checks.filter(function (c) {
+                var row = c.closest('tr');
+                return !row || row.offsetParent !== null;
+            });
+        }
+
+        function setAll(checked) {
+            visibleChecks().forEach(function (c) { c.checked = checked; });
+            refresh();
         }
 
         if (checkAll) {
+            // 'change' tidak terpicu bila state diubah lewat .checked; tangani click & change.
+            checkAll.addEventListener('click', function (e) {
+                e.preventDefault();
+                setAll(!checkAll.checked);
+            });
             checkAll.addEventListener('change', function () {
-                checks.forEach(function (c) { c.checked = checkAll.checked; });
-                refresh();
+                setAll(checkAll.checked);
             });
         }
 
