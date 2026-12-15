@@ -167,6 +167,55 @@ class MassalPickerImportService
                 continue;
             }
 
+            // Nama persis & tunggal → langsung siap disimpan tanpa konfirmasi.
+            // Bila ada lebih dari satu santri bernama sama, atau kelas/kamar
+            // menunjuk kandidat lain, tetap perlu dikonfirmasi petugas.
+            $suggestion = $this->matchResidents($residents, $namaSantri, $kelasKamar, $activeMassal);
+
+            if ($suggestion['type'] === 'exact' && $suggestion['resident'] !== null) {
+                $resident = $suggestion['resident'];
+                $permit = $activeMassal->get($resident->student_id);
+
+                $entry['student_id'] = $resident->student_id;
+                $entry['kelas'] = $resident->student?->class_name;
+                $entry['kamar'] = $resident->room?->name;
+                $entry['candidates'] = [[
+                    'student_id' => $resident->student_id,
+                    'name' => $resident->student?->name ?? '—',
+                    'kelas' => $resident->student?->class_name,
+                    'kamar' => $resident->room?->name,
+                    'confidence' => 'persis',
+                    'has_massal' => $permit !== null,
+                ]];
+
+                if (! $permit) {
+                    $entry['status'] = 'error';
+                    $entry['message'] = 'Tidak ada izin massal aktif untuk santri ini.';
+                    $plan[] = $entry;
+                    $stats['error']++;
+
+                    continue;
+                }
+
+                if (isset($usedStudentIds[$resident->student_id])) {
+                    $entry['status'] = 'error';
+                    $entry['message'] = 'Santri ini sudah dicocokkan pada baris lain (baris '.$usedStudentIds[$resident->student_id].').';
+                    $plan[] = $entry;
+                    $stats['error']++;
+
+                    continue;
+                }
+                $usedStudentIds[$resident->student_id] = $line;
+
+                $entry['permit_id'] = $permit->id;
+                $entry['status'] = 'ok';
+                $entry['message'] = 'Nama persis: '.($resident->student?->name ?? '—').($permit->companion_name ? ' (mengganti: '.$permit->companion_name.')' : '');
+                $plan[] = $entry;
+                $stats['ok']++;
+
+                continue;
+            }
+
             $entry['status'] = 'uncertain';
             $entry['message'] = 'Cocokkan dengan nama santri yang benar (✓) atau tolak (✗).';
             $plan[] = $entry;
@@ -351,7 +400,7 @@ class MassalPickerImportService
                 return ['type' => 'multi', 'exact' => false, 'resident' => null, 'candidates' => $narrowed];
             }
 
-            // Kelas/kamar tidak cocok: tetap coba cocokkan semua yang bernama sama.
+            // Nama sama tapi kelas/kamar tidak cocok — tetap perlu konfirmasi.
             return ['type' => 'multi', 'exact' => false, 'resident' => null, 'candidates' => $exact];
         }
 
