@@ -123,6 +123,7 @@
             $okCount = $summary['ok'] ?? 0;
             $newCount = $summary['new'] ?? 0;
             $totalReady = $okCount + $newCount;
+            $skippedCount = ($summary['error'] ?? 0) + ($summary['rejected'] ?? 0);
             $permitTypes = $permitTypes ?? \App\Models\PermitType::active()->ordered()->get();
         @endphp
         <div class="row g-3 mb-3">
@@ -171,6 +172,12 @@
                     </div>
                 </div>
                 <div class="card-body">
+                    @if($skippedCount > 0)
+                        <div class="alert alert-warning small">
+                            <i class="ri-alert-line me-1"></i>
+                            Ada <strong>{{ $skippedCount }} baris dilewati</strong>. Setelah data valid disimpan, Anda akan diarahkan ke halaman <strong>tindak lanjut</strong> untuk mencocokkan atau melewati baris-baris tersebut.
+                        </div>
+                    @endif
                     @if($newCount > 0)
                         <div class="alert alert-info small">
                             <i class="ri-information-line me-1"></i>

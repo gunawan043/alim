@@ -101,9 +101,10 @@
             'returned'  => ['icon' => 'ri-login-box-line', 'text' => 'Sudah Kembali', 'color' => 'success', 'tone' => 'bg-success-subtle text-success'],
             'rejected'  => ['icon' => 'ri-close-circle-line', 'text' => 'Ditolak', 'color' => 'danger', 'tone' => 'bg-danger-subtle text-danger'],
             'overdue'   => ['icon' => 'ri-alert-line', 'text' => 'Melewati Jadwal', 'color' => 'danger', 'tone' => 'bg-danger-subtle text-danger'],
+            'late_return' => ['icon' => 'ri-timer-line', 'text' => 'Terlambat Kembali (Dikonfirmasi)', 'color' => 'secondary', 'tone' => 'bg-purple-subtle text-purple'],
         ];
         $st = $statusConfig[$permit->status] ?? ['icon' => 'ri-file-list-line', 'text' => ucfirst((string) $permit->status), 'color' => 'secondary', 'tone' => 'bg-secondary-subtle text-secondary'];
-        $isLive = in_array($permit->status, ['approved', 'overdue']) && ! $permit->actual_return_datetime;
+        $isLive = in_array($permit->status, ['approved', 'overdue', 'picked_up', 'late_return']) && ! $permit->actual_return_datetime;
         $isOverdueExpected = $permit->expected_return_datetime && $permit->expected_return_datetime->isPast() && ! $permit->actual_return_datetime;
 
         $classHistory = $permit->student?->currentClassHistory;
@@ -141,6 +142,7 @@
                                 'approved' => [['done', 'Diajukan'], ['done', 'Disetujui'], ['current', 'Belum Keluar'], ['', 'Kembali']],
                                 'picked_up'=> [['done', 'Diajukan'], ['done', 'Disetujui'], ['current', 'di Luar Asrama'], ['', 'Kembali']],
                                 'overdue'  => [['done', 'Diajukan'], ['done', 'Disetujui'], ['danger', 'Belum Keluar (terlambat)'], ['', 'Kembali']],
+                                'late_return' => [['done', 'Diajukan'], ['done', 'Disetujui'], ['done', 'Berangkat'], ['current', 'Terlambat (dikonfirmasi)']],
                                 'returned' => [['done', 'Diajukan'], ['done', 'Disetujui'], ['done', 'Berangkat'], ['done', 'Kembali']],
                                 'rejected' => [['done', 'Diajukan'], ['danger', 'Ditolak']],
                                 default    => [],
@@ -171,7 +173,7 @@
                             <i class="ri-login-box-line me-1"></i>Catat Kedatangan
                         </button>
                     @endif
-                    @if(in_array($permit->status, ['pending', 'approved', 'picked_up', 'returned', 'overdue']))
+                    @if(in_array($permit->status, ['pending', 'approved', 'picked_up', 'returned', 'overdue', 'late_return']))
                         <a href="{{ route('user.asrama.permits.card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}"
                            target="_blank" class="btn btn-outline-primary">
                             <i class="ri-printer-line me-1"></i>Cetak Kartu
@@ -362,6 +364,7 @@
                     'pending' => 'Menunggu persetujuan Kepala/Wakil Asrama',
                     'approved', 'overdue' => 'Menunggu keberangkatan',
                     'picked_up' => 'Menunggu kedatangan kembali',
+                    'late_return' => 'Terlambat kembali — dikonfirmasi (tidak dikenai sanksi poin)',
                     default => null,
                 };
             @endphp
@@ -420,7 +423,7 @@
     @php
         $hasRencana = $permit->companion_name || $permit->companion_relation || $permit->companion_phone;
         $hasScan = ! empty($pickerName) || ! empty($pickerRelation);
-        $showCardCard = in_array($permit->status, ['pending', 'approved', 'picked_up', 'returned', 'overdue']) || ($canAuthorizePickup && ! in_array($permit->status, ['returned', 'rejected'], true));
+        $showCardCard = in_array($permit->status, ['pending', 'approved', 'picked_up', 'returned', 'overdue', 'late_return']) || ($canAuthorizePickup && ! in_array($permit->status, ['returned', 'rejected'], true));
     @endphp
     @if($hasRencana || $hasScan || $showCardCard)
     <div class="row g-3 mt-0">
@@ -555,7 +558,7 @@
                         </div>
                     </div>
                     <div class="card-body d-flex flex-column gap-2">
-                        @if(in_array($permit->status, ['pending', 'approved', 'picked_up', 'returned', 'overdue']))
+                        @if(in_array($permit->status, ['pending', 'approved', 'picked_up', 'returned', 'overdue', 'late_return']))
                             <a href="{{ route('user.asrama.permits.card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}"
                                target="_blank" class="btn btn-outline-primary w-100 btn-sm">
                                 <i class="ri-printer-line me-1"></i> Cetak Kartu Izin
@@ -736,6 +739,7 @@
                     <option value="picked_up" {{ old('status', $permit->status == 'picked_up' ? 'selected' : '') }}>Sedang di Luar Asrama</option>
                     <option value="returned" {{ old('status', $permit->status == 'returned' ? 'selected' : '') }}>Sudah Kembali ke Asrama</option>
                     <option value="overdue" {{ old('status', $permit->status == 'overdue' ? 'selected' : '') }}>Terlambat Pulang</option>
+                    <option value="late_return" {{ old('status', $permit->status == 'late_return' ? 'selected' : '') }}>Terlambat Kembali (Dikonfirmasi — tanpa sanksi poin)</option>
                 </select>
                 <small class="text-muted mt-1 d-block">Status ini akan memperbarui tanggal dan catatan izin santri</small>
             </div>

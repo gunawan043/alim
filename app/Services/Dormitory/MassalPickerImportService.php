@@ -392,6 +392,119 @@ class MassalPickerImportService
     }
 
     /**
+     * Tindak lanjut baris yang dilewati saat impor: cocokkan manual ke satu
+     * santri yang dipilih petugas → penjemput baris itu disimpan ke izin
+     * massal aktif santri tersebut (dan daftar mahrom).
+     *
+     * @param  array<string, mixed>  $row
+     * @return array{ok: bool, permit_id: ?string, name: ?string, message: string}
+     */
+    public function applyFollowUp(array $row, string $studentId, string $dormitoryId, ?string $academicYearId): array
+    {
+        $academicYearId ??= AcademicYear::where('is_active', true)->value('id');
+
+        $resident = DormitoryResident::with('student')
+            ->where('dormitory_id', $dormitoryId)
+            ->where('academic_year_id', $academicYearId)
+            ->where('is_active', true)
+            ->where('student_id', $studentId)
+            ->first();
+
+        if (! $resident || ! $resident->student) {
+            return ['ok' => false, 'permit_id' => null, 'name' => null, 'message' => 'Santri tidak ditemukan sebagai penghuni aktif asrama ini.'];
+        }
+
+        $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)
+            ->where('academic_year_id', $academicYearId)
+            ->where('student_id', $studentId)
+            ->whereIn('status', ['pending', 'approved', 'overdue', 'picked_up'])
+            ->orderByDesc('created_at')
+            ->get()
+            ->filter(fn (DormitoryPermit $p) => $p->isMassal() && is_null($p->pickup_scanned_at))
+            ->first();
+
+        if (! $permit) {
+            return ['ok' => false, 'permit_id' => null, 'name' => $resident->student->name ?? null, 'message' => 'Santri ini tidak memiliki izin massal aktif.'];
+        }
+
+        $namaPenjemput = trim((string) ($row['nama_penjemput'] ?? ''));
+        if ($namaPenjemput === '') {
+            return ['ok' => false, 'permit_id' => null, 'name' => $resident->student->name ?? null, 'message' => 'Nama penjemput pada baris ini kosong.'];
+        }
+
+        $relation = ($row['hubungan_key'] ?? '') ?: 'wali';
+
+        $result = TransaksiKunci::jalankan(function () use ($permit, $resident, $row, $namaPenjemput, $relation) {
+            $backup = [
+                'companion_name' => $permit->companion_name,
+                'companion_relation' => $permit->companion_relation,
+                'companion_phone' => $permit->companion_phone,
+                'companion_is_mahrom' => (bool) $permit->companion_is_mahrom,
+                'pickup_authorization_status' => $permit->pickup_authorization_status,
+                'pickup_authorization_note' => $permit->pickup_authorization_note,
+                'pickup_authorized_by' => $permit->pickup_authorized_by,
+                'pickup_authorized_at' => $permit->pickup_authorized_at?->toDateTimeString(),
+            ];
+
+            $existing = StudentMahrom::where('student_id', $resident->student_id)
+                ->where('is_active', true)
+                ->get()
+                ->first(fn (StudentMahrom $m) => mb_strtolower(trim($m->name)) === mb_strtolower(trim($namaPenjemput)));
+
+            $createdMahromId = null;
+            if (! $existing) {
+                $hasPrimary = StudentMahrom::where('student_id', $resident->student_id)
+                    ->where('is_active', true)
+                    ->where('is_primary', true)
+                    ->exists();
+
+                $created = StudentMahrom::create([
+                    'id' => (string) Str::uuid(),
+                    'student_id' => $resident->student_id,
+                    'name' => $namaPenjemput,
+                    'relationship' => $relation,
+                    'phone' => ($row['no_hp'] ?? '') !== '' ? $row['no_hp'] : null,
+                    'is_active' => true,
+                    'is_primary' => ! $hasPrimary,
+                ]);
+                $createdMahromId = $created->id;
+            }
+
+            $permit->forceFill([
+                'companion_name' => $namaPenjemput,
+                'companion_relation' => ($row['hubungan'] ?? '') !== '' ? $row['hubungan'] : $relation,
+                'companion_phone' => ($row['no_hp'] ?? '') !== '' ? $row['no_hp'] : null,
+                'companion_is_mahrom' => true,
+                'pickup_authorization_status' => 'approved',
+                'pickup_authorization_note' => 'Penjemput diimpor (tindak lanjut baris dilewati): '.$namaPenjemput.'.',
+                'pickup_authorized_at' => $permit->pickup_authorized_at ?? now(),
+                'pickup_details' => array_merge($permit->pickup_details ?? [], [
+                    'massal' => true,
+                    'massal_picker_source' => 'import',
+                    'picker_import_name' => $namaPenjemput,
+                    'picker_import_backup' => $backup,
+                    'picker_import_backup_mahrom_id' => $createdMahromId,
+                    'picker_import_follow_up_row' => $row['row'] ?? null,
+                ]),
+            ])->save();
+
+            DormitoryAudit::log('DORMITORY_PERMIT_PICKER_IMPORTED', 'dormitory_permits', $permit->id, [
+                'picker_name' => $namaPenjemput,
+                'follow_up_row' => $row['row'] ?? null,
+            ]);
+
+            return ['permit_id' => (string) $permit->id, 'name' => $resident->student->name ?? null];
+        });
+
+        return [
+            'ok' => true,
+            'permit_id' => $result['permit_id'],
+            'name' => $result['name'],
+            'message' => 'Penjemput dicocokkan ke '.($result['name'] ?? 'santri').'.',
+        ];
+    }
+
+    /**
      * Batalkan impor penjemput terakhir: kembalikan penjemput pada izin massal
      * yang terpengaruh ke nilai sebelum impor (bila tersedia di backup).
      *

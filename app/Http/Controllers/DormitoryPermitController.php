@@ -97,7 +97,7 @@ class DormitoryPermitController extends Controller
 
         if ($request->filled('status')) {
             if ($request->status === 'awaiting_return') {
-                $query->whereIn('status', ['picked_up', 'overdue']);
+                $query->whereIn('status', ['picked_up', 'overdue', 'late_return']);
             } else {
                 $query->where('status', $request->status);
             }
@@ -131,6 +131,7 @@ class DormitoryPermitController extends Controller
             'returned' => DormitoryPermit::where('dormitory_id', $asramaUuid)->where('academic_year_id', $activeYear?->id)->where('status', 'returned')->count(),
             'rejected' => DormitoryPermit::where('dormitory_id', $asramaUuid)->where('academic_year_id', $activeYear?->id)->where('status', 'rejected')->count(),
             'overdue' => DormitoryPermit::where('dormitory_id', $asramaUuid)->where('academic_year_id', $activeYear?->id)->where('status', 'overdue')->count(),
+            'late_return' => DormitoryPermit::where('dormitory_id', $asramaUuid)->where('academic_year_id', $activeYear?->id)->where('status', DormitoryPermit::STATUS_LATE_RETURN)->count(),
         ];
 
         // Residents for dropdown & quota view
@@ -194,7 +195,7 @@ class DormitoryPermitController extends Controller
         // Key: student_id. Hanya yg status pending/approved/picked_up/overdue.
         $activePermits = DormitoryPermit::where('dormitory_id', $asramaUuid)
             ->where('academic_year_id', $activeYear?->id)
-            ->whereIn('status', ['pending', 'approved', 'picked_up', 'overdue'])
+            ->whereIn('status', ['pending', 'approved', 'picked_up', 'overdue', 'late_return'])
             ->orderByDesc('departure_datetime')
             ->get()
             ->keyBy('student_id');
@@ -379,7 +380,7 @@ class DormitoryPermitController extends Controller
 
         $activePermitStudentIds = DormitoryPermit::where('dormitory_id', $asramaUuid)
             ->where('academic_year_id', $activeYear?->id)
-            ->whereIn('status', ['pending', 'approved', 'picked_up', 'overdue'])
+            ->whereIn('status', ['pending', 'approved', 'picked_up', 'overdue', 'late_return'])
             ->pluck('student_id')
             ->all();
 
@@ -947,7 +948,7 @@ class DormitoryPermitController extends Controller
 
         $permit = DormitoryPermit::where('dormitory_id', $asramaUuid)->findOrFail($permitUuid);
 
-        if (! in_array($permit->status, ['approved', 'overdue', 'picked_up'], true)) {
+        if (! in_array($permit->status, ['approved', 'overdue', 'picked_up', 'late_return'], true)) {
             return back()->with('error', 'Kartu hanya dapat diserahkan untuk izin yang sudah disetujui.');
         }
 
@@ -1069,7 +1070,7 @@ class DormitoryPermitController extends Controller
 
             // Kartu boleh dicetak meski izin masih menunggu; hanya izin
             // ditolak yang tidak dicetak.
-            $query->whereIn('status', ['pending', 'approved', 'picked_up', 'returned', 'overdue']);
+            $query->whereIn('status', ['pending', 'approved', 'picked_up', 'returned', 'overdue', 'late_return']);
 
             $permits = $query->orderBy('departure_datetime')->orderBy('created_at')->get();
 
@@ -1121,7 +1122,7 @@ class DormitoryPermitController extends Controller
         $dormitory = $this->enforceDormitoryScope($asramaUuid);
 
         $data = $request->validate([
-            'action' => 'required|in:approve,reject,reset,delete',
+            'action' => 'required|in:approve,reject,reset,delete,late_confirm',
             'permit_ids' => 'required|array|min:1',
             'permit_ids.*' => 'uuid',
             'note' => 'nullable|string|max:500',
@@ -1180,8 +1181,18 @@ class DormitoryPermitController extends Controller
                     }
                     $this->resetPermitToPending($permit, $note);
                     DormitoryAudit::log('DORMITORY_PERMIT_RESET_PENDING', 'dormitory_permits', $permit->id);
+                } elseif ($action === 'late_confirm') {
+                    if (! in_array($permit->status, [DormitoryPermit::STATUS_APPROVED, DormitoryPermit::STATUS_OVERDUE, DormitoryPermit::STATUS_PICKED_UP], true)) {
+                        $failed[] = "{$name} (hanya izin aktif yang dapat dikonfirmasi terlambat)";
+
+                        continue;
+                    }
+                    $this->markLateReturnConfirmed($permit, $note);
+                    DormitoryAudit::log('DORMITORY_PERMIT_LATE_CONFIRMED', 'dormitory_permits', $permit->id, [
+                        'reason' => $note,
+                    ]);
                 } else {
-                    if (in_array($permit->status, [DormitoryPermit::STATUS_PICKED_UP, DormitoryPermit::STATUS_RETURNED], true)) {
+                    if (in_array($permit->status, [DormitoryPermit::STATUS_PICKED_UP, DormitoryPermit::STATUS_RETURNED, DormitoryPermit::STATUS_LATE_RETURN], true)) {
                         $failed[] = "{$name} (izin sudah berjalan)";
 
                         continue;
@@ -1201,6 +1212,7 @@ class DormitoryPermitController extends Controller
             'approve' => 'disetujui',
             'reject' => 'ditolak',
             'reset' => 'dikembalikan ke menunggu',
+            'late_confirm' => 'dikonfirmasi terlambat',
             default => 'dihapus',
         };
 
@@ -1237,6 +1249,31 @@ class DormitoryPermitController extends Controller
                     );
                 }
             }
+        });
+    }
+
+    /**
+     * Tandai izin sebagai Terlambat Kembali (dikonfirmasi) — santri sudah
+     * mengonfirmasi akan terlambat, sehingga tidak dikenai sanksi poin saat
+     * kembali.
+     */
+    private function markLateReturnConfirmed(DormitoryPermit $permit, ?string $note = null): void
+    {
+        TransaksiKunci::jalankan(function () use ($permit, $note) {
+            $details = $permit->pickup_details ?? [];
+            $details['late_return_confirmed'] = true;
+            $details['late_return_confirmed_at'] = now()->toDateTimeString();
+            if ($note !== null && $note !== '') {
+                $details['late_return_note'] = $note;
+            }
+
+            $permit->forceFill([
+                'status' => DormitoryPermit::STATUS_LATE_RETURN,
+                'pickup_details' => $details,
+                'late_return_reason' => $note ?: $permit->late_return_reason,
+                'late_return_confirmed_by' => auth()->id(),
+                'late_return_confirmed_at' => now(),
+            ])->save();
         });
     }
 
@@ -1500,7 +1537,7 @@ class DormitoryPermitController extends Controller
             }
 
             // --- Fase 2: scan kembali — picked_up → returned ------------------
-            if ($permit->status === 'picked_up' && is_null($permit->return_scanned_at) && $permit->canTransitionTo('returned')) {
+            if (in_array($permit->status, ['picked_up', 'late_return'], true) && is_null($permit->return_scanned_at) && $permit->canTransitionTo('returned')) {
                 $scanTime = now();
                 $permit->return_scanned_at = $scanTime;
                 $permit->return_scanned_by = $user?->id;
@@ -1686,7 +1723,7 @@ class DormitoryPermitController extends Controller
     public function updateStatus(Request $request, string $userId, string $asramaUuid, string $permitUuid)
     {
         $request->validate([
-            'status' => ['required', 'in:approved,overdue,picked_up,returned,rejected'],
+            'status' => ['required', 'in:approved,overdue,picked_up,returned,rejected,late_return'],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -1746,6 +1783,17 @@ class DormitoryPermitController extends Controller
         if ($newStatus === 'returned') {
             $permit->actual_return_datetime = now();
             $permit->return_scanned_at = now();
+        }
+
+        if ($newStatus === 'late_return') {
+            $permit->pickup_details = array_merge($permit->pickup_details ?? [], [
+                'late_return_confirmed' => true,
+                'late_return_confirmed_at' => now()->toDateTimeString(),
+                'late_return_note' => $request->input('note'),
+            ]);
+            $permit->late_return_reason = $request->input('note') ?: $permit->late_return_reason;
+            $permit->late_return_confirmed_by = $user?->id;
+            $permit->late_return_confirmed_at = now();
         }
 
         $permit->save();

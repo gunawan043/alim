@@ -141,7 +141,14 @@ class DormitoryViolationAutomationService
     {
         $actual = $permit->actual_return_datetime;
         $expected = $permit->expected_return_datetime;
+
+        // Keterlambatan yang sudah dikonfirmasi (status late_return) tidak
+        // dikenai sanksi poin — catat di log tidak dibuatkan pelanggaran.
+        $confirmedLate = ($permit->pickup_details['late_return_confirmed'] ?? false) === true
+            || $permit->status === DormitoryPermit::STATUS_LATE_RETURN;
+
         $isLate = $permit->status === 'returned'
+            && ! $confirmedLate
             && $actual
             && $expected
             && Carbon::parse($actual)->greaterThan(Carbon::parse($expected));

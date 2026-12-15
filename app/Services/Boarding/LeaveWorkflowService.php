@@ -385,7 +385,7 @@ class LeaveWorkflowService
     {
         $active = DormitoryPermit::where('student_id', $studentId)
             ->where('academic_year_id', $activeYearId)
-            ->whereIn('status', ['pending', 'approved', 'picked_up', 'overdue'])
+            ->whereIn('status', ['pending', 'approved', 'picked_up', 'overdue', 'late_return'])
             ->orderByDesc('departure_datetime')
             ->first();
 
@@ -532,7 +532,7 @@ class LeaveWorkflowService
         $used = DormitoryPermit::where('student_id', $studentId)
             ->where('dormitory_id', $dormitoryId)
             ->whereIn('permit_type', $countTypes)
-            ->whereIn('status', ['approved', 'picked_up', 'returned', 'overdue'])
+            ->whereIn('status', ['approved', 'picked_up', 'returned', 'overdue', 'late_return'])
             ->where('departure_datetime', '>=', $rangeStart)
             ->where('departure_datetime', '<', $rangeEnd)
             ->count();
@@ -615,7 +615,7 @@ class LeaveWorkflowService
         $used = DormitoryPermit::where('student_id', $studentId)
             ->where('dormitory_id', $dormitoryId)
             ->where('permit_type', $permitType)
-            ->whereIn('status', ['approved', 'picked_up', 'returned', 'overdue'])
+            ->whereIn('status', ['approved', 'picked_up', 'returned', 'overdue', 'late_return'])
             ->where('departure_datetime', '>=', $rangeStart)
             ->where('departure_datetime', '<', $rangeEnd)
             ->count();
@@ -722,7 +722,7 @@ class LeaveWorkflowService
         $used = DormitoryPermit::where('student_id', $studentId)
             ->where('dormitory_id', $policy->dormitory_id)
             ->where('permit_type', $permitType)
-            ->whereIn('status', ['approved', 'picked_up', 'returned', 'overdue'])
+            ->whereIn('status', ['approved', 'picked_up', 'returned', 'overdue', 'late_return'])
             ->where('departure_datetime', '>=', $rangeStart)
             ->where('departure_datetime', '<', $rangeEnd)
             ->count();
@@ -747,7 +747,7 @@ class LeaveWorkflowService
         $used = DormitoryPermit::where('student_id', $studentId)
             ->where('dormitory_id', $policy->dormitory_id)
             ->where('permit_type', 'pulang')
-            ->whereIn('status', ['approved', 'picked_up', 'returned', 'overdue'])
+            ->whereIn('status', ['approved', 'picked_up', 'returned', 'overdue', 'late_return'])
             ->where('departure_datetime', '>=', $rangeStart)
             ->where('departure_datetime', '<', $rangeEnd)
             ->count();
@@ -772,7 +772,7 @@ class LeaveWorkflowService
         $used = DormitoryPermit::where('student_id', $studentId)
             ->where('dormitory_id', $pulangPolicy->dormitory_id)
             ->whereIn('permit_type', array_merge(['pulang'], self::getSpecialPermitTypes()))
-            ->whereIn('status', ['approved', 'picked_up', 'returned', 'overdue'])
+            ->whereIn('status', ['approved', 'picked_up', 'returned', 'overdue', 'late_return'])
             ->where('departure_datetime', '>=', $rangeStart)
             ->where('departure_datetime', '<', $rangeEnd)
             ->count();

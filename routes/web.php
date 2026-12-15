@@ -2808,6 +2808,8 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::post('/{asramaUuid}/izin/import-penjemput/simpan', [DormitoryMassalPickerImportController::class, 'store'])->name('permits.import-penjemput.store');
                 Route::post('/{asramaUuid}/izin/import-penjemput/batal', [DormitoryMassalPickerImportController::class, 'cancel'])->name('permits.import-penjemput.cancel');
                 Route::post('/{asramaUuid}/izin/import-penjemput/konfirmasi', [DormitoryMassalPickerImportController::class, 'resolve'])->name('permits.import-penjemput.resolve');
+                Route::get('/{asramaUuid}/izin/import-penjemput/dilewati', [DormitoryMassalPickerImportController::class, 'skipped'])->name('permits.import-penjemput.skipped');
+                Route::post('/{asramaUuid}/izin/import-penjemput/tindak-lanjut', [DormitoryMassalPickerImportController::class, 'followUp'])->name('permits.import-penjemput.follow-up');
                 Route::get('/{asramaUuid}/izin/import-penjemput/template', [DormitoryMassalPickerImportController::class, 'template'])->name('permits.import-penjemput.template');
                 Route::post('/{asramaUuid}/izin/tanggal-kembali-massal', [DormitoryPermitController::class, 'bulkUpdateReturn'])->name('permits.bulk-return');
                 Route::post('/{asramaUuid}/izin/aksi-massal', [DormitoryPermitController::class, 'bulkAction'])->name('permits.bulk-action');

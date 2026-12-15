@@ -313,9 +313,205 @@ class DormitoryMassalPickerImportController extends Controller
             $message .= '. Gagal: '.implode(', ', $result['failed']);
         }
 
+        // Baris yang dilewati (status selain ok/new) disimpan agar punya
+        // tindak lanjut setelah data valid tersimpan: cocokkan data atau lewati.
+        $skippedRows = [];
+        foreach ($plan['rows'] ?? [] as $r) {
+            if (! in_array($r['status'] ?? '', ['ok', 'new'], true)) {
+                $skippedRows[] = [
+                    'row' => $r['row'] ?? null,
+                    'nama_santri' => $r['nama_santri'] ?? '',
+                    'kelas_kamar' => $r['kelas_kamar'] ?? '',
+                    'nama_penjemput' => $r['nama_penjemput'] ?? '',
+                    'no_hp' => $r['no_hp'] ?? '',
+                    'hubungan' => $r['hubungan'] ?? '',
+                    'hubungan_key' => $r['hubungan_key'] ?? '',
+                    'message' => $r['message'] ?? '',
+                    'status' => 'pending',
+                ];
+            }
+        }
+
+        if ($skippedRows !== []) {
+            $this->writeFollowUp($dormitory->id, $userId, [
+                'rows' => $skippedRows,
+                'academic_year_id' => $plan['academic_year_id'] ?? null,
+                'at' => now()->toDateTimeString(),
+            ]);
+
+            return redirect()
+                ->route('user.asrama.permits.import-penjemput.skipped', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
+                ->with($result['saved'] > 0 ? 'success' : 'warning', $message.'. Data valid sudah tersimpan. Ada '.count($skippedRows).' baris dilewati yang perlu ditindaklanjuti.');
+        }
+
+        $this->forgetFollowUp($dormitory->id, $userId);
+
         return redirect()
             ->route('user.asrama.permits.index', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
             ->with($result['saved'] > 0 ? 'success' : 'warning', $message.'.');
+    }
+
+    /**
+     * Halaman tindak lanjut baris yang dilewati setelah impor.
+     */
+    public function skipped(Request $request, string $userId, string $asramaUuid)
+    {
+        $dormitory = $this->enforceScope($asramaUuid);
+        $followUp = $this->readFollowUp($dormitory->id, $userId);
+
+        if (! $followUp || empty($followUp['rows'])) {
+            return redirect()
+                ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
+                ->with('success', 'Tidak ada baris dilewati yang perlu ditindaklanjuti.');
+        }
+
+        $academicYearId = $followUp['academic_year_id'] ?? AcademicYear::where('is_active', true)->value('id');
+
+        // Santri yang bisa dipilih saat mencocokkan: penghuni aktif yang memiliki
+        // izin massal aktif (belum keluar).
+        $permits = DormitoryPermit::with(['student.currentClassHistory.studyGroup.gradeLevel', 'room'])
+            ->where('dormitory_id', $dormitory->id)
+            ->where('academic_year_id', $academicYearId)
+            ->whereIn('status', ['pending', 'approved', 'overdue', 'picked_up'])
+            ->orderByDesc('created_at')
+            ->get()
+            ->filter(fn (DormitoryPermit $p) => $p->isMassal() && is_null($p->pickup_scanned_at))
+            ->unique('student_id')
+            ->values()
+            ->map(fn (DormitoryPermit $p) => [
+                'student_id' => $p->student_id,
+                'name' => $p->student?->name ?? '—',
+                'kelas' => $p->student?->class_name ?? null,
+                'kamar' => $p->room?->name ?? null,
+                'current_picker' => $p->companion_name,
+            ])
+            ->sortBy('name')
+            ->values();
+
+        return view('dormitory.permits.import-penjemput-skipped', [
+            'dormitory' => $dormitory,
+            'userId' => $userId,
+            'followUp' => $followUp,
+            'students' => $permits,
+        ]);
+    }
+
+    /**
+     * Tindak lanjut satu baris dilewati: cocokkan ke santri terpilih atau
+     * lewati secara eksplisit.
+     */
+    public function followUp(Request $request, string $userId, string $asramaUuid)
+    {
+        $dormitory = $this->enforceScope($asramaUuid);
+        $followUp = $this->readFollowUp($dormitory->id, $userId);
+
+        if (! $followUp || empty($followUp['rows'])) {
+            return redirect()
+                ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
+                ->with('success', 'Tidak ada baris dilewati yang perlu ditindaklanjuti.');
+        }
+
+        $data = $request->validate([
+            'row' => 'required|integer',
+            'decision' => 'required|in:match,skip',
+            'student_id' => 'required_if:decision,match|nullable|uuid',
+        ], [
+            'student_id.required_if' => 'Pilih santri untuk dicocokkan.',
+            'student_id.uuid' => 'Santri tidak valid.',
+        ]);
+
+        $rowKey = (int) $data['row'];
+        $rowIdx = collect($followUp['rows'])->search(fn ($r) => (int) ($r['row'] ?? 0) === $rowKey);
+        if ($rowIdx === false) {
+            return back()->with('error', 'Baris tidak ditemukan pada daftar tindak lanjut.');
+        }
+
+        $row = $followUp['rows'][$rowIdx];
+
+        if ($data['decision'] === 'skip') {
+            $followUp['rows'][$rowIdx]['status'] = 'skipped';
+            $followUp['rows'][$rowIdx]['message'] = 'Dilewati secara eksplisit oleh petugas.';
+            $this->writeFollowUp($dormitory->id, $userId, $followUp);
+
+            return back()->with('success', "Baris {$rowKey} ({$row['nama_santri']}) dilewati.");
+        }
+
+        $result = $this->import->applyFollowUp(
+            $row,
+            (string) $data['student_id'],
+            $dormitory->id,
+            $followUp['academic_year_id'] ?? null,
+        );
+
+        if (! $result['ok']) {
+            return back()->with('error', $result['message']);
+        }
+
+        $followUp['rows'][$rowIdx]['status'] = 'matched';
+        $followUp['rows'][$rowIdx]['matched_student_name'] = $result['name'];
+        $followUp['rows'][$rowIdx]['matched_permit_id'] = $result['permit_id'];
+        $followUp['rows'][$rowIdx]['message'] = $result['message'];
+        $this->writeFollowUp($dormitory->id, $userId, $followUp);
+
+        // Catat ke impor terakhir agar bisa dibatalkan juga.
+        $last = Cache::get($this->lastImportKey($dormitory->id, $userId));
+        if (is_array($last) && ! empty($result['permit_id'])) {
+            $last['permit_ids'] = array_values(array_unique(array_merge($last['permit_ids'] ?? [], [$result['permit_id']])));
+            $last['names'][(string) $result['permit_id']] = (string) ($row['nama_penjemput'] ?? '');
+            Cache::put($this->lastImportKey($dormitory->id, $userId), $last, now()->addHours(6));
+        }
+
+        return back()->with('success', $result['message']);
+    }
+
+    private function followUpKey(string $dormitoryId, string $userId): string
+    {
+        return "asrama:picker-import-skipped:{$userId}:{$dormitoryId}";
+    }
+
+    private function followUpFile(string $dormitoryId, string $userId): string
+    {
+        return "picker-import/{$userId}-{$dormitoryId}-skipped.json";
+    }
+
+    private function writeFollowUp(string $dormitoryId, string $userId, array $payload): void
+    {
+        Cache::put($this->followUpKey($dormitoryId, $userId), $payload, now()->addDays(self::PLAN_TTL_DAYS));
+        try {
+            Storage::disk('local')->put($this->followUpFile($dormitoryId, $userId), json_encode($payload));
+        } catch (\Throwable $e) {
+        }
+    }
+
+    private function readFollowUp(string $dormitoryId, string $userId): ?array
+    {
+        $payload = Cache::get($this->followUpKey($dormitoryId, $userId));
+        if (is_array($payload)) {
+            return $payload;
+        }
+        try {
+            $path = $this->followUpFile($dormitoryId, $userId);
+            if (Storage::disk('local')->exists($path)) {
+                $decoded = json_decode((string) Storage::disk('local')->get($path), true);
+                if (is_array($decoded)) {
+                    Cache::put($this->followUpKey($dormitoryId, $userId), $decoded, now()->addDays(self::PLAN_TTL_DAYS));
+
+                    return $decoded;
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
+        return null;
+    }
+
+    private function forgetFollowUp(string $dormitoryId, string $userId): void
+    {
+        Cache::forget($this->followUpKey($dormitoryId, $userId));
+        try {
+            Storage::disk('local')->delete($this->followUpFile($dormitoryId, $userId));
+        } catch (\Throwable $e) {
+        }
     }
 
     private function enforceScope(string $asramaUuid): Dormitory

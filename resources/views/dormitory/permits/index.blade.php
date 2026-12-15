@@ -161,9 +161,9 @@
     @endif
 
     @php
-        $totalApproved = ($stats['approved'] ?? 0) + ($stats['picked_up'] ?? 0);
-        $totalActive = ($stats['pending'] ?? 0) + ($stats['approved'] ?? 0) + ($stats['picked_up'] ?? 0) + ($stats['overdue'] ?? 0);
-        $totalAll = ($stats['pending'] ?? 0) + ($stats['approved'] ?? 0) + ($stats['picked_up'] ?? 0) + ($stats['returned'] ?? 0) + ($stats['overdue'] ?? 0) + ($stats['rejected'] ?? 0);
+        $totalApproved = ($stats['approved'] ?? 0) + ($stats['picked_up'] ?? 0) + ($stats['late_return'] ?? 0);
+        $totalActive = ($stats['pending'] ?? 0) + ($stats['approved'] ?? 0) + ($stats['picked_up'] ?? 0) + ($stats['overdue'] ?? 0) + ($stats['late_return'] ?? 0);
+        $totalAll = ($stats['pending'] ?? 0) + ($stats['approved'] ?? 0) + ($stats['picked_up'] ?? 0) + ($stats['returned'] ?? 0) + ($stats['overdue'] ?? 0) + ($stats['rejected'] ?? 0) + ($stats['late_return'] ?? 0);
     @endphp
 
     {{-- STATISTICS CARDS (gaya GTK) --}}
@@ -234,6 +234,11 @@
                         <span class="badge bg-primary-subtle text-primary" style="font-size:10px;">
                             <i class="ri-arrow-right-circle-fill me-1"></i>{{ number_format($stats['picked_up'] ?? 0) }} Sedang di Luar
                         </span>
+                        @if(($stats['late_return'] ?? 0) > 0)
+                        <span class="badge bg-purple-subtle text-purple" style="font-size:10px;">
+                            <i class="ri-timer-line me-1"></i>{{ number_format($stats['late_return'] ?? 0) }} Terlambat Dikonfirmasi
+                        </span>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -434,6 +439,7 @@
                             'awaiting_return' => ['label' => 'Menunggu Kembali', 'icon' => 'ri-login-box-line'],
                             'returned' => ['label' => 'Sudah Kembali', 'icon' => 'ri-home-heart-line'],
                             'overdue' => ['label' => 'Terlambat', 'icon' => 'ri-alarm-warning-line'],
+                            'late_return' => ['label' => 'Terlambat Dikonfirmasi', 'icon' => 'ri-timer-line'],
                         ];
                     @endphp
                     <ul class="nav nav-pills gap-2 mb-3 flex-wrap">
@@ -493,6 +499,11 @@
                                     <li>
                                         <button type="button" class="dropdown-item" data-bulk-action="reset">
                                             <i class="ri-arrow-go-back-line me-2 text-warning"></i>Kembalikan ke menunggu
+                                        </button>
+                                    </li>
+                                    <li>
+                                        <button type="button" class="dropdown-item" data-bulk-action="late_confirm">
+                                            <i class="ri-timer-line me-2 text-warning"></i>Konfirmasi Terlambat Kembali
                                         </button>
                                     </li>
                                     <li>
@@ -568,7 +579,7 @@
                                 @forelse($permits as $i => $permit)
                                     <tr class="{{ $permit->isOverdue ? 'table-danger' : '' }}">
                                         <td class="text-center">
-                                            @if(in_array($permit->status, ['pending', 'approved', 'picked_up', 'overdue', 'rejected'], true))
+                                            @if(in_array($permit->status, ['pending', 'approved', 'picked_up', 'overdue', 'rejected', 'late_return'], true))
                                                 <label class="d-inline-flex align-items-center justify-content-center m-0 p-1" style="cursor:pointer;">
                                                     <input type="checkbox" class="form-check-input permit-row-check"
                                                            value="{{ $permit->id }}"
@@ -696,6 +707,10 @@
                                             @elseif($permit->status === 'rejected')
                                                 <span class="status-pill bg-dark-subtle text-dark">
                                                     <i class="ri-close-line"></i> Ditolak
+                                                </span>
+                                            @elseif($permit->status === 'late_return')
+                                                <span class="status-pill bg-purple-subtle text-purple">
+                                                    <i class="ri-timer-line"></i> Terlambat Kembali
                                                 </span>
                                             @elseif($permit->isOverdue)
                                                 <span class="status-pill bg-danger-subtle text-danger">
@@ -862,6 +877,7 @@
                                             'picked_up' => 'Sedang di Luar Asrama',
                                             'returned' => 'Sudah Kembali',
                                             'overdue' => 'Melewati Jadwal',
+                                            'late_return' => 'Terlambat Kembali (Dikonfirmasi)',
                                             'rejected' => 'Ditolak',
                                         ] as $value => $label)
                                             <option value="{{ $value }}" {{ request('status') === $value ? 'selected' : '' }}>{{ $label }}</option>
@@ -1326,6 +1342,7 @@ document.addEventListener('DOMContentLoaded', function () {
         approve: { title: 'Setujui Izin Massal', desc: ' izin terpilih (status menunggu) akan disetujui.', note: 'Catatan persetujuan (opsional)', btn: 'btn-primary', icon: 'ri-check-double-line text-primary', submit: 'Setujui', confirm: false },
         reject:  { title: 'Tolak Izin Massal', desc: ' izin terpilih akan ditolak.', note: 'Alasan penolakan', btn: 'btn-danger', icon: 'ri-close-circle-line text-danger', submit: 'Tolak', confirm: false },
         reset:   { title: 'Kembalikan ke Menunggu', desc: ' izin terpilih (belum keluar) akan dikembalikan ke status menunggu.', note: 'Catatan (opsional)', btn: 'btn-warning', icon: 'ri-arrow-go-back-line text-warning', submit: 'Kembalikan', confirm: false },
+        late_confirm: { title: 'Konfirmasi Terlambat Kembali', desc: ' izin terpilih akan ditandai Terlambat Kembali (dikonfirmasi) dan tidak dikenai sanksi poin.', note: 'Catatan keterlambatan (opsional)', btn: 'btn-warning', icon: 'ri-timer-line text-warning', submit: 'Konfirmasi', confirm: false },
         delete:  { title: 'Hapus Izin Massal', desc: ' izin terpilih yang belum berjalan akan dihapus permanen.', note: 'Alasan penghapusan (opsional)', btn: 'btn-dark', icon: 'ri-delete-bin-line text-dark', submit: 'Hapus', confirm: true }
     };
 

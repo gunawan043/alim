@@ -23,14 +23,21 @@ class DormitoryPermit extends Model
     public const STATUS_REJECTED = 'rejected';
 
     /**
+     * Santri/saksi konfirmasi akan terlambat kembali — izin tidak dikenai
+     * sanksi poin keterlambatan.
+     */
+    public const STATUS_LATE_RETURN = 'late_return';
+
+    /**
      * Transisi status yang sah: pending → approved/rejected → (scan keluar)
      * picked_up → (scan kembali) returned. Returned/rejected bersifat terminal.
      */
     public const TRANSITIONS = [
         self::STATUS_PENDING => [self::STATUS_APPROVED, self::STATUS_REJECTED],
         self::STATUS_APPROVED => [self::STATUS_OVERDUE, self::STATUS_REJECTED, self::STATUS_PICKED_UP, self::STATUS_RETURNED],
-        self::STATUS_OVERDUE => [self::STATUS_REJECTED, self::STATUS_PICKED_UP, self::STATUS_RETURNED],
-        self::STATUS_PICKED_UP => [self::STATUS_RETURNED],
+        self::STATUS_OVERDUE => [self::STATUS_REJECTED, self::STATUS_PICKED_UP, self::STATUS_RETURNED, self::STATUS_LATE_RETURN],
+        self::STATUS_PICKED_UP => [self::STATUS_RETURNED, self::STATUS_LATE_RETURN],
+        self::STATUS_LATE_RETURN => [self::STATUS_RETURNED],
         self::STATUS_RETURNED => [],
         self::STATUS_REJECTED => [],
     ];
@@ -54,6 +61,7 @@ class DormitoryPermit extends Model
             self::STATUS_PENDING => 'menunggu',
             self::STATUS_APPROVED, self::STATUS_OVERDUE => 'belum_keluar',
             self::STATUS_PICKED_UP => 'sedang_keluar',
+            self::STATUS_LATE_RETURN => 'sedang_keluar',
             self::STATUS_RETURNED => 'kembali',
             self::STATUS_REJECTED => 'ditolak',
             default => $this->status,
@@ -229,6 +237,7 @@ class DormitoryPermit extends Model
             'returned' => 'Sudah Kembali',
             'overdue' => 'Belum Keluar — Melewati Jadwal',
             'picked_up' => 'Sedang di Luar Asrama',
+            'late_return' => 'Terlambat Kembali (Dikonfirmasi)',
             default => ucfirst($this->status ?? ''),
         };
     }
@@ -242,6 +251,7 @@ class DormitoryPermit extends Model
             'returned' => 'bg-success',
             'overdue' => 'bg-danger',
             'picked_up' => 'bg-warning-subtle text-warning',
+            'late_return' => 'bg-purple-subtle text-purple',
             default => 'bg-secondary',
         };
     }

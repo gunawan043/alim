@@ -26,6 +26,7 @@ class ReturnReminderService
         DormitoryPermit::STATUS_APPROVED,
         DormitoryPermit::STATUS_PICKED_UP,
         DormitoryPermit::STATUS_OVERDUE,
+        DormitoryPermit::STATUS_LATE_RETURN,
     ];
 
     public function __construct(
