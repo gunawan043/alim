@@ -1307,7 +1307,13 @@ class NilaiKelasController extends Controller
                     $resetNrf = filter_var($data['reset_nr_final'] ?? false, FILTER_VALIDATE_BOOLEAN);
                     $kirimFinal = $this->nilaiManualSaja($data['nr_final'], $existingRow?->nr_final, $existingRow?->nr_final_manual);
                     if ($resetNrf) {
-                        $input['nr_final'] = null;
+                        // Reset NR Final: salin angka NR Murni TAMPILAN yang
+                        // dikirim halaman (sudah dihitung ulang oleh save ini).
+                        // Jangan pakai $existingRow?->nr_murni — nilainya masih
+                        // dari sebelum save sehingga bisa basi. Bila kosong,
+                        // kosongkan NR Final → kembali otomatis.
+                        $teksReset = trim((string) ($data['nr_final'] ?? ''));
+                        $input['nr_final'] = is_numeric($teksReset) ? (float) $teksReset : null;
                     } elseif ($kirimFinal !== null || $existingRow?->nr_final_manual) {
                         $input['nr_final'] = $kirimFinal;
                     }
@@ -1557,7 +1563,10 @@ class NilaiKelasController extends Controller
                         $resetNrf = filter_var($fields['reset_nr_final'] ?? false, FILTER_VALIDATE_BOOLEAN);
                         $kirimManual = $this->nilaiManualSaja($raw, $tersimpan, $sudahManual);
                         if ($resetNrf) {
-                            $kirimManual = null;
+                            // Reset NR Final: salin angka NR Murni TAMPILAN yang
+                            // dikirim halaman (bila kosong → kembali otomatis).
+                            $teksReset = trim((string) ($raw ?? ''));
+                            $kirimManual = is_numeric($teksReset) ? (float) $teksReset : null;
                         } elseif ($kirimManual === null && ! $sudahManual) {
                             continue;
                         }

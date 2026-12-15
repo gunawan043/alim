@@ -3166,7 +3166,7 @@ class SumatifHarianDinamisTest extends TestCase
                     'sts' => 70,
                     'sas_murni' => 70,
                     'sas' => 70,
-                    'nr_final' => (string) $rows[$sidB]->nr_murni,
+                    'nr_final' => '70',
                     'reset_nr_final' => '1',
                 ],
             ],
@@ -3177,15 +3177,66 @@ class SumatifHarianDinamisTest extends TestCase
             ->get()
             ->keyBy('student_id');
 
+
         foreach ([$sidA, $sidB] as $sid) {
-            $this->assertFalse((bool) $rows[$sid]->nr_final_manual, 'Koreksi manual NR Final dihapus.');
+            // NR Final tersimpan = salinan NR Murni (koreksi manual lama
+            // diganti angka NR Murni), bukan dihitung ulang dari rumus
+            // berbobot yang bisa menghasilkan angka lebih kecil.
+            $this->assertTrue((bool) $rows[$sid]->nr_final_manual, 'NR Final tersimpan sebagai salinan NR Murni.');
             $this->assertSame(
                 (float) $rows[$sid]->nr_murni,
                 (float) $rows[$sid]->nr_final,
-                'NR Final kembali mengikuti NR Murni.',
+                'NR Final sama persis dengan NR Murni.',
             );
         }
         $this->assertSame($nrMurniA, (float) $rows[$sidA]->nr_murni, 'NR Murni tidak berubah.');
+
+        // 3b. Reset hanya menyentuh mapel/buku terkait: buku mapel lain
+        //     (nilai manualnya) tidak boleh ikut berubah.
+        $subjectLain = Subject::create([
+            'school_id' => $this->school->id,
+            'code' => 'BINRESET',
+            'name' => 'Bahasa Indonesia',
+            'credit_hours' => 2,
+            'is_active' => true,
+        ]);
+        $bookLain = TeacherAdminBook::create([
+            'teacher_id' => $this->teacher->id,
+            'subject_id' => $subjectLain->id,
+            'study_group_id' => $this->studyGroup->id,
+            'school_id' => $this->school->id,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'is_active' => true,
+        ]);
+        NilaiSumatif::create([
+            'admin_book_id' => $bookLain->id,
+            'student_id' => $sidA,
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'nr_murni' => 80,
+            'nr_final' => 65,
+            'nr_final_manual' => true,
+        ]);
+
+        // Kirim ulang reset untuk buku mapel aktif dengan payload memuat
+        // admin_book_id buku aktif saja; record buku lain harus tetap 65.
+        $this->post($base, [
+            'tab' => 'mapel',
+            'admin_book_id' => $this->book->id,
+            'nilai' => [
+                $sidA => [
+                    'nr_final' => (string) $nrMurniA,
+                    'reset_nr_final' => '1',
+                ],
+            ],
+        ])->assertRedirect();
+
+        $lain = NilaiSumatif::where('admin_book_id', $bookLain->id)
+            ->where('student_id', $sidA)
+            ->firstOrFail();
+        $this->assertTrue((bool) $lain->nr_final_manual, 'Mapel lain tidak ikut di-reset.');
+        $this->assertSame(65.0, (float) $lain->nr_final, 'NR Final mapel lain tidak berubah.');
 
         // 4. Halaman menampilkan angka NR Murni di kolom NR Final (value =
         //    angka tampil NR Murni, bukan koreksi manual lama).
@@ -3242,7 +3293,8 @@ class SumatifHarianDinamisTest extends TestCase
         $row->refresh();
         $this->assertTrue((bool) $row->nr_final_manual, 'Tanpa tanda reset, koreksi manual tetap dipertahankan.');
 
-        // Dengan tanda reset → kembali otomatis (NR Final = NR Murni).
+        // Dengan tanda reset → NR Final disalin dari NR Murni (tidak dihitung
+        // ulang dari rumus berbobot yang bisa menghasilkan angka lebih kecil).
         $this->post($base, [
             'tab' => 'mapel',
             'admin_book_id' => $this->book->id,
@@ -3250,7 +3302,7 @@ class SumatifHarianDinamisTest extends TestCase
         ])->assertRedirect();
 
         $row->refresh();
-        $this->assertFalse((bool) $row->nr_final_manual);
+        $this->assertTrue((bool) $row->nr_final_manual);
         $this->assertSame($nrm, (float) $row->nr_final);
     }
 

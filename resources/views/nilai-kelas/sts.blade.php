@@ -2871,12 +2871,15 @@ document.addEventListener('DOMContentLoaded', function () {
         // ── Reset NR Final → ikuti NR Murni ───────────────────────
         // Setiap kolom NR Final diisi angka NR Murni santri (tampil di input)
         // dan koreksi manual dilepas, lalu disimpan: server menandai baris
-        // kembali otomatis dengan NR Final = NR Murni.
+        // kembali otomatis dengan NR Final = NR Murni. Reset hanya berlaku
+        // untuk mapel yang form-nya memuat tombol ini (formMapel), tidak
+        // menyentuh mapel/buku lain.
         (function () {
             var btn = document.getElementById('btnResetNrFinal');
             if (!btn) return;
-            // Form aktif: tab Mapel umum, tahfidz, atau leger.
-            var form = document.getElementById('formMapel') || document.getElementById('formMapelTahfidz') || document.getElementById('formLeger');
+            // Form pemilik tombol reset: hanya tab Mapel (satu admin_book_id).
+            var form = document.getElementById('formMapel');
+            if (!form) return;
             var resetBerjalan = false;
 
             function terapkanReset() {
