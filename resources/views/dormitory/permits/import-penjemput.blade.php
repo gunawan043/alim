@@ -21,7 +21,27 @@
         </div>
     @endif
 
-    @php $isPreview = isset($plan) && is_array($plan); @endphp
+    @php $isPreview = isset($plan) && is_array($plan); $lastImport = $lastImport ?? null; @endphp
+
+    @if(! empty($lastImport['permit_ids']))
+        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="small">
+                <i class="ri-history-line me-1"></i>
+                Impor terakhir ({{ $lastImport['at'] ?? '—' }}) memperbarui
+                <strong>{{ count($lastImport['permit_ids']) }}</strong> izin massal.
+                Penjemput yang sudah discan tidak ikut diubah.
+            </div>
+            <form method="POST" class="d-inline"
+                  action="{{ route('user.asrama.permits.import-penjemput.cancel', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
+                  onsubmit="return confirm('Batalkan impor terakhir dan kembalikan penjemput ke data sebelumnya?');">
+                @csrf
+                <input type="hidden" name="scope" value="all">
+                <button type="submit" class="btn btn-outline-danger btn-sm">
+                    <i class="ri-close-circle-line me-1"></i> Batalkan Import
+                </button>
+            </form>
+        </div>
+    @endif
 
     @if(! $isPreview)
         <div class="row g-3">
@@ -143,6 +163,14 @@
                     <a href="{{ route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}" class="btn btn-light btn-sm">
                         <i class="ri-upload-2-line me-1"></i> Unggah Ulang
                     </a>
+                    <form method="POST" class="d-inline"
+                          action="{{ route('user.asrama.permits.import-penjemput.cancel', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">
+                        @csrf
+                        <input type="hidden" name="scope" value="preview">
+                        <button type="submit" class="btn btn-outline-secondary btn-sm" title="Buang pratinjau ini tanpa menyimpan">
+                            <i class="ri-close-circle-line me-1"></i> Batalkan Import
+                        </button>
+                    </form>
                     <form method="POST" action="{{ route('user.asrama.permits.import-penjemput.store', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}" class="d-inline">
                         @csrf
                         <button type="submit" class="btn btn-success btn-sm" @disabled($summary['ok'] === 0)>

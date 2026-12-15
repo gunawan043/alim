@@ -42,6 +42,7 @@ class DormitoryMassalPickerImportController extends Controller
             'userId' => $userId,
             'plan' => $plan,
             'massalCount' => $this->massalPermitsQuery($dormitory->id)->count(),
+            'lastImport' => Cache::get($this->lastImportKey($dormitory->id, $userId)),
         ]);
     }
 
@@ -161,6 +162,56 @@ class DormitoryMassalPickerImportController extends Controller
             ->with('success', $data['decision'] === 'reject' ? 'Baris ditolak.' : 'Baris dikonfirmasi.');
     }
 
+    /**
+     * Batalkan impor: hapus pratinjau yang belum disimpan, dan/atau kembalikan
+     * penjemput hasil impor terakhir ke nilai sebelum impor.
+     */
+    public function cancel(Request $request, string $userId, string $asramaUuid)
+    {
+        $dormitory = $this->enforceScope($asramaUuid);
+
+        $data = $request->validate([
+            'scope' => 'required|in:preview,import,all',
+        ]);
+
+        $scope = $data['scope'];
+        $messages = [];
+
+        $planKey = $this->planKey($dormitory->id, $userId);
+        if (in_array($scope, ['preview', 'all'], true)) {
+            Cache::forget($planKey);
+            $messages[] = 'pratinjau impor dibatalkan';
+        }
+
+        if (in_array($scope, ['import', 'all'], true)) {
+            $last = Cache::get($this->lastImportKey($dormitory->id, $userId));
+            if (! $last || empty($last['permit_ids'])) {
+                if ($scope === 'import') {
+                    return redirect()
+                        ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
+                        ->with('error', 'Tidak ada impor terakhir yang bisa dibatalkan.');
+                }
+            } else {
+                $result = $this->import->cancelImport($last['permit_ids'], $last['names'] ?? [], $dormitory->id);
+                Cache::forget($this->lastImportKey($dormitory->id, $userId));
+
+                $messages[] = "{$result['restored']} izin massal dikembalikan";
+                if ($result['failed'] !== []) {
+                    return redirect()
+                        ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
+                        ->with('error', 'Batal impor selesai sebagian: '.implode(', ', $messages).'. Gagal: '.implode(', ', $result['failed']));
+                }
+            }
+        }
+
+        // Pratinjau juga dibersihkan setelah impor yang sudah dibatalkan.
+        Cache::forget($planKey);
+
+        return redirect()
+            ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
+            ->with('success', 'Impor dibatalkan: '.implode('; ', $messages).'.');
+    }
+
     public function store(Request $request, string $userId, string $asramaUuid)
     {
         $dormitory = $this->enforceScope($asramaUuid);
@@ -174,6 +225,19 @@ class DormitoryMassalPickerImportController extends Controller
 
         $result = $this->import->commit($plan['rows'], $dormitory->id);
         Cache::forget($this->planKey($dormitory->id, $userId));
+
+        // Ingat impor terakhir agar bisa dibatalkan dari halaman import.
+        $names = [];
+        foreach ($plan['rows'] ?? [] as $r) {
+            if (($r['status'] ?? '') !== '' && ! empty($r['permit_id']) && in_array($r['status'], ['ok', 'confirmed'], true)) {
+                $names[(string) $r['permit_id']] = (string) ($r['nama_penjemput'] ?? '');
+            }
+        }
+        Cache::put(
+            $this->lastImportKey($dormitory->id, $userId),
+            ['permit_ids' => $result['permit_ids'] ?? [], 'names' => $names, 'at' => now()->toDateTimeString()],
+            now()->addHours(6)
+        );
 
         $message = "Impor penjemput selesai: {$result['saved']} izin massal diperbarui";
         if ($result['skipped'] > 0) {
@@ -213,6 +277,11 @@ class DormitoryMassalPickerImportController extends Controller
     private function planKey(string $dormitoryId, string $userId): string
     {
         return "asrama:picker-import:{$userId}:{$dormitoryId}";
+    }
+
+    private function lastImportKey(string $dormitoryId, string $userId): string
+    {
+        return "asrama:picker-import-last:{$userId}:{$dormitoryId}";
     }
 
     /**

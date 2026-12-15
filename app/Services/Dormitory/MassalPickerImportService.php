@@ -228,13 +228,17 @@ class MassalPickerImportService
     /**
      * Simpan hasil rencana ke izin massal terkait.
      *
+     * Mengembalikan daftar `permit_ids` yang benar-benar diperbarui supaya
+     * impor terakhir bisa dibatalkan (dikembalikan ke nilai semula).
+     *
      * @param  array<int, array<string, mixed>>  $planRows
-     * @return array{saved: int, skipped: int, failed: array<int, string>}
+     * @return array{saved: int, skipped: int, failed: array<int, string>, permit_ids: array<int, string>}
      */
     public function commit(array $planRows, string $dormitoryId): array
     {
         $saved = 0;
         $failed = [];
+        $updatedIds = [];
 
         foreach ($planRows as $row) {
             $status = $row['status'] ?? '';
@@ -243,25 +247,26 @@ class MassalPickerImportService
             }
 
             try {
-                TransaksiKunci::jalankan(function () use ($row, $dormitoryId) {
+                $didUpdate = false;
+                TransaksiKunci::jalankan(function () use ($row, $dormitoryId, &$didUpdate) {
                     $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)->find($row['permit_id']);
                     if (! $permit || ! $permit->isMassal() || $permit->pickup_scanned_at) {
                         return;
                     }
 
                     $relation = $row['hubungan_key'] ?: 'wali';
-                    $permit->forceFill([
-                        'companion_name' => $row['nama_penjemput'],
-                        'companion_relation' => $row['hubungan'] !== '' ? $row['hubungan'] : $relation,
-                        'companion_phone' => $row['no_hp'] !== '' ? $row['no_hp'] : null,
-                        'companion_is_mahrom' => true,
-                        'pickup_authorization_status' => 'approved',
-                        'pickup_authorization_note' => 'Penjemput diimpor: '.$row['nama_penjemput'].'.',
-                        'pickup_details' => array_merge($permit->pickup_details ?? [], [
-                            'massal' => true,
-                            'massal_picker_source' => 'import',
-                        ]),
-                    ])->save();
+
+                    // Simpan nilai semula agar impor bisa dibatalkan sepenuhnya.
+                    $backup = [
+                        'companion_name' => $permit->companion_name,
+                        'companion_relation' => $permit->companion_relation,
+                        'companion_phone' => $permit->companion_phone,
+                        'companion_is_mahrom' => (bool) $permit->companion_is_mahrom,
+                        'pickup_authorization_status' => $permit->pickup_authorization_status,
+                        'pickup_authorization_note' => $permit->pickup_authorization_note,
+                        'pickup_authorized_by' => $permit->pickup_authorized_by,
+                        'pickup_authorized_at' => $permit->pickup_authorized_at?->toDateTimeString(),
+                    ];
 
                     // Daftarkan ke mahrom santri bila belum ada (agar penjemput
                     // tercatat sebagai mahrom di data induk).
@@ -272,13 +277,14 @@ class MassalPickerImportService
                             return mb_strtolower(trim($m->name)) === mb_strtolower(trim($row['nama_penjemput']));
                         });
 
+                    $createdMahromId = null;
                     if (! $existing) {
                         $hasPrimary = StudentMahrom::where('student_id', $permit->student_id)
                             ->where('is_active', true)
                             ->where('is_primary', true)
                             ->exists();
 
-                        StudentMahrom::create([
+                        $created = StudentMahrom::create([
                             'id' => (string) Str::uuid(),
                             'student_id' => $permit->student_id,
                             'name' => $row['nama_penjemput'],
@@ -287,20 +293,134 @@ class MassalPickerImportService
                             'is_active' => true,
                             'is_primary' => ! $hasPrimary,
                         ]);
+                        $createdMahromId = $created->id;
                     }
+
+                    $permit->forceFill([
+                        'companion_name' => $row['nama_penjemput'],
+                        'companion_relation' => $row['hubungan'] !== '' ? $row['hubungan'] : $relation,
+                        'companion_phone' => $row['no_hp'] !== '' ? $row['no_hp'] : null,
+                        'companion_is_mahrom' => true,
+                        'pickup_authorization_status' => 'approved',
+                        'pickup_authorization_note' => 'Penjemput diimpor: '.$row['nama_penjemput'].'.',
+                        'pickup_details' => array_merge($permit->pickup_details ?? [], [
+                            'massal' => true,
+                            'massal_picker_source' => 'import',
+                            'picker_import_name' => $row['nama_penjemput'],
+                            'picker_import_backup' => $backup,
+                            'picker_import_backup_mahrom_id' => $createdMahromId,
+                        ]),
+                    ])->save();
 
                     DormitoryAudit::log('DORMITORY_PERMIT_PICKER_IMPORTED', 'dormitory_permits', $permit->id, [
                         'picker_name' => $row['nama_penjemput'],
                     ]);
+
+                    $didUpdate = true;
                 });
 
+                if ($didUpdate) {
+                    $updatedIds[] = (string) $row['permit_id'];
+                }
                 $saved++;
             } catch (\Throwable $e) {
                 $failed[] = $row['nama_santri'].' ('.$e->getMessage().')';
             }
         }
 
-        return ['saved' => $saved, 'skipped' => count(array_filter($planRows, fn ($r) => ($r['status'] ?? '') !== 'ok')), 'failed' => $failed];
+        return [
+            'saved' => $saved,
+            'skipped' => count(array_filter($planRows, fn ($r) => ($r['status'] ?? '') !== 'ok')),
+            'failed' => $failed,
+            'permit_ids' => $updatedIds,
+        ];
+    }
+
+    /**
+     * Batalkan impor penjemput terakhir: kembalikan penjemput pada izin massal
+     * yang terpengaruh ke nilai sebelum impor (bila tersedia di backup).
+     *
+     * @param  array<int, string>  $permitIds
+     * @param  array<int, string>  $importedNames  nama penjemput hasil impor per permit
+     * @return array{restored: int, failed: array<int, string>}
+     */
+    public function cancelImport(array $permitIds, array $importedNames, string $dormitoryId): array
+    {
+        $restored = 0;
+        $failed = [];
+
+        foreach ($permitIds as $permitId) {
+            try {
+                $ok = false;
+                TransaksiKunci::jalankan(function () use ($permitId, $importedNames, $dormitoryId, &$ok) {
+                    $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)->find($permitId);
+                    if (! $permit) {
+                        return;
+                    }
+
+                    $details = $permit->pickup_details ?? [];
+                    $previous = $details['picker_import_backup'] ?? null;
+                    $importedName = $importedNames[$permitId] ?? ($details['picker_import_name'] ?? null);
+                    $backupMahromId = $details['picker_import_backup_mahrom_id'] ?? null;
+
+                    // Jangan sentuh penjemput yang sudah diubah/discan setelah impor.
+                    $currentName = (string) ($permit->companion_name ?? '');
+                    $matchesImported = $importedName !== null
+                        && mb_strtolower(trim($currentName)) === mb_strtolower(trim((string) $importedName));
+
+                    unset($details['picker_import_backup'], $details['picker_import_name'], $details['picker_import_backup_mahrom_id']);
+
+                    if ($previous !== null) {
+                        $permit->forceFill([
+                            'companion_name' => $previous['companion_name'] ?? null,
+                            'companion_relation' => $previous['companion_relation'] ?? null,
+                            'companion_phone' => $previous['companion_phone'] ?? null,
+                            'companion_is_mahrom' => (bool) ($previous['companion_is_mahrom'] ?? false),
+                            'pickup_authorization_status' => $previous['pickup_authorization_status'] ?? $permit->pickup_authorization_status,
+                            'pickup_authorization_note' => $previous['pickup_authorization_note'] ?? $permit->pickup_authorization_note,
+                            'pickup_authorized_by' => $previous['pickup_authorized_by'] ?? $permit->pickup_authorized_by,
+                            'pickup_authorized_at' => $previous['pickup_authorized_at'] ?? $permit->pickup_authorized_at,
+                            'pickup_details' => $details,
+                        ]);
+                    } elseif ($matchesImported) {
+                        // Tanpa backup (impor lama): kosongkan penjemput kembali.
+                        $permit->forceFill([
+                            'companion_name' => null,
+                            'companion_relation' => null,
+                            'companion_phone' => null,
+                            'companion_is_mahrom' => false,
+                            'pickup_authorization_status' => 'pending',
+                            'pickup_authorization_note' => null,
+                            'pickup_authorized_by' => null,
+                            'pickup_authorized_at' => null,
+                            'pickup_details' => $details,
+                        ]);
+                    } else {
+                        // Sudah diganti/discan setelah impor — tidak diubah.
+                        return;
+                    }
+
+                    // Nonaktifkan mahrom yang dibuat impor ini (bila ada).
+                    if ($backupMahromId) {
+                        StudentMahrom::where('id', $backupMahromId)->update(['is_active' => false, 'is_primary' => false]);
+                    }
+
+                    $permit->save();
+                    DormitoryAudit::log('DORMITORY_PERMIT_PICKER_IMPORT_CANCELLED', 'dormitory_permits', $permit->id, [
+                        'picker_name' => $importedName,
+                    ]);
+                    $ok = true;
+                });
+
+                if ($ok) {
+                    $restored++;
+                }
+            } catch (\Throwable $e) {
+                $failed[] = $permitId.' ('.$e->getMessage().')';
+            }
+        }
+
+        return ['restored' => $restored, 'failed' => $failed];
     }
 
     /**
