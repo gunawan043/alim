@@ -1259,7 +1259,14 @@ class NilaiKelasController extends Controller
                 throw ValidationException::withMessages($policyErrors);
             }
 
+            // Simpan seluruh siswa tab Mapel dalam satu transaksi yang diulang
+            // bila SQLite sedang dikunci request lain (mis. import/asrama).
+            TransaksiKunci::jalankan(function () use ($nilaiData, $bookId, $adminBook, $turunanLocked, $service, &$savedRows) {
             foreach ($nilaiData as $studentId => $data) {
+                $existingRow = NilaiSumatif::where('admin_book_id', $bookId)
+                    ->where('student_id', $studentId)
+                    ->where('semester', $adminBook->semester)
+                    ->first();
                 $input = [];
 
                 // Kolom legacy & nilai akhir STS hanya diubah bila memang
@@ -1361,6 +1368,7 @@ class NilaiKelasController extends Controller
                     'nr_final' => $row->nr_final !== null ? (float) $row->nr_final : null,
                 ];
             }
+            });
 
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json(['success' => true, 'saved_rows' => $savedRows, 'message' => 'Nilai mapel disimpan.']);
@@ -1542,6 +1550,9 @@ class NilaiKelasController extends Controller
                     ->get()
                     ->keyBy(fn ($r) => (string) $r->admin_book_id.'|'.(string) $r->student_id);
 
+                // Simpan dalam satu transaksi yang diulang bila SQLite
+                // sedang dikunci request lain.
+                TransaksiKunci::jalankan(function () use ($request, $allBooks, $existingRowsNilaiMapel, $serviceNilai, &$savedRows) {
                 foreach ($request->input('nilai', []) as $studentId => $books) {
                     if (! is_array($books)) {
                         continue;
@@ -1586,6 +1597,7 @@ class NilaiKelasController extends Controller
                         ];
                     }
                 }
+                });
 
                 if ($request->ajax() || $request->wantsJson()) {
                     return response()->json([
