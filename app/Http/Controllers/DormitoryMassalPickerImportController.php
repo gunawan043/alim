@@ -270,7 +270,21 @@ class DormitoryMassalPickerImportController extends Controller
         };
 
         $result = $this->import->commit($plan['rows'], $dormitory->id, $hasNew ? $createPermit : null);
-        $this->forgetPlan($dormitory->id, $userId);
+
+        // Hitung ulang baris yang sudah tersimpan (sebagian) agar pratinjau
+        // bisa disimpan ulang tanpa membuat izin ganda bila ada yang gagal.
+        $savedRows = $result['row_results'] ?? [];
+        foreach ($plan['rows'] as &$r) {
+            $rid = (int) ($r['row'] ?? 0);
+            if (isset($savedRows[$rid])) {
+                $r['status'] = 'ok';
+                $r['permit_id'] = $savedRows[$rid]['permit_id'];
+                $r['message'] = 'Tersimpan.';
+            }
+        }
+        unset($r);
+
+        $hasFailures = ! empty($result['failed']);
 
         // Ingat impor terakhir agar bisa dibatalkan dari halaman import.
         $names = [];
@@ -290,17 +304,19 @@ class DormitoryMassalPickerImportController extends Controller
                 $names[(string) $pid] = (string) ($permit->companion_name ?? '');
             }
         }
-        Cache::put(
-            $this->lastImportKey($dormitory->id, $userId),
-            [
-                'permit_ids' => $result['permit_ids'] ?? [],
-                'names' => $names,
-                'created_ids' => $createdIds,
-                'created_names' => $createdNames,
-                'at' => now()->toDateTimeString(),
-            ],
-            now()->addHours(6)
-        );
+        if (($result['permit_ids'] ?? []) !== []) {
+            Cache::put(
+                $this->lastImportKey($dormitory->id, $userId),
+                [
+                    'permit_ids' => $result['permit_ids'] ?? [],
+                    'names' => $names,
+                    'created_ids' => $createdIds,
+                    'created_names' => $createdNames,
+                    'at' => now()->toDateTimeString(),
+                ],
+                now()->addHours(6)
+            );
+        }
 
         $message = "Impor penjemput selesai: {$result['saved']} izin massal diproses";
         if (! empty($result['created'])) {
@@ -309,9 +325,25 @@ class DormitoryMassalPickerImportController extends Controller
         if ($result['skipped'] > 0) {
             $message .= ", {$result['skipped']} baris dilewati";
         }
-        if ($result['failed'] !== []) {
-            $message .= '. Gagal: '.implode(', ', $result['failed']);
+        if ($hasFailures) {
+            $message .= '. Gagal diproses: '.implode(', ', $result['failed']);
+            if (($result['locked'] ?? 0) > 0) {
+                $message .= '. Data sedang dipakai pengguna lain — baris yang gagal masih ada di pratinjau, klik Simpan lagi untuk mencoba ulang.';
+            }
         }
+
+        // Ada baris gagal (mis. database sibuk): simpan ulang pratinjau supaya
+        // pengguna bisa menekan "Simpan" lagi dan melanjutkan sisa baris.
+        if ($hasFailures) {
+            $plan['retry_settings'] = $settings;
+            $this->writePlan($dormitory->id, $userId, $plan);
+
+            return redirect()
+                ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
+                ->with('warning', $message.'.');
+        }
+
+        $this->forgetPlan($dormitory->id, $userId);
 
         // Baris yang dilewati (status selain ok/new) disimpan agar punya
         // tindak lanjut setelah data valid tersimpan: cocokkan data atau lewati.
@@ -436,12 +468,24 @@ class DormitoryMassalPickerImportController extends Controller
             return back()->with('success', "Baris {$rowKey} ({$row['nama_santri']}) dilewati.");
         }
 
-        $result = $this->import->applyFollowUp(
-            $row,
-            (string) $data['student_id'],
-            $dormitory->id,
-            $followUp['academic_year_id'] ?? null,
-        );
+        try {
+            $result = $this->import->applyFollowUp(
+                $row,
+                (string) $data['student_id'],
+                $dormitory->id,
+                $followUp['academic_year_id'] ?? null,
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Tindak lanjut import penjemput gagal', [
+                'dormitory_id' => $dormitory->id,
+                'row' => $rowKey,
+                'message' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', \App\Support\TransaksiKunci::terkunci($e)
+                ? 'Data sedang dipakai pengguna lain. Tunggu beberapa detik lalu coba lagi.'
+                : 'Gagal mencocokkan baris. Coba lagi.');
+        }
 
         if (! $result['ok']) {
             return back()->with('error', $result['message']);

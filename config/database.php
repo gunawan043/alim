@@ -47,6 +47,10 @@ return [
             // "database is locked" dan transaksi besar (simpan SK) batal
             // seluruhnya. busy_timeout membuat penulis menunggu kunci dilepas.
             'busy_timeout' => (int) env('DB_BUSY_TIMEOUT', 30000),
+            // Mulai transaksi dengan IMMEDIATE agar kunci tulis diambil walau
+            // transaksi diawali dengan SELECT; tanpa ini upgrade kunci ditolak
+            // serta-merta (busy_timeout tidak berlaku). Efektif PHP >= 8.4.
+            'transaction_mode' => env('DB_TRANSACTION_MODE', 'IMMEDIATE'),
             'options' => [
                 PDO::ATTR_TIMEOUT => (int) env('DB_BUSY_TIMEOUT', 30000),
             ],

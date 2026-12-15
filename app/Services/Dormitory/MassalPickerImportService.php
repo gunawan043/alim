@@ -7,6 +7,7 @@ use App\Models\DormitoryPermit;
 use App\Models\DormitoryResident;
 use App\Models\StudentMahrom;
 use App\Support\TransaksiKunci;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -262,7 +263,7 @@ class MassalPickerImportService
      * impor terakhir bisa dibatalkan (dikembalikan ke nilai semula).
      *
      * @param  array<int, array<string, mixed>>  $planRows
-     * @return array{saved: int, skipped: int, failed: array<int, string>, permit_ids: array<int, string>}
+     * @return array{saved: int, created: int, skipped: int, failed: array<int, string>, locked: int, permit_ids: array<int, string>, row_results: array<int, array{permit_id: string, created: bool}>}
      */
     public function commit(array $planRows, string $dormitoryId, ?callable $createPermit = null): array
     {
@@ -270,6 +271,8 @@ class MassalPickerImportService
         $created = 0;
         $failed = [];
         $updatedIds = [];
+        $locked = 0;
+        $rowResults = [];
 
         foreach ($planRows as $row) {
             $status = $row['status'] ?? '';
@@ -300,7 +303,6 @@ class MassalPickerImportService
                             return;
                         }
                         $newPermitId = $permit->id;
-                        $created++;
                     } else {
                         $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)->find($row['permit_id']);
                     }
@@ -375,10 +377,28 @@ class MassalPickerImportService
 
                 if ($didUpdate && $newPermitId) {
                     $updatedIds[] = (string) $newPermitId;
+                    $rowResults[(int) ($row['row'] ?? 0)] = [
+                        'permit_id' => (string) $newPermitId,
+                        'created' => $status === 'new',
+                    ];
+                    if ($status === 'new') {
+                        $created++;
+                    }
                 }
                 $saved++;
             } catch (\Throwable $e) {
-                $failed[] = $row['nama_santri'].' ('.$e->getMessage().')';
+                Log::error('Import penjemput: baris gagal diproses', [
+                    'dormitory_id' => $dormitoryId,
+                    'row' => $row['row'] ?? null,
+                    'nama_santri' => $row['nama_santri'] ?? null,
+                    'message' => $e->getMessage(),
+                ]);
+                if (TransaksiKunci::terkunci($e)) {
+                    $locked++;
+                    $failed[] = $row['nama_santri'].' (data sedang dipakai pengguna lain)';
+                } else {
+                    $failed[] = $row['nama_santri'].' (gagal diproses)';
+                }
             }
         }
 
@@ -387,7 +407,9 @@ class MassalPickerImportService
             'created' => $created,
             'skipped' => count(array_filter($planRows, fn ($r) => ! in_array($r['status'] ?? '', ['ok', 'new'], true))),
             'failed' => $failed,
+            'locked' => $locked,
             'permit_ids' => $updatedIds,
+            'row_results' => $rowResults,
         ];
     }
 

@@ -124,6 +124,7 @@
             $newCount = $summary['new'] ?? 0;
             $totalReady = $okCount + $newCount;
             $skippedCount = ($summary['error'] ?? 0) + ($summary['rejected'] ?? 0);
+            $retry = $plan['retry_settings'] ?? [];
             $permitTypes = $permitTypes ?? \App\Models\PermitType::active()->ordered()->get();
         @endphp
         <div class="row g-3 mb-3">
@@ -190,29 +191,29 @@
                                     <label for="import_permit_type" class="form-label small">Jenis Izin</label>
                                     <select name="permit_type" id="import_permit_type" class="form-select form-select-sm">
                                         @foreach($permitTypes as $type)
-                                            <option value="{{ $type->code }}" @selected(old('permit_type', 'pulang') === $type->code)>{{ $type->name ?? $type->code }}</option>
+                                            <option value="{{ $type->code }}" @selected(old('permit_type', $retry['permit_type'] ?? 'pulang') === $type->code)>{{ $type->name ?? $type->code }}</option>
                                         @endforeach
                                     </select>
                                 </div>
                                 <div class="col-md-3">
                                     <label for="import_departure" class="form-label small">Tanggal &amp; Jam Keluar <span class="text-danger">*</span></label>
-                                    <input type="datetime-local" name="departure_datetime" id="import_departure" class="form-control form-control-sm" value="{{ old('departure_datetime') }}" required>
+                                    <input type="datetime-local" name="departure_datetime" id="import_departure" class="form-control form-control-sm" value="{{ old('departure_datetime', isset($retry['departure_datetime']) ? \Illuminate\Support\Carbon::parse($retry['departure_datetime'])->format('Y-m-d\TH:i') : null) }}" required>
                                 </div>
                                 <div class="col-md-3">
                                     <label for="import_return" class="form-label small">Tanggal &amp; Jam Kembali <span class="text-danger">*</span></label>
-                                    <input type="datetime-local" name="expected_return_datetime" id="import_return" class="form-control form-control-sm" value="{{ old('expected_return_datetime') }}" required>
+                                    <input type="datetime-local" name="expected_return_datetime" id="import_return" class="form-control form-control-sm" value="{{ old('expected_return_datetime', isset($retry['expected_return_datetime']) ? \Illuminate\Support\Carbon::parse($retry['expected_return_datetime'])->format('Y-m-d\TH:i') : null) }}" required>
                                 </div>
                                 <div class="col-md-3">
                                     <label for="import_destination" class="form-label small">Tujuan</label>
-                                    <input type="text" name="destination" id="import_destination" class="form-control form-control-sm" value="{{ old('destination') }}" maxlength="191" placeholder="mis. Rumah wali">
+                                    <input type="text" name="destination" id="import_destination" class="form-control form-control-sm" value="{{ old('destination', $retry['destination'] ?? null) }}" maxlength="191" placeholder="mis. Rumah wali">
                                 </div>
                                 <div class="col-md-6">
                                     <label for="import_purpose" class="form-label small">Keperluan</label>
-                                    <input type="text" name="purpose" id="import_purpose" class="form-control form-control-sm" value="{{ old('purpose') }}" placeholder="mis. Kepulangan bulanan">
+                                    <input type="text" name="purpose" id="import_purpose" class="form-control form-control-sm" value="{{ old('purpose', $retry['purpose'] ?? null) }}" placeholder="mis. Kepulangan bulanan">
                                 </div>
                                 <div class="col-md-6 d-flex align-items-end">
                                     <div class="form-check">
-                                        <input type="checkbox" name="auto_approve" value="1" id="import_auto_approve" class="form-check-input" {{ old('auto_approve') ? 'checked' : '' }}>
+                                        <input type="checkbox" name="auto_approve" value="1" id="import_auto_approve" class="form-check-input" {{ old('auto_approve', $retry['auto_approve'] ?? null) ? 'checked' : '' }}>
                                         <label class="form-check-label small" for="import_auto_approve">Langsung setujui izin massal baru.</label>
                                     </div>
                                 </div>
