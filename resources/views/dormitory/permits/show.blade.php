@@ -802,14 +802,14 @@
         id="deletePermitModal"
         icon="https://cdn.lordicon.com/tdrtiskw.json"
         secondary-color="#dc3545"
-        title="Konfirmasi Hapus Izin"
+        title="Hapus Izin Santri Ini?"
         submit-label="Ya, Batalkan Izin"
         submit-icon="ri-delete-bin-line"
         submit-class="btn-danger"
         form-id="deletePermitForm"
     >
         <div class="text-center">
-            <p class="mb-1 text-muted">Anda akan membatalkan izin milik:</p>
+            <p class="mb-1 text-muted">Anda akan menghapus izin milik:</p>
             <h5 class="fw-bold text-danger mb-2">{{ $permit->student?->name ?? '—' }}</h5>
             <p class="small text-muted mb-3">
                 Izin {{ $permit->permit_type_text }} · {{ $permit->departure_datetime?->format('d/m/Y H:i') ?? '—' }}

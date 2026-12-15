@@ -29,10 +29,18 @@ class DormitoryMassalPickerImportController extends Controller
     {
         $dormitory = $this->enforceScope($asramaUuid);
 
+        $plan = Cache::get($this->planKey($dormitory->id, $userId));
+        if (is_array($plan) && ! empty($plan['rows'])) {
+            $plan['rows'] = collect($plan['rows'])
+                ->sortBy('row')
+                ->values()
+                ->all();
+        }
+
         return view('dormitory.permits.import-penjemput', [
             'dormitory' => $dormitory,
             'userId' => $userId,
-            'plan' => Cache::get($this->planKey($dormitory->id, $userId)),
+            'plan' => $plan,
             'massalCount' => $this->massalPermitsQuery($dormitory->id)->count(),
         ]);
     }
@@ -75,6 +83,9 @@ class DormitoryMassalPickerImportController extends Controller
 
         $academicYearId = AcademicYear::where('is_active', true)->value('id');
         $plan = $this->import->plan($rows, $dormitory->id, $academicYearId);
+        $plan['academic_year_id'] = $academicYearId;
+        $plan['source_rows'] = $rows;
+        $plan['resolved'] = [];
 
         Cache::put($this->planKey($dormitory->id, $userId), $plan, now()->addMinutes(self::PLAN_TTL_MINUTES));
 
@@ -84,6 +95,70 @@ class DormitoryMassalPickerImportController extends Controller
             'plan' => $plan,
             'massalCount' => $this->massalPermitsQuery($dormitory->id)->count(),
         ]);
+    }
+
+    /**
+     * Konfirmasi baris ragu: cocokkan ke kandidat santri (✓) atau tolak (✗).
+     * Menulis ulang rencana di cache, tanpa menyimpan ke izin.
+     */
+    public function resolve(Request $request, string $userId, string $asramaUuid)
+    {
+        $dormitory = $this->enforceScope($asramaUuid);
+        $plan = Cache::get($this->planKey($dormitory->id, $userId));
+
+        if (! $plan) {
+            return redirect()
+                ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
+                ->with('error', 'Pratinjau sudah kedaluwarsa. Unggah ulang berkas.');
+        }
+
+        $data = $request->validate([
+            'row' => 'required|integer',
+            'decision' => 'required|in:confirm,reject,reset',
+            'student_id' => 'nullable|uuid',
+        ], [
+            'student_id.uuid' => 'Kandidat santri tidak valid.',
+        ]);
+
+        $rowKey = (int) $data['row'];
+        $resolved = $plan['resolved'] ?? [];
+        $originalRows = $plan['source_rows'] ?? [];
+        // Fallback: rencana lama (sebelum fitur konfirmasi) tidak menyimpan baris asli.
+        if ($originalRows === [] && ! empty($plan['rows'])) {
+            $originalRows = array_map(fn ($r) => [
+                '_row' => $r['row'],
+                'nama_santri' => $r['nama_santri'],
+                'kelas_kamar' => $r['kelas_kamar'],
+                'nama_penjemput' => $r['nama_penjemput'],
+                'no_hp' => $r['no_hp'],
+                'hubungan' => $r['hubungan'],
+            ], $plan['rows']);
+        }
+
+        if ($data['decision'] === 'reset') {
+            unset($resolved[$rowKey]);
+        } elseif ($data['decision'] === 'reject') {
+            $resolved[$rowKey] = ['_resolve' => 'reject', 'student_id' => null];
+        } else {
+            // Pastikan kandidat memang berasal dari saran baris ini.
+            $rowPlan = collect($plan['rows'] ?? [])->firstWhere('row', $rowKey);
+            $candidates = collect($rowPlan['candidates'] ?? [])->pluck('student_id')->all();
+            if (! $data['student_id'] || ! in_array($data['student_id'], $candidates, true)) {
+                return back()->with('error', 'Kandidat santri tidak termasuk saran untuk baris tersebut.');
+            }
+            $resolved[$rowKey] = ['_resolve' => 'confirm', 'student_id' => $data['student_id']];
+        }
+
+        $newPlan = $this->import->plan($originalRows, $dormitory->id, $plan['academic_year_id'] ?? null, $resolved);
+        $newPlan['source_rows'] = $originalRows;
+        $newPlan['resolved'] = $resolved;
+        $newPlan['academic_year_id'] = $plan['academic_year_id'] ?? null;
+
+        Cache::put($this->planKey($dormitory->id, $userId), $newPlan, now()->addMinutes(self::PLAN_TTL_MINUTES));
+
+        return redirect()
+            ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
+            ->with('success', $data['decision'] === 'reject' ? 'Baris ditolak.' : 'Baris dikonfirmasi.');
     }
 
     public function store(Request $request, string $userId, string $asramaUuid)
