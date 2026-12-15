@@ -1287,7 +1287,7 @@
                             </button>
                             {{-- Reset NR Final → kembali ke NR Murni (semua santri). --}}
                             <button type="button" class="btn btn-outline-warning btn-sm" id="btnResetNrFinal" style="font-size:12px;"
-                                    title="Kosongkan koreksi manual NR Final agar semua kolom NR Final mengikuti NR Murni">
+                                    title="Isi semua kolom NR Final dengan angka NR Murni (koreksi manual NR Final akan dihapus)">
                                 <i class="ri-refresh-line me-1"></i>Reset NR Final
                             </button>
                         </div>
@@ -1658,6 +1658,36 @@
 
         </div>
     </div>
+    {{-- Modal: konfirmasi Reset NR Final (kembali mengikuti NR Murni) --}}
+    <div class="modal fade zoomIn" id="resetNrFinalModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mt-2 text-center">
+                        <lord-icon src="https://cdn.lordicon.com/kkvwdgfc.json" trigger="loop"
+                            colors="primary:#f7b84b,secondary:#f06548" style="width:100px;height:100px"></lord-icon>
+                        <div class="mt-4 pt-2 fs-15 mx-4 mx-sm-5">
+                            <h4>Reset NR Final?</h4>
+                            <p class="text-muted mx-4 mb-0">
+                                Semua kolom <strong>NR Final</strong> akan diisi mengikuti <strong>NR Murni</strong>.
+                                Koreksi manual NR Final akan dihapus.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 justify-content-center mt-4 mb-2">
+                        <button type="button" class="btn w-sm btn-light" data-bs-dismiss="modal">Batal</button>
+                        <button type="button" class="btn w-sm btn-warning" id="btnResetNrFinalConfirm">
+                            <i class="ri-refresh-line me-1"></i>Ya, Reset
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- Modal: peringatan Nilai Murni (template lord-icon / zoomIn) --}}
     <div class="modal fade zoomIn" id="murniModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -2839,31 +2869,92 @@ document.addEventListener('DOMContentLoaded', function () {
         })();
 
         // ── Reset NR Final → ikuti NR Murni ───────────────────────
-        // Mengosongkan kolom NR Final di form (koreksi manual terhapus) lalu
-        // menyimpan: server menghitung ulang NR Final otomatis dari NR Murni.
+        // Setiap kolom NR Final diisi angka NR Murni santri (tampil di input)
+        // dan koreksi manual dilepas, lalu disimpan: server menandai baris
+        // kembali otomatis dengan NR Final = NR Murni.
         (function () {
             var btn = document.getElementById('btnResetNrFinal');
             if (!btn) return;
             // Form aktif: tab Mapel umum, tahfidz, atau leger.
             var form = document.getElementById('formMapel') || document.getElementById('formMapelTahfidz') || document.getElementById('formLeger');
+            var resetBerjalan = false;
 
-            btn.addEventListener('click', function () {
-                if (!window.confirm('Reset semua kolom NR Final agar mengikuti NR Murni? Koreksi manual NR Final akan dihapus.')) return;
-
+            function terapkanReset() {
                 var inputs = form.querySelectorAll('input.nr-final-input');
                 if (!inputs.length) return;
 
-                inputs.forEach(function (el) {
-                    el.value = '';
-                    el.dataset.otomatis = '';
-                    el.dispatchEvent(new Event('input', { bubbles: true }));
-                    el.dispatchEvent(new Event('change', { bubbles: true }));
-                });
+                resetBerjalan = true;
+                try {
+                    inputs.forEach(function (el) {
+                        var tr = el.closest('tr');
+                        var nrmEl = tr ? tr.querySelector('.nr-murni-display') : null;
+                        var nrm = '';
+                        if (nrmEl) {
+                            nrm = (nrmEl.dataset.nrm || nrmEl.dataset.otomatis || nrmEl.textContent || '').trim();
+                            if (nrm === '---' || nrm === '—' || nrm === '-') nrm = '';
+                        }
+                        el.value = nrm;
+                        // Angka NR Murni = nilai otomatis, bukan koreksi manual.
+                        el.dataset.otomatis = nrm;
+                        // Beri tahu server bahwa ini reset: nilai ditampilkan = NR
+                        // Murni, tetapi NR Final tetap otomatis (bukan koreksi baru).
+                        nrfResetSet(el, true);
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                        el.dispatchEvent(new Event('change', { bubbles: true }));
+                    });
+                } finally {
+                    resetBerjalan = false;
+                }
 
                 // Autosave memakai debounce 1,5 dtk; percepat agar reset
                 // langsung tersimpan.
                 if (typeof triggerSave === 'function') triggerSave();
+            }
+
+            // Input tersembunyi reset_nr_final untuk satu input NR Final.
+            // Nama mengikuti payload server: nilai[<studentId>][reset_nr_final].
+            function nrfResetSet(el, aktif) {
+                var m = /^nilai\[([^\]]+)\]\[nr_final\]$/.exec(el.getAttribute('name') || '');
+                if (!m) return;
+                var name = 'nilai[' + m[1] + '][reset_nr_final]';
+                var hidden = form.querySelector('input[type="hidden"][name="' + name + '"]');
+                if (aktif) {
+                    if (!hidden) {
+                        hidden = document.createElement('input');
+                        hidden.type = 'hidden';
+                        hidden.name = name;
+                        hidden.value = '1';
+                        form.appendChild(hidden);
+                    }
+                } else if (hidden) {
+                    hidden.remove();
+                }
+            }
+
+            // Guru mengetik ulang NR Final → bukan reset lagi.
+            form.addEventListener('input', function (e) {
+                if (resetBerjalan) return;
+                var t = e.target;
+                if (!t || !t.classList || !t.classList.contains('nr-final-input')) return;
+                nrfResetSet(t, false);
             });
+
+            btn.addEventListener('click', function () {
+                var modalEl = document.getElementById('resetNrFinalModal');
+                if (!modalEl || !window.bootstrap) return;
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            });
+
+            var btnConfirm = document.getElementById('btnResetNrFinalConfirm');
+            if (btnConfirm) {
+                btnConfirm.addEventListener('click', function () {
+                    var modalEl = document.getElementById('resetNrFinalModal');
+                    if (modalEl && window.bootstrap) {
+                        bootstrap.Modal.getInstance(modalEl)?.hide();
+                    }
+                    terapkanReset();
+                });
+            }
         })();
     })();
 

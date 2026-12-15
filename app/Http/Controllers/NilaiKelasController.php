@@ -1300,9 +1300,15 @@ class NilaiKelasController extends Controller
                     }
                 }
                 // NR Final manual (boleh dikosongkan → kembali otomatis).
+                // Tombol "Reset NR Final" mengisi input dengan angka NR Murni
+                // agar nilainya tampil di kolom, sambil menandai
+                // reset_nr_final agar server melepas koreksi manualnya.
                 if (array_key_exists('nr_final', $data)) {
+                    $resetNrf = filter_var($data['reset_nr_final'] ?? false, FILTER_VALIDATE_BOOLEAN);
                     $kirimFinal = $this->nilaiManualSaja($data['nr_final'], $existingRow?->nr_final, $existingRow?->nr_final_manual);
-                    if ($kirimFinal !== null || $existingRow?->nr_final_manual) {
+                    if ($resetNrf) {
+                        $input['nr_final'] = null;
+                    } elseif ($kirimFinal !== null || $existingRow?->nr_final_manual) {
                         $input['nr_final'] = $kirimFinal;
                     }
                 }
@@ -1548,8 +1554,11 @@ class NilaiKelasController extends Controller
                         $sudahManual = (bool) ($existing?->nr_final_manual);
 
                         // Kirim balik angka otomatis yang sama = bukan koreksi guru.
+                        $resetNrf = filter_var($fields['reset_nr_final'] ?? false, FILTER_VALIDATE_BOOLEAN);
                         $kirimManual = $this->nilaiManualSaja($raw, $tersimpan, $sudahManual);
-                        if ($kirimManual === null && ! $sudahManual) {
+                        if ($resetNrf) {
+                            $kirimManual = null;
+                        } elseif ($kirimManual === null && ! $sudahManual) {
                             continue;
                         }
 

@@ -3089,6 +3089,16 @@ class SumatifHarianDinamisTest extends TestCase
         $this->actingAs($this->teacher);
         $base = "/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts";
 
+        // Mapel harus terdaftar di Peta Kurikulum tingkat ini agar halaman
+        // memuat nilai (nilaiMap) untuk tabel tab Mapel.
+        \App\Models\GradeLevelSubject::create([
+            'grade_level_id' => $this->gradeLevelId,
+            'subject_id' => $this->subject->id,
+            'academic_year_id' => $this->ay->id,
+            'sort_order' => 1,
+            'track' => 'umum',
+        ]);
+
         // 1. UI: tombol salin/reset, penanda data-nrm, dan penanganan JS ada.
         $html = $this->get($base.'?tab=mapel&admin_book_id='.$this->book->id.'&academic_year_id='.$this->ay->id.'&semester=ganjil')
             ->assertOk()
@@ -3096,6 +3106,9 @@ class SumatifHarianDinamisTest extends TestCase
 
         $this->assertStringContainsString('id="btnCopyNrMurni"', $html);
         $this->assertStringContainsString('id="btnResetNrFinal"', $html);
+        $this->assertStringContainsString('id="resetNrFinalModal"', $html);
+        $this->assertStringContainsString('id="btnResetNrFinalConfirm"', $html);
+        $this->assertStringNotContainsString('window.confirm(\'Reset semua kolom', $html);
         $this->assertStringContainsString('data-nrm="', $html);
         $this->assertStringContainsString('nrm-terpilih', $html);
         $this->assertStringContainsString('Salin NR Murni per blok', $html);
@@ -3129,9 +3142,11 @@ class SumatifHarianDinamisTest extends TestCase
         $this->assertTrue((bool) $rows[$sidA]->nr_final_manual);
         $this->assertSame(60.0, (float) $rows[$sidA]->nr_final);
         $nrMurniA = (float) $rows[$sidA]->nr_murni;
+        $this->assertNotSame(60.0, $nrMurniA, 'NR Murni berbeda dari koreksi manual NR Final.');
 
-        // 3. Aksi tombol Reset NR Final: form mengirim nr_final kosong untuk
-        //    semua santri (seperti yang dilakukan JS tombol reset).
+        // 3. Aksi tombol Reset NR Final: JS mengisi tiap input NR Final dengan
+        //    angka NR Murni dan menandai reset_nr_final=1, lalu form mengirim
+        //    angka NR Murni tersebut — bukan nilai kosong.
         $this->post($base, [
             'tab' => 'mapel',
             'admin_book_id' => $this->book->id,
@@ -3142,7 +3157,8 @@ class SumatifHarianDinamisTest extends TestCase
                     'sts' => 80,
                     'sas_murni' => 90,
                     'sas' => 90,
-                    'nr_final' => '',
+                    'nr_final' => (string) $nrMurniA,
+                    'reset_nr_final' => '1',
                 ],
                 $sidB => [
                     'sh' => ['s1' => 70, 's2' => 70],
@@ -3150,7 +3166,8 @@ class SumatifHarianDinamisTest extends TestCase
                     'sts' => 70,
                     'sas_murni' => 70,
                     'sas' => 70,
-                    'nr_final' => '',
+                    'nr_final' => (string) $rows[$sidB]->nr_murni,
+                    'reset_nr_final' => '1',
                 ],
             ],
         ])->assertRedirect();
@@ -3169,5 +3186,76 @@ class SumatifHarianDinamisTest extends TestCase
             );
         }
         $this->assertSame($nrMurniA, (float) $rows[$sidA]->nr_murni, 'NR Murni tidak berubah.');
+
+        // 4. Halaman menampilkan angka NR Murni di kolom NR Final (value =
+        //    angka tampil NR Murni, bukan koreksi manual lama).
+        $html = $this->get($base.'?tab=mapel&admin_book_id='.$this->book->id.'&academic_year_id='.$this->ay->id.'&semester=ganjil')
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('value="'.$this->fmtTampil($nrMurniA).'"', $html);
+    }
+
+    /**
+     * Reset NR Final tidak menebak dari kesamaan angka: koreksi manual yang
+     * kebetulan sama dengan NR Murni tetap dianggap koreksi guru, sedangkan
+     * kiriman bertanda reset_nr_final (dari modal Reset NR Final) melepasnya.
+     */
+    public function test_reset_nr_final_menandai_otomatis_tanpa_mengunci_manual_sama(): void
+    {
+        $this->actingAs($this->teacher);
+        $base = "/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts";
+        \App\Models\GradeLevelSubject::create([
+            'grade_level_id' => $this->gradeLevelId,
+            'subject_id' => $this->subject->id,
+            'academic_year_id' => $this->ay->id,
+            'sort_order' => 1,
+            'track' => 'umum',
+        ]);
+        $sid = $this->students[0]->id;
+
+        $dasar = [
+            'sh' => ['s1' => 80, 's2' => 90],
+            'sts_murni' => 80,
+            'sts' => 80,
+            'sas_murni' => 90,
+            'sas' => 90,
+        ];
+
+        // Manual NR Final = 60 (berbeda dari NR Murni 85).
+        $this->post($base, [
+            'tab' => 'mapel',
+            'admin_book_id' => $this->book->id,
+            'nilai' => [$sid => $dasar + ['nr_final' => 60]],
+        ])->assertRedirect();
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)->where('student_id', $sid)->firstOrFail();
+        $nrm = (float) $row->nr_murni;
+        $this->assertTrue((bool) $row->nr_final_manual);
+
+        // Tanpa tanda reset, angka = NR Murni tetap koreksi manual guru.
+        $this->post($base, [
+            'tab' => 'mapel',
+            'admin_book_id' => $this->book->id,
+            'nilai' => [$sid => $dasar + ['nr_final' => (string) $nrm]],
+        ])->assertRedirect();
+
+        $row->refresh();
+        $this->assertTrue((bool) $row->nr_final_manual, 'Tanpa tanda reset, koreksi manual tetap dipertahankan.');
+
+        // Dengan tanda reset → kembali otomatis (NR Final = NR Murni).
+        $this->post($base, [
+            'tab' => 'mapel',
+            'admin_book_id' => $this->book->id,
+            'nilai' => [$sid => $dasar + ['nr_final' => (string) $nrm, 'reset_nr_final' => '1']],
+        ])->assertRedirect();
+
+        $row->refresh();
+        $this->assertFalse((bool) $row->nr_final_manual);
+        $this->assertSame($nrm, (float) $row->nr_final);
+    }
+
+    private function fmtTampil(float $nilai): string
+    {
+        return \App\Support\NilaiRounding::formatTrimmed($nilai, 'nearest', 1, '');
     }
 }
