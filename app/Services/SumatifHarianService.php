@@ -530,8 +530,8 @@ class SumatifHarianService
 
         // NR Final dihitung dari NR Murni; guru masih boleh mengoreksinya.
         // Isian manual guru dipakai apa adanya, baik lebih besar maupun lebih
-        // kecil dari NR Murni. Lantai NR Murni untuk angka otomatis
-        // dinonaktifkan lewat NilaiSumatif::NR_FINAL_MIN_NR_MURNI.
+        // kecil dari NR Murni. Bila NR Murni belum bisa dihitung (mis. SH/STS/
+        // SAS belum lengkap), NR Final = NR Murni.
         if (! $row->nr_final_manual) {
             // Aturan pembulatan sekolah diterapkan saat menyimpan, bukan hanya
             // saat menampilkan: kolom NR Final di tab Mapel leger & buku nilai

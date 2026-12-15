@@ -171,22 +171,24 @@ class NilaiSumatif extends Model
      */
     public static function calcNrFinalDariMurni(?float $nrMurni, ?float $rs, ?float $sts, ?float $sas, float $wRs, float $wSts, float $wSas): ?float
     {
-        if ($nrMurni !== null && $sts !== null && $sas !== null) {
-            $hasil = round(($nrMurni * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2);
-
-            // ── Lantai NR Murni (dimatikan 2026-12-12) ──
-            // Ketetapan lama: NR Final otomatis tidak boleh lebih kecil dari
-            // NR Murni. Untuk mengaktifkan lagi, ubah konstanta
-            // NR_FINAL_MIN_NR_MURNI menjadi true — blok di bawah langsung
-            // berlaku kembali tanpa perubahan lain.
-            if (self::NR_FINAL_MIN_NR_MURNI && $hasil < $nrMurni) {
-                return round($nrMurni, 2);
-            }
-
-            return $hasil;
+        // Bila turunan lengkap tidak bisa dihitung (mis. STS/SAS belum ada),
+        // NR Final kembali ke NR Murni — tidak ada lagi rumus RS berbobot.
+        if ($rs === null || $sts === null || $sas === null) {
+            return $nrMurni !== null ? round($nrMurni, 2) : null;
         }
 
-        return self::calcNrFinal($rs, $sts, $sas, $wRs, $wSts, $wSas);
+        $hasil = round(($nrMurni * $wRs + $sts * $wSts + $sas * $wSas) / 100, 2);
+
+        // ── Lantai NR Murni (dimatikan 2026-12-12) ──
+        // Ketetapan lama: NR Final otomatis tidak boleh lebih kecil dari
+        // NR Murni. Untuk mengaktifkan lagi, ubah konstanta
+        // NR_FINAL_MIN_NR_MURNI menjadi true — blok di bawah langsung
+        // berlaku kembali tanpa perubahan lain.
+        if (self::NR_FINAL_MIN_NR_MURNI && $hasil < $nrMurni) {
+            return round($nrMurni, 2);
+        }
+
+        return $hasil;
     }
 
     // Batch-recalculate seluruh nilai turunan satu buku (aturan tunggal dari service).

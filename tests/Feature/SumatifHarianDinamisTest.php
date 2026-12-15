@@ -2989,4 +2989,93 @@ class SumatifHarianDinamisTest extends TestCase
         $this->assertStringNotContainsString('88.00', $html);
         $this->assertStringNotContainsString('87.00', $html);
     }
+
+    /**
+     * Tab "Nilai Mapel" di dalam Leger: NR Murni tidak bisa diedit (bukan
+     * input), NR Final bisa dikoreksi manual tanpa mengubah NR Murni, dan
+     * NR Final kosong = NR Murni.
+     */
+    public function test_tab_nilai_mapel_di_leger_aturan_nr_murni_dan_nr_final(): void
+    {
+        $this->actingAs($this->teacher);
+        $sid = $this->students[0]->id;
+        $this->siapkanLegerDuaMapel();
+        $base = "/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts";
+
+        // 1. Halaman tab Nilai Mapel tampil dengan kolom NR Murni & NR Final
+        //    per mapel; NR Murni berupa teks otomatis (bukan input).
+        $html = $this->get($base.'?tab=leger&leger=nilai_mapel&academic_year_id='.$this->ay->id.'&semester=ganjil')
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('NR Murni', $html);
+        $this->assertStringContainsString('NR Final', $html);
+        $this->assertStringContainsString('nr-murni-display', $html);
+        $this->assertStringNotContainsString('name="nilai['.$sid.']['.$this->book->id.'][nr_murni]"', $html);
+
+        // 2. NR Final kosong = NR Murni. Isi SH/STS/SAS lewat tab mapel
+        //    (tanpa ingin mengubah NR Final).
+        $this->post($base, [
+            'tab' => 'mapel',
+            'admin_book_id' => $this->book->id,
+            'nilai' => [
+                $sid => [
+                    'sh' => ['s1' => 80, 's2' => 90],
+                    'sts_murni' => 80,
+                    'sts' => 80,
+                    'sas_murni' => 90,
+                    'sas' => 90,
+                ],
+            ],
+        ])->assertRedirect();
+
+        $row = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->where('student_id', $sid)
+            ->firstOrFail();
+        $nrMurniAwal = (float) $row->nr_murni;
+        $this->assertFalse((bool) $row->nr_final_manual);
+
+        // Tampilan tab Nilai Mapel: input NR Final berisi angka efektif
+        // (= NR Final otomatis / NR Murni), ditandai data-otomatis.
+        $html = $this->get($base.'?tab=leger&leger=nilai_mapel&academic_year_id='.$this->ay->id.'&semester=ganjil')
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('id="nrf-'.$sid.'-', $html);
+        $this->assertStringContainsString('data-otomatis="', $html);
+
+        // 3. Guru mengoreksi NR Final lewat tab Nilai Mapel — NR Murni tetap.
+        $this->post($base, [
+            'tab' => 'leger',
+            'leger_mode' => 'nilai_mapel',
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'nilai' => [
+                $sid => [
+                    $this->book->id => ['nr_final' => 70],
+                ],
+            ],
+        ])->assertRedirect();
+
+        $row->refresh();
+        $this->assertSame(70.0, (float) $row->nr_final, 'NR Final manual dipakai apa adanya.');
+        $this->assertTrue((bool) $row->nr_final_manual);
+        $this->assertSame($nrMurniAwal, (float) $row->nr_murni, 'NR Murni tidak ikut berubah.');
+
+        // 4. Kosongkan NR Final → kembali ke NR Murni (bukan ke rumus lain).
+        $this->post($base, [
+            'tab' => 'leger',
+            'leger_mode' => 'nilai_mapel',
+            'academic_year_id' => $this->ay->id,
+            'semester' => 'ganjil',
+            'nilai' => [
+                $sid => [
+                    $this->book->id => ['nr_final' => ''],
+                ],
+            ],
+        ])->assertRedirect();
+
+        $row->refresh();
+        $this->assertFalse((bool) $row->nr_final_manual);
+        $this->assertSame($nrMurniAwal, (float) $row->nr_murni);
+    }
 }

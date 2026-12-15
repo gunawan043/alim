@@ -187,8 +187,11 @@ class NilaiKelasController extends Controller
                 .'Pilih tahun ajaran rombel pada filter untuk melihat arsipnya.';
         }
 
-        // Wizard leger: sheet STS (default) atau SAS.
-        $legerMode = in_array($request->input('leger'), ['sts', 'sas'], true) ? $request->input('leger') : 'sts';
+        // Wizard leger: sheet STS (default), SAS, atau Nilai Mapel (satu baris
+        // santri dengan kolom NR Murni/NR Final per mapel).
+        $legerModeInput = $request->input('leger');
+        $legerMode = in_array($legerModeInput, ['sts', 'sas'], true) ? $legerModeInput : 'sts';
+        $legerKartu = $legerModeInput === 'nilai_mapel';
 
         // Kolom Rata-rata leger memakai format angka pengaturan rapor
         // (bulat atau dua desimal). Kolom nilai lain tidak ikut berubah.
@@ -683,6 +686,7 @@ class NilaiKelasController extends Controller
             'legerFilter', 'legerSubjectMap', 'legerSubjectIds', 'legerAgamaCount', 'haditsSubjectMap',
             'nilaiRounding', 'nilaiDecimals', 'canManageNilaiSettings', 'rataDecimals',
             'isArchiveAy', 'activeAyId', 'subjectSource', 'periodNotice', 'groupAyId', 'murniOptional',
+            'legerKartu',
             'stsColumns', 'sasColumns', 'stsComponentMap', 'sasComponentMap',
             'mapelIsTahfidz', 'tahfidzMapel', 'isHaditsMapel',
             'studentOrder', 'canManageStudentOrder', 'nilaiTurunanLocked',
@@ -1362,8 +1366,9 @@ class NilaiKelasController extends Controller
             return redirect($backUrl)->with('success', 'Nilai STS berhasil disimpan.');
         }
 
-        // ── TAB LEGER: simpan STS langsung ke semua mapel ──
-        if ($request->tab === 'leger' && ($request->filled('leger_sts') || $request->filled('leger_kkm') || $request->filled('leger_bobot') || $request->has('predicate_notes'))) {
+        // ── TAB LEGER: simpan STS langsung ke semua mapel (atau NR Final
+        //    per mapel dari tab Nilai Mapel di dalam Leger) ──
+        if ($request->tab === 'leger' && ($request->filled('leger_sts') || $request->filled('leger_kkm') || $request->filled('leger_bobot') || $request->has('predicate_notes') || $request->input('leger_mode') === 'nilai_mapel')) {
             $selectedAyId = $request->academic_year_id;
             $selectedSem = $this->resolveSelectedSemester($request, $selectedAyId);
 
@@ -1514,6 +1519,75 @@ class NilaiKelasController extends Controller
 
             $savedRows = [];
             $legerMode = $request->input('leger_mode') === 'sas' ? 'sas' : 'sts';
+
+            // ── TAB NILAI MAPEL (di dalam tab Leger): NR Final per santri × mapel ──
+            // NR Final kosong = kembali ke NR Murni; NR Murni tidak pernah diubah
+            // dari sini karena selalu dihitung otomatis.
+            if ($request->input('leger_mode') === 'nilai_mapel' && is_array($request->input('nilai'))) {
+                $serviceNilai = app(SumatifHarianService::class);
+                $existingRowsNilaiMapel = NilaiSumatif::whereIn('admin_book_id', $allBooks->keys()->all())
+                    ->where('semester', $selectedSem)
+                    ->get()
+                    ->keyBy(fn ($r) => (string) $r->admin_book_id.'|'.(string) $r->student_id);
+
+                foreach ($request->input('nilai', []) as $studentId => $books) {
+                    if (! is_array($books)) {
+                        continue;
+                    }
+
+                    foreach ($books as $bookId => $fields) {
+                        $book = $allBooks->get((string) $bookId);
+                        if (! $book || ! is_array($fields) || ! array_key_exists('nr_final', $fields)) {
+                            continue;
+                        }
+
+                        $raw = $fields['nr_final'];
+
+                        $existing = $existingRowsNilaiMapel->get((string) $bookId.'|'.(string) $studentId);
+                        $tersimpan = $existing?->nr_final !== null ? (float) $existing->nr_final : null;
+                        $sudahManual = (bool) ($existing?->nr_final_manual);
+
+                        // Kirim balik angka otomatis yang sama = bukan koreksi guru.
+                        $kirimManual = $this->nilaiManualSaja($raw, $tersimpan, $sudahManual);
+                        if ($kirimManual === null && ! $sudahManual) {
+                            continue;
+                        }
+
+                        abort_if($book->isLocked(), 403, 'Buku nilai '.($book->subject?->name ?? '').' sudah dikunci.');
+
+                        $row = $serviceNilai->upsertSumatif($book, (string) $studentId, [
+                            'nr_final' => $kirimManual,
+                        ]);
+
+                        $savedRows[] = [
+                            'student_id' => (string) $studentId,
+                            'book_id' => (string) $bookId,
+                            'nr_murni' => $row->nr_murni !== null ? (float) $row->nr_murni : null,
+                            'nr_final' => $row->nr_final !== null ? (float) $row->nr_final : null,
+                            'nr_final_manual' => (bool) $row->nr_final_manual,
+                        ];
+                    }
+                }
+
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json([
+                        'success' => true,
+                        'saved_rows' => $savedRows,
+                        'message' => 'Nilai mapel disimpan.',
+                    ]);
+                }
+
+                $backUrl = route('user.schools.nilai-kelas.sts', [
+                    'userId' => $userId,
+                    'studyGroupId' => $studyGroupId,
+                    'academic_year_id' => $selectedAyId,
+                    'semester' => $selectedSem,
+                    'tab' => 'leger',
+                    'leger' => 'nilai_mapel',
+                ]);
+
+                return redirect($backUrl)->with('success', 'Nilai mapel disimpan.');
+            }
 
             // Preload baris yang sudah ada agar auto-save tidak menulis ulang
             // ratusan sel yang nilainya tidak berubah.

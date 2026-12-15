@@ -55,6 +55,15 @@
             $nilaiDecimals,
             $empty,
         );
+        // JSON key kolom NR Final per mapel memakai id buku (bukan subject id),
+        // sedangkan id elemen tetap berbasis subject agar unik per mapel.
+        $bookNrfKeys = [];
+        foreach (($legerSubjectMap ?? $subjectMap) as $subject) {
+            $bk = $bookMap[$subject->id] ?? null;
+            if (is_object($bk)) {
+                $bookNrfKeys[(string) $subject->id] = (string) $bk->id;
+            }
+        }
     @endphp
 
     @component('components.breadcrumb')
@@ -392,7 +401,9 @@
                         <p class="text-muted mb-0" style="font-size:12px;">Pastikan Buku Admin Guru sudah terisi.</p>
                     </div>
                 @else
-                    {{-- Wizard sheet: Leger STS | Leger SAS --}}
+                    {{-- Wizard sheet: Leger STS | Leger SAS | Nilai Mapel --}}
+                    @php $legerViewMode = ! empty($legerKartu) ? 'nilai_mapel' : 'leger'; @endphp
+                    @if($legerViewMode === 'leger')
                     <div class="px-4 pt-3 pb-1 d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <ul class="nav nav-pills gap-2">
                             <li class="nav-item">
@@ -405,6 +416,12 @@
                                 <a class="nav-link {{ ($legerMode ?? 'sts') === 'sas' ? 'active' : '' }}"
                                    href="{{ route('user.schools.nilai-kelas.sts', array_merge(['userId' => $userId, 'studyGroupId' => $studyGroup->id], request()->query(), ['tab' => 'leger', 'leger' => 'sas'])) }}">
                                     <i class="ri-file-list-3-line me-1"></i>Leger SAS
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {{ ($legerMode ?? 'sts') === 'nilai_mapel' ? 'active' : '' }}"
+                                   href="{{ route('user.schools.nilai-kelas.sts', array_merge(['userId' => $userId, 'studyGroupId' => $studyGroup->id], request()->query(), ['tab' => 'leger', 'leger' => 'nilai_mapel'])) }}">
+                                    <i class="ri-bar-chart-2-line me-1"></i>Nilai Mapel
                                 </a>
                             </li>
                         </ul>
@@ -935,6 +952,135 @@
                             </small>
                         </div>
                     </form>
+                    @else
+                        {{-- ── NILAI MAPEL: satu baris santri, mapel sebagai kolom ──
+                             NR Murni & NR Final per mapel; NR Final kosong = NR Murni. --}}
+                        @php
+                            $nilaiMapelSubjectIds = ($legerSubjectMap ?? $subjectMap)->pluck('id')->all();
+                            $nilaiMapelSubjects = $legerSubjectMap ?? $subjectMap;
+                        @endphp
+                        @if($nilaiMapelSubjects->isEmpty())
+                            <div class="alert alert-warning d-flex align-items-start gap-2 py-2 px-3 mt-2 mb-0 small" role="alert">
+                                <i class="ri-error-warning-line mt-1"></i>
+                                <div>
+                                    Belum ada mapel yang ditandai
+                                    <strong>{{ $legerFilter === 'pondok' ? 'Pondok' : 'Dinas' }}</strong>
+                                    untuk tingkat <strong>{{ $studyGroup->gradeLevel?->name ?? 'ini' }}</strong>,
+                                    sehingga tidak ada mapel yang bisa ditampilkan.
+                                    Atur kolom <strong>Sumber Mapel</strong> di
+                                    <a href="{{ route('user.kurikulum.index', ['userId' => $userId, 'grade_level_id' => $studyGroup->grade_level_id, 'academic_year_id' => $selectedAyId]) }}">Peta Kurikulum</a>
+                                    agar filter ini terisi.
+                                </div>
+                            </div>
+                        @else
+                        <form method="POST" action="{{ route('user.schools.nilai-kelas.sts.store', ['userId' => $userId, 'studyGroupId' => $studyGroup->id]) }}" id="formLeger">
+                            @csrf
+                            <input type="hidden" name="academic_year_id" value="{{ $selectedAyId }}">
+                            <input type="hidden" name="semester" value="{{ $selectedSemester }}">
+                            <input type="hidden" name="tab" value="leger">
+                            <input type="hidden" name="leger_mode" value="nilai_mapel">
+
+                            <div class="table-responsive leger-scroll">
+                                <table id="tab-leger" class="table table-bordered table-hover align-middle mb-0" style="min-width: max-content;" data-paste-grid>
+                                    <thead class="table-light text-center">
+                                        <tr>
+                                            <th rowspan="2" class="text-center align-middle text-muted" style="background:var(--bs-tertiary-bg);" data-sort="no">No</th>
+                                            <th rowspan="2" class="text-center align-middle text-muted" style="background:var(--bs-tertiary-bg);" data-sort="nis">NIS</th>
+                                            <th rowspan="2" class="text-center align-middle text-muted" style="background:var(--bs-tertiary-bg);" data-sort="name">
+                                                <i class="ri-user-line me-1"></i>Nama Santri
+                                            </th>
+                                            @foreach($nilaiMapelSubjects as $subject)
+                                                <th colspan="2" style="background:var(--bs-tertiary-bg);" title="{{ $subject->name }}" data-sort="subject-{{ $subject->id }}">
+                                                    {{ $subject->name }}
+                                                </th>
+                                            @endforeach
+                                        </tr>
+                                        <tr>
+                                            @foreach($nilaiMapelSubjects as $subject)
+                                                <th style="min-width:80px;" class="bg-success-subtle" title="NR Murni dihitung otomatis (rata-rata RS &amp; RSA)">NR Murni</th>
+                                                <th style="min-width:80px;" class="bg-info-subtle" title="NR Final dapat dikoreksi manual. Kosong = NR Murni.">NR Final</th>
+                                            @endforeach
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @forelse($students as $i => $history)
+                                            @php $student = $history->student; $sid = $student->id; @endphp
+                                            <tr data-name="{{ strtolower($student->name) }}" data-student="{{ $sid }}">
+                                                <td class="text-center text-muted fw-semibold" data-col="no">{{ $i + 1 }}</td>
+                                                <td class="text-center" data-col="nis">{{ $student->nis ?? '-' }}</td>
+                                                <td class="text-start" style="white-space:nowrap;" data-col="name">
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <div class="avatar-xs">
+                                                            <span class="avatar-title rounded-circle bg-primary text-white">
+                                                                {{ strtoupper(substr($student->name, 0, 1)) }}
+                                                            </span>
+                                                        </div>
+                                                        <div class="fw-semibold">{{ $student->name }}
+                                                            @if(! $history->is_active)
+                                                                <span class="badge bg-secondary-subtle text-secondary ms-1">Pindah</span>
+                                                            @endif
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                @foreach($nilaiMapelSubjects as $subject)
+                                                    @php
+                                                        $book = $bookMap[$subject->id] ?? null;
+                                                        // Peta bisa menyimpan null untuk mapel tanpa buku;
+                                                        // jangan akses properti pada null (membuat kolom hilang).
+                                                        $bookId = is_object($book) ? (string) $book->id : null;
+                                                        $n = $bookId !== null ? ($nilaiMap[$sid][$bookId] ?? null) : null;
+                                                        $nrm = $n?->nr_murni;
+                                                        $nrf = $n?->nr_final;
+                                                        $nrfManual = (bool) ($n?->nr_final_manual);
+                                                        // NR Final kosong = NR Murni (dibulatkan untuk tampilan).
+                                                        $nrfEfektif = $nrf !== null ? $nrf : $nrm;
+                                                        $nrfTeks = $nrfManual
+                                                            ? $fmtInput($nrf)
+                                                            : $fmtNilai($nrfEfektif, '');
+                                                        $nrfTeks = $nrfTeks === '—' ? '' : $nrfTeks;
+                                                        $nrfOtomatis = $nrfManual ? '' : $nrfTeks;
+                                                    @endphp
+                                                    <td class="p-0 text-center" data-col="nrm-{{ $subject->id }}" data-subject="{{ $subject->id }}">
+                                                        <span class="nr-murni-display" id="nrm-{{ $sid }}-{{ $subject->id }}"
+                                                              data-otomatis="{{ $fmtNilai($nrm, '') }}"
+                                                              title="NR Murni dihitung otomatis (rata-rata RS &amp; RSA) dan tidak bisa diubah.">{{ $fmtNilai($nrm, '---') }}</span>
+                                                    </td>
+                                                    <td class="p-0 text-center" data-col="nrf-{{ $subject->id }}" data-subject="{{ $subject->id }}">
+                                                        @if($bookId !== null)
+                                                            <input type="number" class="rsa-input nr-final-input" id="nrf-{{ $sid }}-{{ $subject->id }}"
+                                                                   data-student="{{ $sid }}" data-subject="{{ $subject->id }}"
+                                                                   name="nilai[{{ $sid }}][{{ $bookId }}][nr_final]"
+                                                                   value="{{ $nrfTeks }}"
+                                                                   data-otomatis="{{ $nrfOtomatis }}"
+                                                                   placeholder="---"
+                                                                   min="0" max="100" step="0.01"
+                                                                   title="Koreksi manual NR Final — kosongkan untuk kembali ke NR Murni">
+                                                        @else
+                                                            <span class="text-muted">—</span>
+                                                        @endif
+                                                    </td>
+                                                @endforeach
+                                            </tr>
+                                        @empty
+                                            <tr>
+                                                <td colspan="{{ 3 + $nilaiMapelSubjects->count() * 2 }}" class="text-center text-muted py-4">
+                                                    <i class="ri-group-line me-1"></i>Tidak ada Santri.
+                                                </td>
+                                            </tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="card-footer border-top-dashed px-4 py-3">
+                                <small class="text-muted" style="font-size:12px;">
+                                    <i class="ri-information-line me-1"></i>
+                                    <strong>NR Murni</strong> dihitung otomatis dan tidak bisa diubah. <strong>NR Final</strong> dapat dikoreksi manual; kosong = NR Murni. Nilai otomatis dan koreksi manual tersimpan otomatis saat mengetik.
+                                </small>
+                            </div>
+                        </form>
+                        @endif
+                    @endif
                 @endif
             @endif
 
@@ -1024,8 +1170,10 @@
                                     @php
                                         $student = $history->student;
                                         $row = $thfRows[$student->id] ?? [];
-                                        $nrFinalTampil = isset($row['nr_final']) && $row['nr_final'] !== null
-                                            ? \App\Support\NilaiRounding::round((float) $row['nr_final'], $nilaiRounding, $nilaiDecimals)
+                                        // NR Final kosong = NR Murni (nilai komponen berbobot).
+                                        $nrFinalEfektif = $row['nr_final'] ?? null;
+                                        $nrFinalTampil = $nrFinalEfektif !== null
+                                            ? \App\Support\NilaiRounding::round((float) $nrFinalEfektif, $nilaiRounding, $nilaiDecimals)
                                             : null;
                                         $jumlahNilai = $nrFinalTampil !== null
                                             ? $thfBobot * $nrFinalTampil
@@ -1063,15 +1211,27 @@
                                                        oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;">
                                             </td>
                                         @endforeach
-                                        {{-- NR Final bisa ditimpa manual; kosong = otomatis dari komponen berbobot. --}}
+                                        {{-- NR Final bisa ditimpa manual; kosong = NR Murni (nilai komponen berbobot). --}}
+                                        @php
+                                            // Angka otomatis ditulis sebagai value seperti tab mapel umum,
+                                            // lalu dibulatkan sesuai aturan sekolah. NR Final kosong = NR Murni.
+                                            $nrFinalEfektif = $row['nr_final'] ?? null;
+                                            $thfNrfTeks = \App\Support\NilaiRounding::formatTrimmed(
+                                                $nrFinalEfektif !== null ? (float) $nrFinalEfektif : null,
+                                                $nilaiRounding,
+                                                $nilaiDecimals,
+                                                '',
+                                            );
+                                        @endphp
                                         <td class="p-0 text-center" data-col="nr_final">
                                             <input type="number" class="sheet-input nr-final-input" id="nrf-{{ $student->id }}" data-student="{{ $student->id }}"
                                                    name="nilai[{{ $student->id }}][nr_final]"
-                                                   value="{{ !empty($row['nr_final_manual']) ? $thfFmt($row['nr_final'] ?? '') : '' }}"
-                                                   placeholder="{{ $nrFinalTampil !== null ? $fmtNilai($nrFinalTampil, '---') : '---' }}"
+                                                   value="{{ !empty($row['nr_final_manual']) ? $thfFmt($row['nr_final'] ?? '') : $thfNrfTeks }}"
+                                                   data-otomatis="{{ !empty($row['nr_final_manual']) ? '' : $thfNrfTeks }}"
+                                                   placeholder="---"
                                                    min="0" max="100" step="0.01"
                                                    oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"
-                                                   title="NR Final manual — kosongkan untuk kembali otomatis dari komponen berbobot">
+                                                   title="Koreksi manual NR Final — kosongkan untuk kembali ke NR Murni">
                                         </td>
                                         <td class="text-center fw-semibold bg-light" id="jml-{{ $student->id }}" data-bobot="{{ $thfBobot }}" title="Jumlah = NR Final × Bobot ({{ $thfFmt($thfBobot) }})">{{ $fmtJumlah($jumlahNilai, '---') }}</td>
                                         <td class="p-0">
@@ -1256,8 +1416,14 @@
                                         $bobotAktif = (float) ($bobotMap[$activeBook->subject_id] ?? 0);
                                         // Jumlah memakai angka NR Final yang sama dengan
                                         // yang tampil di kolomnya (mode terdekat: 92).
-                                        $nrFinalTampil = $existing?->nr_final !== null
-                                            ? $fmtNilai($existing->nr_final)
+                                        $nrFinalOtomatis = $existing?->nr_final;
+                                        if ($nrFinalOtomatis === null) {
+                                            // NR Final kosong = NR Murni (santri belum punya
+                                            // hasil berbobot lengkap).
+                                            $nrFinalOtomatis = $existing?->nr_murni;
+                                        }
+                                        $nrFinalTampil = $nrFinalOtomatis !== null
+                                            ? $fmtNilai($nrFinalOtomatis)
                                             : null;
                                         $jumlahNilai = $nrFinalTampil !== null ? $bobotAktif * (float) $nrFinalTampil : null;
                                     @endphp
@@ -1388,16 +1554,13 @@
                                                    min="0" max="100" step="0.01" readonly tabindex="-1"
                                                    title="RSA dihitung otomatis (rata-rata STS & SAS) dan tidak bisa diubah.">
                                         </td>
-                                        {{-- NR Murni selalu otomatis: rata-rata RS & RSA, tidak bisa dikoreksi. --}}
-                                        <td class="p-0 text-center" data-col="nr_murni">
+                                        {{-- NR Murni selalu otomatis: rata-rata RS & RSA, tidak bisa dikoreksi.
+                                             Ditampilkan sebagai angka (bukan input) agar tidak terkesan bisa diedit. --}}
+                                        <td class="text-center" data-col="nr_murni">
                                             @php $nrmOtomatis = $existing?->nr_murni; @endphp
-                                            <input type="number" class="nr-murni-input" id="nrm-{{ $student->id }}" data-student="{{ $student->id }}"
-                                                   name="nilai[{{ $student->id }}][nr_murni]"
-                                                   value="{{ $fmtNilai($nrmOtomatis, '') }}"
-                                                   data-otomatis="{{ $fmtNilai($nrmOtomatis, '') }}"
-                                                   placeholder="---"
-                                                   min="0" max="100" step="0.01" readonly tabindex="-1"
-                                                   title="NR Murni dihitung otomatis (rata-rata RS &amp; RSA) dan tidak bisa diubah. Untuk menyesuaikan nilai akhir, ubah NR Final.">
+                                            <span class="nr-murni-display" id="nrm-{{ $student->id }}"
+                                                  data-otomatis="{{ $fmtNilai($nrmOtomatis, '') }}"
+                                                  title="NR Murni dihitung otomatis (rata-rata RS &amp; RSA) dan tidak bisa diubah. Untuk menyesuaikan nilai akhir, ubah NR Final.">{{ $fmtNilai($nrmOtomatis, '---') }}</span>
                                         </td>
                                         <td class="text-center">{{ $ph?->jujur ?? '---' }}</td>
                                         <td class="text-center">{{ $ph?->disiplin ?? '---' }}</td>
@@ -1412,12 +1575,13 @@
                                             // Sama seperti tab Buku Nilai: NR Final hasil
                                             // hitungan tidak dianggap koreksi guru.
                                             $nrfOtomatis = $existing?->nr_final;
+                                            $nrfTampil = $nrfOtomatis !== null ? $fmtNilai($nrfOtomatis, '') : '';
                                         @endphp
                                         <td class="p-0 text-center" data-col="nr_final">
                                             <input type="number" class="rsa-input nr-final-input" id="nrf-{{ $student->id }}" data-student="{{ $student->id }}"
                                                    name="nilai[{{ $student->id }}][nr_final]"
-                                                   value="{{ $existing?->nr_final_manual ? $fmtInput($existing->nr_final) : $fmtNilai($nrfOtomatis, '') }}"
-                                                   data-otomatis="{{ $existing?->nr_final_manual ? '' : $fmtNilai($nrfOtomatis, '') }}"
+                                                   value="{{ $existing?->nr_final_manual ? $fmtInput($existing->nr_final) : $nrfTampil }}"
+                                                   data-otomatis="{{ $existing?->nr_final_manual ? '' : $nrfTampil }}"
                                                    placeholder="---"
                                                    min="0" max="100" step="0.01"
                                                    title="Koreksi manual NR Final — kosongkan untuk kembali ke hitungan otomatis (NR Murni, STS, dan SAS berbobot)">
@@ -1730,7 +1894,16 @@
         font-size: 12px;
     }
     #tab-mapel input.sh-input:focus { border: 0; box-shadow: none; outline: none; background: rgba(var(--bs-primary-rgb), .06); }
-    /* RSA manual: tampil seperti spreadsheet, angka otomatis hanya di placeholder */
+    /* RSA manual: tampil seperti spreadsheet, angka otomatis hanya di placeholder.
+       NR Murni kini bukan input lagi (lihat .nr-murni-display) sehingga tidak
+       punya border/ring input sama sekali. */
+    #tab-mapel .nr-murni-display,
+    #tab-leger .nr-murni-display {
+        display: inline-block; width: 100%; padding: 4px 2px;
+        font-style: italic; font-weight: 600; font-size: 12px;
+        color: var(--bs-body-color); cursor: default;
+        font-variant-numeric: tabular-nums;
+    }
     #tab-mapel input.rsa-input {
         width: 100%; height: 30px; padding: 0 4px;
         border: 0; border-radius: 0; box-shadow: none;
@@ -1852,6 +2025,8 @@ var NILAI_ROUNDING = @json($nilaiRounding ?? 'nearest');
 var NILAI_DECIMALS = @json($nilaiDecimals ?? 1);
 // Kolom Rata-rata mengikuti pengaturan rapor (bulat atau dua desimal).
 var RATA_DECIMALS = @json((int) ($rataDecimals ?? 0));
+// Id buku → id mapel (subject) untuk sel NR Final tab Nilai Mapel.
+var BOOK_NRF_KEYS = @json($bookNrfKeys ?? []);
 
 function formatRata(value, empty) {
     if (value === null || value === undefined || value === '' || isNaN(Number(value))) {
@@ -2065,8 +2240,8 @@ function updateRowCells(studentId, data) {
     };
     // Sel yang kini berupa input manual (NR Murni): jangan timpa isian
     // guru, cukup perbarui angka otomatis pada placeholder.
-    var setPlaceholder = function (prefix, val) {
-        var el = document.getElementById(prefix + studentId);
+    var setPlaceholder = function (prefix, val, id) {
+        var el = document.getElementById(id || (prefix + studentId));
         if (!el) return;
         var text = (val === null || val === undefined || val === '') ? '---' : formatNilai(val);
         if (el.tagName === 'INPUT') {
@@ -2075,8 +2250,8 @@ function updateRowCells(studentId, data) {
                 el.value = text === '---' ? '' : text;
                 return;
             }
-            // NR Final & NR Murni otomatis tampil sebagai value; koreksi
-            // manual guru tidak pernah ditimpa, angka otomatis lama diganti.
+            // NR Final otomatis tampil sebagai value; koreksi manual guru
+            // tidak pernah ditimpa, angka otomatis lama diganti.
             if (el.classList.contains('nr-final-input') || el.classList.contains('nr-murni-input')) {
                 var lama = el.dataset.otomatis || '';
                 var sekarang = String(el.value).trim();
@@ -2092,7 +2267,8 @@ function updateRowCells(studentId, data) {
             }
             el.placeholder = text;
         } else {
-            el.textContent = text;
+            // NR Murni kini berupa <span> otomatis, angka langsung diganti.
+            el.textContent = text === '---' ? '---' : text;
         }
     };
     if (data.rs !== undefined) set('rs-', data.rs);
@@ -2101,8 +2277,19 @@ function updateRowCells(studentId, data) {
     if (data.sts !== undefined) set('sts-final-', data.sts);
     if (data.sas !== undefined) set('sas-final-', data.sas);
     if (data.rsa !== undefined) setPlaceholder('rsa-', data.rsa);
-    if (data.nr_murni !== undefined) setPlaceholder('nrm-', data.nr_murni);
+    if (data.nr_murni !== undefined) {
+        setPlaceholder('nrm-', data.nr_murni);
+        if (data.book_id !== undefined && data.book_id !== null && data.book_id !== '') {
+            var nrmSubject = BOOK_NRF_KEYS['' + data.book_id] || data.book_id;
+            setPlaceholder('nrm-', data.nr_murni, 'nrm-' + studentId + '-' + nrmSubject);
+        }
+    }
     if (data.nr_final !== undefined) {
+        // Sel NR Final tab Nilai Mapel (per santri × mapel) memakai id sendiri.
+        if (data.book_id !== undefined && data.book_id !== null && data.book_id !== '') {
+            var nrfSubject = BOOK_NRF_KEYS['' + data.book_id] || data.book_id;
+            setPlaceholder('nrf-', data.nr_final, 'nrf-' + studentId + '-' + nrfSubject);
+        }
         setPlaceholder('nrf-', data.nr_final);
 
         // Jumlah = NR Final yang TAMPIL (manual bila diisi, selain itu
@@ -3029,20 +3216,24 @@ document.addEventListener('input', function (event) {
         const autoNr = totalW > 0 ? (weighted / totalW) : null;
         const out = tr.querySelector('[id^="nrf-"]');
         const manualInput = tr.querySelector('.nr-final-input');
-        const manualTerisi = manualInput && String(manualInput.value).trim() !== '';
+        // Angka otomatis ditulis ke value (sama seperti tab mapel umum) dan
+        // ditandai data-otomatis supaya autosave mengirim balik angka yang
+        // sama — server tetap mengenalinya bukan koreksi guru. Hanya ketikan
+        // yang berbeda dari data-otomatis yang dihitung koreksi manual.
+        const autoText = autoNr !== null ? formatNilai(autoNr) : '';
+        const lamaOtomatis = out && out.dataset ? (out.dataset.otomatis || '') : '';
+        const manualTerisi = manualInput && String(manualInput.value).trim() !== ''
+            && String(manualInput.value).trim() !== lamaOtomatis;
 
         if (out) {
-            // Angka otomatis hanya jadi PETUNJUK (placeholder), tidak pernah
-            // ditulis ke value input. Bila ditulis, autosave akan mengirimnya
-            // balik sebagai isian guru dan baris terkunci manual — NR Final
-            // berhenti mengikuti bobot.
-            const autoText = autoNr !== null ? formatNilai(autoNr) : '---';
+            const teks = manualTerisi ? null : autoText;
             if (out.tagName === 'INPUT') {
-                if (! manualTerisi) {
-                    out.placeholder = autoText;
+                if (teks !== null) {
+                    out.value = teks;
                 }
+                out.dataset.otomatis = teks !== null ? teks : lamaOtomatis;
             } else {
-                out.textContent = autoNr !== null ? formatNilai(autoNr) : '---';
+                out.textContent = (manualTerisi ? manualInput.value : autoText) || '---';
             }
         }
 
