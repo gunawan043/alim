@@ -9,7 +9,7 @@
         @page { margin: 10mm; }
 
         body {
-            font-family: 'Courier New', Courier, monospace;
+            font-family: 'Times New Roman', Times, serif;
             font-size: 8pt;
             line-height: 1.25;
             color: #000;
@@ -27,13 +27,12 @@
             width: 50%;
             vertical-align: top;
             padding: 0;
-            text-align: center;
+            text-align: left;
         }
 
         .card {
             width: 89mm;
             page-break-inside: avoid;
-            text-align: left;
             margin: 0 auto;
         }
 
@@ -73,8 +72,8 @@
         .header .title { font-size: 9.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 1mm; }
 
         .info-table { width: 100%; border-collapse: collapse; font-size: 8pt; }
-        .info-table td { vertical-align: top; padding: 0.15mm 0; }
-        .info-table .label { width: 24mm; white-space: nowrap; padding-right: 1mm; }
+        .info-table td { vertical-align: top; padding: 0.15mm 0; text-align: left; }
+        .info-table .label { width: 24mm; white-space: nowrap; padding-right: 1.5mm; }
         .info-table .sep { width: 3mm; text-align: center; white-space: nowrap; }
         .info-table .value { word-break: break-word; }
 

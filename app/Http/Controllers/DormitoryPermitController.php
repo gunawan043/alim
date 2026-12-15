@@ -542,6 +542,88 @@ class DormitoryPermitController extends Controller
             ->with('massal_created_ids', $createdIds);
     }
 
+    /**
+     * Buat satu izin massal baru untuk santri (dipakai Import Penjemput bila
+     * santri cocok nama tetapi belum punya izin massal aktif).
+     */
+    public function createMassalPermitForImport(
+        string $studentId,
+        string $dormitoryId,
+        array $settings,
+        ?string $createdBy = null,
+    ): DormitoryPermit {
+        $activeYear = AcademicYear::where('is_active', true)->firstOrFail();
+
+        $resident = DormitoryResident::where('student_id', $studentId)
+            ->where('dormitory_id', $dormitoryId)
+            ->where('academic_year_id', $activeYear->id)
+            ->where('is_active', true)
+            ->first();
+
+        if (! $resident) {
+            throw new \InvalidArgumentException('Bukan penghuni aktif asrama');
+        }
+
+        if (AsramaConfig::consentRequiredForDormitory($dormitoryId)
+            && ! DormitoryDataConsent::activeFor($studentId, $dormitoryId)) {
+            throw new \InvalidArgumentException('PDP belum dicatat');
+        }
+
+        $mahroms = StudentMahrom::where('student_id', $studentId)
+            ->where('is_active', true)
+            ->orderByDesc('is_primary')
+            ->orderBy('created_at')
+            ->get();
+
+        $mahrom = $mahroms->first();
+        $departure = CarbonImmutable::parse($settings['departure_datetime']);
+        $returnAt = CarbonImmutable::parse($settings['expected_return_datetime']);
+
+        $permit = $this->leave->submit(
+            data: [
+                'student_id' => $studentId,
+                'room_id' => $resident->room_id,
+                'permit_type' => $settings['permit_type'] ?? 'pulang',
+                'destination' => $settings['destination'] ?? null,
+                'purpose' => $settings['purpose'] ?? null,
+                'departure_datetime' => $departure->format('Y-m-d H:i:s'),
+                'expected_return_datetime' => $returnAt->format('Y-m-d H:i:s'),
+                'guardian_consent_confirmed' => true,
+                'guardian_approval_channel' => 'manual',
+                'created_by' => $createdBy,
+                'mahrom_id' => $mahrom?->id,
+                'companion_name' => $mahrom?->name,
+                'companion_relation' => $mahrom?->relationship_text,
+                'companion_phone' => $mahrom?->phone,
+                'companion_is_mahrom' => $mahrom !== null,
+            ],
+            dormitoryId: $dormitoryId,
+            activeYearId: $activeYear->id,
+        );
+
+        $permit->forceFill([
+            'pickup_details' => array_merge($permit->pickup_details ?? [], [
+                'massal' => true,
+                'massal_notes' => $settings['notes'] ?? null,
+                'massal_picker_source' => $mahrom ? 'mahrom' : 'scan',
+                'massal_import_created' => true,
+            ]),
+        ])->save();
+
+        if ($mahrom) {
+            $permit->forceFill([
+                'pickup_authorization_status' => 'approved',
+                'pickup_authorization_note' => 'Penjemput otomatis dari mahrom terdaftar: '.$mahrom->name.' ('.$mahrom->relationship_text.').',
+            ])->save();
+        }
+
+        if (! empty($settings['auto_approve']) && $permit->status === DormitoryPermit::STATUS_PENDING) {
+            $this->leave->approve($permit->id, $dormitoryId, 'Disetujui otomatis (izin massal).');
+        }
+
+        return $permit->refresh();
+    }
+
     public function show(Request $request, string $userId, string $asramaUuid, string $permitUuid)
     {
         $dormitory = $this->enforceDormitoryScope($asramaUuid);

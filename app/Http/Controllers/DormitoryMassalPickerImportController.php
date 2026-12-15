@@ -8,6 +8,7 @@ use App\Models\AcademicYear;
 use App\Models\Dormitory;
 use App\Models\DormitoryPermit;
 use App\Models\DormitoryResident;
+use App\Services\Dormitory\DormitoryAudit;
 use App\Services\Dormitory\MassalPickerImportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -196,6 +197,20 @@ class DormitoryMassalPickerImportController extends Controller
                 Cache::forget($this->lastImportKey($dormitory->id, $userId));
 
                 $messages[] = "{$result['restored']} izin massal dikembalikan";
+
+                // Izin massal baru hasil impor dihapus kembali.
+                $deletedCreated = 0;
+                foreach ($last['created_ids'] ?? [] as $cid) {
+                    $permit = DormitoryPermit::where('dormitory_id', $dormitory->id)->find($cid);
+                    if ($permit && ($permit->pickup_details['massal_import_created'] ?? false)) {
+                        $permit->delete();
+                        DormitoryAudit::log('DORMITORY_PERMIT_PICKER_IMPORT_CANCELLED', 'dormitory_permits', $cid, ['deleted_created' => true]);
+                        $deletedCreated++;
+                    }
+                }
+                if ($deletedCreated > 0) {
+                    $messages[] = "{$deletedCreated} izin massal baru dihapus";
+                }
                 if ($result['failed'] !== []) {
                     return redirect()
                         ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
@@ -223,23 +238,73 @@ class DormitoryMassalPickerImportController extends Controller
                 ->with('error', 'Pratinjau sudah kedaluwarsa. Unggah ulang berkas untuk melihat hasil terbaru.');
         }
 
-        $result = $this->import->commit($plan['rows'], $dormitory->id);
+        $hasNew = collect($plan['rows'] ?? [])->contains(fn ($r) => ($r['status'] ?? '') === 'new');
+
+        // Santri yang namanya cocok tetapi belum punya izin massal akan dibuatkan
+        // izin massal baru → wajib ada pengaturan tanggal keluar & kembali.
+        $settings = $request->validate([
+            'permit_type' => 'nullable|string|max:50',
+            'departure_datetime' => $hasNew ? 'required|date' : 'nullable|date',
+            'expected_return_datetime' => $hasNew ? 'required|date|after:departure_datetime' : 'nullable|date|after:departure_datetime',
+            'destination' => 'nullable|string|max:191',
+            'purpose' => 'nullable|string',
+            'notes' => 'nullable|string',
+            'auto_approve' => 'nullable|boolean',
+        ], [
+            'departure_datetime.required' => 'Isi tanggal keluar untuk santri yang belum punya izin massal.',
+            'expected_return_datetime.required' => 'Isi tanggal kembali untuk santri yang belum punya izin massal.',
+            'expected_return_datetime.after' => 'Tanggal kembali harus setelah tanggal keluar.',
+        ]);
+
+        $settings['permit_type'] = $settings['permit_type'] ?: 'pulang';
+
+        $permitController = app(\App\Http\Controllers\DormitoryPermitController::class);
+        $createPermit = function (string $studentId) use ($permitController, $dormitory, $settings, $request) {
+            return $permitController->createMassalPermitForImport(
+                $studentId,
+                $dormitory->id,
+                $settings,
+                $request->user()?->id,
+            );
+        };
+
+        $result = $this->import->commit($plan['rows'], $dormitory->id, $hasNew ? $createPermit : null);
         Cache::forget($this->planKey($dormitory->id, $userId));
 
         // Ingat impor terakhir agar bisa dibatalkan dari halaman import.
         $names = [];
         foreach ($plan['rows'] ?? [] as $r) {
-            if (($r['status'] ?? '') !== '' && ! empty($r['permit_id']) && in_array($r['status'], ['ok', 'confirmed'], true)) {
+            if (in_array($r['status'] ?? '', ['ok', 'confirmed'], true) && ! empty($r['permit_id'])) {
                 $names[(string) $r['permit_id']] = (string) ($r['nama_penjemput'] ?? '');
+            }
+        }
+        // Izin baru yang dibuat: namanya dicatat agar pembatalan bisa menghapusnya.
+        $createdIds = [];
+        $createdNames = [];
+        foreach ($result['permit_ids'] ?? [] as $pid) {
+            $permit = DormitoryPermit::find($pid);
+            if ($permit && ($permit->pickup_details['massal_import_created'] ?? false)) {
+                $createdIds[] = $pid;
+                $createdNames[(string) $pid] = (string) ($permit->companion_name ?? '');
+                $names[(string) $pid] = (string) ($permit->companion_name ?? '');
             }
         }
         Cache::put(
             $this->lastImportKey($dormitory->id, $userId),
-            ['permit_ids' => $result['permit_ids'] ?? [], 'names' => $names, 'at' => now()->toDateTimeString()],
+            [
+                'permit_ids' => $result['permit_ids'] ?? [],
+                'names' => $names,
+                'created_ids' => $createdIds,
+                'created_names' => $createdNames,
+                'at' => now()->toDateTimeString(),
+            ],
             now()->addHours(6)
         );
 
-        $message = "Impor penjemput selesai: {$result['saved']} izin massal diperbarui";
+        $message = "Impor penjemput selesai: {$result['saved']} izin massal diproses";
+        if (! empty($result['created'])) {
+            $message .= " ({$result['created']} izin massal baru dibuat)";
+        }
         if ($result['skipped'] > 0) {
             $message .= ", {$result['skipped']} baris dilewati";
         }

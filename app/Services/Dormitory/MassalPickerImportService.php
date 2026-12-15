@@ -55,7 +55,7 @@ class MassalPickerImportService
             ->map(fn ($g) => $g->first());
 
         $plan = [];
-        $stats = ['total' => 0, 'ok' => 0, 'uncertain' => 0, 'error' => 0, 'rejected' => 0];
+        $stats = ['total' => 0, 'ok' => 0, 'new' => 0, 'uncertain' => 0, 'error' => 0, 'rejected' => 0];
         $usedStudentIds = [];
 
         foreach ($rows as $index => $row) {
@@ -178,15 +178,6 @@ class MassalPickerImportService
                     'has_massal' => $permit !== null,
                 ]];
 
-                if (! $permit) {
-                    $entry['status'] = 'error';
-                    $entry['message'] = 'Nama cocok persis, tetapi tidak ada izin massal aktif untuk santri ini.';
-                    $plan[] = $entry;
-                    $stats['error']++;
-
-                    continue;
-                }
-
                 if (isset($usedStudentIds[$resident->student_id])) {
                     $entry['status'] = 'error';
                     $entry['message'] = 'Santri ini sudah dicocokkan pada baris lain (baris '.$usedStudentIds[$resident->student_id].').';
@@ -196,6 +187,18 @@ class MassalPickerImportService
                     continue;
                 }
                 $usedStudentIds[$resident->student_id] = $line;
+
+                if (! $permit) {
+                    // Nama cocok persis tetapi belum punya izin massal aktif:
+                    // akan diajukan sebagai izin massal BARU dengan pengaturan
+                    // tanggal keluar & kembali saat disimpan.
+                    $entry['status'] = 'new';
+                    $entry['message'] = 'Nama persis: '.($resident->student?->name ?? '—').' — belum punya izin massal, akan dibuatkan izin baru.';
+                    $plan[] = $entry;
+                    $stats['new']++;
+
+                    continue;
+                }
 
                 $entry['permit_id'] = $permit->id;
                 $entry['status'] = 'ok';
@@ -261,22 +264,46 @@ class MassalPickerImportService
      * @param  array<int, array<string, mixed>>  $planRows
      * @return array{saved: int, skipped: int, failed: array<int, string>, permit_ids: array<int, string>}
      */
-    public function commit(array $planRows, string $dormitoryId): array
+    public function commit(array $planRows, string $dormitoryId, ?callable $createPermit = null): array
     {
         $saved = 0;
+        $created = 0;
         $failed = [];
         $updatedIds = [];
 
         foreach ($planRows as $row) {
             $status = $row['status'] ?? '';
-            if (! in_array($status, ['ok', 'confirmed'], true) || empty($row['permit_id'])) {
+            if (! in_array($status, ['ok', 'confirmed', 'new'], true)) {
+                continue;
+            }
+            if ($status !== 'new' && empty($row['permit_id'])) {
+                continue;
+            }
+            if ($status === 'new' && (empty($row['student_id']) || $createPermit === null)) {
                 continue;
             }
 
             try {
                 $didUpdate = false;
-                TransaksiKunci::jalankan(function () use ($row, $dormitoryId, &$didUpdate) {
-                    $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)->find($row['permit_id']);
+                $newPermitId = $row['permit_id'] ?? null;
+                TransaksiKunci::jalankan(function () use ($row, $dormitoryId, $status, $createPermit, &$didUpdate, &$newPermitId) {
+                    $permit = null;
+                    if ($status === 'new') {
+                        // Belum punya izin massal → buat izin baru dengan
+                        // pengaturan tanggal keluar/kembali dari form impor.
+                        try {
+                            $permit = $createPermit($row['student_id']);
+                        } catch (\Throwable $e) {
+                            throw new \RuntimeException($e->getMessage(), 0, $e);
+                        }
+                        if (! $permit instanceof DormitoryPermit) {
+                            return;
+                        }
+                        $newPermitId = $permit->id;
+                        $created++;
+                    } else {
+                        $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)->find($row['permit_id']);
+                    }
                     if (! $permit || ! $permit->isMassal() || $permit->pickup_scanned_at) {
                         return;
                     }
@@ -346,8 +373,8 @@ class MassalPickerImportService
                     $didUpdate = true;
                 });
 
-                if ($didUpdate) {
-                    $updatedIds[] = (string) $row['permit_id'];
+                if ($didUpdate && $newPermitId) {
+                    $updatedIds[] = (string) $newPermitId;
                 }
                 $saved++;
             } catch (\Throwable $e) {
@@ -357,7 +384,8 @@ class MassalPickerImportService
 
         return [
             'saved' => $saved,
-            'skipped' => count(array_filter($planRows, fn ($r) => ($r['status'] ?? '') !== 'ok')),
+            'created' => $created,
+            'skipped' => count(array_filter($planRows, fn ($r) => ! in_array($r['status'] ?? '', ['ok', 'new'], true))),
             'failed' => $failed,
             'permit_ids' => $updatedIds,
         ];

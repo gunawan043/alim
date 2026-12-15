@@ -118,23 +118,33 @@
         </div>
     @else
         @php
-            $summary = $plan['summary'] ?? ['total' => 0, 'ok' => 0, 'uncertain' => 0, 'error' => 0, 'rejected' => 0];
+            $summary = $plan['summary'] ?? ['total' => 0, 'ok' => 0, 'new' => 0, 'error' => 0, 'rejected' => 0];
             $rows = $plan['rows'] ?? [];
+            $okCount = $summary['ok'] ?? 0;
+            $newCount = $summary['new'] ?? 0;
+            $totalReady = $okCount + $newCount;
+            $permitTypes = $permitTypes ?? \App\Models\PermitType::active()->ordered()->get();
         @endphp
         <div class="row g-3 mb-3">
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <div class="card"><div class="card-body py-3">
                     <p class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.66rem;letter-spacing:.5px">Total Baris</p>
                     <h4 class="mb-0 fw-bold">{{ $summary['total'] ?? 0 }}</h4>
                 </div></div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <div class="card"><div class="card-body py-3">
                     <p class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.66rem;letter-spacing:.5px">Siap Disimpan</p>
-                    <h4 class="mb-0 fw-bold text-success">{{ $summary['ok'] ?? 0 }}</h4>
+                    <h4 class="mb-0 fw-bold text-success">{{ $okCount }}</h4>
                 </div></div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
+                <div class="card"><div class="card-body py-3">
+                    <p class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.66rem;letter-spacing:.5px">Izin Baru</p>
+                    <h4 class="mb-0 fw-bold text-primary">{{ $newCount }}</h4>
+                </div></div>
+            </div>
+            <div class="col-md-3">
                 <div class="card"><div class="card-body py-3">
                     <p class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.66rem;letter-spacing:.5px">Dilewati</p>
                     <h4 class="mb-0 fw-bold text-danger">{{ ($summary['error'] ?? 0) + ($summary['rejected'] ?? 0) }}</h4>
@@ -142,32 +152,69 @@
             </div>
         </div>
 
-        <div class="card">
-            <div class="card-header border-bottom-dashed d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <h5 class="card-title mb-0"><i class="ri-table-line me-1 text-primary"></i>Pratinjau Import Penjemput</h5>
-                <div class="d-flex gap-2">
-                    <a href="{{ route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}" class="btn btn-light btn-sm">
-                        <i class="ri-upload-2-line me-1"></i> Unggah Ulang
-                    </a>
-                    <form method="POST" class="d-inline"
-                          action="{{ route('user.asrama.permits.import-penjemput.cancel', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">
-                        @csrf
-                        <input type="hidden" name="scope" value="preview">
-                        <button type="submit" class="btn btn-outline-secondary btn-sm" title="Buang pratinjau ini tanpa menyimpan">
+        <form method="POST" id="importStoreForm"
+              action="{{ route('user.asrama.permits.import-penjemput.store', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">
+            @csrf
+            <div class="card">
+                <div class="card-header border-bottom-dashed d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <h5 class="card-title mb-0"><i class="ri-table-line me-1 text-primary"></i>Pratinjau Import Penjemput</h5>
+                    <div class="d-flex gap-2">
+                        <a href="{{ route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}" class="btn btn-light btn-sm">
+                            <i class="ri-upload-2-line me-1"></i> Unggah Ulang
+                        </a>
+                        <button type="submit" form="importCancelForm" class="btn btn-outline-secondary btn-sm" title="Buang pratinjau ini tanpa menyimpan">
                             <i class="ri-close-circle-line me-1"></i> Batalkan Import
                         </button>
-                    </form>
-                    <form method="POST" action="{{ route('user.asrama.permits.import-penjemput.store', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}" class="d-inline">
-                        @csrf
-                        <button type="submit" class="btn btn-success btn-sm" @disabled($summary['ok'] === 0)>
-                            <i class="ri-save-line me-1"></i> Simpan {{ $summary['ok'] }} Penjemput
+                        <button type="submit" class="btn btn-success btn-sm" @disabled($totalReady === 0)>
+                            <i class="ri-save-line me-1"></i> Simpan {{ $totalReady }} Penjemput
                         </button>
-                    </form>
+                    </div>
                 </div>
-            </div>
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-sm table-hover align-middle">
+                <div class="card-body">
+                    @if($newCount > 0)
+                        <div class="alert alert-info small">
+                            <i class="ri-information-line me-1"></i>
+                            <strong>{{ $newCount }} santri</strong> cocok nama tetapi belum punya izin massal — akan dibuatkan <strong>izin massal baru</strong>. Isi pengaturan tanggal keluar &amp; kembali di bawah.
+                        </div>
+                        <div class="border rounded p-3 mb-3 bg-light">
+                            <div class="fw-semibold mb-2"><i class="ri-settings-3-line me-1 text-primary"></i>Pengaturan Izin Massal Baru</div>
+                            <div class="row g-3">
+                                <div class="col-md-3">
+                                    <label for="import_permit_type" class="form-label small">Jenis Izin</label>
+                                    <select name="permit_type" id="import_permit_type" class="form-select form-select-sm">
+                                        @foreach($permitTypes as $type)
+                                            <option value="{{ $type->code }}" @selected(old('permit_type', 'pulang') === $type->code)>{{ $type->name ?? $type->code }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="import_departure" class="form-label small">Tanggal &amp; Jam Keluar <span class="text-danger">*</span></label>
+                                    <input type="datetime-local" name="departure_datetime" id="import_departure" class="form-control form-control-sm" value="{{ old('departure_datetime') }}" required>
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="import_return" class="form-label small">Tanggal &amp; Jam Kembali <span class="text-danger">*</span></label>
+                                    <input type="datetime-local" name="expected_return_datetime" id="import_return" class="form-control form-control-sm" value="{{ old('expected_return_datetime') }}" required>
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="import_destination" class="form-label small">Tujuan</label>
+                                    <input type="text" name="destination" id="import_destination" class="form-control form-control-sm" value="{{ old('destination') }}" maxlength="191" placeholder="mis. Rumah wali">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="import_purpose" class="form-label small">Keperluan</label>
+                                    <input type="text" name="purpose" id="import_purpose" class="form-control form-control-sm" value="{{ old('purpose') }}" placeholder="mis. Kepulangan bulanan">
+                                </div>
+                                <div class="col-md-6 d-flex align-items-end">
+                                    <div class="form-check">
+                                        <input type="checkbox" name="auto_approve" value="1" id="import_auto_approve" class="form-check-input" {{ old('auto_approve') ? 'checked' : '' }}>
+                                        <label class="form-check-label small" for="import_auto_approve">Langsung setujui izin massal baru.</label>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-text mt-2">Penjemput dari berkas impor tetap dipakai &amp; terverifikasi otomatis.</div>
+                        </div>
+                    @endif
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle">
                         <thead class="table-light">
                             <tr>
                                 <th style="width:50px;">Baris</th>
@@ -195,8 +242,8 @@
                                     <td>{{ $row['no_hp'] ?: '—' }}</td>
                                     <td>{{ $row['hubungan'] ?: '—' }}</td>
                                     <td>
-                                        @if($rowStatus === 'ok')
-                                            <span class="badge bg-success-subtle text-success"><i class="ri-check-line me-1"></i>Siap</span>
+                                        @if(in_array($rowStatus, ['ok', 'new'], true))
+                                            <span class="badge {{ $rowStatus === 'new' ? 'bg-primary-subtle text-primary' : 'bg-success-subtle text-success' }}"><i class="ri-check-line me-1"></i>{{ $rowStatus === 'new' ? 'Izin Baru' : 'Siap' }}</span>
                                             @if(! empty($candidates[0]))
                                                 <div class="small fw-semibold mt-1">{{ $candidates[0]['name'] }}
                                                     <span class="text-muted fw-normal">· {{ $candidates[0]['kelas'] ?: '—' }} · {{ $candidates[0]['kamar'] ?: '—' }}</span>
@@ -214,8 +261,34 @@
                             @endforelse
                         </tbody>
                     </table>
+                    </div>
                 </div>
             </div>
-        </div>
+            </div>
+        </form>
+        <form method="POST" id="importCancelForm"
+              action="{{ route('user.asrama.permits.import-penjemput.cancel', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">
+            @csrf
+            <input type="hidden" name="scope" value="preview">
+        </form>
     @endif
+@endsection
+
+@section('script')
+<script>
+(function () {
+    var dep = document.getElementById('import_departure');
+    var ret = document.getElementById('import_return');
+    if (!dep || !ret) return;
+    var HOURS = {{ (int) config('asrama.monthly_return_hours', 24) }};
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    dep.addEventListener('change', function () {
+        if (!dep.value || ret.value) return;
+        var d = new Date(dep.value);
+        if (isNaN(d.getTime())) return;
+        var r = new Date(d.getTime() + HOURS * 3600000);
+        ret.value = r.getFullYear() + '-' + pad(r.getMonth() + 1) + '-' + pad(r.getDate()) + 'T' + pad(r.getHours()) + ':' + pad(r.getMinutes());
+    });
+})();
+</script>
 @endsection
