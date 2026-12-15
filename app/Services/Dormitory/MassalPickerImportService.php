@@ -39,7 +39,7 @@ class MassalPickerImportService
     {
         $academicYearId ??= AcademicYear::where('is_active', true)->value('id');
 
-        $residents = DormitoryResident::with(['student', 'room'])
+        $residents = DormitoryResident::with(['student.currentClassHistory.studyGroup.gradeLevel', 'room'])
             ->where('dormitory_id', $dormitoryId)
             ->where('academic_year_id', $academicYearId)
             ->where('is_active', true)
@@ -349,6 +349,12 @@ class MassalPickerImportService
                 $score += 5;
             }
 
+            // Kecocokan persis nama + kelas/kamar eksplisit didahulukan di atas
+            // kandidat mirip (mis. "Fatimah" persis vs "Fatimah Azzahra").
+            if ($confidence === 'persis' && $kelasKamar !== '' && $this->matchesClassOrRoom($r, $kelasKamar)) {
+                $score += 15;
+            }
+
             // Utamakan santri yang punya izin massal aktif.
             if ($hasMassal) {
                 $score += 3;
@@ -392,7 +398,12 @@ class MassalPickerImportService
         $exact = $residents->filter(fn (DormitoryResident $r) => $this->normalizeName((string) ($r->student?->name ?? '')) === $needle);
 
         if ($exact->count() > 0) {
-            $narrowed = $this->narrowByClassOrRoom($exact, $kelasKamar);
+            $narrowSpecial = $exact->filter(fn (DormitoryResident $r) => $activeMassal->has($r->student_id));
+            if ($narrowSpecial->count() === 1) {
+                return ['type' => 'exact', 'exact' => true, 'resident' => $narrowSpecial->first(), 'candidates' => $narrowSpecial];
+            }
+
+            $narrowed = $this->narrowByClassOrRoom($narrowSpecial->isNotEmpty() ? $narrowSpecial : $exact, $kelasKamar);
             if ($narrowed->count() === 1) {
                 return ['type' => 'exact', 'exact' => true, 'resident' => $narrowed->first(), 'candidates' => $narrowed];
             }
@@ -511,11 +522,71 @@ class MassalPickerImportService
     private function matchesClassOrRoom(DormitoryResident $resident, string $kelasKamar): bool
     {
         $target = $this->normalizeName($kelasKamar);
+        if ($target === '') {
+            return false;
+        }
+
         $className = $this->normalizeName((string) ($resident->student?->class_name ?? ''));
         $roomName = $this->normalizeName((string) ($resident->room?->name ?? ''));
 
-        return ($className !== '' && ($className === $target || str_contains($className, $target) || str_contains($target, $className)))
-            || ($roomName !== '' && ($roomName === $target || str_contains($roomName, $target) || str_contains($target, $roomName)));
+        if ($this->labelsMatch($className, $target) || $this->labelsMatch($roomName, $target)) {
+            return true;
+        }
+
+        // Dukung format template "Kelas/Kamar" (mis. "7A/22" atau "7 7A/22")
+        // dan token terpisah ("7/22", "7A/22").
+        $grade = $this->normalizeName((string) ($resident->student?->currentClassHistory?->studyGroup?->gradeLevel?->name ?? ''));
+        $group = $this->normalizeName((string) ($resident->student?->currentClassHistory?->studyGroup?->name ?? ''));
+
+        foreach (preg_split('/[\/|,]+/', $target) ?: [] as $part) {
+            $part = trim($part);
+            if ($part === '') {
+                continue;
+            }
+
+            if ($this->labelsMatch($roomName, $part) || $this->labelsMatch($className, $part)) {
+                return true;
+            }
+
+            // "7A" vs grade "7" + group "A".
+            $digits = preg_replace('/[^0-9]/', '', $part);
+            $letters = trim((string) preg_replace('/[^a-z]/', '', $part));
+            if ($letters !== '' && $digits !== '' && $grade !== '' && $group !== ''
+                && $this->labelsMatch($grade, $digits) && $this->labelsMatch($group, $letters)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function labelsMatch(string $label, string $needle): bool
+    {
+        if ($label === '' || $needle === '') {
+            return false;
+        }
+
+        if ($label === $needle || str_contains($label, $needle) || str_contains($needle, $label)) {
+            return true;
+        }
+
+        // Cocokkan per token huruf/angka: "7a" cocok dengan "kelas 7 a".
+        $labelTokens = $this->tokens($label);
+        $needleTokens = $this->tokens($needle);
+        if ($labelTokens === [] || $needleTokens === []) {
+            return false;
+        }
+
+        // "7a" dipecah menjadi 7 + a bila perlu.
+        $expanded = $needleTokens;
+        foreach ($needleTokens as $tok) {
+            if (preg_match('/^([0-9]+)([a-z]+)$/', $tok, $m)) {
+                $expanded[] = $m[1];
+                $expanded[] = $m[2];
+            }
+        }
+
+        return array_diff($expanded, $labelTokens) === [];
     }
 
     private function normalizeName(string $value): string
