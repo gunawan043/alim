@@ -1148,6 +1148,10 @@ class DormitoryPermitController extends Controller
         $done = 0;
         $failed = [];
 
+        if ($permits->isEmpty()) {
+            $failed[] = 'Tidak ada izin yang ditemukan untuk aksi ini (mungkin halaman sudah basi)';
+        }
+
         foreach ($permits as $permit) {
             $name = $permit->student?->name ?? $permit->id;
 
