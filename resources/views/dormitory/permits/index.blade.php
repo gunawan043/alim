@@ -28,20 +28,35 @@
         .table-freeze td:first-child {
             position: sticky;
             left: 0;
-            z-index: 100;
-            min-width: 10px;
-            max-width: 20px;
+            z-index: 2;
+            min-width: 44px;
+            width: 44px;
+            max-width: 44px;
+            padding-left: 8px;
+            padding-right: 8px;
             box-shadow: 2px 0 5px rgba(0,0,0,0.1);
-            white-space: normal;
-            word-wrap: break-word;
+            white-space: nowrap;
         }
+        .table-freeze td:first-child { background: var(--bs-body-bg, #fff); }
         .table-freeze thead th {
             position: sticky;
             top: 0;
-            z-index: 20;
+            z-index: 5;
             font-weight: 600;
             border-bottom: 2px solid #dee2e6;
         }
+        .table-freeze thead th:first-child { z-index: 6; }
+        .table-freeze input.permit-row-check,
+        .table-freeze #permitCheckAll {
+            cursor: pointer;
+            width: 1.15rem;
+            height: 1.15rem;
+            margin: 0;
+            position: relative;
+            z-index: 1;
+        }
+        .table-freeze th:first-child,
+        .table-freeze td:first-child { cursor: pointer; }
         .card-animate { transition: all 0.3s ease; }
         .card-animate:hover { transform: translateY(-5px); box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
         .filter-badge {
@@ -371,6 +386,10 @@
                                class="btn btn-primary btn-sm">
                                 <i class="ri-add-line align-bottom me-1"></i> Ajukan Izin
                             </a>
+                            <a href="{{ route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
+                               class="btn btn-outline-secondary btn-sm" title="Import data penjemput untuk izin kepulangan masal">
+                                <i class="ri-user-add-line me-1"></i> Import Penjemput
+                            </a>
                             <div class="dropdown">
                                 <button type="button" class="btn btn-light btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
                                     <i class="ri-more-2-fill me-1"></i> Lainnya
@@ -384,11 +403,6 @@
                                     <li>
                                         <a class="dropdown-item" href="{{ route('user.asrama.permits.massal.create', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">
                                             <i class="ri-user-shared-line me-2"></i>Kepulangan Masal
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{{ route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">
-                                            <i class="ri-user-add-line me-2"></i>Import Penjemput
                                         </a>
                                     </li>
                                     <li><hr class="dropdown-divider"></li>
@@ -458,7 +472,7 @@
                                 <i class="ri-refresh-line"></i>
                             </a>
                             <div class="dropdown" id="bulkActionDropdownWrap">
-                                <button type="button" class="btn btn-outline-primary btn-sm dropdown-toggle" id="btnBulkMenu" disabled data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <button type="button" class="btn btn-outline-primary btn-sm dropdown-toggle" id="btnBulkMenu" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
                                     <i class="ri-checkbox-multiple-line me-1"></i> Aksi Massal
                                     <span class="badge bg-primary-subtle text-primary ms-1" id="bulkSelectedCount">0</span>
                                 </button>
@@ -532,8 +546,10 @@
                         <table class="table table-hover align-middle table-freeze">
                             <thead class="table-light">
                                 <tr>
-                                    <th class="text-center" style="width:15px;">
-                                        <input type="checkbox" class="form-check-input" id="permitCheckAll" aria-label="Pilih semua izin">
+                                    <th class="text-center" style="width:44px;">
+                                        <label class="d-inline-flex align-items-center justify-content-center m-0 p-1" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input" id="permitCheckAll" aria-label="Pilih semua izin">
+                                        </label>
                                     </th>
                                     <th class="text-center">No</th>
                                     <th>Santri</th>
@@ -550,10 +566,12 @@
                                     <tr class="{{ $permit->isOverdue ? 'table-danger' : '' }}">
                                         <td class="text-center">
                                             @if(in_array($permit->status, ['pending', 'approved', 'picked_up', 'overdue', 'rejected'], true))
-                                                <input type="checkbox" class="form-check-input permit-row-check"
-                                                       value="{{ $permit->id }}"
-                                                       data-nama="{{ $permit->student?->name ?? '—' }}"
-                                                       aria-label="Pilih izin {{ $permit->student?->name }}">
+                                                <label class="d-inline-flex align-items-center justify-content-center m-0 p-1" style="cursor:pointer;">
+                                                    <input type="checkbox" class="form-check-input permit-row-check"
+                                                           value="{{ $permit->id }}"
+                                                           data-nama="{{ $permit->student?->name ?? '—' }}"
+                                                           aria-label="Pilih izin {{ $permit->student?->name }}">
+                                                </label>
                                             @endif
                                         </td>
                                         <td class="text-center">
@@ -1139,149 +1157,161 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 <script>
 // ── Aksi massal (dropdown) ──────────────────────────────────
-document.addEventListener('DOMContentLoaded', function () {
-    const checks = Array.from(document.querySelectorAll('.permit-row-check'));
-    const checkAll = document.getElementById('permitCheckAll');
-    const menuBtn = document.getElementById('btnBulkMenu');
-    const selectedCount = document.getElementById('bulkSelectedCount');
-    const selectedLabel = document.getElementById('bulkReturnSelected');
-    const returnIds = document.getElementById('bulkReturnIds');
-    const returnForm = document.getElementById('bulkReturnForm');
-    const actionIds = document.getElementById('bulkActionIds');
-    const cardUrl = @json(route('user.asrama.permits.bulk-card', ['userId' => $userId, 'asramaUuid' => $dormitory->id]));
+(function () {
+    function initBulk() {
+        var checks = Array.prototype.slice.call(document.querySelectorAll('.permit-row-check'));
+        var checkAll = document.getElementById('permitCheckAll');
+        var menuBtn = document.getElementById('btnBulkMenu');
+        var selectedCount = document.getElementById('bulkSelectedCount');
+        var selectedLabel = document.getElementById('bulkReturnSelected');
+        var returnIds = document.getElementById('bulkReturnIds');
+        var returnForm = document.getElementById('bulkReturnForm');
+        var returnModalEl = document.getElementById('bulkReturnModal');
+        var bulkModalEl = document.getElementById('bulkActionModal');
+        var bulkType = document.getElementById('bulkActionType');
+        var bulkTitle = document.getElementById('bulkActionTitle');
+        var bulkDesc = document.getElementById('bulkActionDesc');
+        var bulkNoteLabel = document.getElementById('bulkActionNoteLabel');
+        var bulkNote = document.getElementById('bulk_action_note');
+        var bulkSubmit = document.getElementById('bulkActionSubmit');
+        var bulkIds = document.getElementById('bulkActionIds');
+        var bulkNames = document.getElementById('bulkActionNames');
+        var cardUrl = @json(route('user.asrama.permits.bulk-card', ['userId' => $userId, 'asramaUuid' => $dormitory->id]));
 
-    function selectedIds() {
-        return checks.filter(c => c.checked).map(c => c.value);
-    }
+        function selectedIds() {
+            var ids = [];
+            checks.forEach(function (c) { if (c.checked) ids.push(c.value); });
+            return ids;
+        }
 
-    function hiddenInputs(ids) {
-        return ids.map(id => '<input type="hidden" name="permit_ids[]" value="' + id + '">').join('');
-    }
+        function hiddenInputs(ids) {
+            return ids.map(function (id) { return '<input type="hidden" name="permit_ids[]" value="' + id + '">'; }).join('');
+        }
 
-    function refresh() {
-        const ids = selectedIds();
-        if (selectedCount) selectedCount.textContent = ids.length;
-        if (menuBtn) {
-            menuBtn.disabled = ids.length === 0;
-            if (ids.length === 0) {
-                bootstrap?.Dropdown?.getInstance(menuBtn)?.hide();
+        function refresh() {
+            var ids = selectedIds();
+            if (selectedCount) selectedCount.textContent = ids.length;
+            if (menuBtn) {
+                menuBtn.classList.toggle('disabled', ids.length === 0);
+                menuBtn.setAttribute('aria-disabled', ids.length === 0 ? 'true' : 'false');
+                // hindari kehilangan state ketika tombol ter-disable: pakai kelas saja
+                menuBtn.disabled = false;
             }
-        }
-        if (selectedLabel) selectedLabel.textContent = ids.length;
-        if (returnIds) returnIds.innerHTML = hiddenInputs(ids);
-        if (actionIds && !document.getElementById('bulkActionModal')?.classList.contains('show')) {
-            // diisi ulang saat modal dibuka
-        }
-    }
-
-    checkAll?.addEventListener('change', function () {
-        checks.forEach(c => { c.checked = checkAll.checked; });
-        refresh();
-    });
-
-    checks.forEach(c => c.addEventListener('change', refresh));
-
-    // Cetak kartu terpilih: hanya pakai tombol di dropdown, tidak perlu modal.
-    document.getElementById('btnBulkCard')?.addEventListener('click', function () {
-        const ids = selectedIds();
-        if (!ids.length) return;
-        bootstrap?.Dropdown?.getInstance(menuBtn)?.hide();
-        const qs = ids.map(id => 'permit_ids[]=' + encodeURIComponent(id)).join('&');
-        window.open(cardUrl + (cardUrl.includes('?') ? '&' : '?') + qs, '_blank');
-    });
-
-    const returnModalEl = document.getElementById('bulkReturnModal');
-    const bulkModalEl = document.getElementById('bulkActionModal');
-
-    // Item dropdown membuka modal setelah dropdown ditutup (menghindari konflik fokus).
-    document.getElementById('bulkActionMenu')?.addEventListener('click', function (e) {
-        const item = e.target.closest('[data-bulk-action]');
-        if (!item) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const action = item.dataset.bulkAction;
-        bootstrap?.Dropdown?.getInstance(menuBtn)?.hide();
-        window.dispatchEvent(new CustomEvent('bulk-action-chosen', { detail: { action } }));
-    });
-
-    window.addEventListener('bulk-action-chosen', function (e) {
-        const action = e.detail.action;
-        if (action === 'return') {
-            const ids = selectedIds();
             if (selectedLabel) selectedLabel.textContent = ids.length;
             if (returnIds) returnIds.innerHTML = hiddenInputs(ids);
-            bootstrap?.Modal?.getOrCreateInstance(returnModalEl)?.show();
-            return;
+            if (checkAll) checkAll.checked = checks.length > 0 && ids.length === checks.length;
         }
-        // set action pada tombol submit tersembunyi lalu buka modal via API
-        bulkModalEl?.dispatchEvent(new CustomEvent('bulk-open', { detail: { action } }));
-    });
 
-    returnForm?.addEventListener('submit', function (e) {
-        const dt = document.getElementById('bulk_return_datetime');
-        if (selectedIds().length === 0 || !dt || !dt.value) {
-            e.preventDefault();
-            alert('Pilih izin dan isi tanggal kembali terlebih dahulu.');
+        if (checkAll) {
+            checkAll.addEventListener('change', function () {
+                checks.forEach(function (c) { c.checked = checkAll.checked; });
+                refresh();
+            });
         }
-    });
 
-    // Aksi massal: modal mengikuti tombol yang ditekan (setujui/tolak/menunggu/hapus).
-    const bulkModal = document.getElementById('bulkActionModal');
-    const bulkType = document.getElementById('bulkActionType');
-    const bulkTitle = document.getElementById('bulkActionTitle');
-    const bulkDesc = document.getElementById('bulkActionDesc');
-    const bulkNoteLabel = document.getElementById('bulkActionNoteLabel');
-    const bulkNote = document.getElementById('bulk_action_note');
-    const bulkSubmit = document.getElementById('bulkActionSubmit');
-    const bulkIds = document.getElementById('bulkActionIds');
-    const bulkNames = document.getElementById('bulkActionNames');
-    const bulkMeta = {
-        approve: { title: 'Setujui Izin Massal', desc: ' izin terpilih (status menunggu) akan disetujui.', note: 'Catatan persetujuan (opsional)', btn: 'btn-primary', icon: 'ri-check-double-line text-primary', submit: 'Setujui', confirm: false },
-        reject:  { title: 'Tolak Izin Massal', desc: ' izin terpilih akan ditolak.', note: 'Alasan penolakan', btn: 'btn-danger', icon: 'ri-close-circle-line text-danger', submit: 'Tolak', confirm: false },
-        reset:   { title: 'Kembalikan ke Menunggu', desc: ' izin terpilih (belum keluar) akan dikembalikan ke status menunggu.', note: 'Catatan (opsional)', btn: 'btn-warning', icon: 'ri-arrow-go-back-line text-warning', submit: 'Kembalikan', confirm: false },
-        delete:  { title: 'Hapus Izin Massal', desc: ' izin terpilih yang belum berjalan akan dihapus permanen.', note: 'Alasan penghapusan (opsional)', btn: 'btn-dark', icon: 'ri-delete-bin-line text-dark', submit: 'Hapus', confirm: true },
-    };
+        checks.forEach(function (c) { c.addEventListener('change', refresh); });
 
-    // Ambil nama santri dari baris checkbox (data-nama).
-    function namesOfSelected(ids) {
-        const map = {};
-        checks.forEach(c => { if (c.dataset.nama) map[c.value] = c.dataset.nama; });
-        return ids.map((id, i) => (i + 1) + '. ' + (map[id] || id));
+        document.getElementById('btnBulkCard') && document.getElementById('btnBulkCard').addEventListener('click', function () {
+            var ids = selectedIds();
+            if (!ids.length) return;
+            var qs = ids.map(function (id) { return 'permit_ids[]=' + encodeURIComponent(id); }).join('&');
+            window.open(cardUrl + (cardUrl.indexOf('?') !== -1 ? '&' : '?') + qs, '_blank');
+        });
+
+        var bulkMeta = {
+            approve: { title: 'Setujui Izin Massal', desc: ' izin terpilih (status menunggu) akan disetujui.', note: 'Catatan persetujuan (opsional)', btn: 'btn-primary', icon: 'ri-check-double-line text-primary', submit: 'Setujui', confirm: false },
+            reject:  { title: 'Tolak Izin Massal', desc: ' izin terpilih akan ditolak.', note: 'Alasan penolakan', btn: 'btn-danger', icon: 'ri-close-circle-line text-danger', submit: 'Tolak', confirm: false },
+            reset:   { title: 'Kembalikan ke Menunggu', desc: ' izin terpilih (belum keluar) akan dikembalikan ke status menunggu.', note: 'Catatan (opsional)', btn: 'btn-warning', icon: 'ri-arrow-go-back-line text-warning', submit: 'Kembalikan', confirm: false },
+            delete:  { title: 'Hapus Izin Massal', desc: ' izin terpilih yang belum berjalan akan dihapus permanen.', note: 'Alasan penghapusan (opsional)', btn: 'btn-dark', icon: 'ri-delete-bin-line text-dark', submit: 'Hapus', confirm: true }
+        };
+
+        function namesOfSelected(ids) {
+            var map = {};
+            checks.forEach(function (c) { if (c.dataset.nama) map[c.value] = c.dataset.nama; });
+            return ids.map(function (id, i) { return (i + 1) + '. ' + (map[id] || id); });
+        }
+
+        function populateBulkModal(action) {
+            var meta = bulkMeta[action] || bulkMeta.approve;
+            var ids = selectedIds();
+            if (bulkType) bulkType.value = action;
+            if (bulkTitle) bulkTitle.innerHTML = '<i class="ri ' + meta.icon + ' me-2"></i>' + meta.title;
+            if (bulkDesc) bulkDesc.textContent = ids.length + meta.desc;
+            if (bulkNoteLabel) bulkNoteLabel.textContent = meta.note;
+            if (bulkNote) { bulkNote.value = ''; bulkNote.required = action === 'reject'; }
+            if (bulkSubmit) {
+                bulkSubmit.className = 'btn ' + meta.btn;
+                bulkSubmit.innerHTML = '<i class="ri-save-line me-1"></i> ' + meta.submit;
+                bulkSubmit.dataset.confirm = meta.confirm ? '1' : '';
+            }
+            if (bulkIds) bulkIds.innerHTML = hiddenInputs(ids);
+            if (bulkNames) {
+                bulkNames.innerHTML = namesOfSelected(ids).map(function (n) {
+                    return '<span class="badge bg-light text-dark border me-1 mb-1">' + n.replace(/</g, '&lt;') + '</span>';
+                }).join('');
+            }
+        }
+
+        if (menuBtn) {
+            menuBtn.addEventListener('click', function (e) {
+                if (selectedIds().length === 0) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (window.bootstrap) bootstrap.Dropdown.getOrCreateInstance(menuBtn).hide();
+                    alert('Centang minimal satu izin terlebih dahulu untuk memakai Aksi Massal.');
+                }
+            });
+        }
+
+        var menu = document.getElementById('bulkActionMenu');
+        if (menu) {
+            menu.addEventListener('click', function (e) {
+                var item = e.target.closest ? e.target.closest('[data-bulk-action]') : null;
+                if (!item) return;
+                e.preventDefault();
+                var action = item.getAttribute('data-bulk-action');
+                if (window.bootstrap) {
+                    var dd = bootstrap.Dropdown.getInstance(menuBtn);
+                    if (dd) dd.hide();
+                }
+                if (action === 'return') {
+                    var ids = selectedIds();
+                    if (selectedLabel) selectedLabel.textContent = ids.length;
+                    if (returnIds) returnIds.innerHTML = hiddenInputs(ids);
+                    if (window.bootstrap) bootstrap.Modal.getOrCreateInstance(returnModalEl).show();
+                } else {
+                    populateBulkModal(action);
+                    if (window.bootstrap) bootstrap.Modal.getOrCreateInstance(bulkModalEl).show();
+                }
+            });
+        }
+
+        if (returnForm) {
+            returnForm.addEventListener('submit', function (e) {
+                var dt = document.getElementById('bulk_return_datetime');
+                if (selectedIds().length === 0 || !dt || !dt.value) {
+                    e.preventDefault();
+                    alert('Pilih izin dan isi tanggal kembali terlebih dahulu.');
+                }
+            });
+        }
+
+        var bulkForm = document.getElementById('bulkActionForm');
+        if (bulkForm) {
+            bulkForm.addEventListener('submit', function (e) {
+                if (bulkSubmit && bulkSubmit.dataset.confirm && !confirm('Hapus izin terpilih? Tindakan ini tidak dapat diurungkan.')) {
+                    e.preventDefault();
+                }
+            });
+        }
+
+        refresh();
     }
 
-    function populateBulkModal(action) {
-        const meta = bulkMeta[action] || bulkMeta.approve;
-        const ids = selectedIds();
-        bootstrap?.Dropdown?.getInstance(menuBtn)?.hide();
-        bulkType.value = action;
-        bulkTitle.innerHTML = '<i class="ri ' + meta.icon + ' me-2"></i>' + meta.title;
-        bulkDesc.textContent = ids.length + meta.desc;
-        bulkNoteLabel.textContent = meta.note;
-        bulkNote.value = '';
-        bulkNote.required = action === 'reject';
-        bulkSubmit.className = 'btn ' + meta.btn;
-        bulkSubmit.innerHTML = '<i class="ri-save-line me-1"></i> ' + meta.submit;
-        bulkIds.innerHTML = hiddenInputs(ids);
-        if (bulkNames) {
-            bulkNames.innerHTML = namesOfSelected(ids)
-                .map(n => '<span class="badge bg-light text-dark border me-1 mb-1">' + n.replace(/</g, '&lt;') + '</span>')
-                .join('');
-        }
-        bulkSubmit.dataset.confirm = meta.confirm ? '1' : '';
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initBulk);
+    } else {
+        initBulk();
     }
-
-    bulkModal?.addEventListener('bulk-open', function (event) {
-        const action = event.detail?.action || 'approve';
-        populateBulkModal(action);
-        bootstrap?.Modal?.getOrCreateInstance(bulkModal)?.show();
-    });
-
-    document.getElementById('bulkActionForm')?.addEventListener('submit', function (e) {
-        if (bulkSubmit?.dataset.confirm && !confirm('Hapus izin terpilih? Tindakan ini tidak dapat diurungkan.')) {
-            e.preventDefault();
-        }
-    });
-
-    refresh();
-});
+})();
 @endsection
