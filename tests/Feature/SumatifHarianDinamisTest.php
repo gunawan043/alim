@@ -3078,4 +3078,96 @@ class SumatifHarianDinamisTest extends TestCase
         $this->assertFalse((bool) $row->nr_final_manual);
         $this->assertSame($nrMurniAwal, (float) $row->nr_murni);
     }
+
+    /**
+     * Tab Mapel: NR Murni dapat disalin per blok (klik = jangkar, Shift+klik =
+     * blok, tombol Salin NR Murni = seluruh kolom) dan tombol Reset NR Final
+     * mengembalikan semua NR Final ke NR Murni.
+     */
+    public function test_tab_mapel_salin_nr_murni_dan_reset_nr_final(): void
+    {
+        $this->actingAs($this->teacher);
+        $base = "/{$this->teacher->id}/schools/nilai-kelas/{$this->studyGroup->id}/sts";
+
+        // 1. UI: tombol salin/reset, penanda data-nrm, dan penanganan JS ada.
+        $html = $this->get($base.'?tab=mapel&admin_book_id='.$this->book->id.'&academic_year_id='.$this->ay->id.'&semester=ganjil')
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('id="btnCopyNrMurni"', $html);
+        $this->assertStringContainsString('id="btnResetNrFinal"', $html);
+        $this->assertStringContainsString('data-nrm="', $html);
+        $this->assertStringContainsString('nrm-terpilih', $html);
+        $this->assertStringContainsString('Salin NR Murni per blok', $html);
+        $this->assertStringContainsString('Reset NR Final', $html);
+
+        // 2. Isi nilai + koreksi manual NR Final pada dua santri.
+        $sidA = $this->students[0]->id;
+        $sidB = $this->students[1]->id;
+        foreach ([$sidA => 60, $sidB => 50] as $sid => $manual) {
+            $this->post($base, [
+                'tab' => 'mapel',
+                'admin_book_id' => $this->book->id,
+                'nilai' => [
+                    $sid => [
+                        'sh' => ['s1' => 80, 's2' => 90],
+                        'sts_murni' => 80,
+                        'sts' => 80,
+                        'sas_murni' => 90,
+                        'sas' => 90,
+                        'nr_final' => $manual,
+                    ],
+                ],
+            ])->assertRedirect();
+        }
+
+        $rows = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->whereIn('student_id', [$sidA, $sidB])
+            ->get()
+            ->keyBy('student_id');
+
+        $this->assertTrue((bool) $rows[$sidA]->nr_final_manual);
+        $this->assertSame(60.0, (float) $rows[$sidA]->nr_final);
+        $nrMurniA = (float) $rows[$sidA]->nr_murni;
+
+        // 3. Aksi tombol Reset NR Final: form mengirim nr_final kosong untuk
+        //    semua santri (seperti yang dilakukan JS tombol reset).
+        $this->post($base, [
+            'tab' => 'mapel',
+            'admin_book_id' => $this->book->id,
+            'nilai' => [
+                $sidA => [
+                    'sh' => ['s1' => 80, 's2' => 90],
+                    'sts_murni' => 80,
+                    'sts' => 80,
+                    'sas_murni' => 90,
+                    'sas' => 90,
+                    'nr_final' => '',
+                ],
+                $sidB => [
+                    'sh' => ['s1' => 70, 's2' => 70],
+                    'sts_murni' => 70,
+                    'sts' => 70,
+                    'sas_murni' => 70,
+                    'sas' => 70,
+                    'nr_final' => '',
+                ],
+            ],
+        ])->assertRedirect();
+
+        $rows = NilaiSumatif::where('admin_book_id', $this->book->id)
+            ->whereIn('student_id', [$sidA, $sidB])
+            ->get()
+            ->keyBy('student_id');
+
+        foreach ([$sidA, $sidB] as $sid) {
+            $this->assertFalse((bool) $rows[$sid]->nr_final_manual, 'Koreksi manual NR Final dihapus.');
+            $this->assertSame(
+                (float) $rows[$sid]->nr_murni,
+                (float) $rows[$sid]->nr_final,
+                'NR Final kembali mengikuti NR Murni.',
+            );
+        }
+        $this->assertSame($nrMurniA, (float) $rows[$sidA]->nr_murni, 'NR Murni tidak berubah.');
+    }
 }

@@ -1285,6 +1285,11 @@
                             <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#kolomModal" style="font-size:12px;">
                                 <i class="ri-settings-3-line me-1"></i>Kelola Kolom
                             </button>
+                            {{-- Reset NR Final → kembali ke NR Murni (semua santri). --}}
+                            <button type="button" class="btn btn-outline-warning btn-sm" id="btnResetNrFinal" style="font-size:12px;"
+                                    title="Kosongkan koreksi manual NR Final agar semua kolom NR Final mengikuti NR Murni">
+                                <i class="ri-refresh-line me-1"></i>Reset NR Final
+                            </button>
                         </div>
                         <div class="d-flex align-items-center gap-2" style="font-size:12px;">
                             <span class="badge bg-primary-subtle text-primary">
@@ -1555,10 +1560,12 @@
                                                    title="RSA dihitung otomatis (rata-rata STS & SAS) dan tidak bisa diubah.">
                                         </td>
                                         {{-- NR Murni selalu otomatis: rata-rata RS & RSA, tidak bisa dikoreksi.
-                                             Ditampilkan sebagai angka (bukan input) agar tidak terkesan bisa diedit. --}}
+                                             Ditampilkan sebagai angka (bukan input) agar tidak terkesan bisa diedit.
+                                             data-nrm memudahkan fitur salin per blok. --}}
                                         <td class="text-center" data-col="nr_murni">
                                             @php $nrmOtomatis = $existing?->nr_murni; @endphp
                                             <span class="nr-murni-display" id="nrm-{{ $student->id }}"
+                                                  data-nrm="{{ $fmtNilai($nrmOtomatis, '') }}"
                                                   data-otomatis="{{ $fmtNilai($nrmOtomatis, '') }}"
                                                   title="NR Murni dihitung otomatis (rata-rata RS &amp; RSA) dan tidak bisa diubah. Untuk menyesuaikan nilai akhir, ubah NR Final.">{{ $fmtNilai($nrmOtomatis, '---') }}</span>
                                         </td>
@@ -1624,7 +1631,12 @@
                                 <span class="badge bg-primary-subtle text-primary">RS</span>
                                 <span class="text-muted">= Rata-rata Asesmen Harian × 50%</span>
                                 <span class="badge bg-success-subtle text-success">NR Final</span>
-                                <span class="text-muted">boleh dikoreksi manual — lebih besar atau lebih kecil dari NR Murni (kosongkan untuk kembali otomatis) &bull; tersimpan otomatis saat mengetik.</span>
+                                <span class="text-muted">boleh dikoreksi manual — lebih besar atau lebih kecil dari NR Murni (kosongkan untuk kembali otomatis) &bull; tersimpan otomatis saat mengetik.
+                                    Klik <strong>NR Murni</strong> untuk menyalin satu blok angka (atau semua santri lewat tombol salin di bawah).</span>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="btnCopyNrMurni" style="font-size:12px;"
+                                        title="Salin seluruh kolom NR Murni (satu angka per baris) agar bisa ditempel ke Excel/Google Sheets">
+                                    <i class="ri-file-copy-line me-1"></i>Salin NR Murni
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -1903,6 +1915,12 @@
         font-style: italic; font-weight: 600; font-size: 12px;
         color: var(--bs-body-color); cursor: default;
         font-variant-numeric: tabular-nums;
+    }
+    /* Sorotan blok NR Murni yang sedang dipilih untuk disalin. */
+    #tab-mapel .nr-murni-display.nrm-terpilih {
+        background: rgba(var(--bs-primary-rgb), .12);
+        outline: 2px solid var(--bs-primary); outline-offset: -2px;
+        cursor: pointer;
     }
     #tab-mapel input.rsa-input {
         width: 100%; height: 30px; padding: 0 4px;
@@ -2698,6 +2716,155 @@ document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('.nr-final-input').forEach(function (el) {
             el.addEventListener('input', function () { recalcJumlahFromNrFinal(el); });
         });
+
+        // ── Salin NR Murni per blok ───────────────────────────────
+        // NR Murni ditampilkan sebagai <span> (tidak bisa diedit). Guru bisa
+        // menyeret satu blok sel NR Murni lalu menyalinnya (Ctrl+C), atau
+        // mengklik tombol "Salin NR Murni" untuk seluruh kolom. Hasilnya
+        // teks satu angka per baris — siap ditempel ke Excel/Google Sheets.
+        (function () {
+            var table = document.getElementById('tab-mapel');
+            if (!table) return;
+
+            function nrmCells() {
+                return Array.from(table.querySelectorAll('td[data-col="nr_murni"] .nr-murni-display'));
+            }
+
+            function teksSel(el) {
+                if (!el) return '';
+                var raw = (el.dataset.nrm || el.dataset.otomatis || el.textContent || '').trim();
+                if (raw === '' || raw === '---' || raw === '—' || raw === '-') return '';
+                return raw;
+            }
+
+            function fallbackCopy(teks) {
+                var ta = document.createElement('textarea');
+                ta.value = teks;
+                ta.style.cssText = 'position:fixed;left:-9999px;top:0;';
+                document.body.appendChild(ta);
+                ta.select();
+                try { document.execCommand('copy'); } catch (e) {}
+                ta.remove();
+            }
+
+            function tampilInfoCopy(pesan) {
+                var el = document.getElementById('infoCopyNrMurni');
+                if (!el) {
+                    el = document.createElement('div');
+                    el.id = 'infoCopyNrMurni';
+                    el.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2000;'
+                        + 'background:#0d6efd;color:#fff;padding:8px 16px;border-radius:8px;font-size:12px;'
+                        + 'box-shadow:0 6px 18px rgba(0,0,0,.2);';
+                    document.body.appendChild(el);
+                }
+                el.textContent = pesan;
+                clearTimeout(tampilInfoCopy.timer);
+                tampilInfoCopy.timer = setTimeout(function () { el.remove(); }, 2500);
+            }
+
+            function salinTeks(teks) {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(teks).catch(function () { fallbackCopy(teks); });
+                } else {
+                    fallbackCopy(teks);
+                }
+                tampilInfoCopy('NR Murni disalin (' + teks.split('\n').length + ' baris).');
+            }
+
+            function salinDari(daftar) {
+                if (!daftar.length) return;
+                var teks = daftar.map(function (el) { return teksSel(el); }).join('\n');
+                if (teks.replace(/\n/g, '') === '') {
+                    tampilInfoCopy('Belum ada angka NR Murni untuk disalin.');
+                    return;
+                }
+                salinTeks(teks);
+            }
+
+            // Sel yang belum pernah dipilih → tandai untuk penanda blok.
+            function selNrmDari(target) {
+                if (!target || !target.closest) return null;
+                var td = target.closest('td[data-col="nr_murni"]');
+                if (!td || !table.contains(td)) return null;
+                return td.querySelector('.nr-murni-display');
+            }
+
+            // Klik biasa = anchor (awal blok); Shift+klik = akhir blok lalu salin.
+            var anchor = null;
+            function tandai(el) {
+                nrmCells().forEach(function (s) { s.classList.remove('nrm-terpilih'); });
+                if (!el) return;
+                el.classList.add('nrm-terpilih');
+                anchor = el;
+            }
+
+            table.addEventListener('click', function (e) {
+                var span = selNrmDari(e.target);
+                if (!span) return;
+
+                if (e.shiftKey && anchor) {
+                    var semua = nrmCells();
+                    var a = semua.indexOf(anchor);
+                    var b = semua.indexOf(span);
+                    if (a !== -1 && b !== -1) {
+                        var lo = Math.min(a, b), hi = Math.max(a, b);
+                        var blok = semua.slice(lo, hi + 1);
+                        blok.forEach(function (s) { s.classList.add('nrm-terpilih'); });
+                        salinDari(blok);
+                        return;
+                    }
+                }
+
+                tandai(span);
+            });
+
+            // Ctrl+C saat ada blok terpilih (atau satu sel) → salin angka saja.
+            document.addEventListener('copy', function (e) {
+                var pilihan = nrmCells().filter(function (s) { return s.classList.contains('nrm-terpilih'); });
+                if (!pilihan.length) return;
+                // Biarkan browser menyalin teks biasa bila pengguna menyeleksi
+                // teks di tempat lain.
+                var sel = window.getSelection ? String(window.getSelection()) : '';
+                if (sel !== '' && sel.indexOf('nrm') === -1 && pilihan.length === 1) return;
+
+                e.preventDefault();
+                salinDari(pilihan);
+            });
+
+            // Tombol salin seluruh kolom NR Murni.
+            var btnCopy = document.getElementById('btnCopyNrMurni');
+            if (btnCopy) {
+                btnCopy.addEventListener('click', function () { salinDari(nrmCells()); });
+            }
+        })();
+
+        // ── Reset NR Final → ikuti NR Murni ───────────────────────
+        // Mengosongkan kolom NR Final di form (koreksi manual terhapus) lalu
+        // menyimpan: server menghitung ulang NR Final otomatis dari NR Murni.
+        (function () {
+            var btn = document.getElementById('btnResetNrFinal');
+            if (!btn) return;
+            // Form aktif: tab Mapel umum, tahfidz, atau leger.
+            var form = document.getElementById('formMapel') || document.getElementById('formMapelTahfidz') || document.getElementById('formLeger');
+
+            btn.addEventListener('click', function () {
+                if (!window.confirm('Reset semua kolom NR Final agar mengikuti NR Murni? Koreksi manual NR Final akan dihapus.')) return;
+
+                var inputs = form.querySelectorAll('input.nr-final-input');
+                if (!inputs.length) return;
+
+                inputs.forEach(function (el) {
+                    el.value = '';
+                    el.dataset.otomatis = '';
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+
+                // Autosave memakai debounce 1,5 dtk; percepat agar reset
+                // langsung tersimpan.
+                if (typeof triggerSave === 'function') triggerSave();
+            });
+        })();
     })();
 
     // ─── Auto-save Presensi S/I/A (terpisah dari nilai) ──────────
