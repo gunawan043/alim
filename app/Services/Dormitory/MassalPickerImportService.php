@@ -55,6 +55,16 @@ class MassalPickerImportService
             ->groupBy('student_id')
             ->map(fn ($g) => $g->first());
 
+        // Izin lain yang belum selesai (berobat, pulang, musibah, ...): santri
+        // yang belum punya izin massal tetapi masih memegang izin aktif tidak
+        // bisa dibuatkan izin massal baru — dilaporkan siap dicocokkan.
+        $activeOther = DormitoryPermit::where('dormitory_id', $dormitoryId)
+            ->where('academic_year_id', $academicYearId)
+            ->whereIn('status', ['pending', 'approved', 'overdue', 'picked_up', 'late_return'])
+            ->orderByDesc('departure_datetime')
+            ->get()
+            ->groupBy('student_id');
+
         $plan = [];
         $stats = ['total' => 0, 'ok' => 0, 'new' => 0, 'uncertain' => 0, 'error' => 0, 'rejected' => 0];
         $usedStudentIds = [];
@@ -129,14 +139,8 @@ class MassalPickerImportService
                         'has_massal' => $permit !== null,
                     ]];
 
-                    if (! $permit) {
-                        $entry['status'] = 'error';
-                        $entry['message'] = 'Tidak ada izin massal aktif untuk santri ini.';
-                        $plan[] = $entry;
-                        $stats['error']++;
-
-                        continue;
-                    }
+                    $permit = $permit ?? ($activeOther->get($resident->student_id) ?? collect())
+                        ->first(fn (DormitoryPermit $p) => ! $p->isMassal() && is_null($p->pickup_scanned_at));
 
                     if (isset($usedStudentIds[$resident->student_id])) {
                         $entry['status'] = 'error';
@@ -148,9 +152,18 @@ class MassalPickerImportService
                     }
                     $usedStudentIds[$resident->student_id] = $line;
 
+                    if (! $permit) {
+                        $entry['status'] = 'error';
+                        $entry['message'] = 'Tidak ada izin aktif untuk santri ini.';
+                        $plan[] = $entry;
+                        $stats['error']++;
+
+                        continue;
+                    }
+
                     $entry['permit_id'] = $permit->id;
                     $entry['status'] = 'ok';
-                    $entry['message'] = 'Dikonfirmasi petugas: '.($resident->student?->name ?? '—').($permit->companion_name ? ' (mengganti: '.$permit->companion_name.')' : '');
+                    $entry['message'] = 'Dikonfirmasi petugas: '.($resident->student?->name ?? '—').($permit->companion_name ? ' (akan mengganti penjemput: '.$permit->companion_name.')' : '');
                     $plan[] = $entry;
                     $stats['ok']++;
 
@@ -190,6 +203,24 @@ class MassalPickerImportService
                 $usedStudentIds[$resident->student_id] = $line;
 
                 if (! $permit) {
+                    // Santri masih punya izin lain yang belum selesai → izin
+                    // massal baru tidak bisa dibuat. Penjemput disimpan ke izin
+                    // aktif itu agar tetap tercatat tanpa memblokir impor.
+                    $other = ($activeOther->get($resident->student_id) ?? collect())
+                        ->first(fn (DormitoryPermit $p) => ! $p->isMassal() && is_null($p->pickup_scanned_at));
+                    if ($other) {
+                        $entry['status'] = 'ok';
+                        $entry['permit_id'] = $other->id;
+                        $entry['message'] = 'Nama persis: '.($resident->student?->name ?? '—')
+                            .' — masih punya izin '.($other->permit_type_text ?? $other->permit_type).' belum selesai'
+                            .($other->companion_name ? ' (akan mengganti penjemput: '.$other->companion_name.')' : ' (siap diisikan penjemput)')
+                            .'.';
+                        $plan[] = $entry;
+                        $stats['ok']++;
+
+                        continue;
+                    }
+
                     // Nama cocok persis tetapi belum punya izin massal aktif:
                     // akan diajukan sebagai izin massal BARU dengan pengaturan
                     // tanggal keluar & kembali saat disimpan.
@@ -203,7 +234,7 @@ class MassalPickerImportService
 
                 $entry['permit_id'] = $permit->id;
                 $entry['status'] = 'ok';
-                $entry['message'] = 'Nama persis: '.($resident->student?->name ?? '—').($permit->companion_name ? ' (mengganti: '.$permit->companion_name.')' : '');
+                $entry['message'] = 'Nama persis: '.($resident->student?->name ?? '—').($permit->companion_name ? ' (akan mengganti penjemput: '.$permit->companion_name.')' : '');
                 $plan[] = $entry;
                 $stats['ok']++;
 
@@ -313,7 +344,7 @@ class MassalPickerImportService
                         } else {
                             $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)->find($row['permit_id']);
                         }
-                        if (! $permit || ! $permit->isMassal() || $permit->pickup_scanned_at) {
+                        if (! $permit || $permit->pickup_scanned_at) {
                             return;
                         }
 
@@ -359,6 +390,9 @@ class MassalPickerImportService
                             $createdMahromId = $created->id;
                         }
 
+                        // Izin lain (non-massal) yang dipakai: jangan menandai
+                        // massal agar alur izin itu (notifikasi, dll.) tetap.
+                        $wasMassal = $permit->isMassal();
                         $permit->forceFill([
                             'companion_name' => $row['nama_penjemput'],
                             'companion_relation' => $row['hubungan'] !== '' ? $row['hubungan'] : $relation,
@@ -367,7 +401,7 @@ class MassalPickerImportService
                             'pickup_authorization_status' => 'approved',
                             'pickup_authorization_note' => 'Penjemput diimpor: '.$row['nama_penjemput'].'.',
                             'pickup_details' => array_merge($permit->pickup_details ?? [], [
-                                'massal' => true,
+                                'massal' => $wasMassal,
                                 'massal_picker_source' => 'import',
                                 'picker_import_name' => $row['nama_penjemput'],
                                 'picker_import_backup' => $backup,
@@ -384,13 +418,13 @@ class MassalPickerImportService
 
                     if ($didUpdate && $newPermitId) {
                         $updatedIds[] = (string) $newPermitId;
+                        if ($status === 'new') {
+                            $created++;
+                        }
                         $rowResults[(int) ($row['row'] ?? 0)] = [
                             'permit_id' => (string) $newPermitId,
                             'created' => $status === 'new',
                         ];
-                        if ($status === 'new') {
-                            $created++;
-                        }
                     }
                     $saved++;
                 } catch (\Throwable $e) {
@@ -447,14 +481,14 @@ class MassalPickerImportService
         $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)
             ->where('academic_year_id', $academicYearId)
             ->where('student_id', $studentId)
-            ->whereIn('status', ['pending', 'approved', 'overdue', 'picked_up'])
+            ->whereIn('status', ['pending', 'approved', 'overdue', 'picked_up', 'late_return'])
             ->orderByDesc('created_at')
             ->get()
-            ->filter(fn (DormitoryPermit $p) => $p->isMassal() && is_null($p->pickup_scanned_at))
+            ->filter(fn (DormitoryPermit $p) => ! $p->isMassal() || is_null($p->pickup_scanned_at))
             ->first();
 
         if (! $permit) {
-            return ['ok' => false, 'permit_id' => null, 'name' => $resident->student->name ?? null, 'message' => 'Santri ini tidak memiliki izin massal aktif.'];
+            return ['ok' => false, 'permit_id' => null, 'name' => $resident->student->name ?? null, 'message' => 'Santri ini tidak memiliki izin aktif.'];
         }
 
         $namaPenjemput = trim((string) ($row['nama_penjemput'] ?? ''));
@@ -509,7 +543,7 @@ class MassalPickerImportService
                 'pickup_authorization_note' => 'Penjemput diimpor (tindak lanjut baris dilewati): '.$namaPenjemput.'.',
                 'pickup_authorized_at' => $permit->pickup_authorized_at ?? now(),
                 'pickup_details' => array_merge($permit->pickup_details ?? [], [
-                    'massal' => true,
+                    'massal' => $permit->isMassal() ? true : false,
                     'massal_picker_source' => 'import',
                     'picker_import_name' => $namaPenjemput,
                     'picker_import_backup' => $backup,

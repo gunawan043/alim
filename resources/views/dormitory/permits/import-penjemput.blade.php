@@ -111,6 +111,9 @@
                             <li>Pencocokan <strong>berdasarkan nama santri</strong> — harus sama persis dengan data santri.</li>
                             <li>Baris dengan nama persis → langsung siap disimpan, terverifikasi otomatis.</li>
                             <li>Baris yang namanya tidak sama persis akan dilaporkan sebagai <em>Dilewati</em>.</li>
+                            <li>Santri yang sama muncul lebih dari sekali dalam berkas → baris pertama diproses, baris berikutnya <em>Dilewati</em>.</li>
+                            <li>Penjemput santri yang sudah ada akan diganti dengan data baris baru (santri yang sudah discan keluar tidak diubah).</li>
+                            <li>Santri yang masih punya izin lain aktif (berobat, pulang, musibah, …) tidak dibuatkan izin massal baru — penjemput disimpan ke izin aktif tersebut.</li>
                         </ul>
                     </div>
                 </div>

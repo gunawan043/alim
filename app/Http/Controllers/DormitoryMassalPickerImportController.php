@@ -10,8 +10,10 @@ use App\Models\DormitoryPermit;
 use App\Models\DormitoryResident;
 use App\Services\Dormitory\DormitoryAudit;
 use App\Services\Dormitory\MassalPickerImportService;
+use App\Support\TransaksiKunci;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
@@ -262,7 +264,7 @@ class DormitoryMassalPickerImportController extends Controller
 
         $settings['permit_type'] = $settings['permit_type'] ?: 'pulang';
 
-        $permitController = app(\App\Http\Controllers\DormitoryPermitController::class);
+        $permitController = app(DormitoryPermitController::class);
         $createPermit = function (string $studentId) use ($permitController, $dormitory, $settings, $request) {
             return $permitController->createMassalPermitForImport(
                 $studentId,
@@ -407,10 +409,10 @@ class DormitoryMassalPickerImportController extends Controller
         $permits = DormitoryPermit::with(['student.currentClassHistory.studyGroup.gradeLevel', 'room'])
             ->where('dormitory_id', $dormitory->id)
             ->where('academic_year_id', $academicYearId)
-            ->whereIn('status', ['pending', 'approved', 'overdue', 'picked_up'])
+            ->whereIn('status', ['pending', 'approved', 'overdue', 'picked_up', 'late_return'])
             ->orderByDesc('created_at')
             ->get()
-            ->filter(fn (DormitoryPermit $p) => $p->isMassal() && is_null($p->pickup_scanned_at))
+            ->filter(fn (DormitoryPermit $p) => ! $p->isMassal() || is_null($p->pickup_scanned_at))
             ->unique('student_id')
             ->values()
             ->map(fn (DormitoryPermit $p) => [
@@ -479,13 +481,13 @@ class DormitoryMassalPickerImportController extends Controller
                 $followUp['academic_year_id'] ?? null,
             );
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('Tindak lanjut import penjemput gagal', [
+            Log::error('Tindak lanjut import penjemput gagal', [
                 'dormitory_id' => $dormitory->id,
                 'row' => $rowKey,
                 'message' => $e->getMessage(),
             ]);
 
-            return back()->with('error', \App\Support\TransaksiKunci::terkunci($e)
+            return back()->with('error', TransaksiKunci::terkunci($e)
                 ? 'Data sedang dipakai pengguna lain. Tunggu beberapa detik lalu coba lagi.'
                 : 'Gagal mencocokkan baris. Coba lagi.');
         }
@@ -578,7 +580,7 @@ class DormitoryMassalPickerImportController extends Controller
 
         return DormitoryPermit::where('dormitory_id', $dormitoryId)
             ->where('academic_year_id', $academicYearId)
-            ->whereIn('status', ['pending', 'approved', 'overdue', 'picked_up'])
+            ->whereIn('status', ['pending', 'approved', 'overdue', 'picked_up', 'late_return'])
             ->whereNull('pickup_scanned_at')
             ->where('pickup_details', 'like', '%"massal":true%');
     }

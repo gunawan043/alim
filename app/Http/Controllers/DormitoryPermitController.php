@@ -18,21 +18,24 @@ use App\Models\DormitoryPermit;
 use App\Models\DormitoryResident;
 use App\Models\PermitType;
 use App\Models\Student;
-use App\Models\StudentMahrom;
+use App\Models\StudentBoardingStatus;
 use App\Models\StudentHealthPermit;
+use App\Models\StudentMahrom;
 use App\Services\Boarding\DormitoryPolicyAccess;
 use App\Services\Boarding\LeaveWorkflowService;
+use App\Services\Boarding\StudentStatusService;
 use App\Services\Boarding\VisitWorkflowService;
 use App\Services\Dormitory\CardPdfRenderer;
 use App\Services\Dormitory\DormitoryAudit;
 use App\Services\Dormitory\DormitoryQrAudit;
 use App\Services\DormitoryService;
 use App\Services\Ljk\LjkQrRenderer;
-use App\Support\Qr\QrBranding;
-use App\Support\TransaksiKunci;
 use App\Services\Notifications\GuardianWhatsAppNotifier;
 use App\Services\NotificationUniversalService;
 use App\Support\AsramaConfig;
+use App\Support\Qr\QrBranding;
+use App\Support\StudentOrder;
+use App\Support\TransaksiKunci;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -392,10 +395,10 @@ class DormitoryPermitController extends Controller
             ->whereNotIn('student_id', $activePermitStudentIds)
             ->get();
 
-        $residents = \App\Support\StudentOrder::sortCollection(
+        $residents = StudentOrder::sortCollection(
             $residents,
             fn ($r) => $r->student,
-            \App\Support\StudentOrder::resolve(request(), request()->attributes->get('schoolContextId'))
+            StudentOrder::resolve(request(), request()->attributes->get('schoolContextId'))
         );
 
         $permitTypes = PermitType::active()->ordered()->get();
@@ -1240,11 +1243,11 @@ class DormitoryPermitController extends Controller
 
             if ($oldStatus === DormitoryPermit::STATUS_APPROVED) {
                 // Kembalikan status santri dari ON_LEAVE ke status asrama.
-                $statusService = app(\App\Services\Boarding\StudentStatusService::class);
-                if ($statusService->currentStatus($permit->student_id) === \App\Models\StudentBoardingStatus::ON_LEAVE) {
+                $statusService = app(StudentStatusService::class);
+                if ($statusService->currentStatus($permit->student_id) === StudentBoardingStatus::ON_LEAVE) {
                     $statusService->transition(
                         studentId: $permit->student_id,
-                        toStatus: \App\Models\StudentBoardingStatus::IN_DORM,
+                        toStatus: StudentBoardingStatus::IN_DORM,
                         contextSubjectType: 'DormitoryPermit',
                         contextSubjectId: $permit->id,
                         note: 'Status izin dikembalikan ke menunggu',
