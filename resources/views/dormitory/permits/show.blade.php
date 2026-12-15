@@ -4,108 +4,57 @@
 @section('css')
     <link href="{{ URL::asset('build/libs/sweetalert2/sweetalert2.min.css') }}" rel="stylesheet" type="text/css" />
     <style>
-        .status-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 4px 10px;
-            border-radius: 30px;
-            font-size: 11px;
-            font-weight: 600;
+        /* ── Detail izin — mengikuti bahasa visual halaqah (Hero + stat + section) ── */
+        .iz-hero { border-left: 4px solid var(--bs-primary); }
+        .iz-hero .iz-meta { display: flex; flex-wrap: wrap; gap: .35rem .9rem; }
+        .iz-hero .iz-meta span { display: inline-flex; align-items: center; gap: .3rem; color: var(--bs-secondary-color); font-size: .8125rem; }
+        .iz-hero .iz-meta strong { color: var(--bs-emphasis-color); font-weight: 600; }
+        .iz-stat { border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: .75rem .9rem; height: 100%; background: var(--bs-body-bg); }
+        .iz-stat .iz-stat-label { font-size: .6875rem; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); font-weight: 600; }
+        .iz-stat .iz-stat-value { font-size: 1rem; font-weight: 700; line-height: 1.3; }
+        .iz-stat .iz-stat-note { font-size: .7rem; color: var(--bs-secondary-color); }
+        .iz-help { font-size: .8125rem; color: var(--bs-secondary-color); margin: .15rem 0 0; }
+        .iz-section { display: flex; align-items: flex-start; gap: .6rem; }
+        .iz-section .iz-section-icon { flex: 0 0 auto; width: 2.1rem; height: 2.1rem; border-radius: .5rem; display: flex; align-items: center; justify-content: center; background: var(--bs-primary-bg-subtle); color: var(--bs-primary); }
+        .iz-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; }
+        .iz-toolbar .btn { white-space: nowrap; }
+
+        /* Baris label–nilai */
+        .iz-dl { margin: 0; }
+        .iz-dl .iz-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: .625rem 0; border-bottom: 1px dashed var(--bs-border-color); font-size: .875rem; }
+        .iz-dl .iz-row:last-child { border-bottom: 0; }
+        .iz-dl dt { font-weight: 500; color: var(--bs-secondary-color); display: inline-flex; align-items: center; gap: .4rem; margin: 0; flex-shrink: 0; }
+        .iz-dl dd { margin: 0; text-align: right; font-weight: 500; color: var(--bs-emphasis-color); }
+        .iz-dl dd .is-empty { color: var(--bs-tertiary-color); font-weight: 400; }
+
+        /* Timeline vertikal */
+        .iz-timeline { list-style: none; padding: 0; margin: 0; }
+        .iz-timeline .iz-step { position: relative; display: flex; gap: .75rem; padding-bottom: 1rem; }
+        .iz-timeline .iz-step:last-child { padding-bottom: 0; }
+        .iz-timeline .iz-step::before { content: ''; position: absolute; left: 15px; top: 32px; bottom: 0; width: 1.5px; background: var(--bs-border-color); }
+        .iz-timeline .iz-step:last-child::before { display: none; }
+        .iz-timeline .iz-dot { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: .9rem; z-index: 1; }
+        .iz-timeline .iz-dot-pending { background: var(--bs-body-bg); border: 1.5px dashed var(--bs-border-color); color: var(--bs-tertiary-color); }
+        .iz-timeline .iz-step-title { font-size: .8125rem; font-weight: 600; color: var(--bs-emphasis-color); line-height: 1.3; }
+        .iz-timeline .iz-step-time { font-size: .75rem; color: var(--bs-secondary-color); white-space: nowrap; }
+        .iz-timeline .iz-step-desc { font-size: .75rem; color: var(--bs-secondary-color); margin-top: .1rem; }
+        .iz-timeline .iz-step.is-pending .iz-step-title { color: var(--bs-tertiary-color); font-weight: 500; }
+
+        /* Alur status (di hero) */
+        .iz-flow { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: .75rem; color: var(--bs-secondary-color); }
+        .iz-flow .iz-node { display: inline-flex; align-items: center; gap: .3rem; }
+        .iz-flow .iz-node .iz-node-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bs-border-color); }
+        .iz-flow .iz-node.is-done .iz-node-dot { background: var(--bs-success); }
+        .iz-flow .iz-node.is-current .iz-node-dot { background: var(--bs-primary); box-shadow: 0 0 0 3px var(--bs-primary-bg-subtle); }
+        .iz-flow .iz-node.is-danger .iz-node-dot { background: var(--bs-danger); }
+        .iz-flow .iz-sep { width: 18px; height: 1.5px; background: var(--bs-border-color); }
+
+        @media (max-width: 767.98px) {
+            .iz-toolbar { width: 100%; }
+            .iz-toolbar .btn { flex: 1 1 calc(50% - .5rem); }
+            .iz-dl .iz-row { flex-direction: column; gap: .15rem; }
+            .iz-dl dd { text-align: left; }
         }
-        .filter-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 6px 12px;
-            border: 1px solid #e2e8f0;
-            border-radius: 30px;
-            font-size: 13px;
-            transition: all 0.2s;
-            margin: 4px;
-            cursor: pointer;
-        }
-        .filter-badge.active { background: #0a5f9e; border-color: #0a5f9e; color: #fff; }
-        .timeline { list-style: none; padding: 0; margin: 0; }
-        .timeline-row { position: relative; padding-left: 0; }
-        .timeline-dot {
-            width: 38px;
-            height: 38px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1rem;
-        }
-        .timeline-line {
-            width: 1.5px;
-            height: 32px;
-            background-color: #dee2e6;
-            margin: 4px auto 0;
-        }
-        .horizontal-timeline-wrapper {
-            padding: 24px 16px;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-        }
-        .horizontal-timeline {
-            display: flex;
-            align-items: stretch;
-            gap: 0;
-            margin: 0;
-            padding: 0;
-            list-style: none;
-            min-width: max-content;
-        }
-        .horizontal-step {
-            position: relative;
-            flex: 0 0 180px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            text-align: center;
-            padding: 0 8px;
-        }
-        .step-icon {
-            width: 52px;
-            height: 52px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.3rem;
-            position: relative;
-            z-index: 2;
-            margin-bottom: 14px;
-            border: 2px solid #fff;
-            box-shadow: 0 0 0 2px #e9ecef;
-        }
-        .step-icon-pending {
-            background-color: #f8f9fa;
-            color: #adb5bd !important;
-            border: 2px dashed #adb5bd;
-            box-shadow: none;
-        }
-        .horizontal-step::after {
-            content: '';
-            position: absolute;
-            top: 26px;
-            left: calc(50% + 28px);
-            right: calc(-50% + 28px);
-            height: 2px;
-            background-color: #e9ecef;
-            z-index: 1;
-        }
-        .horizontal-step.step-last::after { display: none; }
-        .step-pending::after {
-            background-image: linear-gradient(to right, #e9ecef 60%, transparent 0%);
-            background-size: 10px 2px;
-            background-repeat: repeat-x;
-            background-color: transparent;
-        }
-        .step-content { padding: 0 4px; width: 100%; }
-        .step-content strong { font-size: 0.82rem; color: #212529; }
-        .step-content small { font-size: 0.73rem; }
     </style>
 @endsection
 
@@ -144,572 +93,507 @@
         </div>
     @endif
 
-    {{-- Status Banner --}}
     @php
         $statusConfig = [
-            'pending'   => ['icon' => 'ri-time-line', 'text' => 'Menunggu Persetujuan', 'color' => 'warning', 'bg' => '#fff3cd', 'border' => '#ffc107'],
-            'approved'  => ['icon' => 'ri-logout-box-r-line', 'text' => 'Belum Keluar', 'color' => 'info', 'bg' => '#cff4fc', 'border' => '#0dcaf0'],
-            'picked_up' => ['icon' => 'ri-walk-line', 'text' => 'Sedang di Luar Asrama', 'color' => 'warning', 'bg' => '#fff3cd', 'border' => '#ffc107'],
-            'returned'  => ['icon' => 'ri-login-box-line', 'text' => 'Sudah Kembali', 'color' => 'success', 'bg' => '#d1e7dd', 'border' => '#198754'],
-            'rejected'  => ['icon' => 'ri-close-circle-line', 'text' => 'Ditolak', 'color' => 'danger', 'bg' => '#f8d7da', 'border' => '#dc3545'],
-            'overdue'   => ['icon' => 'ri-alert-line', 'text' => 'Melewati Jadwal', 'color' => 'danger', 'bg' => '#f8d7da', 'border' => '#dc3545'],
+            'pending'   => ['icon' => 'ri-time-line', 'text' => 'Menunggu Persetujuan', 'color' => 'warning', 'tone' => 'bg-warning-subtle text-warning'],
+            'approved'  => ['icon' => 'ri-logout-box-r-line', 'text' => 'Belum Keluar', 'color' => 'info', 'tone' => 'bg-info-subtle text-info'],
+            'picked_up' => ['icon' => 'ri-walk-line', 'text' => 'Sedang di Luar Asrama', 'color' => 'warning', 'tone' => 'bg-warning-subtle text-warning'],
+            'returned'  => ['icon' => 'ri-login-box-line', 'text' => 'Sudah Kembali', 'color' => 'success', 'tone' => 'bg-success-subtle text-success'],
+            'rejected'  => ['icon' => 'ri-close-circle-line', 'text' => 'Ditolak', 'color' => 'danger', 'tone' => 'bg-danger-subtle text-danger'],
+            'overdue'   => ['icon' => 'ri-alert-line', 'text' => 'Melewati Jadwal', 'color' => 'danger', 'tone' => 'bg-danger-subtle text-danger'],
         ];
-        $st = $statusConfig[$permit->status] ?? ['icon' => 'ri-file-list-line', 'text' => ucfirst($permit->status), 'color' => 'secondary', 'bg' => '#e9ecef', 'border' => '#6c757d'];
-        $isLive = in_array($permit->status, ['approved', 'overdue']) && !$permit->actual_return_datetime;
+        $st = $statusConfig[$permit->status] ?? ['icon' => 'ri-file-list-line', 'text' => ucfirst((string) $permit->status), 'color' => 'secondary', 'tone' => 'bg-secondary-subtle text-secondary'];
+        $isLive = in_array($permit->status, ['approved', 'overdue']) && ! $permit->actual_return_datetime;
+        $isOverdueExpected = $permit->expected_return_datetime && $permit->expected_return_datetime->isPast() && ! $permit->actual_return_datetime;
+
+        $classHistory = $permit->student?->currentClassHistory;
+        $className = null;
+        if ($classHistory) {
+            $className = $classHistory->studyGroup
+                ? trim(($classHistory->studyGroup->gradeLevel?->name ?? '').' '.($classHistory->studyGroup->name ?? ''))
+                : trim(($classHistory->gradeLevel?->name ?? '').' '.($classHistory->name ?? ''));
+            $className = $className !== '' ? $className : null;
+        }
     @endphp
 
-    {{-- Top Status Banner --}}
-    <div class="card mb-2 shadow-sm border-start border-3 border-{{ $st['color'] }}">
-        <div class="card-body py-3 px-4">
-            <div class="row align-items-center g-3">
-                <div class="col-auto">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="avatar-sm rounded-circle d-flex align-items-center justify-content-center bg-{{ $st['color'] }}-subtle">
-                            <i class="ri-{{ $st['icon'] }} text-{{ $st['color'] }} fs-4"></i>
-                        </div>
-                        <div>
-                            <h5 class="mb-1 fw-bold">{{ $permit->student?->name ?? 'Santri Tidak Diketahui' }}</h5>
-                            <div class="text-muted fs-13">
-                                @if($permit->student?->nisn)
-                                    <span>NISN: <strong class="text-body">{{ $permit->student->nisn }}</strong></span>
-                                    <span class="mx-1">•</span>
-                                @endif
-                                <span>Kamar: <strong class="text-body">{{ $permit->room?->name ?? '—' }}</strong></span>
-                                @if($permit->student?->currentClassHistory)
-                                    <span class="mx-1">•</span>
-                                    <span>
-                                        Kelas:
-                                        <strong class="text-body">
-                                            @php $ch = $permit->student->currentClassHistory; @endphp
-                                            {{ $ch->studyGroup ? trim(($ch->studyGroup->gradeLevel?->name ?? '') . ' ' . ($ch->studyGroup->name ?? '')) : trim(($ch->gradeLevel?->name ?? '') . ' ' . ($ch->name ?? '—')) }}
-                                        </strong>
-                                    </span>
-                                @endif
-                            </div>
-                        </div>
+    {{-- ── Ringkasan izin ─────────────────────────────────────────────── --}}
+    <div class="card iz-hero">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between gap-3">
+                <div class="flex-grow-1">
+                    <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+                        <h5 class="card-title mb-0">{{ $permit->student?->name ?? 'Santri Tidak Diketahui' }}</h5>
+                        <span class="badge rounded-pill {{ $st['tone'] }}"><i class="{{ $st['icon'] }} me-1"></i>{{ $st['text'] }}</span>
+                    </div>
+                    <div class="iz-meta">
+                        @if($permit->student?->nisn)
+                            <span><i class="ri-article-line"></i>NISN: <strong>{{ $permit->student->nisn }}</strong></span>
+                        @endif
+                        <span><i class="ri-home-8-line"></i>Kamar: <strong>{{ $permit->room?->name ?? '—' }}</strong></span>
+                        <span><i class="ri-graduation-cap-line"></i>Kelas: <strong>{{ $className ?? '—' }}</strong></span>
+                        <span><i class="ri-list-check"></i>Jenis: <strong>{{ $permit->permit_type_text }}</strong></span>
+                    </div>
+
+                    <div class="iz-flow mt-3">
+                        @php
+                            $flowDots = match($permit->status) {
+                                'pending'  => [['current', 'Diajukan'], ['', 'Disetujui'], ['', 'Berangkat'], ['', 'Kembali']],
+                                'approved' => [['done', 'Diajukan'], ['done', 'Disetujui'], ['current', 'Belum Keluar'], ['', 'Kembali']],
+                                'picked_up'=> [['done', 'Diajukan'], ['done', 'Disetujui'], ['current', 'di Luar Asrama'], ['', 'Kembali']],
+                                'overdue'  => [['done', 'Diajukan'], ['done', 'Disetujui'], ['danger', 'Belum Keluar (terlambat)'], ['', 'Kembali']],
+                                'returned' => [['done', 'Diajukan'], ['done', 'Disetujui'], ['done', 'Berangkat'], ['done', 'Kembali']],
+                                'rejected' => [['done', 'Diajukan'], ['danger', 'Ditolak']],
+                                default    => [],
+                            };
+                        @endphp
+                        @foreach($flowDots as $i => $node)
+                            @if($i > 0)<span class="iz-sep"></span>@endif
+                            <span class="iz-node {{ $node[0] }}"><span class="iz-node-dot"></span>{{ $node[1] }}</span>
+                        @endforeach
                     </div>
                 </div>
-                <div class="col-auto ms-auto">
-                    <span class="badge rounded-pill px-3 py-2 fs-14 fw-semibold border border-{{ $st['color'] }} bg-{{ $st['color'] }}-subtle text-{{ $st['color'] }}">
-                        <i class="ri-{{ $st['icon'] }} me-1"></i>{{ $st['text'] }}
-                    </span>
+                <div class="iz-toolbar align-self-start">
+                    @if($permit->status === 'pending' && $canApprovePermit)
+                        <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#approveModal">
+                            <i class="ri-check-line me-1"></i>Setujui Izin
+                        </button>
+                        <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#rejectModal">
+                            <i class="ri-close-line me-1"></i>Tolak Izin
+                        </button>
+                    @endif
+                    @if(in_array($permit->status, ['approved', 'overdue']))
+                        <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#updateStatusModal">
+                            <i class="ri-edit-box-line me-1"></i>Ubah Status
+                        </button>
+                    @endif
+                    @if($isLive)
+                        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#returnModal">
+                            <i class="ri-login-box-line me-1"></i>Catat Kedatangan
+                        </button>
+                    @endif
+                    @if(in_array($permit->status, ['approved', 'picked_up', 'returned', 'overdue']))
+                        <a href="{{ route('user.asrama.permits.card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}"
+                           target="_blank" class="btn btn-outline-primary">
+                            <i class="ri-printer-line me-1"></i>Cetak Kartu
+                        </a>
+                    @endif
+                    <a href="{{ route('user.asrama.permits.index', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}" class="btn btn-light">
+                        <i class="ri-arrow-left-line me-1"></i>Daftar Izin
+                    </a>
+                </div>
+            </div>
+
+            <div class="row g-2 mt-3">
+                <div class="col-6 col-xl-3">
+                    <div class="iz-stat">
+                        <div class="iz-stat-label">Tujuan</div>
+                        <div class="iz-stat-value">{{ $permit->destination ?: '—' }}</div>
+                        <div class="iz-stat-note">{{ $permit->purpose ?: 'Tanpa catatan keperluan' }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-xl-3">
+                    <div class="iz-stat">
+                        <div class="iz-stat-label">Berangkat</div>
+                        <div class="iz-stat-value">{{ $permit->departure_datetime ? $permit->departure_datetime->format('d/m/Y H:i') : '—' }}</div>
+                        <div class="iz-stat-note">{{ $permit->departure_datetime ? $permit->departure_datetime->locale('id')->isoFormat('dddd') : 'Belum ditentukan' }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-xl-3">
+                    <div class="iz-stat">
+                        <div class="iz-stat-label">Estimasi Kembali</div>
+                        <div class="iz-stat-value {{ $isOverdueExpected ? 'text-danger' : '' }}">{{ $permit->expected_return_datetime ? $permit->expected_return_datetime->format('d/m/Y H:i') : '—' }}</div>
+                        <div class="iz-stat-note {{ $isOverdueExpected ? 'text-danger' : '' }}">{{ $isOverdueExpected ? 'Melewati jadwal kembali' : ($permit->expected_return_datetime ? $permit->expected_return_datetime->locale('id')->isoFormat('dddd') : 'Belum ditentukan') }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-xl-3">
+                    <div class="iz-stat">
+                        <div class="iz-stat-label">Kedatangan Aktual</div>
+                        <div class="iz-stat-value {{ $permit->actual_return_datetime ? 'text-success' : '' }}">{{ $permit->actual_return_datetime ? $permit->actual_return_datetime->format('d/m/Y H:i') : 'Belum kembali' }}</div>
+                        <div class="iz-stat-note">{{ $permit->actual_return_datetime ? 'Dicatat '.$permit->actual_return_datetime->locale('id')->isoFormat('dddd') : 'Menunggu kedatangan' }}</div>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="row g-4">
-        {{-- Timeline — full width, horizontal --}}
-        <div class="col-12 mb-2 mt-1">
+    <div class="row g-3 mt-0">
+        {{-- ── Informasi izin ───────────────────────────────────────── --}}
+        <div class="col-xl-7">
+            <div class="card h-100">
+                <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between align-items-start gap-2">
+                    <div class="iz-section">
+                        <div class="iz-section-icon"><i class="ri-file-text-line"></i></div>
+                        <div>
+                            <h6 class="card-title mb-0">Informasi Izin</h6>
+                            <p class="iz-help">Data pengajuan yang dibuat wali atau petugas asrama.</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <dl class="iz-dl">
+                        <div class="iz-row">
+                            <dt><i class="ri-user-3-line"></i>Santri</dt>
+                            <dd>{{ $permit->student?->name ?? '—' }}</dd>
+                        </div>
+                        <div class="iz-row">
+                            <dt><i class="ri-home-8-line"></i>Kamar</dt>
+                            <dd>{{ $permit->room?->name ?? '—' }}</dd>
+                        </div>
+                        <div class="iz-row">
+                            <dt><i class="ri-list-check"></i>Jenis Izin</dt>
+                            <dd><span class="badge bg-primary-subtle text-primary">{{ $permit->permit_type_text }}</span></dd>
+                        </div>
+                        <div class="iz-row">
+                            <dt><i class="ri-map-pin-line"></i>Tujuan</dt>
+                            <dd>{{ $permit->destination ?: '—' }}</dd>
+                        </div>
+                        <div class="iz-row">
+                            <dt><i class="ri-edit-line"></i>Keperluan</dt>
+                            <dd>{{ $permit->purpose ?: '—' }}</dd>
+                        </div>
+                        @if($permit->mahrom)
+                        <div class="iz-row">
+                            <dt><i class="ri-shield-user-line"></i>Mahrom</dt>
+                            <dd>{{ $permit->mahrom->name ?? '—' }}</dd>
+                        </div>
+                        @endif
+                        @if($permit->approval_note)
+                        <div class="iz-row">
+                            <dt><i class="ri-sticky-note-line"></i>Catatan Persetujuan</dt>
+                            <dd>{{ $permit->approval_note }}</dd>
+                        </div>
+                        @endif
+                        @if($permit->document_url)
+                        <div class="iz-row">
+                            <dt><i class="ri-attachment-2"></i>Dokumen Lampiran</dt>
+                            <dd>
+                                <a href="{{ asset('storage/'.$permit->document_url) }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                                    <i class="ri-download-line me-1"></i>Download Dokumen
+                                </a>
+                            </dd>
+                        </div>
+                        @endif
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        {{-- ── Timeline ──────────────────────────────────────────────── --}}
+        <div class="col-xl-5">
             @php
-                $timeline = [];
+                $steps = [];
 
                 if ($permit->created_at) {
-                    $timeline[] = [
-                        'icon' => 'ri-file-add-line', 'color' => 'primary', 'bg' => '#eef2ff',
+                    $steps[] = [
+                        'icon' => 'ri-file-add-line', 'tone' => 'bg-primary-subtle text-primary',
                         'label' => 'Permohonan Diajukan',
-                        'date' => $permit->created_at->format('D/M/Y H:i'),
-                        'desc' => '',
+                        'date' => $permit->created_at,
+                        'desc' => $permit->student?->name ? 'Oleh '.$permit->student->name : '',
                     ];
                 }
 
                 if ($permit->approved_by) {
                     $approvedDate = $permit->approved_at ?? $permit->updated_at;
-                    $timeline[] = [
-                        'icon' => 'ri-check-double-line', 'color' => 'success', 'bg' => '#dcfce7',
+                    $steps[] = [
+                        'icon' => 'ri-check-double-line', 'tone' => 'bg-success-subtle text-success',
                         'label' => 'Disetujui',
-                        'date' => $approvedDate ? $approvedDate->format('D/M/Y H:i') : '—',
-                        'desc' => 'oleh ' . ($permit->approvedBy?->name ?? 'Admin'),
+                        'date' => $approvedDate,
+                        'desc' => 'oleh '.($permit->approvedBy?->name ?? 'Admin'),
+                    ];
+                } elseif ($permit->status === 'rejected') {
+                    $steps[] = [
+                        'icon' => 'ri-close-circle-line', 'tone' => 'bg-danger-subtle text-danger',
+                        'label' => 'Ditolak',
+                        'date' => $permit->updated_at,
+                        'desc' => $permit->approval_note ?: '',
                     ];
                 }
 
+                $pickerName = $permit->pickup_details['picker_name'] ?? $permit->companion_name;
+                $pickerRelation = $permit->pickup_details['picker_relation'] ?? $permit->companion_relation;
+
                 if ($permit->pickup_scanned_at) {
-                    $pickerName = $permit->pickup_details['picker_name'] ?? $permit->companion_name;
-                    $pickerRelation = $permit->pickup_details['picker_relation'] ?? $permit->companion_relation;
                     $descParts = [];
                     if ($pickerName) {
-                        $descParts[] = 'Penjemput: ' . $pickerName . ($pickerRelation ? ' (' . ucfirst($pickerRelation) . ')' : '');
+                        $descParts[] = 'Penjemput: '.$pickerName.($pickerRelation ? ' ('.ucfirst($pickerRelation).')' : '');
                     }
                     if ($permit->pickup_scanned_by) {
-                        $descParts[] = 'oleh ' . (\App\Models\User::find($permit->pickup_scanned_by)?->name ?? 'Scanner');
+                        $descParts[] = 'oleh '.(\App\Models\User::find($permit->pickup_scanned_by)?->name ?? 'Scanner');
                     } else {
                         $descParts[] = 'via QR Publik';
                     }
-                    $timeline[] = [
-                        'icon' => 'ri-logout-box-r-line', 'color' => 'info', 'bg' => '#cff4fc',
+                    $steps[] = [
+                        'icon' => 'ri-logout-box-r-line', 'tone' => 'bg-info-subtle text-info',
                         'label' => 'Berangkat',
-                        'date' => $permit->pickup_scanned_at->format('D/M/Y H:i'),
+                        'date' => $permit->pickup_scanned_at,
                         'desc' => implode(' · ', $descParts),
                     ];
                 } elseif ($permit->scanned_at) {
-                    $timeline[] = [
-                        'icon' => 'ri-qr-scan-2-line', 'color' => 'info', 'bg' => '#cff4fc',
+                    $steps[] = [
+                        'icon' => 'ri-qr-scan-2-line', 'tone' => 'bg-info-subtle text-info',
                         'label' => 'Berangkat (QR)',
-                        'date' => $permit->scanned_at->format('D/M/Y H:i'),
+                        'date' => $permit->scanned_at,
                         'desc' => 'via QR Publik',
                     ];
                 }
 
                 if ($permit->return_scanned_at) {
-                    $timeline[] = [
-                        'icon' => 'ri-login-box-line', 'color' => 'success', 'bg' => '#dcfce7',
+                    $steps[] = [
+                        'icon' => 'ri-login-box-line', 'tone' => 'bg-success-subtle text-success',
                         'label' => 'Kedatangan',
-                        'date' => $permit->return_scanned_at->format('D/M/Y H:i'),
-                        'desc' => $permit->return_scanned_by ? 'oleh ' . (\App\Models\User::find($permit->return_scanned_by)?->name ?? 'Scanner') : 'via QR Publik',
+                        'date' => $permit->return_scanned_at,
+                        'desc' => $permit->return_scanned_by ? 'oleh '.(\App\Models\User::find($permit->return_scanned_by)?->name ?? 'Scanner') : 'via QR Publik',
                     ];
                 } elseif ($permit->actual_return_datetime) {
-                    $timeline[] = [
-                        'icon' => 'ri-login-box-line', 'color' => 'success', 'bg' => '#dcfce7',
+                    $steps[] = [
+                        'icon' => 'ri-login-box-line', 'tone' => 'bg-success-subtle text-success',
                         'label' => 'Kedatangan',
-                        'date' => $permit->actual_return_datetime->format('D/M/Y H:i'),
+                        'date' => $permit->actual_return_datetime,
                         'desc' => 'dicatat manual',
                     ];
                 }
 
-                $isPendingStep = !in_array($permit->status, ['returned', 'rejected']);
-                $isLive = in_array($permit->status, ['approved', 'overdue']) && !$permit->actual_return_datetime;
+                $waitingLabel = match($permit->status) {
+                    'pending' => 'Menunggu persetujuan Kepala/Wakil Asrama',
+                    'approved', 'overdue' => 'Menunggu keberangkatan',
+                    'picked_up' => 'Menunggu kedatangan kembali',
+                    default => null,
+                };
             @endphp
 
-        </div>
-
-        <div class="col-lg-8">
-            {{-- Informasi Izin --}}
-            <div class="card mb-4 shadow-sm">
-                <div class="card-header bg-light border-bottom py-3">
-                    <h6 class="card-title mb-0 fw-bold"><i class="ri-file-text-line me-2 text-primary"></i>Informasi Izin</h6>
-                </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-borderless align-middle fs-14 mb-0">
-                            <tbody>
-                                <tr>
-                                    <td class="text-muted py-3" style="width:35%;white-space:nowrap;"><i class="ri-user-3-line me-2"></i>Santri</td>
-                                    <td class="py-3 fw-semibold">{{ $permit->student?->name ?? '—' }}</td>
-                                </tr>
-                                @if($permit->student?->nisn)
-                                <tr>
-                                    <td class="text-muted"><i class="ri-article-line me-2"></i>NISN</td>
-                                    <td>{{ $permit->student->nisn }}</td>
-                                </tr>
-                                @endif
-                                <tr>
-                                    <td class="text-muted"><i class="ri-home-8-line me-2"></i>Kamar</td>
-                                    <td class="fw-semibold">{{ $permit->room?->name ?? '—' }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="text-muted"><i class="ri-list-check me-2"></i>Jenis Izin</td>
-                                    <td><span class="badge bg-primary-subtle text-primary px-2 py-1">{{ $permit->permit_type_text }}</span></td>
-                                </tr>
-                                <tr>
-                                    <td class="text-muted"><i class="ri-map-pin-line me-2"></i>Tujuan</td>
-                                    <td>{{ $permit->destination ?: '—' }}</td>
-                                </tr>
-                                @if($permit->purpose)
-                                <tr>
-                                    <td class="text-muted"><i class="ri-edit-line me-2"></i>Keperluan</td>
-                                    <td>{{ $permit->purpose }}</td>
-                                </tr>
-                                @endif
-                            </tbody>
-                        </table>
+            <div class="card h-100">
+                <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between align-items-start gap-2">
+                    <div class="iz-section">
+                        <div class="iz-section-icon"><i class="ri-timeline-line"></i></div>
+                        <div>
+                            <h6 class="card-title mb-0">Timeline Perizinan</h6>
+                            <p class="iz-help">Perjalanan izin dari pengajuan sampai kembali ke asrama.</p>
+                        </div>
                     </div>
                 </div>
-            </div>
+                <div class="card-body">
+                    <ol class="iz-timeline">
+                        @forelse($steps as $step)
+                            <li class="iz-step">
+                                <span class="iz-dot {{ $step['tone'] }}"><i class="{{ $step['icon'] }}"></i></span>
+                                <div class="flex-grow-1">
+                                    <div class="d-flex justify-content-between align-items-start gap-2">
+                                        <span class="iz-step-title">{{ $step['label'] }}</span>
+                                        <span class="iz-step-time">{{ $step['date']?->format('d/m/Y H:i') }}</span>
+                                    </div>
+                                    @if($step['desc'])
+                                        <div class="iz-step-desc">{{ $step['desc'] }}</div>
+                                    @endif
+                                </div>
+                            </li>
+                        @empty
+                            <li class="text-muted small py-2">Belum ada aktivitas.</li>
+                        @endforelse
+                        @if($waitingLabel)
+                            <li class="iz-step is-pending">
+                                <span class="iz-dot iz-dot-pending"><i class="ri-time-line"></i></span>
+                                <div class="flex-grow-1">
+                                    <span class="iz-step-title">{{ $waitingLabel }}</span>
+                                </div>
+                            </li>
+                        @endif
+                    </ol>
 
-            {{-- Jadwal Perjalanan --}}
-            <div class="card shadow-sm">
-                <div class="card-header bg-light border-bottom py-3 d-flex justify-content-between align-items-center">
-                    <h6 class="card-title mb-0 fw-bold"><i class="ri-calendar-event-line me-2 text-primary"></i>Jadwal Perjalanan</h6>
                     @if($isLive)
-                        <span class="badge bg-danger-subtle text-danger"><i class="ri-flashlight-line me-1"></i>Masih Pulang</span>
+                        <div class="alert alert-danger py-2 px-3 mt-3 mb-0 small">
+                            <i class="ri-error-warning-line me-1"></i>
+                            Santri masih dalam status pulang dan belum mencatat kedatangan.
+                            Estimasi kembali: <strong>{{ $permit->expected_return_datetime ? $permit->expected_return_datetime->format('d/m/Y H:i') : '—' }}</strong>.
+                        </div>
                     @endif
                 </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-borderless align-middle fs-14 mb-0">
-                            <tbody>
-                                <tr>
-                                    <td class="text-muted py-3" style="width:35%;"><i class="ri-logout-box-r-line me-2 text-info"></i>Kepulangan</td>
-                                    <td class="py-3">{{ $permit->departure_datetime ? $permit->departure_datetime->format('D/M/Y H:i') : '—' }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="text-muted"><i class="ri-arrow-right-line me-2 text-muted"></i>Estimasi Kembali</td>
-                                    <td>
-                                        <span class="text-muted">{{ $permit->expected_return_datetime ? $permit->expected_return_datetime->format('D/M/Y H:i') : '—' }}</span>
-                                        @if($permit->expected_return_datetime && $permit->expected_return_datetime->isPast() && !$permit->actual_return_datetime)
-                                            <span class="badge bg-danger ms-1">Terlambat</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                                @if($permit->actual_return_datetime)
-                                <tr>
-                                    <td class="text-success"><i class="ri-login-box-line me-2"></i>Kedatangan Aktual</td>
-                                    <td class="text-success">{{ $permit->actual_return_datetime->format('D/M/Y H:i') }}</td>
-                                </tr>
-                                @else
-                                <tr>
-                                    <td class="text-danger"><i class="ri-alarm-warning-line me-2"></i>Status Akhir</td>
-                                    <td><span class="badge bg-warning-subtle text-warning">Masih belum kembali</span></td>
-                                </tr>
-                                @endif
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
             </div>
+        </div>
+    </div>
 
-
-
-    {{-- Timeline Status --}}
-    <div class="row mt-4">
-        <div class="col-lg-12">
-            <div class="card">
-                <div class="card-header bg-light border-bottom d-flex align-items-center justify-content-between py-3">
-                    <h6 class="mb-0 fs-14 fw-bold" style="display:inline-flex; align-items:center; gap:8px;">
-                        <i class="ri-timeline-line me-1 text-primary"></i> Timeline Perizinan
-                    </h6>
-                </div>
-                <div class="card-body p-3">
-                    @php
-                        $timeline = [
-                            ['icon' => 'ri-file-add-line',  'color' => 'primary',   'bg_color' => 'bg-primary-subtle',  'label' => 'Permohonan Diajukan',  'date' => $permit->created_at?->format('D/M/Y H:i')],
-                            ['icon' => 'ri-check-double-line', 'color' => 'success', 'bg_color' => 'bg-success-subtle','label' => 'Disetujui',            'date' => $permit->approved_at?->format('D/M/Y H:i')],
-                            ['icon' => 'ri-logout-box-r-line', 'color' => 'info',    'bg_color' => 'bg-info-subtle',   'label' => 'Berangkat',            'date' => $permit->pickup_scanned_at?->format('D/M/Y H:i')],
-                            ['icon' => 'ri-login-box-line',    'color' => 'secondary','bg_color' => 'bg-secondary-subtle','label' => 'Kembali',              'date' => $permit->actual_return_datetime?->format('D/M/Y H:i')],
-                        ];
-                        $current = match($permit->status) {
-                            'pending'   => 0,
-                            'approved'  => 1,
-                            'rejected'  => -1,
-                            'returned'  => 3,
-                            'overdue'   => 2,
-                            default     => 0,
-                        };
-                    @endphp
-
-                    <div class="timeline">
-                        @forelse($timeline as $index => $item)
-                            @php $isLast = $index === count($timeline) - 1; @endphp
-                            @if(!empty($item['date']))
-                                <div class="timeline-row d-flex align-items-start">
-                                    <div class="timeline-icon-col flex-shrink-0 me-2">
-                                        <div class="timeline-dot {{ $item['bg_color'] }} rounded-circle d-flex align-items-center justify-content-center"
-                                             style="width:30px;height:30px;">
-                                            <i class="ri-{{ $item['icon'] }} text-{{ $item['color'] }}" style="font-size:0.85rem;"></i>
-                                        </div>
-                                        @if(!$isLast)
-                                            <div class="timeline-line mt-1 mx-auto" style="width:1.5px;height:24px;background-color:#dee2e6;"></div>
-                                        @endif
-                                    </div>
-                                    <div class="timeline-content flex-grow-1 pb-2">
-                                        <div class="d-flex justify-content-between align-items-start gap-1">
-                                            <div>
-                                                <span class="fw-semibold" style="font-size:0.8rem;">{{ $item['label'] }}</span>
-                                                @if($current === -1 && $index <= $current)
-                                                    <span class="text-danger ms-1" style="font-size:0.75rem;">— Ditolak</span>
-                                                @elseif($current === 1 && $index > $current)
-                                                    <span class="text-muted ms-1" style="font-size:0.75rem;">— Belum</span>
+    {{-- ── Penjemput & kartu ─────────────────────────────────────────── --}}
+    @php
+        $hasRencana = $permit->companion_name || $permit->companion_relation || $permit->companion_phone;
+        $hasScan = ! empty($pickerName) || ! empty($pickerRelation);
+        $showCardCard = in_array($permit->status, ['approved', 'picked_up', 'returned', 'overdue']) || ($canAuthorizePickup && ! in_array($permit->status, ['returned', 'rejected'], true));
+    @endphp
+    @if($hasRencana || $hasScan || $showCardCard)
+    <div class="row g-3 mt-0">
+        <div class="col-xl-7">
+            @if($hasRencana || $hasScan)
+                <div class="card h-100">
+                    <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between align-items-start gap-2">
+                        <div class="iz-section">
+                            <div class="iz-section-icon"><i class="ri-user-heart-line"></i></div>
+                            <div>
+                                <h6 class="card-title mb-0">Data Penjemput</h6>
+                                <p class="iz-help">Rencana dari wali dibandingkan dengan data aktual saat penjemputan.</p>
+                            </div>
+                        </div>
+                        @if($hasScan)
+                            <span class="badge bg-success-subtle text-success"><i class="ri-checkbox-circle-line me-1"></i>Aktual Tercatat</span>
+                        @else
+                            <span class="badge bg-warning-subtle text-warning"><i class="ri-time-line me-1"></i>Menunggu Penjemput</span>
+                        @endif
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-4">
+                            @if($hasRencana)
+                                <div class="col-md-6">
+                                    <div class="iz-stat-label text-muted mb-2"><i class="ri-file-text-line me-1"></i>Rencana (dari Wali)</div>
+                                    <dl class="iz-dl">
+                                        <div class="iz-row">
+                                            <dt><i class="ri-user-3-line"></i>Nama</dt>
+                                            <dd>
+                                                {{ $permit->companion_name ?? '—' }}
+                                                @if($pickerName && $pickerName !== $permit->companion_name)
+                                                    <span class="badge bg-warning-subtle text-warning ms-1">berbeda</span>
                                                 @endif
-                                            </div>
-                                            <span class="text-muted text-nowrap" style="font-size:0.75rem;">{{ $item['date'] }}</span>
+                                            </dd>
                                         </div>
-                                    </div>
+                                        <div class="iz-row">
+                                            <dt><i class="ri-group-line"></i>Hubungan</dt>
+                                            <dd>{{ $permit->companion_relation ? ucfirst($permit->companion_relation) : '—' }} @if($permit->companion_is_mahrom)<span class="badge bg-dark-subtle text-body ms-1"><i class="ri-shield-check-line me-1"></i>Mahrom</span>@endif</dd>
+                                        </div>
+                                        <div class="iz-row">
+                                            <dt><i class="ri-phone-line"></i>Telepon</dt>
+                                            <dd>
+                                                @if($permit->companion_phone)
+                                                    <a href="tel:{{ $permit->companion_phone }}" class="text-decoration-none text-body">{{ $permit->companion_phone }}</a>
+                                                @else
+                                                    —
+                                                @endif
+                                            </dd>
+                                        </div>
+                                    </dl>
                                 </div>
                             @endif
-                        @empty
-                            <p class="text-muted text-center py-3 mb-0" style="font-size:0.8rem;">Belum ada aktivitas.</p>
-                        @endforelse
 
-                        @if(in_array($permit->status, ['approved', 'overdue']) && !$permit->actual_return_datetime)
-                            <div class="timeline-row d-flex align-items-start opacity-50">
-                                <div class="timeline-icon-col flex-shrink-0 me-2">
-                                    <div class="timeline-dot bg-light border rounded-circle d-flex align-items-center justify-content-center"
-                                         style="width:30px;height:30px;border-style:dashed!important;">
-                                        <i class="ri-time-line text-muted" style="font-size:0.8rem;"></i>
+                            @if($hasScan)
+                                <div class="col-md-6">
+                                    <div class="iz-stat-label text-success mb-2"><i class="ri-user-star-line me-1"></i>Aktual saat penjemputan</div>
+                                    <dl class="iz-dl">
+                                        <div class="iz-row">
+                                            <dt><i class="ri-user-3-line"></i>Nama</dt>
+                                            <dd>{{ $pickerName ?? '—' }}</dd>
+                                        </div>
+                                        <div class="iz-row">
+                                            <dt><i class="ri-group-line"></i>Hubungan</dt>
+                                            <dd>{{ $pickerRelation ? ucfirst($pickerRelation) : '—' }}</dd>
+                                        </div>
+                                        <div class="iz-row">
+                                            <dt><i class="ri-time-line"></i>Waktu</dt>
+                                            <dd>
+                                                {{ $permit->pickup_scanned_at ? $permit->pickup_scanned_at->format('d/m/Y H:i') : '—' }}
+                                                @if($permit->pickup_scanned_by)
+                                                    <span class="text-muted fw-normal">· oleh {{ \App\Models\User::find($permit->pickup_scanned_by)?->name ?? 'Scanner' }}</span>
+                                                @endif
+                                            </dd>
+                                        </div>
+                                    </dl>
+                                </div>
+                            @endif
+                        </div>
+
+                        @if($permit->pickup_authorization_status)
+                            <div class="border-top pt-3 mt-3">
+                                @if($permit->pickup_authorization_status === 'approved')
+                                    <div class="alert alert-success py-2 mb-0 small">
+                                        <i class="ri-shield-check-line me-1"></i>
+                                        Penjemput terverifikasi
+                                        @if($permit->pickup_authorized_at) · {{ $permit->pickup_authorized_at->format('d/m/Y H:i') }} @endif
                                     </div>
-                                </div>
-                                <div class="timeline-content flex-grow-1 pb-0">
-                                    <span class="text-muted" style="font-size:0.75rem;">Menunggu status kembali...</span>
-                                </div>
+                                @elseif($permit->pickup_authorization_status === 'rejected')
+                                    <div class="alert alert-danger py-2 mb-0 small">
+                                        <i class="ri-close-circle-line me-1"></i>
+                                        Penjemput ditolak. QR lama sudah dicabut.
+                                    </div>
+                                @else
+                                    <div class="alert alert-warning py-2 small">
+                                        <i class="ri-shield-user-line me-1"></i>
+                                        <strong>Penjemput di luar daftar mahrom.</strong>
+                                        Scan keluar diblokir sampai diverifikasi Kepala/Wakil Asrama.
+                                    </div>
+                                    @if($canAuthorizePickup)
+                                        <form method="POST" action="{{ route('user.asrama.permits.pickup-authorization', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}">
+                                            @csrf
+                                            <label for="pickup_authorization_note" class="form-label small fw-semibold">Catatan verifikasi</label>
+                                            <textarea name="pickup_authorization_note" id="pickup_authorization_note" class="form-control form-control-sm mb-2" rows="2" placeholder="Contoh: sudah dikonfirmasi ke orang tua via telepon"></textarea>
+                                            <div class="d-flex gap-2">
+                                                <button type="submit" name="pickup_authorization_status" value="approved" class="btn btn-sm btn-success">
+                                                    <i class="ri-check-line me-1"></i> Setujui
+                                                </button>
+                                                <button type="submit" name="pickup_authorization_status" value="rejected" class="btn btn-sm btn-outline-danger">
+                                                    <i class="ri-close-line me-1"></i> Tolak
+                                                </button>
+                                            </div>
+                                        </form>
+                                    @endif
+                                @endif
                             </div>
                         @endif
                     </div>
                 </div>
-            </div>
-        </div>
-    </div>
-
-            {{-- Dokumen Lampiran --}}
-            @if($permit->document_url)
-            <div class="card mb-4 shadow-sm">
-                <div class="card-header bg-light border-bottom py-3">
-                    <h6 class="card-title mb-0 fw-bold"><i class="ri-attachment-2 me-2 text-primary"></i>Dokumen Lampiran</h6>
-                </div>
-                <div class="card-body py-3">
-                    <a href="{{ asset('storage/' . $permit->document_url) }}"
-                       target="_blank" class="btn btn-primary btn-sm">
-                        <i class="ri-download-line me-1"></i> Download Dokumen
-                    </a>
-                </div>
-            </div>
             @endif
         </div>
 
-        {{-- Right Column --}}
-        <div class="col-lg-4">
-            {{-- Data Penjemput --}}
-            @php
-                $hasRencana = $permit->companion_name || $permit->companion_relation || $permit->companion_phone;
-                $pickerName = $permit->pickup_details['picker_name'] ?? $permit->companion_name;
-                $pickerRelation = $permit->pickup_details['picker_relation'] ?? $permit->companion_relation;
-                $hasScan = !empty($pickerName) || !empty($pickerRelation);
-            @endphp
-            @if($hasRencana || $hasScan)
-            <div class="card mb-4 shadow-sm">
-                <div class="card-header bg-light border-bottom py-3 d-flex justify-content-between align-items-center">
-                    <h6 class="card-title mb-0 fw-bold"><i class="ri-user-heart-line me-2 text-primary"></i>Data Penjemput</h6>
-                    @if($hasScan)
-                        <span class="badge bg-success-subtle text-success">
-                            <i class="ri-checkbox-circle-line me-1"></i>Sedang di Luar
-                        </span>
-                    @else
-                        <span class="badge bg-warning-subtle text-warning">
-                            <i class="ri-time-line me-1"></i>Menunggu
-                        </span>
-                    @endif
-                </div>
-                <div class="card-body p-0">
-                    {{-- Data Saat Scan (aktual) --}}
-                    @if($hasScan)
-                    <div class="px-3 py-3 bg-success-subtle bg-opacity-10 border-bottom">
-                        <div class="d-flex align-items-center mb-2">
-                            <i class="ri-user-star-line text-success fs-18 me-2"></i>
-                            <span class="fw-semibold text-success small">Data Saat Penjemputan (Aktual)</span>
+        <div class="col-xl-5">
+            @if($showCardCard)
+                <div class="card h-100">
+                    <div class="card-header border-bottom-dashed">
+                        <div class="iz-section">
+                            <div class="iz-section-icon"><i class="ri-qr-code-line"></i></div>
+                            <div>
+                                <h6 class="card-title mb-0">Kartu Izin &amp; QR</h6>
+                                <p class="iz-help">Kartu dicetak untuk diserahkan ke santri; QR dipindai saat keluar dan kembali.</p>
+                            </div>
                         </div>
-                        <table class="table table-borderless align-middle fs-14 mb-0">
-                            <tbody>
-                                @if($pickerName)
-                                <tr>
-                                    <td class="text-muted py-1" style="width:40%;"><i class="ri-user-3-line me-1"></i>Nama</td>
-                                    <td class="py-1 fw-semibold">{{ $pickerName }}</td>
-                                </tr>
-                                @endif
-                                @if($pickerRelation)
-                                <tr>
-                                    <td class="text-muted py-1"><i class="ri-group-line me-1"></i>Hubungan</td>
-                                    <td class="py-1">{{ ucfirst($pickerRelation) }}</td>
-                                </tr>
-                                @endif
-                                @if($permit->pickup_scanned_at)
-                                <tr>
-                                    <td class="text-muted py-1"><i class="ri-time-line me-1"></i>Waktu</td>
-                                    <td class="py-1 small">
-                                        {{ $permit->pickup_scanned_at->format('d/m/Y H:i') }}
-                                        @if($permit->pickup_scanned_by)
-                                            @php $scannerUser = \App\Models\User::find($permit->pickup_scanned_by); @endphp
-                                            <span class="text-muted">· oleh {{ $scannerUser?->name ?? 'Scanner' }}</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                                @endif
-                            </tbody>
-                        </table>
                     </div>
-                    @endif
-
-                    {{-- Data Rencana (dari pengajuan) --}}
-                    @if($hasRencana)
-                    <div class="px-3 py-3">
-                        <div class="d-flex align-items-center mb-2">
-                            <i class="ri-file-text-line text-muted fs-18 me-2"></i>
-                            <span class="fw-semibold text-muted small">
-                                {{ $hasScan ? 'Data Rencana (dari Wali)' : 'Data Rencana' }}
-                            </span>
-                        </div>
-                        <table class="table table-borderless align-middle fs-14 mb-0">
-                            <tbody>
-                                @if($permit->companion_name)
-                                <tr>
-                                    <td class="text-muted py-1" style="width:40%;"><i class="ri-user-3-line me-1"></i>Nama</td>
-                                    <td class="py-1">
-                                        {{ $permit->companion_name }}
-                                        @if($pickerName && $pickerName !== $permit->companion_name)
-                                            <span class="badge bg-warning-subtle text-warning small ms-1">berbeda dari yang direncanakan</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                                @endif
-                                @if($permit->companion_relation)
-                                <tr>
-                                    <td class="text-muted py-1"><i class="ri-group-line me-1"></i>Hubungan</td>
-                                    <td class="py-1">{{ $permit->companion_relation }}</td>
-                                </tr>
-                                @endif
-                                @if($permit->companion_phone)
-                                <tr>
-                                    <td class="text-muted py-1"><i class="ri-phone-line me-1"></i>Telepon</td>
-                                    <td class="py-1">
-                                        <a href="tel:{{ $permit->companion_phone }}" class="text-decoration-none text-body">
-                                            {{ $permit->companion_phone }}
-                                        </a>
-                                    </td>
-                                </tr>
-                                @endif
-                                @if($permit->companion_is_mahrom)
-                                <tr>
-                                    <td colspan="2" class="pt-1">
-                                        <span class="badge bg-dark-subtle text-body">
-                                            <i class="ri-shield-check-line me-1"></i>Mahrom
-                                        </span>
-                                    </td>
-                                </tr>
-                                @endif
-                            </tbody>
-                        </table>
-                    </div>
-                    @endif
-
-                    @if($permit->pickup_authorization_status)
-                        <div class="px-3 pb-3">
-                            @if($permit->pickup_authorization_status === 'approved')
-                                <div class="alert alert-success py-2 mb-0 small">
-                                    <i class="ri-shield-check-line me-1"></i>
-                                    Penjemput terverifikasi
-                                    @if($permit->pickup_authorized_at) · {{ $permit->pickup_authorized_at->format('d/m/Y H:i') }} @endif
+                    <div class="card-body d-flex flex-column gap-2">
+                        @if(in_array($permit->status, ['approved', 'picked_up', 'returned', 'overdue']))
+                            <a href="{{ route('user.asrama.permits.card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}"
+                               target="_blank" class="btn btn-outline-primary w-100 btn-sm">
+                                <i class="ri-printer-line me-1"></i> Cetak Kartu Izin
+                            </a>
+                            @if($canAuthorizePickup && in_array($permit->status, ['approved', 'overdue']) && ! $permit->card_issued_at)
+                                <form method="POST" action="{{ route('user.asrama.permits.issue-card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}">
+                                    @csrf
+                                    <button type="submit" class="btn btn-outline-success w-100 btn-sm">
+                                        <i class="ri-hand-coin-line me-1"></i> Tandai Kartu Diserahkan
+                                    </button>
+                                </form>
+                            @elseif($permit->card_issued_at)
+                                <div class="small text-success">
+                                    <i class="ri-checkbox-circle-line me-1"></i>Kartu diserahkan {{ $permit->card_issued_at->format('d/m/Y H:i') }}
                                 </div>
-                            @elseif($permit->pickup_authorization_status === 'rejected')
-                                <div class="alert alert-danger py-2 mb-0 small">
-                                    <i class="ri-close-circle-line me-1"></i>
-                                    Penjemput ditolak. QR lama sudah dicabut.
-                                </div>
-                            @else
-                                <div class="alert alert-warning py-2 small">
-                                    <i class="ri-shield-user-line me-1"></i>
-                                    <strong>Penjemput di luar daftar mahrom.</strong>
-                                    Scan keluar diblokir sampai diverifikasi Kepala/Wakil Asrama.
-                                </div>
-                                @if($canAuthorizePickup)
-                                    <form method="POST" action="{{ route('user.asrama.permits.pickup-authorization', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}">
-                                        @csrf
-                                        <label for="pickup_authorization_note" class="form-label small fw-semibold">Catatan verifikasi</label>
-                                        <textarea name="pickup_authorization_note" id="pickup_authorization_note" class="form-control form-control-sm mb-2" rows="2" placeholder="Contoh: sudah dikonfirmasi ke orang tua via telepon"></textarea>
-                                        <div class="d-flex gap-2">
-                                            <button type="submit" name="pickup_authorization_status" value="approved" class="btn btn-sm btn-success">
-                                                <i class="ri-check-line me-1"></i> Setujui
-                                            </button>
-                                            <button type="submit" name="pickup_authorization_status" value="rejected" class="btn btn-sm btn-outline-danger">
-                                                <i class="ri-close-line me-1"></i> Tolak
-                                            </button>
-                                        </div>
-                                    </form>
-                                @endif
                             @endif
-                        </div>
-                    @endif
-                </div>
-            </div>
-            @endif
+                        @endif
 
-            {{-- Info Santri Masih Pulang --}}
-            @if($isLive)
-            <div class="card mb-4 shadow-sm border-start border-1 border-danger">
-                <div class="card-header bg-light border-bottom py-2">
-                    <h6 class="card-title mb-0 fw-bold text-danger"><i class="ri-alarm-warning-line me-2"></i>Info Penting</h6>
+                        @if($canAuthorizePickup && ! in_array($permit->status, ['returned', 'rejected'], true))
+                            <hr class="my-2">
+                            <form method="POST" action="{{ route('user.asrama.permits.regenerate-card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}"
+                                  onsubmit="return confirm('Buat QR baru? Kartu harus dicetak ulang setelah ini.')">
+                                @csrf
+                                <button type="submit" class="btn btn-outline-primary w-100 btn-sm">
+                                    <i class="ri-refresh-line me-1"></i> Regenerate QR
+                                </button>
+                            </form>
+                            <form method="POST" action="{{ route('user.asrama.permits.revoke-card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}"
+                                  onsubmit="return confirm('Cabut QR kartu ini? Kartu lama tidak dapat digunakan lagi.')">
+                                @csrf
+                                <label class="form-label small fw-semibold mb-1 mt-1" for="revoke_reason">Alasan pencabutan QR</label>
+                                <input type="text" name="reason" id="revoke_reason" class="form-control form-control-sm mb-2" required maxlength="500" placeholder="mis. kartu hilang / difoto pihak lain">
+                                <button type="submit" class="btn btn-outline-danger w-100 btn-sm">
+                                    <i class="ri-qr-scan-2-line me-1"></i> Cabut QR Kartu
+                                </button>
+                            </form>
+                        @endif
+                    </div>
                 </div>
-                <div class="card-body">
-                    <p class="mb-0 text-muted fs-14">
-                        <i class="ri-error-warning-line me-1 text-danger"></i>
-                        Santri ini masih dalam status pulang dan belum mencatat kedatangan.
-                        Estimasi kembali: <strong class="text-body">{{ $permit->expected_return_datetime ? $permit->expected_return_datetime->format('D/M/Y H:i') : '—' }}</strong>.
-                    </p>
-                </div>
-            </div>
-            @endif
-
-            {{-- Cetak Kartu --}}
-            @if(in_array($permit->status, ['approved', 'picked_up', 'returned', 'overdue']))
-            <div class="card mb-4 shadow-sm">
-                <div class="card-header bg-light border-bottom py-3">
-                    <h6 class="card-title mb-0 fw-bold"><i class="ri-printer-line me-2 text-info"></i>Cetak Kartu</h6>
-                </div>
-                <div class="card-body py-3">
-                    <a href="{{ route('user.asrama.permits.card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}"
-                       target="_blank" class="btn btn-outline-primary w-100 btn-sm">
-                        <i class="ri-printer-line me-1"></i> Cetak Kartu Izin
-                    </a>
-                    @if($canAuthorizePickup && in_array($permit->status, ['approved', 'overdue']) && ! $permit->card_issued_at)
-                        <form method="POST" action="{{ route('user.asrama.permits.issue-card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}" class="mt-2">
-                            @csrf
-                            <button type="submit" class="btn btn-outline-success w-100 btn-sm">
-                                <i class="ri-hand-coin-line me-1"></i> Tandai Kartu Diserahkan
-                            </button>
-                        </form>
-                    @elseif($permit->card_issued_at)
-                        <div class="small text-success mt-2">
-                            <i class="ri-checkbox-circle-line me-1"></i>Kartu diserahkan {{ $permit->card_issued_at->format('d/m/Y H:i') }}
-                        </div>
-                    @endif
-                </div>
-            </div>
-            @endif
-
-                       {{-- Admin Actions --}}
-            @if($permit->status === 'pending' || in_array($permit->status, ['approved', 'overdue']))
-            <div class="card mb-4 shadow-sm border-start border-1 border-warning">
-                <div class="card-header bg-light border-bottom py-3">
-                    <h6 class="card-title mb-0 fw-bold text-warning"><i class="ri-settings-3-line me-2"></i>Aksi Admin</h6>
-                </div>
-                <div class="card-body p-3 d-flex flex-column gap-2">
-                    @if($permit->status === 'pending' && $canApprovePermit)
-                        <button type="button" class="btn btn-success w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#approveModal">
-                            <i class="ri-check-line me-1"></i> Setujui Izin
-                        </button>
-                        <button type="button" class="btn btn-outline-danger w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#rejectModal">
-                            <i class="ri-close-line me-1"></i> Tolak Izin
-                        </button>
-                    @endif
-                    @if(in_array($permit->status, ['approved', 'overdue']))
-                        <button type="button" class="btn btn-warning w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#updateStatusModal">
-                            <i class="ri-edit-box-line me-1"></i> Ubah Status
-                        </button>
-                    @endif
-                    @if($canAuthorizePickup && ! in_array($permit->status, ['returned', 'rejected'], true))
-                        <form method="POST" action="{{ route('user.asrama.permits.revoke-card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}"
-                              onsubmit="return confirm('Cabut QR kartu ini? Kartu lama tidak dapat digunakan lagi.')">
-                            @csrf
-                            <label class="form-label small fw-semibold mb-1">Alasan pencabutan</label>
-                            <input type="text" name="reason" class="form-control form-control-sm mb-2" required maxlength="500" placeholder="mis. kartu hilang / difoto pihak lain">
-                            <button type="submit" class="btn btn-outline-danger w-100 btn-sm">
-                                <i class="ri-qr-scan-2-line me-1"></i> Cabut QR Kartu
-                            </button>
-                        </form>
-                        <form method="POST" action="{{ route('user.asrama.permits.regenerate-card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}"
-                              onsubmit="return confirm('Buat QR baru? Kartu harus dicetak ulang setelah ini.')">
-                            @csrf
-                            <button type="submit" class="btn btn-outline-primary w-100 btn-sm">
-                                <i class="ri-refresh-line me-1"></i> Regenerate QR
-                            </button>
-                        </form>
-                    @endif
-                </div>
-            </div>
-            @endif
-
-            {{-- Record Return --}}
-            @if($isLive)
-            <div class="card mb-4 shadow-sm border-start border-1 border-info">
-                <div class="card-header bg-light border-bottom py-3">
-                    <h6 class="card-title mb-0 fw-bold text-info"><i class="ri-login-box-line me-2"></i>Pencatatan</h6>
-                </div>
-                <div class="card-body p-3">
-                    <button type="button" class="btn btn-info w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#returnModal">
-                        <i class="ri-login-box-line me-1"></i> Catat Kedatangan
-                    </button>
-                </div>
-            </div>
             @endif
         </div>
     </div>
+    @endif
 
     @if($permit->status === 'pending' && $canApprovePermit)
     {{-- Modal Setujui Izin dengan Check Kuota --}}
@@ -733,7 +617,7 @@
                         <div class="mb-3">
                             <label class="fw-semibold mb-2 d-block">Jenis Izin</label>
                             <select name="permit_type" class="form-select">
-                                @foreach(['pulang','sakit','berobat','keperluan_keluarga','keluar_kota','darurat','lainnya'] as $type)
+                                @foreach(['pulang','sakit','berobat','keperluan_keluarga','keluar_kota','darurat','lainnya','musibah','walimah_keluarga','haji_umrah','wisuda_keluarga','keperluan_penting'] as $type)
                                     <option value="{{ $type }}" {{ $permit->permit_type == $type ? 'selected' : '' }}>
                                         {!! match($type) {
                                             'pulang' => 'Pulang',
@@ -743,6 +627,11 @@
                                             'keluar_kota' => 'Keluar Kota',
                                             'darurat' => 'Darurat',
                                             'lainnya' => 'Lainnya',
+                                            'musibah' => 'Musibah',
+                                            'walimah_keluarga' => 'Walimah Orang Tua/Saudara Kandung',
+                                            'haji_umrah' => 'Haji/Umrah',
+                                            'wisuda_keluarga' => 'Wisuda Orang Tua/Saudara Kandung',
+                                            'keperluan_penting' => 'Keperluan Penting Lainnya',
                                             default => ucfirst($type),
                                         }}
                                     </option>
@@ -753,7 +642,6 @@
                             <label class="fw-semibold mb-2 d-block">Catatan Persetujuan</label>
                             <textarea name="approval_note" class="form-control" rows="2" placeholder="Masukkan catatan persetujuan (opsional)"></textarea>
                         </div>
-                        <!-- Hidden fields -->
                         <input type="hidden" name="student_id" value="{{ $permit->student_id }}">
                         <input type="hidden" name="asrama_uuid" value="{{ $dormitory->id }}">
                         <input type="hidden" name="permit_type_original" value="{{ $permit->permit_type }}">
@@ -779,9 +667,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="alert alert-warning fs-14 mb-0" id="quotaWarningContent">
-                        <!-- isi diisi via JS -->
-                    </div>
+                    <div class="alert alert-warning fs-14 mb-0" id="quotaWarningContent"></div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
@@ -901,14 +787,6 @@
         </form>
     </x-modal-confirm>
     @endif
-
-    {{-- Back button --}}
-    <div class="mt-3 mb-4">
-        <a href="{{ route('user.asrama.permits.index', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
-           class="btn btn-light btn-sm">
-            <i class="ri-arrow-left-line me-1"></i> Kembali ke Daftar
-        </a>
-    </div>
 @endsection
 
 @section('script')
@@ -925,64 +803,10 @@
     }
 })();
 
-// Token search modal AJAX handler (existing)
-document.getElementById('tokenSearchForm')?.addEventListener('submit', async function (e) {
-    e.preventDefault();
-    const form = this;
-    const tokenInput = form.querySelector('input[name="token"]');
-    const resultDiv = document.getElementById('tokenResult');
-
-    if (!tokenInput || !tokenInput.value.trim()) {
-        Swal.fire({
-            icon: 'warning',
-            title: 'Peringatan',
-            text: 'Harap masukkan token QR terlebih dahulu.',
-            confirmButtonColor: '#fd7e14'
-        });
-        return;
-    }
-
-    if (resultDiv) resultDiv.innerHTML = '<div class="progress"><div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 100%"></div></div>';
-
-    try {
-        const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
-
-        const response = await fetch(form.action, {
-            method: 'POST',
-            headers: {
-                'X-CSRF-TOKEN': csrf,
-                'Accept': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-            body: new FormData(form),
-        });
-
-        const data = await response.json();
-
-        if (!resultDiv) return;
-
-        if (response.ok && data.success) {
-            resultDiv.innerHTML = `<div class="alert alert-success">${data.message || 'Scan berhasil!'}</div>`;
-            setTimeout(() => {
-                new bootstrap.Modal(document.getElementById('tokenSearchModal')).hide();
-                if (data.redirect) window.location.href = data.redirect;
-                else location.reload();
-            }, 1500);
-        } else {
-            resultDiv.innerHTML = `<div class="alert alert-danger">${data.message || 'Scan gagal, coba lagi.'}</div>`;
-        }
-    } catch (error) {
-        if (resultDiv) resultDiv.innerHTML = '<div class="alert alert-danger">Terjadi kesalahan saat memproses scan.</div>';
-        Swal.fire({ icon: 'error', title: 'Kesalahan', text: 'Server tidak merespons.' });
-    }
-});
-</script>
-<script>
 document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('approveForm');
     if (!form) return;
 
-    const asramaUuid = form.querySelector('[name="asrama_uuid"]').value;
     const studentId = form.querySelector('[name="student_id"]').value;
     const originalPermitType = form.querySelector('[name="permit_type_original"]').value;
     const departureDatetime = form.querySelector('[name="departure_datetime"]').value;
@@ -1018,10 +842,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     })
                 });
 
-                if (!res.ok) {
-                    // Jika gagal API (e.g. 419 csrf), izinkan submit normal
-                    console.warn('Quota check skipped: HTTP ' + res.status);
-                } else {
+                if (res.ok) {
                     const data = await res.json();
                     if (data.over) {
                         const periodLabel = data.period_label_id || 'periode ini';
@@ -1032,8 +853,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         }
                         html += `<br><br>Untuk melanjutkan, ubah jenis izin menjadi <em>darurat</em> atau yang lain di sebelah kiri, lalu klik Setujui lagi.`;
                         warningContent.innerHTML = html;
-                        const m = new bootstrap.Modal(document.getElementById('quotaWarningModal'));
-                        m.show();
+                        bootstrap.Modal.getOrCreateInstance(document.getElementById('quotaWarningModal')).show();
                         approveBtn.innerHTML = originalHTML;
                         approveBtn.disabled = false;
                         return;
@@ -1041,7 +861,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
 
-            // Lolos cek: kirim form asli (tanpa validator kuota karena sudah lolos)
             form.submit();
         } catch (err) {
             console.error('Quota check error:', err);
@@ -1053,7 +872,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (forceApproveBtn) {
         forceApproveBtn.addEventListener('click', function () {
-            // Tutup modal warning dan submit form langsung
             const warningModalEl = document.getElementById('quotaWarningModal');
             const modal = bootstrap.Modal.getInstance(warningModalEl);
             if (modal) modal.hide();
@@ -1064,14 +882,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (editPermitTypeLink) {
         editPermitTypeLink.addEventListener('click', function (e) {
             e.preventDefault();
-            // Tutup modal warning & buka kembali modal approve tanpa submit
             const warningModalEl = document.getElementById('quotaWarningModal');
             const m = bootstrap.Modal.getInstance(warningModalEl);
             if (m) m.hide();
             const approveModalEl = document.getElementById('approveModal');
-            const am = new bootstrap.Modal(approveModalEl);
-            am.show();
-            // Tampilkan fokus pada select
+            bootstrap.Modal.getOrCreateInstance(approveModalEl).show();
             setTimeout(() => {
                 const sel = approveModalEl.querySelector('select[name="permit_type"]');
                 if (sel) {
