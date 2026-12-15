@@ -18,6 +18,7 @@ use App\Models\DormitoryPermit;
 use App\Models\DormitoryResident;
 use App\Models\PermitType;
 use App\Models\Student;
+use App\Models\StudentMahrom;
 use App\Models\StudentHealthPermit;
 use App\Services\Boarding\DormitoryPolicyAccess;
 use App\Services\Boarding\LeaveWorkflowService;
@@ -449,6 +450,13 @@ class DormitoryPermitController extends Controller
         $createdIds = [];
         $skipped = [];
 
+        $mahromsByStudent = StudentMahrom::whereIn('student_id', $data['student_ids'])
+            ->where('is_active', true)
+            ->orderByDesc('is_primary')
+            ->orderBy('created_at')
+            ->get()
+            ->groupBy('student_id');
+
         foreach ($data['student_ids'] as $studentId) {
             if (! in_array($studentId, $residentIds, true)) {
                 $skipped[] = 'Bukan penghuni aktif asrama';
@@ -462,6 +470,9 @@ class DormitoryPermitController extends Controller
 
                 continue;
             }
+
+            // Penjemput otomatis: mahrom/wali terdaftar (utama lebih dulu).
+            $mahrom = $mahromsByStudent->get($studentId)?->first();
 
             try {
                 $permit = $this->leave->submit(
@@ -479,18 +490,34 @@ class DormitoryPermitController extends Controller
                         'guardian_consent_confirmed' => true,
                         'guardian_approval_channel' => 'manual',
                         'created_by' => $request->user()?->id,
+                        // Mahrom terdaftar → penjemput otomatis terisi & terverifikasi.
+                        'mahrom_id' => $mahrom?->id,
+                        'companion_name' => $mahrom?->name,
+                        'companion_relation' => $mahrom?->relationship_text,
+                        'companion_phone' => $mahrom?->phone,
+                        'companion_is_mahrom' => $mahrom !== null,
                     ],
                     dormitoryId: $asramaUuid,
                     activeYearId: $activeYear->id,
                 );
 
-                // Tandai sebagai izin massal: penjemput diisi saat scan keluar.
+                // Tandai sebagai izin massal. Penjemput sudah diisi dari mahrom
+                // terdaftar; bila belum ada mahrom, petugas dapat melengkapinya
+                // saat scan keluar.
                 $permit->forceFill([
                     'pickup_details' => array_merge($permit->pickup_details ?? [], [
                         'massal' => true,
                         'massal_notes' => $data['notes'] ?? null,
+                        'massal_picker_source' => $mahrom ? 'mahrom' : 'scan',
                     ]),
                 ])->save();
+
+                if ($mahrom) {
+                    $permit->forceFill([
+                        'pickup_authorization_status' => 'approved',
+                        'pickup_authorization_note' => 'Penjemput otomatis dari mahrom terdaftar: '.$mahrom->name.' ('.$mahrom->relationship_text.').',
+                    ])->save();
+                }
 
                 if ($autoApprove && $permit->status === DormitoryPermit::STATUS_PENDING) {
                     $this->leave->approve($permit->id, $asramaUuid, 'Disetujui otomatis (izin massal).');
@@ -1328,17 +1355,22 @@ class DormitoryPermitController extends Controller
                 }
 
                 $scanTime = now();
-                if ($permit->isMassal() && $pickerName !== '') {
-                    $permit->companion_name = $pickerName;
-                    $permit->companion_relation = $pickerRelation !== '' ? $pickerRelation : null;
-                    if ($pickerPhone !== '') {
-                        $permit->companion_phone = $pickerPhone;
+                if ($permit->isMassal()) {
+                    if ($pickerName !== ($permit->companion_name ?? '')) {
+                        $permit->companion_name = $pickerName;
+                        $permit->companion_relation = $pickerRelation !== '' ? $pickerRelation : null;
+                        if ($pickerPhone !== '') {
+                            $permit->companion_phone = $pickerPhone;
+                        }
+                        $permit->companion_is_mahrom = false;
+                        $permit->pickup_authorization_note = 'Penjemput diisi saat scan keluar oleh '.($user?->name ?? 'petugas').'.';
+                        $permit->pickup_authorized_by = $user?->id;
+                        $permit->pickup_authorized_at = $scanTime;
+                    } elseif (! $permit->pickup_authorized_at) {
+                        $permit->pickup_authorized_by = $user?->id;
+                        $permit->pickup_authorized_at = $scanTime;
                     }
-                    $permit->companion_is_mahrom = false;
                     $permit->pickup_authorization_status = 'approved';
-                    $permit->pickup_authorization_note = 'Penjemput diisi saat scan keluar oleh '.($user?->name ?? 'petugas').'.';
-                    $permit->pickup_authorized_by = $user?->id;
-                    $permit->pickup_authorized_at = $scanTime;
                 }
                 $permit->pickup_scanned_at = $scanTime;
                 $permit->pickup_scanned_by = $user?->id;
@@ -1502,17 +1534,23 @@ class DormitoryPermitController extends Controller
                 ], 422);
             }
 
-            if ($permit->isMassal() && $pickerName !== '') {
-                $permit->companion_name = $pickerName;
-                $permit->companion_relation = $pickerRelation !== '' ? $pickerRelation : null;
-                if ($pickerPhone !== '') {
-                    $permit->companion_phone = $pickerPhone;
+            if ($permit->isMassal()) {
+                if ($pickerName !== ($permit->companion_name ?? '')) {
+                    // Petugas mengganti/mengisi penjemput saat penjemputan.
+                    $permit->companion_name = $pickerName;
+                    $permit->companion_relation = $pickerRelation !== '' ? $pickerRelation : null;
+                    if ($pickerPhone !== '') {
+                        $permit->companion_phone = $pickerPhone;
+                    }
+                    $permit->companion_is_mahrom = false;
+                    $permit->pickup_authorization_note = 'Penjemput diisi saat penjemputan oleh '.$scannerName.'.';
+                    $permit->pickup_authorized_by = $user?->id;
+                    $permit->pickup_authorized_at = $scanNow;
+                } elseif (! $permit->pickup_authorized_at) {
+                    $permit->pickup_authorized_by = $user?->id;
+                    $permit->pickup_authorized_at = $scanNow;
                 }
-                $permit->companion_is_mahrom = false;
                 $permit->pickup_authorization_status = 'approved';
-                $permit->pickup_authorization_note = 'Penjemput diisi saat penjemputan oleh '.$scannerName.'.';
-                $permit->pickup_authorized_by = $user?->id;
-                $permit->pickup_authorized_at = $scanNow;
             }
 
             $permit->pickup_scanned_at = $scanNow;

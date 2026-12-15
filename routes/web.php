@@ -86,6 +86,7 @@ use App\Http\Controllers\DormitoryLeavePolicyController;
 use App\Http\Controllers\DormitoryMasterController;
 use App\Http\Controllers\DormitoryNotificationSettingController;
 use App\Http\Controllers\DormitoryPermitController;
+use App\Http\Controllers\DormitoryMassalPickerImportController;
 use App\Http\Controllers\DormitoryPointCatalogController;
 use App\Http\Controllers\DormitoryPostController;
 use App\Http\Controllers\DormitoryReportController;
@@ -2802,6 +2803,10 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::get('/{asramaUuid}/izin/aju', [DormitoryPermitController::class, 'create'])->name('permits.create');
                 Route::get('/{asramaUuid}/izin/massal', [DormitoryPermitController::class, 'massalCreate'])->name('permits.massal.create');
                 Route::post('/{asramaUuid}/izin/massal', [DormitoryPermitController::class, 'massalStore'])->name('permits.massal.store');
+                Route::get('/{asramaUuid}/izin/import-penjemput', [DormitoryMassalPickerImportController::class, 'form'])->name('permits.import-penjemput.form');
+                Route::post('/{asramaUuid}/izin/import-penjemput', [DormitoryMassalPickerImportController::class, 'preview'])->name('permits.import-penjemput.preview');
+                Route::post('/{asramaUuid}/izin/import-penjemput/simpan', [DormitoryMassalPickerImportController::class, 'store'])->name('permits.import-penjemput.store');
+                Route::get('/{asramaUuid}/izin/import-penjemput/template', [DormitoryMassalPickerImportController::class, 'template'])->name('permits.import-penjemput.template');
                 Route::post('/{asramaUuid}/izin/tanggal-kembali-massal', [DormitoryPermitController::class, 'bulkUpdateReturn'])->name('permits.bulk-return');
                 Route::post('/{asramaUuid}/izin/aksi-massal', [DormitoryPermitController::class, 'bulkAction'])->name('permits.bulk-action');
                 Route::post('/{asramaUuid}/izin', [DormitoryPermitController::class, 'store'])->name('permits.store');

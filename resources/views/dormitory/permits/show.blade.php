@@ -177,6 +177,11 @@
                             <i class="ri-printer-line me-1"></i>Cetak Kartu
                         </a>
                     @endif
+                    @if(in_array($permit->status, ['pending', 'approved', 'rejected'], true) && is_null($permit->pickup_scanned_at))
+                        <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deletePermitModal">
+                            <i class="ri-delete-bin-line me-1"></i>Batalkan Izin
+                        </button>
+                    @endif
                     <a href="{{ route('user.asrama.permits.index', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}" class="btn btn-light">
                         <i class="ri-arrow-left-line me-1"></i>Daftar Izin
                     </a>
@@ -787,6 +792,34 @@
                 <input type="text" name="return_notes" class="form-control form-control-sm" maxlength="1000"
                        value="{{ old('return_notes') }}">
             </div>
+        </form>
+    </x-modal-confirm>
+    @endif
+
+    @if(in_array($permit->status, ['pending', 'approved', 'rejected'], true) && is_null($permit->pickup_scanned_at))
+    {{-- Modal: Batalkan / Hapus Izin --}}
+    <x-modal-confirm
+        id="deletePermitModal"
+        icon="https://cdn.lordicon.com/tdrtiskw.json"
+        secondary-color="#dc3545"
+        title="Konfirmasi Hapus Izin"
+        submit-label="Ya, Batalkan Izin"
+        submit-icon="ri-delete-bin-line"
+        submit-class="btn-danger"
+        form-id="deletePermitForm"
+    >
+        <div class="text-center">
+            <p class="mb-1 text-muted">Anda akan membatalkan izin milik:</p>
+            <h5 class="fw-bold text-danger mb-2">{{ $permit->student?->name ?? '—' }}</h5>
+            <p class="small text-muted mb-3">
+                Izin {{ $permit->permit_type_text }} · {{ $permit->departure_datetime?->format('d/m/Y H:i') ?? '—' }}
+                &rarr; {{ $permit->expected_return_datetime?->format('d/m/Y H:i') ?? '—' }}
+            </p>
+        </div>
+        <form method="POST" id="deletePermitForm" action="{{ route('user.asrama.permits.bulk-action', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">
+            @csrf
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="permit_ids[]" value="{{ $permit->id }}">
         </form>
     </x-modal-confirm>
     @endif

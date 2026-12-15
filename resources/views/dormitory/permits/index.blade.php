@@ -426,6 +426,10 @@
                                class="btn btn-outline-primary btn-sm" title="Buat izin untuk banyak santri sekaligus">
                                 <i class="ri-user-shared-line me-1"></i> Kepulangan Masal
                             </a>
+                            <a href="{{ route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
+                               class="btn btn-outline-info btn-sm" title="Import data penjemput untuk izin kepulangan masal">
+                                <i class="ri-user-add-line me-1"></i> Import Penjemput
+                            </a>
                             <button type="button" class="btn btn-outline-warning btn-sm" id="btnBulkReturn" disabled
                                     data-bs-toggle="modal" data-bs-target="#bulkReturnModal" title="Atur tanggal kembali untuk izin terpilih">
                                 <i class="ri-calendar-2-line me-1"></i> Atur Tanggal Kembali

@@ -6,21 +6,22 @@
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
-        @page { margin: 10mm; }
+        @page { margin: 7mm; }
 
         body {
             font-family: 'Courier New', Courier, monospace;
-            font-size: 8pt;
-            line-height: 1.25;
+            font-size: 6.6pt;
+            line-height: 1.15;
             color: #000;
             background: #fff;
         }
 
+        /* 6 kartu per halaman A4 (2 kolom x 3 baris), rapat. */
         table.sheet {
             width: 100%;
             border-collapse: separate;
-            border-spacing: 4mm 4mm;
-            margin: -4mm;
+            border-spacing: 2mm 2mm;
+            margin: -2mm;
         }
 
         table.sheet td {
@@ -30,58 +31,58 @@
         }
 
         .card {
-            width: 89mm;
+            width: 95mm;
             page-break-inside: avoid;
         }
 
         .card-inner {
-            border: 1.2px solid #000;
-            padding: 2.4mm 3mm;
+            border: 0.8px solid #000;
+            padding: 1.5mm 2mm;
         }
 
         .section-divider {
             border: none;
-            border-top: 1px dashed #000;
-            margin: 1.4mm 0;
+            border-top: 0.8px dashed #000;
+            margin: 0.8mm 0;
         }
 
-        .logo-top { text-align: center; padding: 0 0 0.8mm; }
-        .logo-top img { height: 15mm; }
+        .logo-top { text-align: center; padding: 0 0 0.4mm; }
+        .logo-top img { height: 8mm; }
 
         .student-name {
             text-align: center;
             font-weight: 700;
-            line-height: 1.1;
+            line-height: 1.05;
             white-space: nowrap;
             letter-spacing: 0.2px;
-            margin: 1mm 0 1.8mm;
-            padding-bottom: 1.2mm;
-            border-bottom: 1px dashed #000;
+            margin: 0.5mm 0 0.9mm;
+            padding-bottom: 0.7mm;
+            border-bottom: 0.8px dashed #000;
         }
 
         .header {
             text-align: center;
-            padding: 1.2mm 1mm 1.4mm;
-            border-bottom: 1.2px solid #000;
-            margin-bottom: 1.5mm;
+            padding: 0.6mm 1mm 0.8mm;
+            border-bottom: 1px solid #000;
+            margin-bottom: 0.9mm;
         }
-        .header .school { font-size: 7pt; font-weight: 600; color: #444; margin-bottom: 0.5mm; }
-        .header .dormitory { font-size: 8.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.2px; }
-        .header .title { font-size: 9.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 1mm; }
+        .header .school { font-size: 5.6pt; font-weight: 600; color: #444; margin-bottom: 0.3mm; }
+        .header .dormitory { font-size: 6.8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.2px; }
+        .header .title { font-size: 7.6pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 0.5mm; }
 
-        .info-table { width: 100%; border-collapse: collapse; font-size: 8pt; }
-        .info-table td { vertical-align: top; padding: 0.15mm 0; }
-        .info-table .label { width: 24mm; white-space: nowrap; padding-right: 1mm; }
-        .info-table .sep { width: 3mm; text-align: center; white-space: nowrap; }
+        .info-table { width: 100%; border-collapse: collapse; font-size: 6.6pt; }
+        .info-table td { vertical-align: top; padding: 0.05mm 0; }
+        .info-table .label { width: 20mm; white-space: nowrap; padding-right: 1mm; }
+        .info-table .sep { width: 2.5mm; text-align: center; white-space: nowrap; }
         .info-table .value { word-break: break-word; }
 
-        .qr-section { text-align: center; padding: 1.4mm 0 1mm; }
-        .qr-section img { width: 34mm; height: 34mm; }
+        .qr-section { text-align: center; padding: 0.8mm 0 0.6mm; }
+        .qr-section img { width: 25mm; height: 25mm; }
 
-        .footer { border-top: 1px solid #000; padding: 1.6mm 1mm; margin-top: 1mm; }
+        .footer { border-top: 0.8px solid #000; padding: 0.8mm 1mm; margin-top: 0.6mm; }
         .footer-row { display: flex; justify-content: space-between; align-items: center; }
-        .badge { display: inline-block; padding: 0.5mm 2mm; border: 1px solid #000; font-size: 6.5pt; font-weight: 700; }
-        .footer-tagline { text-align: center; font-size: 6.8pt; font-style: italic; letter-spacing: 0.1px; margin-top: 1mm; }
+        .badge { display: inline-block; padding: 0.3mm 1.5mm; border: 0.8px solid #000; font-size: 5.4pt; font-weight: 700; }
+        .footer-tagline { text-align: center; font-size: 5.6pt; font-style: italic; letter-spacing: 0.1px; margin-top: 0.5mm; }
     </style>
 </head>
 <body>
@@ -107,7 +108,7 @@
                 }
                 $studentName = $permit->student?->name ?? '—';
                 $nameLength = mb_strlen($studentName);
-                $nameSize = $nameLength <= 18 ? '12.5pt' : ($nameLength <= 24 ? '11pt' : ($nameLength <= 30 ? '9.5pt' : '8pt'));
+                $nameSize = $nameLength <= 18 ? '9.5pt' : ($nameLength <= 24 ? '8.5pt' : ($nameLength <= 30 ? '7.5pt' : '6.6pt'));
             @endphp
             <td>
                 <div class="card">
@@ -170,19 +171,19 @@
                             </tr>
                             @if($permit->status === 'pending')
                             <tr>
-                                <td colspan="3" style="padding-top:1mm;font-size:6.8pt;font-weight:700;border-top:1px dashed #000;">
+                                <td colspan="3" style="padding-top:1mm;font-size:5.6pt;font-weight:700;border-top:0.8px dashed #000;">
                                     MENUNGGU PERSETUJUAN — DISETUJUI SAAT SCAN KARTU
                                 </td>
                             </tr>
                             @elseif($permit->pickup_authorization_status === 'pending')
                             <tr>
-                                <td colspan="3" style="padding-top:1mm;font-size:6.8pt;font-weight:700;border-top:1px dashed #000;">
+                                <td colspan="3" style="padding-top:1mm;font-size:5.6pt;font-weight:700;border-top:0.8px dashed #000;">
                                     PENJEMPUT BELUM DIVERIFIKASI — SCAN KELUAR DIBLOKIR
                                 </td>
                             </tr>
                             @elseif($permit->pickup_authorization_status === 'rejected')
                             <tr>
-                                <td colspan="3" style="padding-top:1mm;font-size:6.8pt;font-weight:700;border-top:1px dashed #000;">
+                                <td colspan="3" style="padding-top:1mm;font-size:5.6pt;font-weight:700;border-top:0.8px dashed #000;">
                                     PENJEMPUT DITOLAK — KARTU TIDAK BERLAKU
                                 </td>
                             </tr>
@@ -193,7 +194,7 @@
                             <img src="{{ $qrs[$permit->id] ?? '' }}" alt="QR">
                         </div>
 
-                        <hr class="section-divider" style="margin:2mm 1mm">
+                        <hr class="section-divider" style="margin:1mm">
 
                         <table class="info-table">
                             <tr>
