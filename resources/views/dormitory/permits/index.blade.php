@@ -396,7 +396,7 @@
                             </a>
                             <a href="{{ route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
                                class="btn btn-outline-secondary btn-sm" title="Import data penjemput untuk izin kepulangan masal">
-                                <i class="ri-user-add-line me-1"></i> Import Penjemput
+                                <i class="ri-user-add-line me-1"></i> Import Perizinan
                             </a>
                             <div class="dropdown">
                                 <button type="button" class="btn btn-light btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">

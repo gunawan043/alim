@@ -274,133 +274,141 @@ class MassalPickerImportService
         $locked = 0;
         $rowResults = [];
 
-        foreach ($planRows as $row) {
-            $status = $row['status'] ?? '';
-            if (! in_array($status, ['ok', 'confirmed', 'new'], true)) {
-                continue;
-            }
-            if ($status !== 'new' && empty($row['permit_id'])) {
-                continue;
-            }
-            if ($status === 'new' && (empty($row['student_id']) || $createPermit === null)) {
-                continue;
-            }
+        // Seluruh baris diproses dalam satu transaksi kunci tunggal agar lock
+        // SQLite diakuisisi sekali di awal (BEGIN IMMEDIATE) dan tidak
+        // bolak-balik menunggu lock di tengah impor. Transaksi per-baris di
+        // bawah menjadi savepoint; bila satu baris gagal, hanya baris itu
+        // yang di-rollback.
+        TransaksiKunci::jalankan(function () use ($planRows, $dormitoryId, $createPermit, &$saved, &$created, &$failed, &$updatedIds, &$locked, &$rowResults) {
+            foreach ($planRows as $row) {
+                $status = $row['status'] ?? '';
+                if (! in_array($status, ['ok', 'confirmed', 'new'], true)) {
+                    continue;
+                }
+                if ($status !== 'new' && empty($row['permit_id'])) {
+                    continue;
+                }
+                if ($status === 'new' && (empty($row['student_id']) || $createPermit === null)) {
+                    continue;
+                }
 
-            try {
-                $didUpdate = false;
-                $newPermitId = $row['permit_id'] ?? null;
-                TransaksiKunci::jalankan(function () use ($row, $dormitoryId, $status, $createPermit, &$didUpdate, &$newPermitId) {
-                    $permit = null;
-                    if ($status === 'new') {
-                        // Belum punya izin massal → buat izin baru dengan
-                        // pengaturan tanggal keluar/kembali dari form impor.
-                        try {
-                            $permit = $createPermit($row['student_id']);
-                        } catch (\Throwable $e) {
-                            throw new \RuntimeException($e->getMessage(), 0, $e);
+                try {
+
+                    $didUpdate = false;
+                    $newPermitId = $row['permit_id'] ?? null;
+                    TransaksiKunci::jalankan(function () use ($row, $dormitoryId, $status, $createPermit, &$didUpdate, &$newPermitId) {
+                        $permit = null;
+                        if ($status === 'new') {
+                            // Belum punya izin massal → buat izin baru dengan
+                            // pengaturan tanggal keluar/kembali dari form impor.
+                            try {
+                                $permit = $createPermit($row['student_id']);
+                            } catch (\Throwable $e) {
+                                throw new \RuntimeException($e->getMessage(), 0, $e);
+                            }
+                            if (! $permit instanceof DormitoryPermit) {
+                                return;
+                            }
+                            $newPermitId = $permit->id;
+                        } else {
+                            $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)->find($row['permit_id']);
                         }
-                        if (! $permit instanceof DormitoryPermit) {
+                        if (! $permit || ! $permit->isMassal() || $permit->pickup_scanned_at) {
                             return;
                         }
-                        $newPermitId = $permit->id;
-                    } else {
-                        $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)->find($row['permit_id']);
-                    }
-                    if (! $permit || ! $permit->isMassal() || $permit->pickup_scanned_at) {
-                        return;
-                    }
 
-                    $relation = $row['hubungan_key'] ?: 'wali';
+                        $relation = $row['hubungan_key'] ?: 'wali';
 
-                    // Simpan nilai semula agar impor bisa dibatalkan sepenuhnya.
-                    $backup = [
-                        'companion_name' => $permit->companion_name,
-                        'companion_relation' => $permit->companion_relation,
-                        'companion_phone' => $permit->companion_phone,
-                        'companion_is_mahrom' => (bool) $permit->companion_is_mahrom,
-                        'pickup_authorization_status' => $permit->pickup_authorization_status,
-                        'pickup_authorization_note' => $permit->pickup_authorization_note,
-                        'pickup_authorized_by' => $permit->pickup_authorized_by,
-                        'pickup_authorized_at' => $permit->pickup_authorized_at?->toDateTimeString(),
-                    ];
+                        // Simpan nilai semula agar impor bisa dibatalkan sepenuhnya.
+                        $backup = [
+                            'companion_name' => $permit->companion_name,
+                            'companion_relation' => $permit->companion_relation,
+                            'companion_phone' => $permit->companion_phone,
+                            'companion_is_mahrom' => (bool) $permit->companion_is_mahrom,
+                            'pickup_authorization_status' => $permit->pickup_authorization_status,
+                            'pickup_authorization_note' => $permit->pickup_authorization_note,
+                            'pickup_authorized_by' => $permit->pickup_authorized_by,
+                            'pickup_authorized_at' => $permit->pickup_authorized_at?->toDateTimeString(),
+                        ];
 
-                    // Daftarkan ke mahrom santri bila belum ada (agar penjemput
-                    // tercatat sebagai mahrom di data induk).
-                    $existing = StudentMahrom::where('student_id', $permit->student_id)
-                        ->where('is_active', true)
-                        ->get()
-                        ->first(function (StudentMahrom $m) use ($row) {
-                            return mb_strtolower(trim($m->name)) === mb_strtolower(trim($row['nama_penjemput']));
-                        });
-
-                    $createdMahromId = null;
-                    if (! $existing) {
-                        $hasPrimary = StudentMahrom::where('student_id', $permit->student_id)
+                        // Daftarkan ke mahrom santri bila belum ada (agar penjemput
+                        // tercatat sebagai mahrom di data induk).
+                        $existing = StudentMahrom::where('student_id', $permit->student_id)
                             ->where('is_active', true)
-                            ->where('is_primary', true)
-                            ->exists();
+                            ->get()
+                            ->first(function (StudentMahrom $m) use ($row) {
+                                return mb_strtolower(trim($m->name)) === mb_strtolower(trim($row['nama_penjemput']));
+                            });
 
-                        $created = StudentMahrom::create([
-                            'id' => (string) Str::uuid(),
-                            'student_id' => $permit->student_id,
-                            'name' => $row['nama_penjemput'],
-                            'relationship' => $relation,
-                            'phone' => $row['no_hp'] !== '' ? $row['no_hp'] : null,
-                            'is_active' => true,
-                            'is_primary' => ! $hasPrimary,
+                        $createdMahromId = null;
+                        if (! $existing) {
+                            $hasPrimary = StudentMahrom::where('student_id', $permit->student_id)
+                                ->where('is_active', true)
+                                ->where('is_primary', true)
+                                ->exists();
+
+                            $created = StudentMahrom::create([
+                                'id' => (string) Str::uuid(),
+                                'student_id' => $permit->student_id,
+                                'name' => $row['nama_penjemput'],
+                                'relationship' => $relation,
+                                'phone' => $row['no_hp'] !== '' ? $row['no_hp'] : null,
+                                'is_active' => true,
+                                'is_primary' => ! $hasPrimary,
+                            ]);
+                            $createdMahromId = $created->id;
+                        }
+
+                        $permit->forceFill([
+                            'companion_name' => $row['nama_penjemput'],
+                            'companion_relation' => $row['hubungan'] !== '' ? $row['hubungan'] : $relation,
+                            'companion_phone' => $row['no_hp'] !== '' ? $row['no_hp'] : null,
+                            'companion_is_mahrom' => true,
+                            'pickup_authorization_status' => 'approved',
+                            'pickup_authorization_note' => 'Penjemput diimpor: '.$row['nama_penjemput'].'.',
+                            'pickup_details' => array_merge($permit->pickup_details ?? [], [
+                                'massal' => true,
+                                'massal_picker_source' => 'import',
+                                'picker_import_name' => $row['nama_penjemput'],
+                                'picker_import_backup' => $backup,
+                                'picker_import_backup_mahrom_id' => $createdMahromId,
+                            ]),
+                        ])->save();
+
+                        DormitoryAudit::log('DORMITORY_PERMIT_PICKER_IMPORTED', 'dormitory_permits', $permit->id, [
+                            'picker_name' => $row['nama_penjemput'],
                         ]);
-                        $createdMahromId = $created->id;
+
+                        $didUpdate = true;
+                    });
+
+                    if ($didUpdate && $newPermitId) {
+                        $updatedIds[] = (string) $newPermitId;
+                        $rowResults[(int) ($row['row'] ?? 0)] = [
+                            'permit_id' => (string) $newPermitId,
+                            'created' => $status === 'new',
+                        ];
+                        if ($status === 'new') {
+                            $created++;
+                        }
                     }
-
-                    $permit->forceFill([
-                        'companion_name' => $row['nama_penjemput'],
-                        'companion_relation' => $row['hubungan'] !== '' ? $row['hubungan'] : $relation,
-                        'companion_phone' => $row['no_hp'] !== '' ? $row['no_hp'] : null,
-                        'companion_is_mahrom' => true,
-                        'pickup_authorization_status' => 'approved',
-                        'pickup_authorization_note' => 'Penjemput diimpor: '.$row['nama_penjemput'].'.',
-                        'pickup_details' => array_merge($permit->pickup_details ?? [], [
-                            'massal' => true,
-                            'massal_picker_source' => 'import',
-                            'picker_import_name' => $row['nama_penjemput'],
-                            'picker_import_backup' => $backup,
-                            'picker_import_backup_mahrom_id' => $createdMahromId,
-                        ]),
-                    ])->save();
-
-                    DormitoryAudit::log('DORMITORY_PERMIT_PICKER_IMPORTED', 'dormitory_permits', $permit->id, [
-                        'picker_name' => $row['nama_penjemput'],
+                    $saved++;
+                } catch (\Throwable $e) {
+                    Log::error('Import penjemput: baris gagal diproses', [
+                        'dormitory_id' => $dormitoryId,
+                        'row' => $row['row'] ?? null,
+                        'nama_santri' => $row['nama_santri'] ?? null,
+                        'message' => $e->getMessage(),
                     ]);
-
-                    $didUpdate = true;
-                });
-
-                if ($didUpdate && $newPermitId) {
-                    $updatedIds[] = (string) $newPermitId;
-                    $rowResults[(int) ($row['row'] ?? 0)] = [
-                        'permit_id' => (string) $newPermitId,
-                        'created' => $status === 'new',
-                    ];
-                    if ($status === 'new') {
-                        $created++;
+                    if (TransaksiKunci::terkunci($e)) {
+                        $locked++;
+                        $failed[] = $row['nama_santri'].' (data sedang dipakai pengguna lain)';
+                    } else {
+                        $failed[] = $row['nama_santri'].' (gagal diproses)';
                     }
-                }
-                $saved++;
-            } catch (\Throwable $e) {
-                Log::error('Import penjemput: baris gagal diproses', [
-                    'dormitory_id' => $dormitoryId,
-                    'row' => $row['row'] ?? null,
-                    'nama_santri' => $row['nama_santri'] ?? null,
-                    'message' => $e->getMessage(),
-                ]);
-                if (TransaksiKunci::terkunci($e)) {
-                    $locked++;
-                    $failed[] = $row['nama_santri'].' (data sedang dipakai pengguna lain)';
-                } else {
-                    $failed[] = $row['nama_santri'].' (gagal diproses)';
                 }
             }
-        }
+        });
 
         return [
             'saved' => $saved,

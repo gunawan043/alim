@@ -231,6 +231,9 @@ class DormitoryMassalPickerImportController extends Controller
     public function store(Request $request, string $userId, string $asramaUuid)
     {
         $dormitory = $this->enforceScope($asramaUuid);
+        // Impor banyak baris dapat berjalan lama saat database sibuk; jangan
+        // memutus proses di tengah jalan karena batas waktu default.
+        @set_time_limit(180);
         $plan = $this->readPlan($dormitory->id, $userId);
 
         if (! $plan) {
@@ -318,7 +321,7 @@ class DormitoryMassalPickerImportController extends Controller
             );
         }
 
-        $message = "Impor penjemput selesai: {$result['saved']} izin massal diproses";
+        $message = "Import perizinan selesai: {$result['saved']} izin massal diproses";
         if (! empty($result['created'])) {
             $message .= " ({$result['created']} izin massal baru dibuat)";
         }

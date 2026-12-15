@@ -1,11 +1,11 @@
 @extends('layouts.master')
-@section('title', 'Import Penjemput Masal — '.($dormitory->name ?? 'Asrama'))
+@section('title', 'Import Perizinan — '.($dormitory->name ?? 'Asrama'))
 
 @section('content')
     @php $userId = $userId ?? request()->route('userId') ?? (is_object($userId ?? null) ? $userId->id : null); @endphp
     @component('components.breadcrumb')
         @slot('li_1') <a href="{{ route('user.asrama.permits.index', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">Daftar Perizinan</a> @endslot
-        @slot('title') Import Penjemput Masal @endslot
+        @slot('title') Import Perizinan @endslot
     @endcomponent
 
     @if(session('error'))
@@ -49,7 +49,7 @@
                 <div class="card">
                     <div class="card-header border-bottom-dashed d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div>
-                            <h5 class="card-title mb-0"><i class="ri-user-add-line me-1 text-primary"></i>Upload Data Penjemput</h5>
+                            <h5 class="card-title mb-0"><i class="ri-user-add-line me-1 text-primary"></i>Upload Data Perizinan</h5>
                             <p class="text-muted small mb-0">{{ $dormitory->name }} · {{ $massalCount }} izin massal aktif</p>
                         </div>
                         <a href="{{ route('user.asrama.permits.import-penjemput.template', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
@@ -159,7 +159,7 @@
             @csrf
             <div class="card">
                 <div class="card-header border-bottom-dashed d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <h5 class="card-title mb-0"><i class="ri-table-line me-1 text-primary"></i>Pratinjau Import Penjemput</h5>
+                    <h5 class="card-title mb-0"><i class="ri-table-line me-1 text-primary"></i>Pratinjau Import Perizinan</h5>
                     <div class="d-flex gap-2">
                         <a href="{{ route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}" class="btn btn-light btn-sm">
                             <i class="ri-upload-2-line me-1"></i> Unggah Ulang
@@ -168,7 +168,7 @@
                             <i class="ri-close-circle-line me-1"></i> Batalkan Import
                         </button>
                         <button type="submit" class="btn btn-success btn-sm" @disabled($totalReady === 0)>
-                            <i class="ri-save-line me-1"></i> Simpan {{ $totalReady }} Penjemput
+                            <i class="ri-save-line me-1"></i> Simpan {{ $totalReady }} Data
                         </button>
                     </div>
                 </div>

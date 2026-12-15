@@ -246,7 +246,11 @@ class LeaveWorkflowService
             // Izin massal: penjemput belum ditentukan. Tidak perlu verifikasi
             // penjemput; data penjemput diisi saat scan keluar.
             $pickupAuthorization = ['status' => 'approved', 'note' => 'Izin massal: penjemput diisi saat scan keluar.'];
+            // Tandai massal sejak awal agar seluruh alur (termasuk notifikasi)
+            // mengenali status massal; izin massal tidak mengirim pemberitahuan.
+            $data['pickup_details'] = array_merge($data['pickup_details'] ?? [], ['massal' => true]);
         }
+        unset($data['is_massal']);
         $data['pickup_authorization_status'] = $pickupAuthorization['status'];
         $data['pickup_authorization_note'] = $pickupAuthorization['note'];
         $data['pickup_authorized_by'] = null;
@@ -318,7 +322,7 @@ class LeaveWorkflowService
             }
 
             // ── Notifikasi penjemput di luar mahrom ─────────────────────
-            if (($pickupAuthorization['status'] ?? null) === 'pending') {
+            if (($pickupAuthorization['status'] ?? null) === 'pending' && ! $permit->isMassal()) {
                 try {
                     app(NotificationUniversalService::class)->notifyDormitoryStaff(
                         $permit->dormitory_id,
@@ -363,8 +367,8 @@ class LeaveWorkflowService
 
         // Pengajuan yang masih menunggu persetujuan: kabari wali & kepala
         // asrama. Pengajuan yang auto-approved sudah dikabari lewat event
-        // persetujuan agar tidak dobel.
-        if ($permit->status !== DormitoryPermit::STATUS_APPROVED) {
+        // persetujuan agar tidak dobel. Izin massal tidak dikabari.
+        if ($permit->status !== DormitoryPermit::STATUS_APPROVED && ! $permit->isMassal()) {
             try {
                 app(GuardianWhatsAppNotifier::class)->notifyPermitSubmitted($permit->fresh(['student']));
             } catch (\Throwable $e) {
@@ -1085,6 +1089,9 @@ class LeaveWorkflowService
      */
     private function notifyKepalaAsramaOfEmergency(DormitoryPermit $permit): void
     {
+        if ($permit->isMassal()) {
+            return;
+        }
         try {
             $policy = DormitoryLeavePolicy::where('dormitory_id', $permit->dormitory_id)
                 ->where('permit_type', 'darurat')

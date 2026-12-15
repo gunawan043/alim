@@ -5,7 +5,7 @@
     @php $userId = $userId ?? request()->route('userId') ?? (is_object($userId ?? null) ? $userId->id : null); @endphp
     @component('components.breadcrumb')
         @slot('li_1') <a href="{{ route('user.asrama.permits.index', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">Daftar Perizinan</a> @endslot
-        @slot('li_2') <a href="{{ route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">Import Penjemput</a> @endslot
+        @slot('li_2') <a href="{{ route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">Import Perizinan</a> @endslot
         @slot('title') Tindak Lanjut Baris Dilewati @endslot
     @endcomponent
 

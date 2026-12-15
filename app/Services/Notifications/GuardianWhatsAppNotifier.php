@@ -378,6 +378,11 @@ class GuardianWhatsAppNotifier
      */
     private function sendPermitToTargets(DormitoryPermit $permit, string $message, string $event, string $refId): bool
     {
+        // Izin massal tidak mengirim pemberitahuan WhatsApp ke wali.
+        if ($permit->isMassal()) {
+            return false;
+        }
+
         $student = $permit->student;
 
         if (! $student) {

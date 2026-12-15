@@ -497,6 +497,7 @@ class DormitoryPermitController extends Controller
                         'companion_relation' => $mahrom?->relationship_text,
                         'companion_phone' => $mahrom?->phone,
                         'companion_is_mahrom' => $mahrom !== null,
+                        'is_massal' => true,
                     ],
                     dormitoryId: $asramaUuid,
                     activeYearId: $activeYear->id,
@@ -597,6 +598,7 @@ class DormitoryPermitController extends Controller
                 'companion_relation' => $mahrom?->relationship_text,
                 'companion_phone' => $mahrom?->phone,
                 'companion_is_mahrom' => $mahrom !== null,
+                'is_massal' => true,
             ],
             dormitoryId: $dormitoryId,
             activeYearId: $activeYear->id,
@@ -692,9 +694,9 @@ class DormitoryPermitController extends Controller
         // Event LeaveApproved sudah di-dispatch oleh LeaveWorkflowService (hindari ganda).
         $approvedPermit = DormitoryPermit::with('student')->where('id', $permitUuid)->first();
 
-        // Notifikasi IN-APP petugas asrama: izin disetujui.
+        // Notifikasi IN-APP petugas asrama: izin disetujui (izin massal tidak dikabari).
         try {
-            if ($approvedPermit && $approvedPermit->student) {
+            if ($approvedPermit && $approvedPermit->student && ! $approvedPermit->isMassal()) {
                 app(NotificationUniversalService::class)->notifyDormitoryStaff($asramaUuid, [
                     'module' => 'dormitory',
                     'reference_type' => 'dormitory_permit',
@@ -718,10 +720,10 @@ class DormitoryPermitController extends Controller
     {
         $this->authorizePermitApprover($asramaUuid);
 
-        // Notifikasi IN-APP petugas asrama: izin ditolak.
+        // Notifikasi IN-APP petugas asrama: izin ditolak (izin massal tidak dikabari).
         try {
             $rejectedPermitForStaff = DormitoryPermit::with('student')->where('id', $permitUuid)->first();
-            if ($rejectedPermitForStaff && $rejectedPermitForStaff->student) {
+            if ($rejectedPermitForStaff && $rejectedPermitForStaff->student && ! $rejectedPermitForStaff->isMassal()) {
                 app(NotificationUniversalService::class)->notifyDormitoryStaff($asramaUuid, [
                     'module' => 'dormitory',
                     'reference_type' => 'dormitory_permit',

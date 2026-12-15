@@ -133,7 +133,7 @@
                         </div>
                         <div class="alert alert-warning small mb-0">
                             <i class="ri-alert-line me-1"></i>
-                            <strong>Penjemput otomatis diambil dari mahrom/wali yang terdaftar</strong> tiap santri. Bila belum ada mahrom, penjemput diisi petugas saat kartu di-scan keluar atau lewat menu <em>Import Penjemput</em>. Kuota dan izin aktif tetap diperiksa per santri.
+                            <strong>Penjemput otomatis diambil dari mahrom/wali yang terdaftar</strong> tiap santri. Bila belum ada mahrom, penjemput diisi petugas saat kartu di-scan keluar atau lewat menu <em>Import Perizinan</em>. Kuota dan izin aktif tetap diperiksa per santri.
                         </div>
                     </div>
                     <div class="card-footer d-flex justify-content-end gap-2">
