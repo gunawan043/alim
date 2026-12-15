@@ -140,7 +140,8 @@ class MassalPickerImportService
                     ]];
 
                     $permit = $permit ?? ($activeOther->get($resident->student_id) ?? collect())
-                        ->first(fn (DormitoryPermit $p) => ! $p->isMassal() && is_null($p->pickup_scanned_at));
+                        ->sortBy(fn (DormitoryPermit $p) => $p->isMassal() ? 1 : 0)
+                        ->first();
 
                     if (isset($usedStudentIds[$resident->student_id])) {
                         $entry['status'] = 'error';
@@ -206,8 +207,11 @@ class MassalPickerImportService
                     // Santri masih punya izin lain yang belum selesai → izin
                     // massal baru tidak bisa dibuat. Penjemput disimpan ke izin
                     // aktif itu agar tetap tercatat tanpa memblokir impor.
+                    // Utamakan izin non-massal; izin massal yang sudah discan
+                    // keluar pun boleh dipakai agar penjemput tetap tersimpan.
                     $other = ($activeOther->get($resident->student_id) ?? collect())
-                        ->first(fn (DormitoryPermit $p) => ! $p->isMassal() && is_null($p->pickup_scanned_at));
+                        ->sortBy(fn (DormitoryPermit $p) => $p->isMassal() ? 1 : 0)
+                        ->first();
                     if ($other) {
                         $entry['status'] = 'ok';
                         $entry['permit_id'] = $other->id;
@@ -344,7 +348,7 @@ class MassalPickerImportService
                         } else {
                             $permit = DormitoryPermit::where('dormitory_id', $dormitoryId)->find($row['permit_id']);
                         }
-                        if (! $permit || $permit->pickup_scanned_at) {
+                        if (! $permit || ($permit->isMassal() && $permit->pickup_scanned_at)) {
                             return;
                         }
 
@@ -436,9 +440,9 @@ class MassalPickerImportService
                     ]);
                     if (TransaksiKunci::terkunci($e)) {
                         $locked++;
-                        $failed[] = $row['nama_santri'].' (data sedang dipakai pengguna lain)';
+                        $failed[] = $row['nama_santri'].' (data sedang dipakai pengguna lain — coba simpan lagi)';
                     } else {
-                        $failed[] = $row['nama_santri'].' (gagal diproses)';
+                        $failed[] = $row['nama_santri'].' ('.$this->failureReason($e).')';
                     }
                 }
             }
@@ -653,6 +657,32 @@ class MassalPickerImportService
         }
 
         return ['restored' => $restored, 'failed' => $failed];
+    }
+
+    /**
+     * Alasan ringkas yang bisa dipahami petugas untuk kegagalan satu baris.
+     */
+    private function failureReason(\Throwable $e): string
+    {
+        $current = $e;
+        while ($current) {
+            $message = trim((string) $current->getMessage());
+            if (str_contains($message, 'masih memiliki izin')) {
+                $type = null;
+                if (preg_match('/izin\s+([^\s]+)\s+yang belum selesai/u', $message, $m)) {
+                    $type = $m[1];
+                }
+                $detail = $type ? "masih punya izin {$type} yang belum selesai" : 'masih memiliki izin lain yang belum selesai';
+
+                return $detail.' — selesaikan izin lama atau catat manual di halaman tindak lanjut';
+            }
+            if ($message !== '' && preg_match('/^(Bukan penghuni aktif|PDP belum dicatat|Jenis izin ini sedang dinonaktifkan|Tidak ada izin|Santri tidak ditemukan)/u', $message)) {
+                return $message;
+            }
+            $current = $current->getPrevious();
+        }
+
+        return 'gagal diproses — coba simpan lagi atau catat manual';
     }
 
     private function normalizeName(string $value): string
