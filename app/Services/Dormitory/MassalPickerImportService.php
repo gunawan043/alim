@@ -157,22 +157,12 @@ class MassalPickerImportService
                 }
             }
 
-            $entry['candidates'] = $this->suggestCandidates($residents, $namaSantri, $kelasKamar, $activeMassal);
+            // Pencocokan HANYA berdasarkan nama. Cocok persis (tunggal / satu
+            // izin massal aktif) → langsung siap disimpan tanpa konfirmasi dan
+            // tanpa alternatif nama lain. Tidak ada kemiripan/saran kandidat.
+            $suggestion = $this->matchExactByName($residents, $namaSantri, $activeMassal);
 
-            if ($entry['candidates'] === []) {
-                $entry['message'] = 'Santri tidak ditemukan di asrama ini.';
-                $plan[] = $entry;
-                $stats['error']++;
-
-                continue;
-            }
-
-            // Nama persis & tunggal → langsung siap disimpan tanpa konfirmasi.
-            // Bila ada lebih dari satu santri bernama sama, atau kelas/kamar
-            // menunjuk kandidat lain, tetap perlu dikonfirmasi petugas.
-            $suggestion = $this->matchResidents($residents, $namaSantri, $kelasKamar, $activeMassal);
-
-            if ($suggestion['type'] === 'exact' && $suggestion['resident'] !== null) {
+            if ($suggestion['resident'] !== null) {
                 $resident = $suggestion['resident'];
                 $permit = $activeMassal->get($resident->student_id);
 
@@ -190,7 +180,7 @@ class MassalPickerImportService
 
                 if (! $permit) {
                     $entry['status'] = 'error';
-                    $entry['message'] = 'Tidak ada izin massal aktif untuk santri ini.';
+                    $entry['message'] = 'Nama cocok persis, tetapi tidak ada izin massal aktif untuk santri ini.';
                     $plan[] = $entry;
                     $stats['error']++;
 
@@ -216,13 +206,50 @@ class MassalPickerImportService
                 continue;
             }
 
-            $entry['status'] = 'uncertain';
-            $entry['message'] = 'Cocokkan dengan nama santri yang benar (✓) atau tolak (✗).';
+            $entry['status'] = 'error';
+            $entry['message'] = $suggestion['reason'] ?? 'Nama santri tidak ditemukan persis di asrama ini.';
+            $entry['candidates'] = [];
             $plan[] = $entry;
-            $stats['uncertain']++;
+            $stats['error']++;
         }
 
         return ['rows' => $plan, 'summary' => $stats];
+    }
+
+    /**
+     * Cocokkan nama santri PERSIS (tanpa kemiripan). Nama sama persis pada
+     * lebih dari satu santri → tidak dipilih otomatis, dilaporkan gagal agar
+     * petugas memperbaiki nama di berkas.
+     *
+     * @return array{resident:?DormitoryResident, reason:?string}
+     */
+    private function matchExactByName($residents, string $namaSantri, $activeMassal): array
+    {
+        $needle = $this->normalizeName($namaSantri);
+
+        $exact = $residents->filter(
+            fn (DormitoryResident $r) => $this->normalizeName((string) ($r->student?->name ?? '')) === $needle
+        )->values();
+
+        if ($exact->isEmpty()) {
+            return ['resident' => null, 'reason' => 'Nama santri tidak ditemukan persis di asrama ini.'];
+        }
+
+        if ($exact->count() === 1) {
+            return ['resident' => $exact->first(), 'reason' => null];
+        }
+
+        // Nama sama persis di banyak santri: hanya diterima bila tepat satu
+        // di antaranya memiliki izin massal aktif.
+        $withPermit = $exact->filter(fn (DormitoryResident $r) => $activeMassal->has($r->student_id));
+        if ($withPermit->count() === 1) {
+            return ['resident' => $withPermit->first(), 'reason' => null];
+        }
+
+        return [
+            'resident' => null,
+            'reason' => 'Nama santri ini muncul pada '.$exact->count().' data santri di asrama ini. Perbaiki nama di berkas agar unik.',
+        ];
     }
 
     /**
@@ -421,292 +448,6 @@ class MassalPickerImportService
         }
 
         return ['restored' => $restored, 'failed' => $failed];
-    }
-
-    /**
-     * Kandidat santri untuk satu baris, terurut: cocok persis dulu, lalu mirip,
-     * lalu terdekat (kemiripan nama). Maksimal 3 kandidat.
-     *
-     * @return array<int, array{student_id:string,name:string,kelas:?string,kamar:?string,confidence:string,has_massal:bool}>
-     */
-    private function suggestCandidates($residents, string $namaSantri, string $kelasKamar, $activeMassal): array
-    {
-        $needle = $this->normalizeName($namaSantri);
-        $tokens = $this->tokens($needle);
-
-        $scored = $residents->map(function (DormitoryResident $r) use ($needle, $tokens, $kelasKamar, $activeMassal) {
-            $name = $this->normalizeName((string) ($r->student?->name ?? ''));
-            if ($name === '') {
-                return null;
-            }
-
-            $hasMassal = $activeMassal->has($r->student_id);
-            $score = 0.0;
-            $confidence = 'rendah';
-
-            if ($name === $needle) {
-                $score = 100.0;
-                $confidence = 'persis';
-            } elseif (str_contains($name, $needle) || str_contains($needle, $name)) {
-                $score = 80.0 + ($this->similarity($needle, $name) * 10);
-                $confidence = 'mirip';
-            } else {
-                $nameTokens = $this->tokens($name);
-                $shared = array_filter(array_intersect($tokens, $nameTokens), fn ($t) => mb_strlen($t) >= 3);
-                $sim = $this->similarity($needle, $name);
-                if ($shared !== []) {
-                    $score = 55.0 + (count($shared) / max(1, count($tokens))) * 20 + $sim * 10;
-                    $confidence = 'mirip';
-                } elseif ($sim >= 0.45) {
-                    $score = 45.0 + $sim * 30;
-                    $confidence = 'rendah';
-                } else {
-                    return null;
-                }
-            }
-
-            if ($kelasKamar !== '' && $this->matchesClassOrRoom($r, $kelasKamar)) {
-                $score += 5;
-            }
-
-            // Kecocokan persis nama + kelas/kamar eksplisit didahulukan di atas
-            // kandidat mirip (mis. "Fatimah" persis vs "Fatimah Azzahra").
-            if ($confidence === 'persis' && $kelasKamar !== '' && $this->matchesClassOrRoom($r, $kelasKamar)) {
-                $score += 15;
-            }
-
-            // Utamakan santri yang punya izin massal aktif.
-            if ($hasMassal) {
-                $score += 3;
-            }
-
-            return [
-                'resident' => $r,
-                'score' => $score,
-                'confidence' => $confidence,
-                'has_massal' => $hasMassal,
-            ];
-        })->filter();
-
-        return $scored
-            ->sortByDesc('score')
-            ->take(3)
-            ->map(fn ($x) => [
-                'student_id' => $x['resident']->student_id,
-                'name' => $x['resident']->student?->name ?? '—',
-                'kelas' => $x['resident']->student?->class_name,
-                'kamar' => $x['resident']->room?->name,
-                'confidence' => $x['confidence'],
-                'has_massal' => $x['has_massal'],
-            ])
-            ->values()
-            ->all();
-    }
-
-    /**
-     * Cocokkan santri berdasarkan nama (dan kelas/kamar bila diisi).
-     *
-     * @return array{type:string, exact:bool, resident:?mixed, candidates:\Illuminate\Support\Collection<int, DormitoryResident>}
-     *   type: exact | fuzzy | multi | none
-     */
-    private function matchResidents($residents, string $namaSantri, string $kelasKamar, $activeMassal)
-    {
-        $needle = $this->normalizeName($namaSantri);
-        $tokens = $this->tokens($needle);
-
-        // 1. Cocok persis (setelah normalisasi).
-        $exact = $residents->filter(fn (DormitoryResident $r) => $this->normalizeName((string) ($r->student?->name ?? '')) === $needle);
-
-        if ($exact->count() > 0) {
-            $narrowSpecial = $exact->filter(fn (DormitoryResident $r) => $activeMassal->has($r->student_id));
-            if ($narrowSpecial->count() === 1) {
-                return ['type' => 'exact', 'exact' => true, 'resident' => $narrowSpecial->first(), 'candidates' => $narrowSpecial];
-            }
-
-            $narrowed = $this->narrowByClassOrRoom($narrowSpecial->isNotEmpty() ? $narrowSpecial : $exact, $kelasKamar);
-            if ($narrowed->count() === 1) {
-                return ['type' => 'exact', 'exact' => true, 'resident' => $narrowed->first(), 'candidates' => $narrowed];
-            }
-            if ($narrowed->count() > 1) {
-                return ['type' => 'multi', 'exact' => false, 'resident' => null, 'candidates' => $narrowed];
-            }
-
-            // Nama sama tapi kelas/kamar tidak cocok — tetap perlu konfirmasi.
-            return ['type' => 'multi', 'exact' => false, 'resident' => null, 'candidates' => $exact];
-        }
-
-        // 2. Nama mengandung / mirip (berdasarkan token & kemiripan string).
-        $fuzzy = $residents->filter(function (DormitoryResident $r) use ($needle, $tokens) {
-            $name = $this->normalizeName((string) ($r->student?->name ?? ''));
-            if ($name === '') {
-                return false;
-            }
-
-            if (str_contains($name, $needle) || str_contains($needle, $name)) {
-                return true;
-            }
-
-            $nameTokens = $this->tokens($name);
-            $shared = array_intersect($tokens, $nameTokens);
-
-            // Minimal satu token sama (min 3 huruf) atau kemiripan ≥ 75%.
-            if (array_filter($shared, fn ($t) => mb_strlen($t) >= 3) !== []) {
-                return true;
-            }
-
-            return $this->similarity($needle, $name) >= 0.75;
-        });
-
-        // Santri yang punya izin massal aktif didahulukan.
-        $withPermit = $fuzzy->filter(fn (DormitoryResident $r) => $activeMassal->has($r->student_id));
-
-        if ($withPermit->count() === 1) {
-            $narrowed = $this->narrowByClassOrRoom($withPermit, $kelasKamar);
-            $pick = $narrowed->first() ?? $withPermit->first();
-
-            return ['type' => 'fuzzy', 'exact' => false, 'resident' => $pick, 'candidates' => collect([$pick])];
-        }
-
-        if ($fuzzy->count() === 1) {
-            $narrowed = $this->narrowByClassOrRoom($fuzzy, $kelasKamar);
-            $pick = $narrowed->first() ?? $fuzzy->first();
-
-            return ['type' => 'fuzzy', 'exact' => false, 'resident' => $pick, 'candidates' => collect([$pick])];
-        }
-
-        $pool = $withPermit->isNotEmpty() ? $withPermit : $fuzzy;
-        $narrowed = $this->narrowByClassOrRoom($pool, $kelasKamar);
-
-        if ($narrowed->count() === 1) {
-            return ['type' => 'fuzzy', 'exact' => false, 'resident' => $narrowed->first(), 'candidates' => $narrowed];
-        }
-
-        if ($narrowed->count() > 1) {
-            return ['type' => 'multi', 'exact' => false, 'resident' => null, 'candidates' => $narrowed->take(5)->values()];
-        }
-
-        if ($pool->count() > 1) {
-            return ['type' => 'multi', 'exact' => false, 'resident' => null, 'candidates' => $pool->take(5)->values()];
-        }
-
-        // 3. Tidak ada kandidat mirip — beri saran santri dengan inisial/nama terdekat.
-        $closest = $residents
-            ->map(fn (DormitoryResident $r) => ['r' => $r, 'score' => $this->similarity($needle, $this->normalizeName((string) ($r->student?->name ?? '')))])
-            ->sortByDesc('score')
-            ->filter(fn ($x) => $x['score'] >= 0.45)
-            ->take(3)
-            ->pluck('r')
-            ->values();
-
-        return ['type' => 'none', 'exact' => false, 'resident' => null, 'candidates' => $closest];
-    }
-
-    private function narrowByClassOrRoom($residents, string $kelasKamar)
-    {
-        if ($kelasKamar === '') {
-            return $residents;
-        }
-
-        $filtered = $residents->filter(fn (DormitoryResident $r) => $this->matchesClassOrRoom($r, $kelasKamar));
-
-        return $filtered->values();
-    }
-
-    /** @return array<int, string> */
-    private function tokens(string $normalized): array
-    {
-        return array_values(array_filter(preg_split('/[^a-z0-9]+/', $normalized) ?: [], fn ($t) => $t !== ''));
-    }
-
-    private function similarity(string $a, string $b): float
-    {
-        if ($a === '' || $b === '') {
-            return 0.0;
-        }
-
-        if (function_exists('similar_text')) {
-            similar_text($a, $b, $percent);
-
-            return $percent / 100;
-        }
-
-        $max = max(strlen($a), strlen($b));
-        if ($max === 0) {
-            return 0.0;
-        }
-        $lev = levenshtein($a, $b);
-
-        return max(0.0, 1 - ($lev / $max));
-    }
-
-    private function matchesClassOrRoom(DormitoryResident $resident, string $kelasKamar): bool
-    {
-        $target = $this->normalizeName($kelasKamar);
-        if ($target === '') {
-            return false;
-        }
-
-        $className = $this->normalizeName((string) ($resident->student?->class_name ?? ''));
-        $roomName = $this->normalizeName((string) ($resident->room?->name ?? ''));
-
-        if ($this->labelsMatch($className, $target) || $this->labelsMatch($roomName, $target)) {
-            return true;
-        }
-
-        // Dukung format template "Kelas/Kamar" (mis. "7A/22" atau "7 7A/22")
-        // dan token terpisah ("7/22", "7A/22").
-        $grade = $this->normalizeName((string) ($resident->student?->currentClassHistory?->studyGroup?->gradeLevel?->name ?? ''));
-        $group = $this->normalizeName((string) ($resident->student?->currentClassHistory?->studyGroup?->name ?? ''));
-
-        foreach (preg_split('/[\/|,]+/', $target) ?: [] as $part) {
-            $part = trim($part);
-            if ($part === '') {
-                continue;
-            }
-
-            if ($this->labelsMatch($roomName, $part) || $this->labelsMatch($className, $part)) {
-                return true;
-            }
-
-            // "7A" vs grade "7" + group "A".
-            $digits = preg_replace('/[^0-9]/', '', $part);
-            $letters = trim((string) preg_replace('/[^a-z]/', '', $part));
-            if ($letters !== '' && $digits !== '' && $grade !== '' && $group !== ''
-                && $this->labelsMatch($grade, $digits) && $this->labelsMatch($group, $letters)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function labelsMatch(string $label, string $needle): bool
-    {
-        if ($label === '' || $needle === '') {
-            return false;
-        }
-
-        if ($label === $needle || str_contains($label, $needle) || str_contains($needle, $label)) {
-            return true;
-        }
-
-        // Cocokkan per token huruf/angka: "7a" cocok dengan "kelas 7 a".
-        $labelTokens = $this->tokens($label);
-        $needleTokens = $this->tokens($needle);
-        if ($labelTokens === [] || $needleTokens === []) {
-            return false;
-        }
-
-        // "7a" dipecah menjadi 7 + a bila perlu.
-        $expanded = $needleTokens;
-        foreach ($needleTokens as $tok) {
-            if (preg_match('/^([0-9]+)([a-z]+)$/', $tok, $m)) {
-                $expanded[] = $m[1];
-                $expanded[] = $m[2];
-            }
-        }
-
-        return array_diff($expanded, $labelTokens) === [];
     }
 
     private function normalizeName(string $value): string

@@ -108,9 +108,9 @@
                             </tbody>
                         </table>
                         <ul class="text-muted small mt-3 mb-0 ps-3">
-                            <li>Kelas/kamar dipakai untuk membedakan bila nama santri sama.</li>
-                            <li>Baris cocok -> penjemput mengisi kolom <strong>Penjemput</strong> pada izin massal dan terverifikasi otomatis.</li>
-                            <li>Baris tidak cocok/tidak ada izin massal akan dilaporkan dan dilewati.</li>
+                            <li>Pencocokan <strong>berdasarkan nama santri</strong> — harus sama persis dengan data santri.</li>
+                            <li>Baris dengan nama persis → langsung siap disimpan, terverifikasi otomatis.</li>
+                            <li>Baris yang namanya tidak sama persis akan dilaporkan sebagai <em>Dilewati</em>.</li>
                         </ul>
                     </div>
                 </div>
@@ -120,41 +120,27 @@
         @php
             $summary = $plan['summary'] ?? ['total' => 0, 'ok' => 0, 'uncertain' => 0, 'error' => 0, 'rejected' => 0];
             $rows = $plan['rows'] ?? [];
-            $uncertainCount = $summary['uncertain'] ?? 0;
         @endphp
         <div class="row g-3 mb-3">
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="card"><div class="card-body py-3">
                     <p class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.66rem;letter-spacing:.5px">Total Baris</p>
                     <h4 class="mb-0 fw-bold">{{ $summary['total'] ?? 0 }}</h4>
                 </div></div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="card"><div class="card-body py-3">
                     <p class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.66rem;letter-spacing:.5px">Siap Disimpan</p>
                     <h4 class="mb-0 fw-bold text-success">{{ $summary['ok'] ?? 0 }}</h4>
                 </div></div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="card"><div class="card-body py-3">
-                    <p class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.66rem;letter-spacing:.5px">Perlu Konfirmasi</p>
-                    <h4 class="mb-0 fw-bold text-warning">{{ $uncertainCount }}</h4>
-                </div></div>
-            </div>
-            <div class="col-md-3">
-                <div class="card"><div class="card-body py-3">
-                    <p class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.66rem;letter-spacing:.5px">Gagal / Ditolak</p>
+                    <p class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.66rem;letter-spacing:.5px">Dilewati</p>
                     <h4 class="mb-0 fw-bold text-danger">{{ ($summary['error'] ?? 0) + ($summary['rejected'] ?? 0) }}</h4>
                 </div></div>
             </div>
         </div>
-
-        @if($uncertainCount > 0)
-            <div class="alert alert-warning small">
-                <i class="ri-alert-line me-1"></i>
-                {{ $uncertainCount }} baris perlu dikonfirmasi. Pilih <strong>✓</strong> pada nama santri yang benar atau <strong>✗</strong> untuk menolak baris, lalu klik <em>Simpan</em>.
-            </div>
-        @endif
 
         <div class="card">
             <div class="card-header border-bottom-dashed d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -196,7 +182,7 @@
                         <tbody>
                             @forelse($rows as $row)
                                 @php $rowStatus = $row['status'] ?? 'error'; $candidates = $row['candidates'] ?? []; @endphp
-                                <tr class="{{ $rowStatus === 'uncertain' ? 'table-warning' : '' }}">
+                                <tr>
                                     <td class="text-muted small">{{ $row['row'] }}</td>
                                     <td>
                                         <div class="fw-semibold">{{ $row['nama_santri'] }}</div>
@@ -217,53 +203,6 @@
                                                 </div>
                                             @endif
                                             <small class="text-muted d-block">{{ $row['message'] }}</small>
-                                        @elseif($rowStatus === 'rejected')
-                                            <span class="badge bg-dark-subtle text-dark"><i class="ri-close-line me-1"></i>Ditolak</span>
-                                            <small class="text-muted d-block">{{ $row['message'] }}</small>
-                                            <form method="POST" class="mt-1"
-                                                  action="{{ route('user.asrama.permits.import-penjemput.resolve', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">
-                                                @csrf
-                                                <input type="hidden" name="row" value="{{ $row['row'] }}">
-                                                <input type="hidden" name="decision" value="reset">
-                                                <button type="submit" class="btn btn-link btn-sm p-0">Batalkan penolakan</button>
-                                            </form>
-                                        @elseif($rowStatus === 'uncertain')
-                                            <span class="badge bg-warning-subtle text-warning mb-1"><i class="ri-question-line me-1"></i>Ragu — konfirmasi</span>
-                                            <div class="d-flex flex-column gap-1">
-                                                @foreach($candidates as $cand)
-                                                    <div class="d-flex align-items-center gap-2 border rounded px-2 py-1 bg-white">
-                                                        <div class="flex-grow-1 small">
-                                                            <span class="fw-semibold">{{ $cand['name'] }}</span>
-                                                            <span class="text-muted">· {{ $cand['kelas'] ?: '—' }} · {{ $cand['kamar'] ?: '—' }}</span>
-                                                            @if(! empty($cand['confidence']))
-                                                                <span class="badge bg-light text-dark border ms-1" style="font-size:9px;">{{ ucfirst($cand['confidence']) }}</span>
-                                                            @endif
-                                                            @if(empty($cand['has_massal']))
-                                                                <span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size:9px;">Tanpa izin masal aktif</span>
-                                                            @endif
-                                                        </div>
-                                                        <form method="POST"
-                                                              action="{{ route('user.asrama.permits.import-penjemput.resolve', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">
-                                                            @csrf
-                                                            <input type="hidden" name="row" value="{{ $row['row'] }}">
-                                                            <input type="hidden" name="decision" value="confirm">
-                                                            <input type="hidden" name="student_id" value="{{ $cand['student_id'] }}">
-                                                            <button type="submit" class="btn btn-sm btn-success" title="Cocok dengan {{ $cand['name'] }}">
-                                                                <i class="ri-check-line"></i>
-                                                            </button>
-                                                        </form>
-                                                    </div>
-                                                @endforeach
-                                                <form method="POST" class="d-inline"
-                                                      action="{{ route('user.asrama.permits.import-penjemput.resolve', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}">
-                                                    @csrf
-                                                    <input type="hidden" name="row" value="{{ $row['row'] }}">
-                                                    <input type="hidden" name="decision" value="reject">
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Tolak baris ini (nama tidak cocok)">
-                                                        <i class="ri-close-line me-1"></i>Tolak baris
-                                                    </button>
-                                                </form>
-                                            </div>
                                         @else
                                             <span class="badge bg-danger-subtle text-danger"><i class="ri-close-line me-1"></i>Dilewati</span>
                                             <small class="text-danger d-block">{{ $row['message'] }}</small>

@@ -100,22 +100,24 @@
     @endcomponent
 
     @if(session('success'))
-        <x-modal-result
-            id="permitResultModal"
-            title="Berhasil!"
-            :message="session('success')"
-            primary-action-label="Selesai"
-        />
+        <div class="alert alert-success alert-dismissible fade show d-flex align-items-start gap-2" role="alert" data-flash="success">
+            <i class="ri-checkbox-circle-line fs-18 lh-1 mt-1"></i>
+            <div class="flex-grow-1">{{ session('success') }}</div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+        </div>
     @elseif(session('error'))
-        <x-modal-result
-            id="permitResultModal"
-            icon="https://cdn.lordicon.com/tdrtiskw.json"
-            primary-color="#ffffff"
-            secondary-color="#dc3545"
-            title="Gagal!"
-            :message="session('error')"
-            primary-action-label="Tutup"
-        />
+        <div class="alert alert-danger alert-dismissible fade show d-flex align-items-start gap-2" role="alert" data-flash="error">
+            <i class="ri-error-warning-line fs-18 lh-1 mt-1"></i>
+            <div class="flex-grow-1">{{ session('error') }}</div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+        </div>
+    @endif
+    @if(session('warning'))
+        <div class="alert alert-warning alert-dismissible fade show d-flex align-items-start gap-2" role="alert" data-flash="warning">
+            <i class="ri-alert-line fs-18 lh-1 mt-1"></i>
+            <div class="flex-grow-1">{{ session('warning') }}</div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+        </div>
     @endif
     @if(session('token_error'))
         <div class="alert alert-warning alert-dismissible fade show" role="alert">
@@ -1018,6 +1020,14 @@
     }
 })();
 
+// Auto-hide flash alert sukses setelah 4 detik.
+document.querySelectorAll('[data-flash="success"]').forEach(function (el) {
+    setTimeout(function () {
+        el.classList.remove('show');
+        setTimeout(function () { el.remove(); }, 300);
+    }, 4000);
+});
+
 // Return modal: dynamic form action
 document.getElementById('returnModal')?.addEventListener('show.bs.modal', function (event) {
     const button = event.relatedTarget;
@@ -1404,9 +1414,11 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
         if (form.id === 'bulkActionForm') {
+            // Tidak ada confirm() tambahan — modal aksi massal sudah menjadi konfirmasi.
             var bulkSubmit = document.getElementById('bulkActionSubmit');
-            if (bulkSubmit && bulkSubmit.dataset.confirm && !confirm('Hapus izin terpilih? Tindakan ini tidak dapat diurungkan.')) {
-                e.preventDefault();
+            if (bulkSubmit) {
+                bulkSubmit.disabled = true;
+                bulkSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Memproses...';
             }
         }
     }, true);
