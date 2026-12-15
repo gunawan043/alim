@@ -472,7 +472,7 @@
                                 <i class="ri-refresh-line"></i>
                             </a>
                             <div class="dropdown" id="bulkActionDropdownWrap">
-                                <button type="button" class="btn btn-outline-primary btn-sm dropdown-toggle" id="btnBulkMenu" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <button type="button" class="btn btn-outline-primary btn-sm dropdown-toggle" id="btnBulkMenu" data-bs-toggle="dropdown" aria-expanded="false">
                                     <i class="ri-checkbox-multiple-line me-1"></i> Aksi Massal
                                     <span class="badge bg-primary-subtle text-primary ms-1" id="bulkSelectedCount">0</span>
                                 </button>
@@ -1233,13 +1233,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
         checks.forEach(function (c) { c.addEventListener('change', refresh); });
 
-        document.getElementById('btnBulkCard') && document.getElementById('btnBulkCard').addEventListener('click', function () {
-            var ids = selectedIds();
-            if (!ids.length) return;
-            var qs = ids.map(function (id) { return 'permit_ids[]=' + encodeURIComponent(id); }).join('&');
-            window.open(cardUrl + (cardUrl.indexOf('?') !== -1 ? '&' : '?') + qs, '_blank');
-        });
-
         var bulkMeta = {
             approve: { title: 'Setujui Izin Massal', desc: ' izin terpilih (status menunggu) akan disetujui.', note: 'Catatan persetujuan (opsional)', btn: 'btn-primary', icon: 'ri-check-double-line text-primary', submit: 'Setujui', confirm: false },
             reject:  { title: 'Tolak Izin Massal', desc: ' izin terpilih akan ditolak.', note: 'Alasan penolakan', btn: 'btn-danger', icon: 'ri-close-circle-line text-danger', submit: 'Tolak', confirm: false },
@@ -1281,30 +1274,56 @@ document.addEventListener('DOMContentLoaded', function () {
                     e.stopPropagation();
                     if (window.bootstrap) bootstrap.Dropdown.getOrCreateInstance(menuBtn).hide();
                     alert('Centang minimal satu izin terlebih dahulu untuk memakai Aksi Massal.');
+                } else if (window.bootstrap) {
+                    // Buka/tutup dropdown dengan API agar tidak bergantung atribut data-bs-toggle.
+                    e.preventDefault();
+                    e.stopPropagation();
+                    bootstrap.Dropdown.getOrCreateInstance(menuBtn).toggle();
                 }
             });
         }
 
         var menu = document.getElementById('bulkActionMenu');
-        if (menu) {
-            menu.addEventListener('click', function (e) {
-                var item = e.target.closest ? e.target.closest('[data-bulk-action]') : null;
-                if (!item) return;
+
+        // Aksi dipicu dari button[data-bulk-action] dan #btnBulkCard secara langsung
+        // (event delegation ke menu bisa gagal bila konteks/closest tidak sesuai).
+        function runBulkAction(action) {
+            if (!action) return;
+            if (window.bootstrap) {
+                var dd = bootstrap.Dropdown.getInstance(menuBtn);
+                if (dd) dd.hide();
+            }
+            if (action === 'card') {
+                var ids = selectedIds();
+                if (!ids.length) return;
+                var qs = ids.map(function (id) { return 'permit_ids[]=' + encodeURIComponent(id); }).join('&');
+                window.open(cardUrl + (cardUrl.indexOf('?') !== -1 ? '&' : '?') + qs, '_blank');
+                return;
+            }
+            if (action === 'return') {
+                if (selectedLabel) selectedLabel.textContent = selectedIds().length;
+                if (returnIds) returnIds.innerHTML = hiddenInputs(selectedIds());
+                if (window.bootstrap && returnModalEl) bootstrap.Modal.getOrCreateInstance(returnModalEl).show();
+                return;
+            }
+            populateBulkModal(action);
+            if (window.bootstrap && bulkModalEl) bootstrap.Modal.getOrCreateInstance(bulkModalEl).show();
+        }
+
+        document.querySelectorAll('[data-bulk-action]').forEach(function (btn) {
+            btn.addEventListener('click', function (e) {
                 e.preventDefault();
-                var action = item.getAttribute('data-bulk-action');
-                if (window.bootstrap) {
-                    var dd = bootstrap.Dropdown.getInstance(menuBtn);
-                    if (dd) dd.hide();
-                }
-                if (action === 'return') {
-                    var ids = selectedIds();
-                    if (selectedLabel) selectedLabel.textContent = ids.length;
-                    if (returnIds) returnIds.innerHTML = hiddenInputs(ids);
-                    if (window.bootstrap) bootstrap.Modal.getOrCreateInstance(returnModalEl).show();
-                } else {
-                    populateBulkModal(action);
-                    if (window.bootstrap) bootstrap.Modal.getOrCreateInstance(bulkModalEl).show();
-                }
+                e.stopPropagation();
+                runBulkAction(btn.getAttribute('data-bulk-action'));
+            });
+        });
+
+        var btnCard = document.getElementById('btnBulkCard');
+        if (btnCard) {
+            btnCard.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                runBulkAction('card');
             });
         }
 
