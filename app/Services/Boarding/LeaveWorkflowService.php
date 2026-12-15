@@ -242,6 +242,11 @@ class LeaveWorkflowService
         // di luar daftar mahrom tetap boleh diajukan, tetapi scan keluar
         // diblokir sampai Kepala/Wakil Asrama menyetujui.
         $pickupAuthorization = $this->resolvePickupAuthorization($data, $student);
+        if (! empty($data['is_massal'])) {
+            // Izin massal: penjemput belum ditentukan. Tidak perlu verifikasi
+            // penjemput; data penjemput diisi saat scan keluar.
+            $pickupAuthorization = ['status' => 'approved', 'note' => 'Izin massal: penjemput diisi saat scan keluar.'];
+        }
         $data['pickup_authorization_status'] = $pickupAuthorization['status'];
         $data['pickup_authorization_note'] = $pickupAuthorization['note'];
         $data['pickup_authorized_by'] = null;

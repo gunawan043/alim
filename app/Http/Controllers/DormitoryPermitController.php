@@ -28,6 +28,7 @@ use App\Services\Dormitory\DormitoryQrAudit;
 use App\Services\DormitoryService;
 use App\Services\Ljk\LjkQrRenderer;
 use App\Support\Qr\QrBranding;
+use App\Support\TransaksiKunci;
 use App\Services\Notifications\GuardianWhatsAppNotifier;
 use App\Services\NotificationUniversalService;
 use App\Support\AsramaConfig;
@@ -162,7 +163,11 @@ class DormitoryPermitController extends Controller
 
         $permitTypes = PermitType::orderBy('sort_order')->orderBy('label')->get();
 
+        // Izin yang baru dibuat dari form kepulangan masal → tampilkan tombol cetak kartu.
+        $massalCreatedIds = (array) session('massal_created_ids', []);
+
         return view('dormitory.permits.index', compact(
+            'massalCreatedIds',
             'dormitory', 'permits', 'userId', 'stats', 'activeYear',
             'residents', 'quotaInfo', 'policies', 'visitQuotaInfo', 'permitTypes'
         ));
@@ -420,6 +425,7 @@ class DormitoryPermitController extends Controller
             'destination' => 'nullable|string|max:191',
             'purpose' => 'nullable|string',
             'guardian_consent_confirmed' => 'required|accepted',
+            'auto_approve' => 'nullable|boolean',
             'notes' => 'nullable|string',
         ], [
             'student_ids.required' => 'Pilih minimal satu santri.',
@@ -438,7 +444,9 @@ class DormitoryPermitController extends Controller
             ->pluck('student_id')
             ->all();
 
+        $autoApprove = $request->boolean('auto_approve');
         $created = 0;
+        $createdIds = [];
         $skipped = [];
 
         foreach ($data['student_ids'] as $studentId) {
@@ -456,7 +464,7 @@ class DormitoryPermitController extends Controller
             }
 
             try {
-                $this->leave->submit(
+                $permit = $this->leave->submit(
                     data: [
                         'student_id' => $studentId,
                         'room_id' => DormitoryResident::where('student_id', $studentId)
@@ -470,12 +478,25 @@ class DormitoryPermitController extends Controller
                         'expected_return_datetime' => $returnAt->format('Y-m-d H:i:s'),
                         'guardian_consent_confirmed' => true,
                         'guardian_approval_channel' => 'manual',
-                        'notes' => $data['notes'] ?? null,
                         'created_by' => $request->user()?->id,
                     ],
                     dormitoryId: $asramaUuid,
                     activeYearId: $activeYear->id,
                 );
+
+                // Tandai sebagai izin massal: penjemput diisi saat scan keluar.
+                $permit->forceFill([
+                    'pickup_details' => array_merge($permit->pickup_details ?? [], [
+                        'massal' => true,
+                        'massal_notes' => $data['notes'] ?? null,
+                    ]),
+                ])->save();
+
+                if ($autoApprove && $permit->status === DormitoryPermit::STATUS_PENDING) {
+                    $this->leave->approve($permit->id, $asramaUuid, 'Disetujui otomatis (izin massal).');
+                }
+
+                $createdIds[] = $permit->id;
                 $created++;
             } catch (QuotaExceededException|ActivePermitExistsException|\InvalidArgumentException $e) {
                 $skipped[] = (Student::whereKey($studentId)->value('name') ?? $studentId).' ('.$e->getMessage().')';
@@ -490,7 +511,8 @@ class DormitoryPermitController extends Controller
         return redirect()
             ->route('user.asrama.permits.index', ['userId' => $userId, 'asramaUuid' => $asramaUuid])
             ->with($created > 0 ? 'success' : 'error', $message)
-            ->with('massal_skipped', $skipped);
+            ->with('massal_skipped', $skipped)
+            ->with('massal_created_ids', $createdIds);
     }
 
     public function show(Request $request, string $userId, string $asramaUuid, string $permitUuid)
@@ -862,7 +884,7 @@ class DormitoryPermitController extends Controller
                 ->where('dormitory_id', $asramaUuid)
                 ->findOrFail($permitUuid);
 
-            if (! in_array($permit->status, ['approved', 'picked_up', 'returned', 'overdue'])) {
+            if (in_array($permit->status, ['rejected'], true)) {
                 return redirect()->route('user.asrama.permits.show', [
                     'userId' => $userId,
                     'asramaUuid' => $asramaUuid,
@@ -878,7 +900,8 @@ class DormitoryPermitController extends Controller
             // tinggi dalam langkah kecil jika ternyata masih meluber.
             $estimatedHeight = 313
                 + (($permit->companion_relation || $permit->companion_phone) ? 24 : 0)
-                + (in_array($permit->pickup_authorization_status, ['pending', 'rejected'], true) ? 20 : 0)
+                + (in_array($permit->status, ['pending', 'rejected'], true) ? 20 : 0)
+                + ($permit->status === 'pending' ? 12 : 0)
                 + ($permit->is_emergency ? 16 : 0)
                 + (mb_strlen((string) $permit->destination) > 30 ? 14 : 0);
 
@@ -917,33 +940,55 @@ class DormitoryPermitController extends Controller
                 ->where('dormitory_id', $asramaUuid)
                 ->where('academic_year_id', $activeYear?->id);
 
-            if ($request->filled('status')) {
-                $query->whereIn('status', $request->status === 'approved' ? ['approved', 'returned'] : [$request->status]);
+            $permitIds = array_values(array_filter((array) $request->input('permit_ids', [])));
+
+            if ($permitIds !== []) {
+                $query->whereIn('id', $permitIds);
+            } else {
+                if ($request->filled('status')) {
+                    $query->whereIn('status', $request->status === 'approved' ? ['approved', 'returned'] : [$request->status]);
+                }
+
+                if ($request->filled('permit_type')) {
+                    $query->where('permit_type', $request->permit_type);
+                }
+
+                if ($request->filled('start_date') && $request->filled('end_date')) {
+                    $query->whereBetween('departure_datetime', [$request->start_date, $request->end_date]);
+                }
             }
 
-            if ($request->filled('permit_type')) {
-                $query->where('permit_type', $request->permit_type);
-            }
+            // Kartu boleh dicetak meski izin masih menunggu; hanya izin
+            // ditolak yang tidak dicetak.
+            $query->whereIn('status', ['pending', 'approved', 'picked_up', 'returned', 'overdue']);
 
-            if ($request->filled('start_date') && $request->filled('end_date')) {
-                $query->whereBetween('departure_datetime', [$request->start_date, $request->end_date]);
-            }
-
-            $query->whereIn('status', ['approved', 'picked_up', 'returned', 'overdue']);
-
-            $permits = $query->orderByDesc('departure_datetime')->get();
+            $permits = $query->orderBy('departure_datetime')->orderBy('created_at')->get();
 
             if ($permits->isEmpty()) {
                 return redirect()->back()->with('warning', 'Tidak ada izin yang memenuhi filter untuk dicetak.');
             }
 
             $now = now();
+            $qrs = [];
+            $logoData = null;
+            $logoPath = public_path('build/images/alim-dark-name.png');
+            if (is_file($logoPath)) {
+                $logoData = 'data:image/png;base64,'.base64_encode(file_get_contents($logoPath));
+            }
 
-            $html = view('dormitory.permits.bulk-card-pdf', compact('dormitory', 'permits', 'userId', 'now'))->render();
+            foreach ($permits as $permit) {
+                $permit->getOrCreateScanToken();
+                $qrs[$permit->id] = LjkQrRenderer::pngDataUri(
+                    json_encode($permit->qrPayload() ?? ['token' => $permit->scan_token]),
+                    420, 5, 'Q',
+                    QrBranding::logoPath(),
+                    QrBranding::ratio()
+                );
+            }
 
-            // Satu kartu per halaman; tinggi tetap ringkas untuk printer 58 mm.
-            $rendered = app(CardPdfRenderer::class)->renderFixed($html, 360);
-            $output = $rendered['output'];
+            $html = view('dormitory.permits.bulk-card-pdf', compact('dormitory', 'permits', 'userId', 'now', 'qrs', 'logoData'))->render();
+
+            $output = app(CardPdfRenderer::class)->renderA4($html);
             $filename = 'cetak-kartu-izin-'.now()->format('Ymd-His').'.pdf';
 
             return response($output, 200, [
@@ -957,6 +1002,129 @@ class DormitoryPermitController extends Controller
 
             return redirect()->back()->with('error', 'Gagal membuat PDF: '.$e->getMessage());
         }
+    }
+
+    /**
+     * Aksi massal untuk izin terpilih: setujui, tolak, atau kembalikan ke menunggu.
+     */
+    public function bulkAction(Request $request, string $userId, string $asramaUuid)
+    {
+        $dormitory = $this->enforceDormitoryScope($asramaUuid);
+
+        $data = $request->validate([
+            'action' => 'required|in:approve,reject,reset,delete',
+            'permit_ids' => 'required|array|min:1',
+            'permit_ids.*' => 'uuid',
+            'note' => 'nullable|string|max:500',
+        ], [
+            'permit_ids.required' => 'Pilih minimal satu izin.',
+            'permit_ids.*.uuid' => 'ID izin tidak valid.',
+        ]);
+
+        $action = $data['action'];
+
+        if (in_array($action, ['approve', 'reject', 'reset'], true)) {
+            $this->authorizePermitApprover($asramaUuid);
+        } else {
+            $this->authorizeCardManager($asramaUuid);
+        }
+
+        $note = filled($data['note'] ?? null) ? trim((string) $data['note']) : null;
+
+        $permits = DormitoryPermit::with('student')
+            ->where('dormitory_id', $asramaUuid)
+            ->whereIn('id', $data['permit_ids'])
+            ->get();
+
+        $done = 0;
+        $failed = [];
+
+        foreach ($permits as $permit) {
+            $name = $permit->student?->name ?? $permit->id;
+
+            try {
+                if ($action === 'approve') {
+                    if ($permit->status !== DormitoryPermit::STATUS_PENDING) {
+                        $failed[] = "{$name} (status bukan menunggu)";
+
+                        continue;
+                    }
+                    $this->leave->approve($permit->id, $asramaUuid, $note);
+                    DormitoryAudit::log('DORMITORY_PERMIT_APPROVED', 'dormitory_permits', $permit->id);
+                } elseif ($action === 'reject') {
+                    if (! $permit->canTransitionTo(DormitoryPermit::STATUS_REJECTED)) {
+                        $failed[] = "{$name} (tidak dapat ditolak dari status saat ini)";
+
+                        continue;
+                    }
+                    $this->leave->reject($permit->id, $asramaUuid, $note);
+                    DormitoryAudit::log('DORMITORY_PERMIT_REJECTED', 'dormitory_permits', $permit->id);
+                } elseif ($action === 'reset') {
+                    if (! in_array($permit->status, [DormitoryPermit::STATUS_APPROVED, DormitoryPermit::STATUS_REJECTED], true) || $permit->pickup_scanned_at) {
+                        $failed[] = "{$name} (hanya izin belum keluar)";
+
+                        continue;
+                    }
+                    $this->resetPermitToPending($permit, $note);
+                    DormitoryAudit::log('DORMITORY_PERMIT_RESET_PENDING', 'dormitory_permits', $permit->id);
+                } else {
+                    if (in_array($permit->status, [DormitoryPermit::STATUS_PICKED_UP, DormitoryPermit::STATUS_RETURNED], true)) {
+                        $failed[] = "{$name} (izin sudah berjalan)";
+
+                        continue;
+                    }
+                    $permit->delete();
+                    DormitoryAudit::log('DORMITORY_PERMIT_DELETED', 'dormitory_permits', $permit->id);
+                }
+
+                $done++;
+            } catch (\Throwable $e) {
+                Log::warning('Bulk permit action gagal: '.$e->getMessage(), ['permit_id' => $permit->id, 'action' => $action]);
+                $failed[] = "{$name} (".$e->getMessage().')';
+            }
+        }
+
+        $label = match ($action) {
+            'approve' => 'disetujui',
+            'reject' => 'ditolak',
+            'reset' => 'dikembalikan ke menunggu',
+            default => 'dihapus',
+        };
+
+        $message = "{$done} izin berhasil {$label}.";
+        if ($failed !== []) {
+            $message .= ' '.count($failed).' izin dilewati: '.implode(', ', head($failed, 5)).(count($failed) > 5 ? ', dll.' : '').'.';
+        }
+
+        return back()->with($done > 0 ? 'success' : 'error', $message);
+    }
+
+    private function resetPermitToPending(DormitoryPermit $permit, ?string $note = null): void
+    {
+        $oldStatus = $permit->status;
+
+        TransaksiKunci::jalankan(function () use ($permit, $oldStatus, $note) {
+            $permit->forceFill([
+                'status' => DormitoryPermit::STATUS_PENDING,
+                'approved_by' => null,
+                'approved_at' => null,
+                'approval_note' => $note,
+            ])->save();
+
+            if ($oldStatus === DormitoryPermit::STATUS_APPROVED) {
+                // Kembalikan status santri dari ON_LEAVE ke status asrama.
+                $statusService = app(\App\Services\Boarding\StudentStatusService::class);
+                if ($statusService->currentStatus($permit->student_id) === \App\Models\StudentBoardingStatus::ON_LEAVE) {
+                    $statusService->transition(
+                        studentId: $permit->student_id,
+                        toStatus: \App\Models\StudentBoardingStatus::IN_DORM,
+                        contextSubjectType: 'DormitoryPermit',
+                        contextSubjectId: $permit->id,
+                        note: 'Status izin dikembalikan ke menunggu',
+                    );
+                }
+            }
+        });
     }
 
     // ── Scan & Verify ───────────────────────────────────────────
@@ -999,6 +1167,15 @@ class DormitoryPermitController extends Controller
             ->orderByDesc('departure_datetime')
             ->get();
 
+        // 1b. Izin massal yang masih menunggu — disetujui otomatis saat kartu di-scan.
+        $massalPending = $baseQuery()
+            ->where('status', 'pending')
+            ->whereNull('pickup_scanned_at')
+            ->orderByDesc('departure_datetime')
+            ->get()
+            ->filter(fn ($p) => $p->isMassal())
+            ->values();
+
         // 2. Sudah dijemput (sudah meninggalkan asrama, menunggu kepulangan) — status picked_up
         $sudahDijemput = $baseQuery()
             ->where('status', 'picked_up')
@@ -1020,7 +1197,7 @@ class DormitoryPermitController extends Controller
         $activeFilterCount = ($search !== '' ? 1 : 0) + ($period !== 'today' ? 1 : 0) + ($dateFrom ? 1 : 0) + ($dateTo ? 1 : 0);
 
         return view('dormitory.permits.scan', compact(
-            'dormitory', 'userId', 'awaitingScan', 'sudahDijemput', 'riwayatKepulangan',
+            'dormitory', 'userId', 'awaitingScan', 'massalPending', 'sudahDijemput', 'riwayatKepulangan',
             'search', 'dateFrom', 'dateTo', 'period', 'activeFilterCount'
         ));
     }
@@ -1041,6 +1218,9 @@ class DormitoryPermitController extends Controller
                 'scan_url' => ['nullable', 'string', 'max:2048'],
                 'token' => ['nullable', 'string', 'min:10'],
                 'note' => ['nullable', 'string', 'max:500'],
+                'picker_name' => ['nullable', 'string', 'max:191'],
+                'picker_relation' => ['nullable', 'string', 'max:100'],
+                'picker_phone' => ['nullable', 'string', 'max:30'],
             ]);
 
             $rawInput = $request->filled('scan_url') ? $request->input('scan_url') : $request->input('token');
@@ -1096,7 +1276,7 @@ class DormitoryPermitController extends Controller
                 return $this->scanResponse($request, 'Penjemput belum diverifikasi oleh Kepala/Wakil Asrama. Scan keluar diblokir sampai penjemput disetujui.', false);
             }
 
-            if ($permit->isPickupRejected()) {
+            if ($permit->isPickupRejected() && ! $permit->isMassal()) {
                 $audit->record($request, $asramaUuid, 'scan_keluar', 'blocked', $permit->id, reason: 'Penjemput ditolak.');
 
                 return $this->scanResponse($request, 'Penjemput ditolak oleh pengasuh. QR tidak dapat digunakan untuk keluar asrama.', false);
@@ -1104,12 +1284,62 @@ class DormitoryPermitController extends Controller
 
             $user = $request->user();
 
+            // Izin massal yang belum disetujui: scan pertama = setujui izin.
+            // Status kembali ke response agar kartu dipindai ulang untuk keluar.
+            if ($permit->status === 'pending' && $permit->isMassal() && is_null($permit->pickup_scanned_at)) {
+                try {
+                    $this->leave->approve($permit->id, $asramaUuid, 'Disetujui otomatis saat scan kartu.');
+                    $audit->record($request, $asramaUuid, 'scan_izin', 'success', $permit->id, reason: 'Izin massal disetujui lewat scan.');
+
+                    return $this->scanResponse(
+                        $request,
+                        'Izin '.($permit->student?->name ?? 'santri').' disetujui. Pindai ulang kartu untuk mencatat penjemputan.',
+                        true,
+                        ['student_name' => $permit->student?->name, 'status' => 'approved', 'need_picker' => true]
+                    );
+                } catch (\Throwable $e) {
+                    return $this->scanResponse($request, 'Izin belum dapat disetujui: '.$e->getMessage(), false);
+                }
+            }
+
             // --- Fase 1: scan keluar — approved/overdue → picked_up -----------
             if (($permit->status === 'approved' || $permit->status === 'overdue') && is_null($permit->pickup_scanned_at) && $permit->canTransitionTo('picked_up')) {
-                $pickerName = $permit->companion_name ?? '';
-                $pickerRelation = $permit->companion_relation ?? '';
+                $pickerName = trim((string) $request->input('picker_name', ''));
+                $pickerRelation = trim((string) $request->input('picker_relation', ''));
+                $pickerPhone = trim((string) $request->input('picker_phone', ''));
+
+                if ($pickerName === '') {
+                    $pickerName = $permit->companion_name ?? '';
+                }
+                if ($pickerRelation === '') {
+                    $pickerRelation = $permit->companion_relation ?? '';
+                }
+
+                // Izin massal: penjemput wajib diisi saat scan keluar.
+                if ($permit->isMassal() && $pickerName === '') {
+                    $audit->record($request, $asramaUuid, 'scan_keluar', 'failed', $permit->id, reason: 'Nama penjemput belum diisi.');
+
+                    return $this->scanResponse(
+                        $request,
+                        'Izin massal: isi nama penjemput terlebih dahulu sebelum mencatat keluar asrama.',
+                        false,
+                        ['student_name' => $permit->student?->name, 'status' => 'need_picker']
+                    );
+                }
 
                 $scanTime = now();
+                if ($permit->isMassal() && $pickerName !== '') {
+                    $permit->companion_name = $pickerName;
+                    $permit->companion_relation = $pickerRelation !== '' ? $pickerRelation : null;
+                    if ($pickerPhone !== '') {
+                        $permit->companion_phone = $pickerPhone;
+                    }
+                    $permit->companion_is_mahrom = false;
+                    $permit->pickup_authorization_status = 'approved';
+                    $permit->pickup_authorization_note = 'Penjemput diisi saat scan keluar oleh '.($user?->name ?? 'petugas').'.';
+                    $permit->pickup_authorized_by = $user?->id;
+                    $permit->pickup_authorized_at = $scanTime;
+                }
                 $permit->pickup_scanned_at = $scanTime;
                 $permit->pickup_scanned_by = $user?->id;
                 $permit->last_actioned_by = $user?->id;
@@ -1220,6 +1450,9 @@ class DormitoryPermitController extends Controller
     {
         $request->validate([
             'note' => ['nullable', 'string', 'max:500'],
+            'picker_name' => ['nullable', 'string', 'max:191'],
+            'picker_relation' => ['nullable', 'string', 'max:100'],
+            'picker_phone' => ['nullable', 'string', 'max:30'],
         ]);
 
         $user = $request->user();
@@ -1248,16 +1481,45 @@ class DormitoryPermitController extends Controller
         // Hanya bisa pickup jika status approved/overdue dan belum pernah dipickup.
         // Setelah pickup, status menjadi 'picked_up' dan menunggu kepulangan via returnRecord.
         if (($permit->status === 'approved' || $permit->status === 'overdue') && is_null($permit->pickup_scanned_at)) {
-            $permit->pickup_scanned_at = now();
+            $scanNow = now();
+            $scanTime = $scanNow->toDateTimeString();
+            $scannerName = $user?->name ?? 'Anonymous';
+            $pickerName = trim((string) $request->input('picker_name', ''));
+            $pickerRelation = trim((string) $request->input('picker_relation', ''));
+            $pickerPhone = trim((string) $request->input('picker_phone', ''));
+
+            if ($pickerName === '') {
+                $pickerName = $permit->companion_name ?? '';
+            }
+            if ($pickerRelation === '') {
+                $pickerRelation = $permit->companion_relation ?? '';
+            }
+
+            if ($permit->isMassal() && $pickerName === '') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Izin massal: isi nama penjemput terlebih dahulu.',
+                ], 422);
+            }
+
+            if ($permit->isMassal() && $pickerName !== '') {
+                $permit->companion_name = $pickerName;
+                $permit->companion_relation = $pickerRelation !== '' ? $pickerRelation : null;
+                if ($pickerPhone !== '') {
+                    $permit->companion_phone = $pickerPhone;
+                }
+                $permit->companion_is_mahrom = false;
+                $permit->pickup_authorization_status = 'approved';
+                $permit->pickup_authorization_note = 'Penjemput diisi saat penjemputan oleh '.$scannerName.'.';
+                $permit->pickup_authorized_by = $user?->id;
+                $permit->pickup_authorized_at = $scanNow;
+            }
+
+            $permit->pickup_scanned_at = $scanNow;
             $permit->pickup_scanned_by = $user?->id;
             $permit->last_actioned_by = $user?->id;
             $permit->status = 'picked_up';
-            $permit->scanned_at = now();
-
-            $scanTime = now()->toDateTimeString();
-            $scannerName = $user?->name ?? 'Anonymous';
-            $pickerName = $permit->companion_name ?? '';
-            $pickerRelation = $permit->companion_relation ?? '';
+            $permit->scanned_at = $scanNow;
             $permit->pickup_details = array_merge($permit->pickup_details ?? [], [
                 'mode' => 'manual_pickup',
                 'scanned_at' => $scanTime,

@@ -123,6 +123,24 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
         </div>
     @endif
+    @if(! empty($massalCreatedIds))
+        <div class="alert alert-success alert-dismissible fade show d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+            <span><i class="ri-checkbox-circle-line me-1"></i>
+                {{ count($massalCreatedIds) }} kartu izin masal siap dicetak (ukuran A4).
+            </span>
+            <form method="GET" target="_blank"
+                  action="{{ route('user.asrama.permits.bulk-card', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
+                  class="d-inline">
+                @foreach($massalCreatedIds as $id)
+                    <input type="hidden" name="permit_ids[]" value="{{ $id }}">
+                @endforeach
+                <button type="submit" class="btn btn-sm btn-success">
+                    <i class="ri-printer-line me-1"></i> Cetak Kartu Masal (A4)
+                </button>
+            </form>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+        </div>
+    @endif
 
     @php
         $totalApproved = ($stats['approved'] ?? 0) + ($stats['picked_up'] ?? 0);
@@ -353,8 +371,8 @@
                                class="btn btn-outline-warning btn-sm" title="Pengaturan kuota dan jenis izin">
                                 <i class="ri-settings-3-line me-1"></i> Pengaturan
                             </a>
-                            <a href="{{ route('user.asrama.permits.bulk-card', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
-                               class="btn btn-outline-success btn-sm" title="Cetak Kartu Izin Massal">
+                            <a href="{{ route('user.asrama.permits.bulk-card', array_filter(['userId' => $userId, 'asramaUuid' => $dormitory->id, 'status' => request('status')])) }}"
+                               target="_blank" class="btn btn-outline-success btn-sm" title="Cetak kartu A4 sesuai filter tab">
                                 <i class="ri-printer-line me-1"></i> Cetak Kartu
                             </a>
                             <a href="{{ route('user.asrama.permits.create', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
@@ -413,6 +431,34 @@
                                 <i class="ri-calendar-2-line me-1"></i> Atur Tanggal Kembali
                                 <span class="badge bg-warning text-dark ms-1" id="bulkReturnCount">0</span>
                             </button>
+                            <button type="button" class="btn btn-outline-success btn-sm" id="btnBulkCard" disabled
+                                    title="Cetak kartu A4 untuk izin terpilih">
+                                <i class="ri-printer-line me-1"></i> Cetak Kartu Terpilih
+                                <span class="badge bg-success-subtle text-success ms-1" id="bulkCardCount">0</span>
+                            </button>
+                            <button type="button" class="btn btn-outline-primary btn-sm" id="btnBulkApprove" disabled
+                                    data-bs-toggle="modal" data-bs-target="#bulkActionModal"
+                                    data-action="approve" title="Setujui izin terpilih (status menunggu)">
+                                <i class="ri-check-line me-1"></i> Setujui
+                                <span class="badge bg-primary-subtle text-primary ms-1 bulk-action-count">0</span>
+                            </button>
+                            <button type="button" class="btn btn-outline-danger btn-sm" id="btnBulkReject" disabled
+                                    data-bs-toggle="modal" data-bs-target="#bulkActionModal"
+                                    data-action="reject" title="Tolak izin terpilih">
+                                <i class="ri-close-line me-1"></i> Tolak
+                                <span class="badge bg-danger-subtle text-danger ms-1 bulk-action-count">0</span>
+                            </button>
+                            <button type="button" class="btn btn-outline-warning btn-sm" id="btnBulkReset" disabled
+                                    data-bs-toggle="modal" data-bs-target="#bulkActionModal"
+                                    data-action="reset" title="Kembalikan izin belum keluar menjadi menunggu">
+                                <i class="ri-arrow-go-back-line me-1"></i> Menunggu
+                                <span class="badge bg-warning-subtle text-warning ms-1 bulk-action-count">0</span>
+                            </button>
+                            <button type="button" class="btn btn-outline-dark btn-sm" id="btnBulkDelete" disabled
+                                    data-bs-toggle="modal" data-bs-target="#bulkActionModal"
+                                    data-action="delete" title="Hapus izin terpilih yang belum berjalan">
+                                <i class="ri-delete-bin-line me-1"></i> Hapus
+                            </button>
                             <a href="{{ route('user.asrama.notifications.edit', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
                                class="btn btn-outline-primary btn-sm" title="Atur pengingat otomatis ke wali">
                                 <i class="ri-notification-3-line me-1"></i> Pengaturan Notifikasi
@@ -463,7 +509,7 @@
                         <table class="table table-hover align-middle table-freeze">
                             <thead class="table-light">
                                 <tr>
-                                    <th class="text-center" style="width:34px;">
+                                    <th class="text-center" style="width:15px;">
                                         <input type="checkbox" class="form-check-input" id="permitCheckAll" aria-label="Pilih semua izin">
                                     </th>
                                     <th class="text-center">No</th>
@@ -480,7 +526,7 @@
                                 @forelse($permits as $i => $permit)
                                     <tr class="{{ $permit->isOverdue ? 'table-danger' : '' }}">
                                         <td class="text-center">
-                                            @if(in_array($permit->status, ['pending', 'approved', 'picked_up', 'overdue'], true))
+                                            @if(in_array($permit->status, ['pending', 'approved', 'picked_up', 'overdue', 'rejected'], true))
                                                 <input type="checkbox" class="form-check-input permit-row-check"
                                                        value="{{ $permit->id }}" aria-label="Pilih izin {{ $permit->student?->name }}">
                                             @endif
@@ -562,7 +608,11 @@
                                                 @if($permit->companion_relation)
                                                     <small class="text-muted">{{ $permit->companion_relation }}</small>
                                                 @endif
-                                                @if($permit->companion_name)
+                                                @if($permit->isMassal() && ! $permit->pickup_scanned_at)
+                                                    <small class="d-block text-muted" style="font-size:10px;">
+                                                        <i class="ri-file-text-line"></i> Diisi saat scan
+                                                    </small>
+                                                @elseif($permit->companion_name)
                                                     <small class="d-block text-muted" style="font-size:10px;">
                                                         <i class="ri-file-text-line"></i> Rencana
                                                     </small>
@@ -850,6 +900,32 @@
         </div>
     </div>
 
+    {{-- MODAL: Aksi massal (setujui/tolak/kembalikan menunggu/hapus) --}}
+    <div class="modal fade" id="bulkActionModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="POST" action="{{ route('user.asrama.permits.bulk-action', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}" id="bulkActionForm">
+                @csrf
+                <input type="hidden" name="action" id="bulkActionType" value="approve">
+                <div id="bulkActionIds"></div>
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="bulkActionTitle"><i class="ri-check-double-line me-2 text-primary"></i>Setujui Izin Massal</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="text-muted small mb-3" id="bulkActionDesc"></p>
+                        <label for="bulk_action_note" class="form-label" id="bulkActionNoteLabel">Catatan</label>
+                        <textarea name="note" id="bulk_action_note" class="form-control" rows="2" maxlength="500"></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-primary" id="bulkActionSubmit"><i class="ri-save-line me-1"></i> Proses</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
     {{-- MODAL: Atur tanggal kembali massal --}}
     <div class="modal fade" id="bulkReturnModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -1042,6 +1118,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const selectedLabel = document.getElementById('bulkReturnSelected');
     const idsWrap = document.getElementById('bulkReturnIds');
     const form = document.getElementById('bulkReturnForm');
+    const btnCard = document.getElementById('btnBulkCard');
+    const badgeCard = document.getElementById('bulkCardCount');
+    const actionBtns = Array.from(document.querySelectorAll('#btnBulkApprove, #btnBulkReject, #btnBulkReset, #btnBulkDelete'));
+    const cardUrl = @json(route('user.asrama.permits.bulk-card', ['userId' => $userId, 'asramaUuid' => $dormitory->id]));
 
     function selectedIds() {
         return checks.filter(c => c.checked).map(c => c.value);
@@ -1055,7 +1135,55 @@ document.addEventListener('DOMContentLoaded', function () {
         if (idsWrap) {
             idsWrap.innerHTML = ids.map(id => '<input type="hidden" name="permit_ids[]" value="' + id + '">').join('');
         }
+        if (badgeCard) badgeCard.textContent = ids.length;
+        if (btnCard) btnCard.disabled = ids.length === 0;
+        actionBtns.forEach(b => { b.disabled = ids.length === 0; });
+        document.querySelectorAll('.bulk-action-count').forEach(el => { el.textContent = ids.length; });
     }
+
+    btnCard?.addEventListener('click', function () {
+        const ids = selectedIds();
+        if (!ids.length) return;
+        const qs = ids.map(id => 'permit_ids[]=' + encodeURIComponent(id)).join('&');
+        window.open(cardUrl + (cardUrl.includes('?') ? '&' : '?') + qs, '_blank');
+    });
+
+    // Aksi massal: modal mengikuti tombol yang ditekan (setujui/tolak/menunggu/hapus).
+    const bulkModal = document.getElementById('bulkActionModal');
+    const bulkType = document.getElementById('bulkActionType');
+    const bulkTitle = document.getElementById('bulkActionTitle');
+    const bulkDesc = document.getElementById('bulkActionDesc');
+    const bulkNoteLabel = document.getElementById('bulkActionNoteLabel');
+    const bulkNote = document.getElementById('bulk_action_note');
+    const bulkSubmit = document.getElementById('bulkActionSubmit');
+    const bulkIds = document.getElementById('bulkActionIds');
+    const bulkMeta = {
+        approve: { title: 'Setujui Izin Massal', desc: ' izin terpilih (status menunggu) akan disetujui.', note: 'Catatan persetujuan (opsional)', btn: 'btn-primary', icon: 'ri-check-double-line text-primary', submit: 'Setujui', confirm: false },
+        reject:  { title: 'Tolak Izin Massal', desc: ' izin terpilih akan ditolak.', note: 'Alasan penolakan', btn: 'btn-danger', icon: 'ri-close-circle-line text-danger', submit: 'Tolak', confirm: false },
+        reset:   { title: 'Kembalikan ke Menunggu', desc: ' izin terpilih (belum keluar) akan dikembalikan ke status menunggu.', note: 'Catatan (opsional)', btn: 'btn-warning', icon: 'ri-arrow-go-back-line text-warning', submit: 'Kembalikan', confirm: false },
+        delete:  { title: 'Hapus Izin Massal', desc: ' izin terpilih yang belum berjalan akan dihapus permanen.', note: 'Alasan penghapusan (opsional)', btn: 'btn-dark', icon: 'ri-delete-bin-line text-dark', submit: 'Hapus', confirm: true },
+    };
+    bulkModal?.addEventListener('show.bs.modal', function (event) {
+        const trigger = event.relatedTarget;
+        const action = trigger?.dataset?.action || 'approve';
+        const meta = bulkMeta[action] || bulkMeta.approve;
+        const ids = selectedIds();
+        bulkType.value = action;
+        bulkTitle.innerHTML = '<i class="ri ' + meta.icon + ' me-2"></i>' + meta.title;
+        bulkDesc.textContent = ids.length + meta.desc;
+        bulkNoteLabel.textContent = meta.note;
+        bulkNote.value = '';
+        bulkNote.required = action === 'reject';
+        bulkSubmit.className = 'btn ' + meta.btn;
+        bulkSubmit.innerHTML = '<i class="ri-save-line me-1"></i> ' + meta.submit;
+        bulkIds.innerHTML = ids.map(id => '<input type="hidden" name="permit_ids[]" value="' + id + '">').join('');
+        bulkSubmit.dataset.confirm = meta.confirm ? '1' : '';
+    });
+    document.getElementById('bulkActionForm')?.addEventListener('submit', function (e) {
+        if (bulkSubmit?.dataset.confirm && !confirm('Hapus izin terpilih? Tindakan ini tidak dapat diurungkan.')) {
+            e.preventDefault();
+        }
+    });
 
     checkAll?.addEventListener('change', function () {
         checks.forEach(c => { c.checked = checkAll.checked; });

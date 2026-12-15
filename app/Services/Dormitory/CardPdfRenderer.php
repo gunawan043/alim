@@ -155,6 +155,24 @@ class CardPdfRenderer
     }
 
     /**
+     * Render ke halaman A4 portrait (210 × 297 mm).
+     */
+    public function renderA4(string $html): string
+    {
+        $options = (new Options)
+            ->set('isRemoteEnabled', false)
+            ->set('isHtml5ParserEnabled', true)
+            ->set('defaultFont', 'Courier');
+
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html);
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+
+        return $dompdf->output();
+    }
+
+    /**
      * @return array{0:string,1:int}
      */
     private function renderAtHeight(string $html, int $height): array

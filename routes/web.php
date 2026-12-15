@@ -2803,6 +2803,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::get('/{asramaUuid}/izin/massal', [DormitoryPermitController::class, 'massalCreate'])->name('permits.massal.create');
                 Route::post('/{asramaUuid}/izin/massal', [DormitoryPermitController::class, 'massalStore'])->name('permits.massal.store');
                 Route::post('/{asramaUuid}/izin/tanggal-kembali-massal', [DormitoryPermitController::class, 'bulkUpdateReturn'])->name('permits.bulk-return');
+                Route::post('/{asramaUuid}/izin/aksi-massal', [DormitoryPermitController::class, 'bulkAction'])->name('permits.bulk-action');
                 Route::post('/{asramaUuid}/izin', [DormitoryPermitController::class, 'store'])->name('permits.store');
                 Route::get('/{asramaUuid}/izin/{permitUuid}', [DormitoryPermitController::class, 'show'])->name('permits.show');
                 Route::get('/{asramaUuid}/izin/{permitUuid}/qr', [DormitoryPermitController::class, 'qrImage'])->name('permits.qr');

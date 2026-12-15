@@ -209,7 +209,7 @@
             <tr>
                 <td class="label">Penjemput</td>
                 <td class="sep">:</td>
-                <td class="value">{{ $permit->companion_name ?? '—' }}</td>
+                <td class="value">{{ $permit->isMassal() && ! $permit->pickup_scanned_at ? 'Diisi saat scan kartu' : ($permit->companion_name ?? '—') }}</td>
             </tr>
             @if($permit->companion_relation || $permit->companion_phone)
             <tr>
@@ -228,7 +228,13 @@
                 <td class="sep">:</td>
                 <td class="value">{{ $permit->destination ?? '—' }}</td>
             </tr>
-            @if($permit->pickup_authorization_status === 'pending')
+            @if($permit->status === 'pending')
+            <tr>
+                <td colspan="3" style="padding-top:1mm;font-size:6.2pt;font-weight:700;border-top:1px dashed #000;">
+                    MENUNGGU PERSETUJUAN — DISETUJUI SAAT SCAN KARTU
+                </td>
+            </tr>
+            @elseif($permit->pickup_authorization_status === 'pending')
             <tr>
                 <td colspan="3" style="padding-top:1mm;font-size:6.2pt;font-weight:700;border-top:1px dashed #000;">
                     PENJEMPUT BELUM DIVERIFIKASI — SCAN KELUAR DIBLOKIR

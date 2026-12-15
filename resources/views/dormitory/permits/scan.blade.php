@@ -128,7 +128,21 @@
                                     @error('token')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror
-                                    <small class="text-muted">Scan QR untuk catat penjemputan (pertama) atau kepulangan (kedua). Data penjemput otomatis diambil dari pengajuan izin.</small>
+                                    <small class="text-muted">Scan QR untuk catat penjemputan (pertama) atau kepulangan (kedua). Data penjemput izin biasa otomatis diambil dari pengajuan izin; untuk izin massal isi data penjemput di bawah.</small>
+                                </div>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-md-5">
+                                        <label class="form-label small fw-semibold" for="manual_picker_name">Penjemput (izin massal)</label>
+                                        <input type="text" name="picker_name" id="manual_picker_name" class="form-control form-control-sm" placeholder="Nama penjemput" maxlength="191">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-semibold" for="manual_picker_relation">Hubungan</label>
+                                        <input type="text" name="picker_relation" id="manual_picker_relation" class="form-control form-control-sm" placeholder="mis. Ayah / Paman" maxlength="100">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small fw-semibold" for="manual_picker_phone">No. HP</label>
+                                        <input type="text" name="picker_phone" id="manual_picker_phone" class="form-control form-control-sm" placeholder="Opsional" maxlength="30">
+                                    </div>
                                 </div>
                                 <button type="submit" class="btn btn-primary w-100">
                                     <i class="ri-check-line me-1"></i> Verifikasi
@@ -270,6 +284,43 @@
                     <div class="tab-content" id="visitStepperTabContent">
                          {{-- Tab Belum Keluar --}}
                         <div class="tab-pane fade show active" id="step-pending" role="tabpanel">
+                            @if(($massalPending ?? collect())->isNotEmpty())
+                            <div class="alert alert-warning small">
+                                <i class="ri-information-line me-1"></i>
+                                {{ $massalPending->count() }} izin massal masih <strong>menunggu</strong>. Saat kartu di-scan keluar, izin otomatis disetujui lalu scan ulang untuk mencatat penjemput (atau setujui massal dari halaman perizinan).
+                            </div>
+                            <div class="permits-table-wrap">
+                            <table class="table table-hover">
+                                <thead><tr><th>#</th><th>Santri</th><th>Jenis</th><th>Penjemput</th><th>Status</th><th>Aksi</th></tr></thead>
+                                <tbody>
+                                @php $nm=1; @endphp
+                                @foreach($massalPending as $permit)
+                                <tr>
+                                    <td class="text-center">{{ $nm++ }}</td>
+                                    <td class="cell-santri">
+                                        <div class="fw-semibold">{{ $permit->student?->name ?? '—' }}</div>
+                                        @if($permit->room)
+                                            <div class="text-muted small">Kamar: {{ $permit->room->name }}</div>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-info-subtle text-info">{{ $permit->permit_type_text }}</span>
+                                        <span class="badge bg-warning-subtle text-warning">Masal</span>
+                                    </td>
+                                    <td class="cell-penjemput"><span class="text-muted small">Diisi saat scan</span></td>
+                                    <td class="text-center"><span class="badge {{ $permit->status_badge }}">{{ $permit->status_text }}</span></td>
+                                    <td class="text-center">
+                                        <a href="{{ route('user.asrama.permits.show', ['userId'=>$userId,'asramaUuid'=>$dormitory->id,'permitUuid'=>$permit->id]) }}"
+                                           class="btn btn-sm btn-outline-secondary">
+                                            <i class="ri-eye-line me-1"></i>Detail
+                                        </a>
+                                    </td>
+                                </tr>
+                                @endforeach
+                                </tbody>
+                            </table>
+                            </div>
+                            @endif
                             @if($awaitingScan->isEmpty())
                             <div class="text-center py-4 text-muted">Tidak ada izin yang berstatus belum keluar.</div>
                             @else
@@ -319,6 +370,7 @@
                                         <button type="button" class="btn btn-sm {{ in_array($permit->status, ['approved','overdue']) ? 'btn-outline-info' : 'btn-outline-success' }}" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
                                                 data-permit-id="{{ $permit->id }}"
                                                 data-status="{{ $permit->status }}"
+                                                data-massal="{{ $permit->isMassal() ? '1' : '' }}"
                                                 data-student-name="{{ $permit->student?->name ?? '—' }}">
                                             @if(in_array($permit->status, ['approved','overdue']))
                                                 <i class="ri-logout-box-r-line me-1"></i>Catat Keluar
@@ -383,6 +435,7 @@
                                         <button type="button" class="btn btn-sm {{ in_array($permit->status, ['approved','overdue']) ? 'btn-outline-info' : (in_array($permit->status, ['returned','rejected']) ? 'btn-outline-secondary' : 'btn-outline-success') }}" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
                                                 data-permit-id="{{ $permit->id }}"
                                                 data-status="{{ $permit->status }}"
+                                                data-massal="{{ $permit->isMassal() ? '1' : '' }}"
                                                 data-student-name="{{ $permit->student?->name ?? '—' }}">
                                             @if(in_array($permit->status, ['approved','overdue']))
                                                 <i class="ri-logout-box-r-line me-1"></i>Catat Keluar
@@ -447,6 +500,7 @@
                                         <button type="button" class="btn btn-sm {{ in_array($permit->status, ['approved','overdue']) ? 'btn-outline-info' : (in_array($permit->status, ['returned','rejected']) ? 'btn-outline-secondary' : 'btn-outline-success') }}" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
                                                 data-permit-id="{{ $permit->id }}"
                                                 data-status="{{ $permit->status }}"
+                                                data-massal="{{ $permit->isMassal() ? '1' : '' }}"
                                                 data-student-name="{{ $permit->student?->name ?? '—' }}">
                                             <i class="ri-information-line me-1"></i>Lihat Detail
                                         </button>
@@ -524,12 +578,28 @@
                                         <div class="mb-3"><span id="update-current-status"></span></div>
                                     </div>
 
+                                    <div class="text-start mb-3" id="update-picker-fields" style="display:none;">
+                                        <div class="row g-2">
+                                            <div class="col-md-5">
+                                                <label for="update-picker-name" class="form-label small fw-semibold">Nama Penjemput <span class="text-danger">*</span></label>
+                                                <input type="text" name="picker_name" id="update-picker-name" class="form-control form-control-sm" maxlength="191" placeholder="Nama penjemput">
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label for="update-picker-relation" class="form-label small fw-semibold">Hubungan</label>
+                                                <input type="text" name="picker_relation" id="update-picker-relation" class="form-control form-control-sm" maxlength="100" placeholder="mis. Ayah / Paman">
+                                            </div>
+                                            <div class="col-md-3">
+                                                <label for="update-picker-phone" class="form-label small fw-semibold">No. HP</label>
+                                                <input type="text" name="picker_phone" id="update-picker-phone" class="form-control form-control-sm" maxlength="30" placeholder="Opsional">
+                                            </div>
+                                        </div>
+                                    </div>
                                     <div class="text-start mb-4">
                                         <label for="update-action-note" class="form-label small">Catatan (opsional)</label>
                                         <textarea name="note" id="update-action-note" class="form-control form-control-sm" rows="2"
                                                   placeholder="Tambahkan catatan jika diperlukan..."></textarea>
                                     </div>
-                                    <p class="text-muted small mb-3">
+                                    <p class="text-muted small mb-3" id="update-picker-info">
                                         <i class="ri-information-line me-1"></i>Data penjemput otomatis diambil dari pengajuan izin yang diisi wali.
                                     </p>
                                     <div class="hstack gap-2 justify-content-center">
@@ -635,6 +705,12 @@
         try {
             const formBody = new URLSearchParams();
             formBody.append('scan_url', scanUrl);
+            const pickerName = document.getElementById('manual_picker_name')?.value?.trim() || '';
+            const pickerRelation = document.getElementById('manual_picker_relation')?.value?.trim() || '';
+            const pickerPhone = document.getElementById('manual_picker_phone')?.value?.trim() || '';
+            if (pickerName) formBody.append('picker_name', pickerName);
+            if (pickerRelation) formBody.append('picker_relation', pickerRelation);
+            if (pickerPhone) formBody.append('picker_phone', pickerPhone);
             const response = await fetch(manualForm.action, {
                 method: 'POST',
                 headers: jsonHeaders,
@@ -643,6 +719,16 @@
             let data = {};
             try { data = await response.json(); } catch (e) { console.warn('Parse JSON gagal', e); }
             if (response.ok && data.success) {
+                if (data.need_picker) {
+                    // Izin massal baru disetujui / penjemput belum diisi: minta input penjemput lalu scan ulang.
+                    const modal = showResult(true, data.message || 'Berhasil.');
+                    if (modal && modal._element) {
+                        modal._element.addEventListener('hidden.bs.modal', () => {
+                            document.getElementById('manual_picker_name')?.focus();
+                        }, { once: true });
+                    }
+                    return;
+                }
                 const modal = showResult(true, data.message || 'Berhasil.');
                 if (modal && modal._element) {
                     modal._element.addEventListener('hidden.bs.modal', () => window.location.reload(), { once: true });
@@ -880,7 +966,18 @@
             lordIcon.src = currentConfig.iconSrc;
             lordIcon.setAttribute('colors', 'primary:' + currentConfig.iconColor + ',secondary:' + currentConfig.iconColor);
 
-            // Form penjemput otomatis dari data pengajuan izin (tidak perlu input lagi di sini)
+            // Izin massal: data penjemput diisi petugas saat penjemputan.
+            const isMassalPickup = currentConfig.action === 'pickup' && btn.dataset.massal === '1';
+            const pickerFields = document.getElementById('update-picker-fields');
+            const pickerInfo = document.getElementById('update-picker-info');
+            const pickerNameInput = document.getElementById('update-picker-name');
+            if (pickerFields) pickerFields.style.display = isMassalPickup ? '' : 'none';
+            if (pickerNameInput) pickerNameInput.required = isMassalPickup;
+            if (pickerInfo) pickerInfo.style.display = isMassalPickup ? 'none' : '';
+            ['update-picker-name', 'update-picker-relation', 'update-picker-phone'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
         });
 
         // Reset form saat modal ditutup
@@ -900,6 +997,12 @@
             if (currentConfig.action === 'pickup') {
                 url = buildActionUrl(pickupUrlTemplate, currentPermitId);
                 body = 'note=' + encodeURIComponent(note);
+                const pn = document.getElementById('update-picker-name')?.value?.trim() || '';
+                const pr = document.getElementById('update-picker-relation')?.value?.trim() || '';
+                const pp = document.getElementById('update-picker-phone')?.value?.trim() || '';
+                if (pn) body += '&picker_name=' + encodeURIComponent(pn);
+                if (pr) body += '&picker_relation=' + encodeURIComponent(pr);
+                if (pp) body += '&picker_phone=' + encodeURIComponent(pp);
             } else if (currentConfig.action === 'return') {
                 url = buildActionUrl(updateStatusUrlTemplate, currentPermitId);
                 body = 'status=returned&note=' + encodeURIComponent(note);

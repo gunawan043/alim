@@ -171,7 +171,7 @@
                             <i class="ri-login-box-line me-1"></i>Catat Kedatangan
                         </button>
                     @endif
-                    @if(in_array($permit->status, ['approved', 'picked_up', 'returned', 'overdue']))
+                    @if(in_array($permit->status, ['pending', 'approved', 'picked_up', 'returned', 'overdue']))
                         <a href="{{ route('user.asrama.permits.card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}"
                            target="_blank" class="btn btn-outline-primary">
                             <i class="ri-printer-line me-1"></i>Cetak Kartu
@@ -415,7 +415,7 @@
     @php
         $hasRencana = $permit->companion_name || $permit->companion_relation || $permit->companion_phone;
         $hasScan = ! empty($pickerName) || ! empty($pickerRelation);
-        $showCardCard = in_array($permit->status, ['approved', 'picked_up', 'returned', 'overdue']) || ($canAuthorizePickup && ! in_array($permit->status, ['returned', 'rejected'], true));
+        $showCardCard = in_array($permit->status, ['pending', 'approved', 'picked_up', 'returned', 'overdue']) || ($canAuthorizePickup && ! in_array($permit->status, ['returned', 'rejected'], true));
     @endphp
     @if($hasRencana || $hasScan || $showCardCard)
     <div class="row g-3 mt-0">
@@ -550,11 +550,14 @@
                         </div>
                     </div>
                     <div class="card-body d-flex flex-column gap-2">
-                        @if(in_array($permit->status, ['approved', 'picked_up', 'returned', 'overdue']))
+                        @if(in_array($permit->status, ['pending', 'approved', 'picked_up', 'returned', 'overdue']))
                             <a href="{{ route('user.asrama.permits.card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}"
                                target="_blank" class="btn btn-outline-primary w-100 btn-sm">
                                 <i class="ri-printer-line me-1"></i> Cetak Kartu Izin
                             </a>
+                            @if($permit->status === 'pending')
+                                <div class="small text-warning"><i class="ri-time-line me-1"></i>Izin masih menunggu persetujuan; kartu berlaku setelah disetujui{{ $permit->isMassal() ? ' (otomatis saat scan)' : '' }}.</div>
+                            @endif
                             @if($canAuthorizePickup && in_array($permit->status, ['approved', 'overdue']) && ! $permit->card_issued_at)
                                 <form method="POST" action="{{ route('user.asrama.permits.issue-card', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'permitUuid' => $permit->id]) }}">
                                     @csrf

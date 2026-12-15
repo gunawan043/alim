@@ -123,9 +123,17 @@
                             @error('guardian_consent_confirmed')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         </div>
 
+                        <div class="form-check mb-3">
+                            <input type="checkbox" name="auto_approve" value="1" id="massal_auto_approve"
+                                   class="form-check-input">
+                            <label class="form-check-label" for="massal_auto_approve">
+                                Langsung setujui semua izin yang dibuat.
+                            </label>
+                            <div class="form-text">Jika tidak dicentang, izin berstatus menunggu dan dapat disetujui/ditolak massal atau otomatis disetujui saat kartu di-scan.</div>
+                        </div>
                         <div class="alert alert-warning small mb-0">
                             <i class="ri-alert-line me-1"></i>
-                            Kuota dan izin aktif tetap diperiksa per santri. Santri yang tidak memenuhi syarat akan dilewati dan dilaporkan.
+                            <strong>Penjemput tidak diisi</strong> saat izin massal — data penjemput diisi petugas saat kartu di-scan keluar. Kuota dan izin aktif tetap diperiksa per santri.
                         </div>
                     </div>
                     <div class="card-footer d-flex justify-content-end gap-2">

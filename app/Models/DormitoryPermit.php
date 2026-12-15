@@ -352,6 +352,15 @@ class DormitoryPermit extends Model
     }
 
     /**
+     * Izin massal (kepulangan masal): penjemput tidak diisi saat pengajuan,
+     * melainkan diisi petugas saat kartu di-scan keluar.
+     */
+    public function isMassal(): bool
+    {
+        return (bool) ($this->pickup_details['massal'] ?? false);
+    }
+
+    /**
      * Verify whether a raw token string matches this permit's signed scan token.
      * Returns the student_id if valid, null otherwise.
      */
