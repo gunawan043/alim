@@ -12,6 +12,7 @@ use App\Services\Dormitory\DormitoryAudit;
 use App\Services\Dormitory\MassalPickerImportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
 /**
@@ -22,7 +23,8 @@ class DormitoryMassalPickerImportController extends Controller
 {
     use ValidatesDormitoryOwnership;
 
-    private const PLAN_TTL_MINUTES = 15;
+    // Pratinjau disimpan di cache dan salinan di storage (tidak kedaluwarsa).
+    private const PLAN_TTL_DAYS = 30;
 
     public function __construct(private readonly MassalPickerImportService $import) {}
 
@@ -30,7 +32,7 @@ class DormitoryMassalPickerImportController extends Controller
     {
         $dormitory = $this->enforceScope($asramaUuid);
 
-        $plan = Cache::get($this->planKey($dormitory->id, $userId));
+        $plan = $this->readPlan($dormitory->id, $userId);
         if (is_array($plan) && ! empty($plan['rows'])) {
             $plan['rows'] = collect($plan['rows'])
                 ->sortBy('row')
@@ -89,7 +91,7 @@ class DormitoryMassalPickerImportController extends Controller
         $plan['source_rows'] = $rows;
         $plan['resolved'] = [];
 
-        Cache::put($this->planKey($dormitory->id, $userId), $plan, now()->addMinutes(self::PLAN_TTL_MINUTES));
+        $this->writePlan($dormitory->id, $userId, $plan);
 
         return view('dormitory.permits.import-penjemput', [
             'dormitory' => $dormitory,
@@ -106,12 +108,12 @@ class DormitoryMassalPickerImportController extends Controller
     public function resolve(Request $request, string $userId, string $asramaUuid)
     {
         $dormitory = $this->enforceScope($asramaUuid);
-        $plan = Cache::get($this->planKey($dormitory->id, $userId));
+        $plan = $this->readPlan($dormitory->id, $userId);
 
         if (! $plan) {
             return redirect()
                 ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
-                ->with('error', 'Pratinjau sudah kedaluwarsa. Unggah ulang berkas.');
+                ->with('error', 'Pratinjau tidak ditemukan. Unggah ulang berkas.');
         }
 
         $data = $request->validate([
@@ -156,7 +158,7 @@ class DormitoryMassalPickerImportController extends Controller
         $newPlan['resolved'] = $resolved;
         $newPlan['academic_year_id'] = $plan['academic_year_id'] ?? null;
 
-        Cache::put($this->planKey($dormitory->id, $userId), $newPlan, now()->addMinutes(self::PLAN_TTL_MINUTES));
+        $this->writePlan($dormitory->id, $userId, $newPlan);
 
         return redirect()
             ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
@@ -178,9 +180,8 @@ class DormitoryMassalPickerImportController extends Controller
         $scope = $data['scope'];
         $messages = [];
 
-        $planKey = $this->planKey($dormitory->id, $userId);
         if (in_array($scope, ['preview', 'all'], true)) {
-            Cache::forget($planKey);
+            $this->forgetPlan($dormitory->id, $userId);
             $messages[] = 'pratinjau impor dibatalkan';
         }
 
@@ -220,7 +221,7 @@ class DormitoryMassalPickerImportController extends Controller
         }
 
         // Pratinjau juga dibersihkan setelah impor yang sudah dibatalkan.
-        Cache::forget($planKey);
+        $this->forgetPlan($dormitory->id, $userId);
 
         return redirect()
             ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
@@ -230,12 +231,12 @@ class DormitoryMassalPickerImportController extends Controller
     public function store(Request $request, string $userId, string $asramaUuid)
     {
         $dormitory = $this->enforceScope($asramaUuid);
-        $plan = Cache::get($this->planKey($dormitory->id, $userId));
+        $plan = $this->readPlan($dormitory->id, $userId);
 
         if (! $plan) {
             return redirect()
                 ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
-                ->with('error', 'Pratinjau sudah kedaluwarsa. Unggah ulang berkas untuk melihat hasil terbaru.');
+                ->with('error', 'Pratinjau tidak ditemukan. Unggah ulang berkas untuk melihat hasil terbaru.');
         }
 
         $hasNew = collect($plan['rows'] ?? [])->contains(fn ($r) => ($r['status'] ?? '') === 'new');
@@ -269,7 +270,7 @@ class DormitoryMassalPickerImportController extends Controller
         };
 
         $result = $this->import->commit($plan['rows'], $dormitory->id, $hasNew ? $createPermit : null);
-        Cache::forget($this->planKey($dormitory->id, $userId));
+        $this->forgetPlan($dormitory->id, $userId);
 
         // Ingat impor terakhir agar bisa dibatalkan dari halaman import.
         $names = [];
@@ -347,6 +348,59 @@ class DormitoryMassalPickerImportController extends Controller
     private function lastImportKey(string $dormitoryId, string $userId): string
     {
         return "asrama:picker-import-last:{$userId}:{$dormitoryId}";
+    }
+
+    /**
+     * Simpan rencana pratinjau: cache + berkas di storage agar tidak hilang
+     * ketika cache dibersihkan (deploy / optimize:clear) atau kedaluwarsa.
+     */
+    private function writePlan(string $dormitoryId, string $userId, array $plan): void
+    {
+        Cache::put($this->planKey($dormitoryId, $userId), $plan, now()->addDays(self::PLAN_TTL_DAYS));
+        try {
+            Storage::disk('local')->put($this->planFile($dormitoryId, $userId), json_encode($plan));
+        } catch (\Throwable $e) {
+            // Salinan berkas bersifat cadangan; kegagalan menulis tidak memblokir.
+        }
+    }
+
+    private function readPlan(string $dormitoryId, string $userId): ?array
+    {
+        $plan = Cache::get($this->planKey($dormitoryId, $userId));
+        if (is_array($plan)) {
+            return $plan;
+        }
+
+        try {
+            $path = $this->planFile($dormitoryId, $userId);
+            if (Storage::disk('local')->exists($path)) {
+                $decoded = json_decode((string) Storage::disk('local')->get($path), true);
+                if (is_array($decoded)) {
+                    $plan = $decoded;
+                    Cache::put($this->planKey($dormitoryId, $userId), $plan, now()->addDays(self::PLAN_TTL_DAYS));
+
+                    return $plan;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Abaikan; tanpa cache/pratinjau pengguna tinggal unggah ulang.
+        }
+
+        return null;
+    }
+
+    private function forgetPlan(string $dormitoryId, string $userId): void
+    {
+        Cache::forget($this->planKey($dormitoryId, $userId));
+        try {
+            Storage::disk('local')->delete($this->planFile($dormitoryId, $userId));
+        } catch (\Throwable $e) {
+        }
+    }
+
+    private function planFile(string $dormitoryId, string $userId): string
+    {
+        return "picker-import/{$userId}-{$dormitoryId}.json";
     }
 
     /**
