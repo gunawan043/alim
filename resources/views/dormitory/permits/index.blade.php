@@ -57,6 +57,7 @@
         }
         .table-freeze th:first-child,
         .table-freeze td:first-child { cursor: pointer; }
+        #bulkActionMenu.show { display: block; position: absolute; right: 0; z-index: 1050; }
         .card-animate { transition: all 0.3s ease; }
         .card-animate:hover { transform: translateY(-5px); box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
         .filter-badge {
@@ -472,7 +473,7 @@
                                 <i class="ri-refresh-line"></i>
                             </a>
                             <div class="dropdown" id="bulkActionDropdownWrap">
-                                <button type="button" class="btn btn-outline-primary btn-sm dropdown-toggle" id="btnBulkMenu" data-bs-toggle="dropdown" aria-expanded="false">
+                                <button type="button" class="btn btn-outline-primary btn-sm dropdown-toggle" id="btnBulkMenu" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
                                     <i class="ri-checkbox-multiple-line me-1"></i> Aksi Massal
                                     <span class="badge bg-primary-subtle text-primary ms-1" id="bulkSelectedCount">0</span>
                                 </button>
@@ -1267,23 +1268,67 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
 
-        if (menuBtn) {
-            menuBtn.addEventListener('click', function (e) {
-                if (selectedIds().length === 0) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (window.bootstrap) bootstrap.Dropdown.getOrCreateInstance(menuBtn).hide();
-                    alert('Centang minimal satu izin terlebih dahulu untuk memakai Aksi Massal.');
-                } else if (window.bootstrap) {
-                    // Buka/tutup dropdown dengan API agar tidak bergantung atribut data-bs-toggle.
-                    e.preventDefault();
-                    e.stopPropagation();
-                    bootstrap.Dropdown.getOrCreateInstance(menuBtn).toggle();
-                }
-            });
+        var menu = document.getElementById('bulkActionMenu');
+
+        function toggleFallbackDropdownClose() {
+            var dd = document.getElementById('bulkActionDropdownWrap');
+            var m = document.getElementById('bulkActionMenu');
+            if (!dd || !m) return;
+            m.classList.remove('show');
+            dd.classList.remove('show');
+            m.style.display = 'none';
+            if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
         }
 
-        var menu = document.getElementById('bulkActionMenu');
+        function toggleFallbackDropdown() {
+            var dd = document.getElementById('bulkActionDropdownWrap');
+            var m = document.getElementById('bulkActionMenu');
+            if (!dd || !m) return;
+            var open = m.classList.contains('show');
+            m.classList.toggle('show', !open);
+            dd.classList.toggle('show', !open);
+            m.style.display = !open ? 'block' : 'none';
+            if (menuBtn) menuBtn.setAttribute('aria-expanded', !open ? 'true' : 'false');
+        }
+
+        // Delegasi global (capture) supaya tetap jalan walau listener lain gagal.
+        document.addEventListener('click', function (e) {
+            var target = e.target;
+            if (!target || !target.closest) return;
+
+            var btn = target.closest('#btnBulkMenu');
+            if (btn) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (selectedIds().length === 0) {
+                    if (window.bootstrap) bootstrap.Dropdown.getOrCreateInstance(btn).hide();
+                    toggleFallbackDropdownClose();
+                    alert('Centang minimal satu izin terlebih dahulu untuk memakai Aksi Massal.');
+                    return;
+                }
+                if (window.bootstrap && bootstrap.Dropdown) {
+                    bootstrap.Dropdown.getOrCreateInstance(btn).toggle();
+                } else {
+                    toggleFallbackDropdown();
+                }
+                return;
+            }
+
+            var actEl = target.closest('[data-bulk-action]');
+            if (actEl && actEl.closest('#bulkActionMenu')) {
+                e.preventDefault();
+                e.stopPropagation();
+                runBulkAction(actEl.getAttribute('data-bulk-action'));
+                return;
+            }
+
+            var cardEl = target.closest('#btnBulkCard');
+            if (cardEl && cardEl.closest('#bulkActionMenu')) {
+                e.preventDefault();
+                e.stopPropagation();
+                runBulkAction('card');
+            }
+        }, true);
 
         // Aksi dipicu dari button[data-bulk-action] dan #btnBulkCard secara langsung
         // (event delegation ke menu bisa gagal bila konteks/closest tidak sesuai).
@@ -1293,6 +1338,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 var dd = bootstrap.Dropdown.getInstance(menuBtn);
                 if (dd) dd.hide();
             }
+            toggleFallbackDropdownClose();
             if (action === 'card') {
                 var ids = selectedIds();
                 if (!ids.length) return;
@@ -1349,10 +1395,15 @@ document.addEventListener('DOMContentLoaded', function () {
         refresh();
     }
 
+    function safeInit() {
+        try { initBulk(); } catch (err) {
+            console.error('Bulk init error:', err);
+        }
+    }
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initBulk);
+        document.addEventListener('DOMContentLoaded', safeInit);
     } else {
-        initBulk();
+        safeInit();
     }
 })();
 @endsection
