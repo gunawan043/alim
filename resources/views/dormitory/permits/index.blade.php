@@ -1255,16 +1255,12 @@ document.addEventListener('DOMContentLoaded', function () {
             e.preventDefault();
             e.stopPropagation();
             if (selectedIds().length === 0) {
-                if (window.bootstrap && bootstrap.Dropdown) bootstrap.Dropdown.getOrCreateInstance(btn).hide();
                 closeDropdown();
                 alert('Centang minimal satu izin terlebih dahulu untuk memakai Aksi Massal.');
                 return;
             }
-            if (window.bootstrap && bootstrap.Dropdown) {
-                bootstrap.Dropdown.getOrCreateInstance(btn).toggle();
-            } else {
-                toggleDropdown();
-            }
+            closeDropdown();
+            toggleDropdown();
             return;
         }
 
@@ -1302,6 +1298,19 @@ document.addEventListener('DOMContentLoaded', function () {
         dd.classList.remove('show');
         m.style.display = 'none';
     }
+
+    // Tutup dropdown saat klik di luar atau tekan Escape.
+    document.addEventListener('click', function (e) {
+        var wrap = document.getElementById('bulkActionDropdownWrap');
+        var menu = document.getElementById('bulkActionMenu');
+        if (!wrap || !menu || !menu.classList.contains('show')) return;
+        if (e.target && wrap.contains(e.target)) return;
+        closeDropdown();
+    }, false);
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeDropdown();
+    });
 
     var bulkMeta = {
         approve: { title: 'Setujui Izin Massal', desc: ' izin terpilih (status menunggu) akan disetujui.', note: 'Catatan persetujuan (opsional)', btn: 'btn-primary', icon: 'ri-check-double-line text-primary', submit: 'Setujui', confirm: false },
