@@ -282,7 +282,7 @@ class DormitoryMassalPickerImportController extends Controller
         foreach ($plan['rows'] as &$r) {
             $rid = (int) ($r['row'] ?? 0);
             if (isset($savedRows[$rid])) {
-                $r['status'] = 'ok';
+                $r['status'] = 'saved';
                 $r['permit_id'] = $savedRows[$rid]['permit_id'];
                 $r['message'] = 'Tersimpan.';
             }
@@ -294,7 +294,7 @@ class DormitoryMassalPickerImportController extends Controller
         // Ingat impor terakhir agar bisa dibatalkan dari halaman import.
         $names = [];
         foreach ($plan['rows'] ?? [] as $r) {
-            if (in_array($r['status'] ?? '', ['ok', 'confirmed'], true) && ! empty($r['permit_id'])) {
+            if (in_array($r['status'] ?? '', ['ok', 'confirmed', 'saved'], true) && ! empty($r['permit_id'])) {
                 $names[(string) $r['permit_id']] = (string) ($r['nama_penjemput'] ?? '');
             }
         }
@@ -332,20 +332,40 @@ class DormitoryMassalPickerImportController extends Controller
         }
         if ($hasFailures) {
             $message .= '. Gagal diproses: '.implode(', ', $result['failed']);
-            if (($result['locked'] ?? 0) > 0) {
-                $message .= '. Data sedang dipakai pengguna lain — baris yang gagal masih ada di pratinjau, klik Simpan lagi untuk mencoba ulang.';
-            }
         }
 
-        // Ada baris gagal (mis. database sibuk): simpan ulang pratinjau supaya
-        // pengguna bisa menekan "Simpan" lagi dan melanjutkan sisa baris.
+        // Ada baris gagal (mis. database sibuk): pratinjau ditulis ulang hanya
+        // berisi baris yang belum berhasil, lalu tampilkan halaman pratinjau
+        // langsung (bukan modal) agar jelas berapa tersimpan dan berapa gagal.
         if ($hasFailures) {
+            $remaining = array_values(array_filter(
+                $plan['rows'] ?? [],
+                fn ($r) => ($r['status'] ?? '') !== 'saved'
+            ));
+            $plan['rows'] = $remaining;
+            $plan['summary'] = [
+                'total' => count($remaining),
+                'ok' => collect($remaining)->where('status', 'ok')->count(),
+                'new' => collect($remaining)->where('status', 'new')->count(),
+                'error' => collect($remaining)->filter(fn ($r) => ! in_array($r['status'] ?? '', ['ok', 'new'], true))->count(),
+                'rejected' => 0,
+            ];
             $plan['retry_settings'] = $settings;
+            $plan['last_store_summary'] = [
+                'saved' => $result['saved'] ?? 0,
+                'created' => $result['created'] ?? 0,
+                'failed' => $result['failed'] ?? [],
+                'locked' => $result['locked'] ?? 0,
+            ];
             $this->writePlan($dormitory->id, $userId, $plan);
 
-            return redirect()
-                ->route('user.asrama.permits.import-penjemput.form', ['userId' => $userId, 'asramaUuid' => $dormitory->id])
-                ->with('warning', $message.'.');
+            return view('dormitory.permits.import-penjemput', [
+                'dormitory' => $dormitory,
+                'userId' => $userId,
+                'plan' => $plan,
+                'massalCount' => $this->massalPermitsQuery($dormitory->id)->count(),
+                'lastImport' => Cache::get($this->lastImportKey($dormitory->id, $userId)),
+            ]);
         }
 
         $this->forgetPlan($dormitory->id, $userId);

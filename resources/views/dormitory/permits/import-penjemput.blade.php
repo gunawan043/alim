@@ -14,12 +14,6 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
         </div>
     @endif
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <i class="ri-checkbox-circle-line me-1"></i>{{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-        </div>
-    @endif
 
     @php $isPreview = isset($plan) && is_array($plan); $lastImport = $lastImport ?? null; @endphp
 
@@ -121,20 +115,40 @@
         </div>
     @else
         @php
-            $summary = $plan['summary'] ?? ['total' => 0, 'ok' => 0, 'new' => 0, 'error' => 0, 'rejected' => 0];
-            $rows = $plan['rows'] ?? [];
-            $okCount = $summary['ok'] ?? 0;
-            $newCount = $summary['new'] ?? 0;
+            // Setelah simpan sebagian, baris yang sudah berhasil ('saved')
+            // tidak ditampilkan lagi — hanya sisa baris yang belum berhasil.
+            $rows = collect($plan['rows'] ?? [])
+                ->reject(fn ($r) => in_array(($r['status'] ?? ''), ['saved', 'done'], true))
+                ->values()
+                ->all();
+            $okCount = collect($rows)->where('status', 'ok')->count();
+            $newCount = collect($rows)->where('status', 'new')->count();
             $totalReady = $okCount + $newCount;
-            $skippedCount = ($summary['error'] ?? 0) + ($summary['rejected'] ?? 0);
+            $skippedCount = collect($rows)->filter(fn ($r) => ! in_array($r['status'] ?? '', ['ok', 'new'], true))->count();
+            $totalRemaining = count($rows);
             $retry = $plan['retry_settings'] ?? [];
             $permitTypes = $permitTypes ?? \App\Models\PermitType::active()->ordered()->get();
+            $saveSummary = $plan['last_store_summary'] ?? ['saved' => 0, 'created' => 0, 'failed' => [], 'locked' => 0];
         @endphp
+        @if(($saveSummary['saved'] ?? 0) > 0 || ! empty($saveSummary['failed']))
+            <div class="alert alert-success d-flex flex-wrap align-items-center gap-2 mb-3">
+                <i class="ri-checkbox-circle-line"></i>
+                <div class="small">
+                    <strong>{{ $saveSummary['saved'] ?? 0 }} data berhasil disimpan</strong>
+                    @if(! empty($saveSummary['created']))
+                        ({{ $saveSummary['created'] }} izin massal baru dibuat)
+                    @endif.
+                    @if(! empty($saveSummary['failed']))
+                        <span class="text-danger fw-semibold">{{ count($saveSummary['failed']) }} baris belum berhasil</span> — daftar di bawah hanya berisi sisa baris yang belum berhasil.
+                    @endif
+                </div>
+            </div>
+        @endif
         <div class="row g-3 mb-3">
             <div class="col-md-3">
                 <div class="card"><div class="card-body py-3">
-                    <p class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.66rem;letter-spacing:.5px">Total Baris</p>
-                    <h4 class="mb-0 fw-bold">{{ $summary['total'] ?? 0 }}</h4>
+                    <p class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.66rem;letter-spacing:.5px">Sisa Baris</p>
+                    <h4 class="mb-0 fw-bold">{{ $totalRemaining }}</h4>
                 </div></div>
             </div>
             <div class="col-md-3">
@@ -152,7 +166,7 @@
             <div class="col-md-3">
                 <div class="card"><div class="card-body py-3">
                     <p class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.66rem;letter-spacing:.5px">Dilewati</p>
-                    <h4 class="mb-0 fw-bold text-danger">{{ ($summary['error'] ?? 0) + ($summary['rejected'] ?? 0) }}</h4>
+                    <h4 class="mb-0 fw-bold text-danger">{{ $skippedCount }}</h4>
                 </div></div>
             </div>
         </div>
@@ -176,6 +190,13 @@
                     </div>
                 </div>
                 <div class="card-body">
+                    @if(! empty($saveSummary['failed']))
+                        <div class="alert alert-danger small">
+                            <i class="ri-error-warning-line me-1"></i>
+                            <strong>Belum berhasil ({{ count($saveSummary['failed']) }}):</strong>
+                            {{ implode(', ', $saveSummary['failed']) }}
+                        </div>
+                    @endif
                     @if($skippedCount > 0)
                         <div class="alert alert-warning small">
                             <i class="ri-alert-line me-1"></i>

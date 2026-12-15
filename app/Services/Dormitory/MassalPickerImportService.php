@@ -447,7 +447,7 @@ class MassalPickerImportService
         return [
             'saved' => $saved,
             'created' => $created,
-            'skipped' => count(array_filter($planRows, fn ($r) => ! in_array($r['status'] ?? '', ['ok', 'new'], true))),
+            'skipped' => count(array_filter($planRows, fn ($r) => ! in_array($r['status'] ?? '', ['ok', 'new', 'saved'], true))),
             'failed' => $failed,
             'locked' => $locked,
             'permit_ids' => $updatedIds,
