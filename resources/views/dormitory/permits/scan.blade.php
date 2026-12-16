@@ -160,7 +160,7 @@
                         <div class="col-sm">
                             <div>
                                 <h5 class="card-title mb-0"><i class="ri-filter-3-line me-2 text-primary"></i>Daftar Izin</h5>
-                                <p class="text-muted mb-0 mt-1" style="font-size: 13px;">Ketik nama santri untuk menyaring daftar langsung — bisa juga untuk catat manual tanpa scan. Menunjukkan izin sesuai filter periode &amp; pencarian.</p>
+                                <p class="text-muted mb-0 mt-1" style="font-size: 13px;">Ketik nama santri untuk menyaring tabel di tab 1-2-3 di bawah — bisa juga untuk catat manual tanpa scan. Menunjukkan izin sesuai filter periode &amp; pencarian.</p>
                             </div>
                         </div>
                         <div class="col-sm-auto">
@@ -171,17 +171,6 @@
                                                class="form-control form-control-sm" placeholder="Cari nama santri…" style="width: 260px;" autocomplete="off">
                                         <button type="submit" class="btn btn-sm btn-primary"><i class="ri-search-line"></i> Cari</button>
                                     </div>
-                                    <input type="hidden" id="manual_lookup_data" value="{{ json_encode(($awaitingScan->concat($massalPending)->concat($sudahDijemput)->concat($terlambatBelumKembali ?? collect()))->map(fn ($p) => [
-                                        'id' => $p->id,
-                                        'name' => $p->student?->name ?? '—',
-                                        'room' => $p->room?->name ?? '',
-                                        'type' => $p->permit_type_text ?? $p->permit_type,
-                                        'status' => $p->status,
-                                        'status_text' => $p->status_text ?? $p->status,
-                                        'massal' => $p->isMassal(),
-                                        'companion' => $p->companion_name ?? '',
-                                        'departure' => $p->departure_datetime?->format('d/m/Y H:i') ?? '',
-                                    ])->values()) }}">
 
                                     <button type="button" class="btn btn-sm btn-info" data-bs-toggle="modal" data-bs-target="#filterModal">
                                         <i class="bx bx-filter-alt align-bottom me-1"></i> Filter Lanjutan
@@ -264,7 +253,7 @@
             </div>
 
             {{-- Wizard Tabs: 1) Belum Keluar → 2) Sedang di Luar → 3) Sudah Kembali --}}
-            <div class="card" id="manual-lookup-card">
+            <div class="card">
                 <div class="card-header border-bottom-dashed pb-0">
                     <ul class="nav nav-tabs nav-tabs-custom" id="visitStepper" role="tablist" style="border-bottom: none;">
                         <li class="nav-item" role="presentation">
@@ -292,7 +281,6 @@
                 </div>
 
                 <div class="card-body p-3">
-                    <div id="manual_lookup_results" class="mb-3 d-none"></div>
                     <div class="tab-content" id="visitStepperTabContent">
                          {{-- Tab Belum Keluar --}}
                         <div class="tab-pane fade show active" id="step-pending" role="tabpanel">
@@ -912,10 +900,21 @@
     }
 
     // Cari nama langsung menampilkan hasil saat mengetik (tanpa klik tombol Cari).
+    // Tab aktif (Belum Keluar / Sedang di Luar / Sudah Kembali) dipertahankan setelah reload.
     (function initLiveSearch() {
         const input = document.getElementById('scanSearchInput');
         const form = document.getElementById('scanFilterForm');
         if (!input || !form) return;
+        let tabInput = form.querySelector('input[name="tab"]');
+        if (!tabInput) {
+            tabInput = document.createElement('input');
+            tabInput.type = 'hidden';
+            tabInput.name = 'tab';
+            form.appendChild(tabInput);
+        }
+        const activeTab = document.querySelector('#visitStepper .nav-link.active');
+        const currentTab = activeTab ? activeTab.id.replace('-tab', '') : 'step-pending';
+        tabInput.value = currentTab;
         let timer = null;
         input.addEventListener('input', function () {
             clearTimeout(timer);
@@ -930,6 +929,17 @@
                 form.submit();
             }
         });
+    })();
+
+    // Kembalikan tab aktif setelah reload (mis. setelah pencarian nama).
+    (function restoreActiveTab() {
+        const params = new URLSearchParams(window.location.search);
+        const tab = params.get('tab');
+        if (!tab || !/^step-(pending|picked|completed)$/.test(tab)) return;
+        const tabBtn = document.getElementById(tab + '-tab');
+        if (tabBtn && window.bootstrap && bootstrap.Tab) {
+            bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+        }
     })();
 
     // Period filter helper
@@ -1187,48 +1197,6 @@
             }
         });
     }
-
-    // Catat Manual (tanpa scan): ketik nama di kolom pencarian → daftar hasil muncul
-    // langsung di bawah filter (semua izin aktif: belum keluar, massal menunggu, sedang di luar, terlambat).
-    (function initManualLookup() {
-        const searchInput = document.getElementById('scanSearchInput');
-        const results = document.getElementById('manual_lookup_results');
-        const dataEl = document.getElementById('manual_lookup_data');
-        if (!searchInput || !results || !dataEl) return;
-        let list = [];
-        try { list = JSON.parse(dataEl.value || '[]'); } catch (e) { list = []; }
-        const badgeClass = {
-            pending: 'bg-warning text-dark', approved: 'bg-info', overdue: 'bg-danger',
-            picked_up: 'bg-info', late_return: 'bg-danger', returned: 'bg-success', rejected: 'bg-secondary'
-        };
-        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-        function render() {
-            const q = (searchInput.value || '').trim().toLowerCase();
-            if (q.length < 2) {
-                results.classList.add('d-none');
-                results.innerHTML = '';
-                return;
-            }
-            const found = list.filter(p => (p.name || '').toLowerCase().includes(q) || (p.companion || '').toLowerCase().includes(q));
-            results.classList.remove('d-none');
-            if (!found.length) {
-                results.innerHTML = '<div class="alert alert-light border small mb-0">Tidak ada izin aktif yang cocok dengan "' + esc(q) + '".</div>';
-                return;
-            }
-            results.innerHTML = '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><div class="small fw-semibold"><i class="ri-user-search-line me-1 text-primary"></i>Hasil pencarian nama <span class="text-muted">(' + found.length + ')</span></div></div>' +
-                '<div class="permits-table-wrap"><table class="table table-sm table-hover align-middle mb-0"><thead><tr><th>Santri</th><th>Kamar</th><th>Jenis</th><th>Status</th><th>Penjemput</th><th>Aksi</th></tr></thead><tbody>' +
-                found.slice(0, 20).map(p => {
-                    const isPickup = ['pending', 'approved', 'overdue'].includes(p.status);
-                    const label = p.status === 'pending' ? 'Setujui & Catat Keluar' : (isPickup ? 'Catat Keluar' : 'Catat Kembali');
-                    return '<tr><td class="fw-semibold">' + esc(p.name) + '</td><td class="small text-muted">' + esc(p.room || '—') + '</td><td><span class="badge bg-info-subtle text-info">' + esc(p.type) + '</span>' + (p.massal ? ' <span class="badge bg-warning-subtle text-warning">Masal</span>' : '') + '</td><td><span class="badge ' + (badgeClass[p.status] || 'bg-light text-dark') + '">' + esc(p.status_text) + '</span></td><td class="small">' + esc(p.companion || '—') + '</td><td class="text-nowrap">' +
-                        (isPickup ? '<button type="button" class="btn btn-sm btn-outline-warning me-1" data-bs-toggle="modal" data-bs-target="#updateStatusModal" data-permit-id="' + esc(p.id) + '" data-status="late_confirm" data-student-name="' + esc(p.name) + '"><i class="ri-timer-line me-1"></i>Terlambat</button>' : '') +
-                        '<button type="button" class="btn btn-sm ' + (isPickup ? 'btn-outline-info' : 'btn-outline-success') + '" data-bs-toggle="modal" data-bs-target="#updateStatusModal" data-permit-id="' + esc(p.id) + '" data-status="' + esc(p.status) + '" data-massal="' + (p.massal ? '1' : '') + '" data-student-name="' + esc(p.name) + '"><i class="' + (isPickup ? 'ri-logout-box-r-line' : 'ri-home-heart-line') + ' me-1"></i>' + label + '</button></td></tr>';
-                }).join('') + '</tbody></table></div><hr class="my-3">';
-        }
-        searchInput.addEventListener('input', render);
-        // Kalau halaman dimuat dengan kata kunci (setelah debounce), tampilkan hasil langsung.
-        if ((searchInput.value || '').trim().length >= 2) render();
-    })();
 
     window.addEventListener('beforeunload', () => { if(html5QrCode) html5QrCode.stop().catch(()=>{}); });
 })();
