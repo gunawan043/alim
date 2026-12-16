@@ -9,6 +9,7 @@ use App\Models\Dormitory;
 use App\Models\DormitoryPermit;
 use App\Models\DormitoryRoom;
 use App\Models\DormitoryWing;
+use App\Models\Student;
 use App\Models\User;
 use App\Services\Asrama\RoomSupervisorService;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class DormitoryRoomController extends Controller
         $dormitory = Dormitory::findOrFail($asramaUuid);
 
         $query = DormitoryRoom::with(['wing', 'residents.student.currentClassHistory.studyGroup.gradeLevel', 'activeSupervisor.user'])
+            ->with(['residents.student' => fn ($q) => $q->withoutGlobalScope('school_context')])
             ->where('dormitory_id', $asramaUuid);
 
         if ($request->filled('wing_id')) {
@@ -69,9 +71,13 @@ class DormitoryRoomController extends Controller
         $rooms = \App\Models\DormitoryRoom::with([
                 'wing:id,name',
                 'residents' => function ($q) {
-                    $q->where('is_active', true)->with(['student:id,name,nisn,nis,gender', 'student.currentClassHistory.studyGroup.gradeLevel']);
+                    $q->where('is_active', true)
+                        ->with([
+                            'student' => fn ($sq) => $sq->withoutGlobalScope('school_context')->select('id', 'name', 'nisn', 'nis', 'gender'),
+                            'student.currentClassHistory.studyGroup.gradeLevel',
+                        ]);
                 },
-                'leaders.student:id,name',
+                'leaders' => fn ($q) => $q->with(['student' => fn ($sq) => $sq->withoutGlobalScope('school_context')->select('id', 'name')]),
             ])
             ->where('dormitory_id', $asramaUuid)
             ->orderBy('code')
@@ -83,7 +89,7 @@ class DormitoryRoomController extends Controller
             ->when($activeYearId, fn ($q) => $q->where('academic_year_id', $activeYearId))
             ->pluck('student_id');
 
-        $belumBerkamar = \App\Models\Student::where('school_id', $dormitory->school_id)
+        $belumBerkamar = \App\Models\Student::withoutGlobalScope('school_context')->where('school_id', $dormitory->school_id)
             ->where('status', 'active')
             ->whereNotIn('id', $assignedIds)
             ->where(fn ($q) => $q->where('boarding_status', 'boarding')->orWhereNull('boarding_status'))
@@ -178,7 +184,10 @@ class DormitoryRoomController extends Controller
         $room = DormitoryRoom::with([
             'dormitory',
             'wing',
-            'residents' => fn ($q) => $q->where('is_active', true)->with(['student.currentClassHistory.studyGroup.gradeLevel']),
+            'residents' => fn ($q) => $q->where('is_active', true)->with([
+                'student' => fn ($sq) => $sq->withoutGlobalScope('school_context'),
+                'student.currentClassHistory.studyGroup.gradeLevel',
+            ]),
             'supervisors' => fn ($q) => $q->with('user')->orderByDesc('start_date'),
             'activeSupervisor.user',
         ])->where('dormitory_id', $asramaUuid)
@@ -189,7 +198,7 @@ class DormitoryRoomController extends Controller
 
         $residentIds = $activeResidents->pluck('student_id')->all();
 
-        $activePermits = DormitoryPermit::with(['student'])
+        $activePermits = DormitoryPermit::with(['student' => fn ($sq) => $sq->withoutGlobalScope('school_context')])
             ->whereIn('student_id', $residentIds)
             ->whereIn('status', ['approved', 'picked_up', 'overdue'])
             ->whereNull('actual_return_datetime')

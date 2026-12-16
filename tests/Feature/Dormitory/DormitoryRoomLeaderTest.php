@@ -352,6 +352,36 @@ class DormitoryRoomLeaderTest extends TestCase
         $this->assertSame($this->room->id, $resident->room_id);
     }
 
+    public function test_ketua_lintas_sekolah_tampil_di_halaman_kamar_saat_pengguna_punya_konteks_sekolah(): void
+    {
+        $ketua = $this->makeStudent('Kurnia Lintas Tampil', $this->otherSchool, 'L', '8800000105');
+
+        DormitoryResident::create([
+            'student_id' => $ketua->id,
+            'room_id' => $this->room->id,
+            'dormitory_id' => $this->dormitory->id,
+            'academic_year_id' => $this->academicYear->id,
+            'bed_number' => 1,
+            'is_active' => true,
+            'is_room_leader' => true,
+            'check_in_date' => now()->toDateString(),
+        ]);
+
+        // Simulasikan konteks sekolah asrama seperti middleware SchoolContextMiddleware.
+        $this->withMiddleware();
+        $this->app->instance('request', tap(request(), fn ($r) => $r->attributes->set('schoolContextId', $this->school->id)));
+
+        $response = $this->actingAs($this->admin)->get(route('user.asrama.rooms.show', [
+            'userId' => $this->admin->id,
+            'asramaUuid' => $this->dormitory->id,
+            'roomUuid' => $this->room->id,
+        ]));
+
+        $response->assertOk();
+        $response->assertSee('Kurnia Lintas Tampil');
+        $response->assertSee('Ketua kamar');
+    }
+
     public function test_tarik_data_tetap_tidak_menampilkan_santri_satuan_pendidikan_lain(): void
     {
         $this->makeStudent('Hilmi Lain', $this->otherSchool, 'L', '8800000071');

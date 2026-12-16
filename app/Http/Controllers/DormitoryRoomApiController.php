@@ -38,7 +38,7 @@ class DormitoryRoomApiController extends Controller
             ->when($activeYearId, fn ($q) => $q->where('academic_year_id', $activeYearId))
             ->pluck('student_id');
 
-        $query = \App\Models\Student::query()
+        $query = \App\Models\Student::withoutGlobalScope('school_context')
             ->where('school_id', $dormitory->school_id)
             ->where('status', 'active')
             ->whereNotIn('id', $assignedIds)
@@ -111,7 +111,7 @@ class DormitoryRoomApiController extends Controller
         $dormitory = \App\Models\Dormitory::find($asramaUuid);
 
         // Penempatan TERKUNCI pada satuan pendidikan asrama.
-        $validIds = \App\Models\Student::whereIn('id', $data['student_ids'])
+        $validIds = \App\Models\Student::withoutGlobalScope('school_context')->whereIn('id', $data['student_ids'])
             ->where('school_id', $dormitory?->school_id)
             ->pluck('id')
             ->all();
@@ -132,7 +132,7 @@ class DormitoryRoomApiController extends Controller
         };
 
         if ($expected) {
-            $salah = \App\Models\Student::whereIn('id', $data['student_ids'])
+            $salah = \App\Models\Student::withoutGlobalScope('school_context')->whereIn('id', $data['student_ids'])
                 ->where('gender', '<>', $expected)->exists();
 
             if ($salah) {
@@ -233,7 +233,7 @@ class DormitoryRoomApiController extends Controller
             ->where('is_active', true)
             ->pluck('student_id');
 
-        $query = \App\Models\Student::query()
+        $query = \App\Models\Student::withoutGlobalScope('school_context')
             ->where('school_id', $dormitory->school_id)
             ->where('status', 'active')
             ->whereNotIn('id', $assignedInRoomIds)
@@ -361,7 +361,7 @@ class DormitoryRoomApiController extends Controller
         $academicYearId = \App\Models\AcademicYear::where('is_active', true)->value('id');
 
         // Kunci satuan pendidikan + gender: hanya santri sah yang boleh ditarik.
-        $eligible = \App\Models\Student::whereIn('id', $request->student_ids)
+        $eligible = \App\Models\Student::withoutGlobalScope('school_context')->whereIn('id', $request->student_ids)
             ->where('school_id', $dormitory->school_id)
             ->where('status', 'active')
             ->when($this->dormitoryGenderCode($dormitory),
@@ -731,7 +731,7 @@ class DormitoryRoomApiController extends Controller
             ->filter(fn ($r) => (string) $r->dormitory_id !== (string) $dormitory->id)
             ->keys();
 
-        $query = \App\Models\Student::query()
+        $query = \App\Models\Student::withoutGlobalScope('school_context')
             ->where('school_id', $dormitory->school_id)
             ->where('status', 'active')
             ->with(['currentClassHistory.studyGroup.gradeLevel']);
@@ -811,7 +811,7 @@ class DormitoryRoomApiController extends Controller
         $genderCode = $this->dormitoryGenderCode($dormitory);
 
         // Kunci gender + satuan pendidikan: hanya santri yang sah boleh diubah.
-        $eligible = \App\Models\Student::whereIn('id', $data['student_ids'])
+        $eligible = \App\Models\Student::withoutGlobalScope('school_context')->whereIn('id', $data['student_ids'])
             ->where('school_id', $dormitory->school_id)
             ->when($genderCode, fn ($q) => $q->where('gender', $genderCode));
 
