@@ -426,7 +426,7 @@ class DormitoryPlacementImportService
         $room->id = (string) Str::uuid();
         $room->dormitory_id = $this->dormitory->id;
         $room->wing_id = '';
-        $room->code = $this->nextRoomCode($plan['code'] ?? null);
+        $room->code = $this->roomCodeForPlan($plan);
         $room->name = $plan['name'];
         $room->floor = $plan['floor'];
         $room->gender = $plan['gender'];
@@ -474,7 +474,8 @@ class DormitoryPlacementImportService
             'building_name' => $building->building_name,
             'floor' => $floor,
             'gender' => in_array($this->dormitory->gender, ['putra', 'putri'], true) ? $this->dormitory->gender : 'putra',
-            'capacity' => max(1, (int) ($plan['kapasitas'] ?? 0) ?: 1),
+            // Kapasitas kosong/0 di PILIHAN_KAMAR → default 24, sama seperti kamar bawaan asrama.
+            'capacity' => (int) ($plan['kapasitas'] ?? 0) > 0 ? (int) $plan['kapasitas'] : 24,
             'room_type' => $this->roomTypeForPlan((string) ($plan['tipe'] ?? '')),
             'code' => (string) ($plan['kode'] ?? ''),
         ]);
@@ -559,7 +560,7 @@ class DormitoryPlacementImportService
         }
 
         $room->wing_id = $this->ensureWing($plan);
-        $room->code = $this->uniqueRoomCode($plan['code'] ?? null);
+        $room->code = $this->roomCodeForPlan($plan);
         $room->save();
 
         return $room->fresh();
@@ -615,12 +616,35 @@ class DormitoryPlacementImportService
     }
 
     /**
-     * Kode kamar unik (kolom code unik global): kode dari PILIHAN_KAMAR bila
-     * belum terpakai, atau KM-PA/PI-XXXX berikutnya.
+     * Kode kamar untuk kamar baru dari rencana PILIHAN_KAMAR:
+     * - nama kamar berupa angka (mis. "30") → KM-PA-0030 / KM-PI-0030
+     *   (merujuk nomor kamar); bila sudah terpakai, lanjut nomor berikutnya.
+     * - nama bukan angka → KM-PA/PI-XXXX berurutan.
+     * - kode eksplisit dari sheet (kolom kode_kamar) dipakai bila tersedia.
+     *
+     * @param  array<string, mixed>  $plan
      */
-    private function uniqueRoomCode(?string $preferred): string
+    private function roomCodeForPlan(array $plan): string
     {
-        return $this->nextRoomCode($preferred);
+        $preferred = trim((string) ($plan['code'] ?? ''));
+        if ($preferred !== '' && ! DormitoryRoom::where('code', $preferred)->exists()) {
+            return $preferred;
+        }
+
+        $name = trim((string) ($plan['name'] ?? ''));
+        if ($name !== '' && ctype_digit($name)) {
+            $code = $this->roomPrefix().str_pad((string) (int) $name, 4, '0', STR_PAD_LEFT);
+            if (! DormitoryRoom::where('code', $code)->exists()) {
+                return $code;
+            }
+        }
+
+        return $this->nextRoomCode(null);
+    }
+
+    private function roomPrefix(): string
+    {
+        return 'KM-'.($this->dormitory->gender === 'putri' ? 'PI' : 'PA').'-';
     }
 
     /**
@@ -635,7 +659,7 @@ class DormitoryPlacementImportService
             return $preferred;
         }
 
-        $prefix = 'KM-'.($this->dormitory->gender === 'putri' ? 'PI' : 'PA').'-';
+        $prefix = $this->roomPrefix();
         $last = DormitoryRoom::query()
             ->where('dormitory_id', $this->dormitory->id)
             ->where('code', 'like', $prefix.'%')
