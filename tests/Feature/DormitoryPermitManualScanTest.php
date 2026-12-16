@@ -150,4 +150,36 @@ class DormitoryPermitManualScanTest extends TestCase
             'asramaUuid' => $dormitory->id,
         ]))->assertOk()->assertSee($overdue->id);
     }
+
+    public function test_late_confirm_from_sedang_di_luar_marks_late_return_without_penalty(): void
+    {
+        [$dormitory, $year, $room, $student, $admin] = $this->fixture();
+        $permit = $this->makeMassalPending($dormitory, $year, $room, $student, $admin);
+        $permit->forceFill([
+            'status' => DormitoryPermit::STATUS_PICKED_UP,
+            'pickup_scanned_at' => now()->subHours(5),
+            'expected_return_datetime' => now()->subHour(),
+        ])->save();
+
+        $this->actingAs($admin)->withSession(['sa_school_id' => $dormitory->school_id]);
+
+        $this->get(route('user.asrama.permits.scan', [
+            'userId' => $admin->id,
+            'asramaUuid' => $dormitory->id,
+        ]))->assertOk()->assertSee('Konfirmasi Terlambat');
+
+        $this->postJson(route('user.asrama.permits.update-status', [
+            'userId' => $admin->id,
+            'asramaUuid' => $dormitory->id,
+            'permitUuid' => $permit->id,
+        ]), [
+            'status' => 'late_return',
+            'note' => 'Orang tua mengonfirmasi terlambat',
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $fresh = $permit->fresh();
+        $this->assertSame('late_return', $fresh->status);
+        $this->assertTrue($fresh->pickup_details['late_return_confirmed'] ?? false);
+        $this->assertSame($admin->id, $fresh->late_return_confirmed_by);
+    }
 }

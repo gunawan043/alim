@@ -515,11 +515,17 @@
                                         @endif
                                     </td>
                                     <td class="text-center"><span class="badge {{ $permit->status_badge }}">{{ $permit->status_text }}</span></td>
-                                    <td class="text-center">
+                                    <td class="text-center text-nowrap">
                                         <a href="{{ route('user.asrama.permits.show', ['userId'=>$userId,'asramaUuid'=>$dormitory->id,'permitUuid'=>$permit->id]) }}"
                                            class="btn btn-sm btn-outline-secondary me-1">
                                             <i class="ri-eye-line me-1"></i>Detail
                                         </a>
+                                        <button type="button" class="btn btn-sm btn-outline-warning me-1" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
+                                                data-permit-id="{{ $permit->id }}"
+                                                data-status="late_confirm"
+                                                data-student-name="{{ $permit->student?->name ?? '—' }}">
+                                            <i class="ri-timer-line me-1"></i>Konfirmasi Terlambat
+                                        </button>
                                         <button type="button" class="btn btn-sm {{ in_array($permit->status, ['approved','overdue','pending']) ? 'btn-outline-info' : (in_array($permit->status, ['returned','rejected']) ? 'btn-outline-secondary' : 'btn-outline-success') }}" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
                                                 data-permit-id="{{ $permit->id }}"
                                                 data-status="{{ $permit->status }}"
@@ -668,6 +674,9 @@
 
                                     <div class="alert alert-info small text-start mb-3" id="update-picker-note" style="display:none;">
                                         <i class="ri-information-line me-1"></i>Izin massal ini masih menunggu persetujuan. Aksi ini akan <strong>menyetujui izin sekaligus mencatat keluar</strong> asrama. Isi nama penjemput yang sebenarnya.
+                                    </div>
+                                    <div class="alert alert-warning small text-start mb-3" id="update-late-confirm-note" style="display:none;">
+                                        <i class="ri-timer-line me-1"></i>Izin ditandai <strong>Terlambat Kembali (dikonfirmasi)</strong> dan <strong>tidak dikenai sanksi poin</strong>. Saat santri tiba di asrama, klik <strong>Catat Kembali</strong>.
                                     </div>
                                     <div class="text-start mb-3" id="update-picker-fields" style="display:none;">
                                         <div class="row g-2">
@@ -987,6 +996,7 @@
         'overdue': '<span class="badge bg-danger">Melewati Jadwal</span>',
         'picked_up': '<span class="badge bg-info">Sedang di Luar</span>',
         'late_return': '<span class="badge bg-danger">Terlambat Kembali</span>',
+        'late_confirm': '<span class="badge bg-warning text-dark">Aktif — Belum Kembali</span>',
         'returned': '<span class="badge bg-success">Sudah Kembali</span>',
         'rejected': '<span class="badge bg-secondary">Ditolak</span>',
     };
@@ -1036,6 +1046,17 @@
             iconSrc: 'https://cdn.lordicon.com/lupuorrc.json',
             iconColor: '#08a88a',
             buttonIcon: 'ri-home-heart-line',
+        },
+        late_confirm: {
+            action: 'late_confirm',
+            title: 'Konfirmasi Terlambat Kembali',
+            buttonLabel: 'Konfirmasi Terlambat',
+            busyLabel: 'Mengonfirmasi...',
+            fallbackMessage: 'Keterlambatan kembali berhasil dikonfirmasi (tanpa sanksi poin).',
+            btnClass: 'btn-warning',
+            iconSrc: 'https://cdn.lordicon.com/lupuorrc.json',
+            iconColor: '#f7b84b',
+            buttonIcon: 'ri-timer-line',
         },
         pending: {
             action: 'pickup',
@@ -1090,7 +1111,7 @@
 
             confirmBtn.disabled = false;
             // Reset class lalu pasang yang sesuai fase
-            confirmBtn.classList.remove('btn-info', 'btn-success', 'btn-secondary');
+            confirmBtn.classList.remove('btn-info', 'btn-success', 'btn-secondary', 'btn-warning');
             confirmBtn.classList.add(currentConfig.btnClass);
             // Ikon tombol
             const iconEl = confirmBtn.querySelector('i');
@@ -1106,6 +1127,8 @@
             const isMassalPickup = currentConfig.action === 'pickup' && (btn.dataset.massal === '1' || status === 'pending');
             const pickerNote = document.getElementById('update-picker-note');
             if (pickerNote) pickerNote.style.display = status === 'pending' ? '' : 'none';
+            const lateConfirmNote = document.getElementById('update-late-confirm-note');
+            if (lateConfirmNote) lateConfirmNote.style.display = status === 'late_confirm' ? '' : 'none';
             const pickerFields = document.getElementById('update-picker-fields');
             const pickerInfo = document.getElementById('update-picker-info');
             const pickerNameInput = document.getElementById('update-picker-name');
@@ -1144,6 +1167,9 @@
             } else if (currentConfig.action === 'return') {
                 url = buildActionUrl(updateStatusUrlTemplate, currentPermitId);
                 body = 'status=returned&note=' + encodeURIComponent(note);
+            } else if (currentConfig.action === 'late_confirm') {
+                url = buildActionUrl(updateStatusUrlTemplate, currentPermitId);
+                body = 'status=late_return&note=' + encodeURIComponent(note);
             } else return;
 
             confirmBtn.disabled = true;
@@ -1212,7 +1238,9 @@
                 found.slice(0, 20).map(p => {
                     const isPickup = ['pending', 'approved', 'overdue'].includes(p.status);
                     const label = p.status === 'pending' ? 'Setujui & Catat Keluar' : (isPickup ? 'Catat Keluar' : 'Catat Kembali');
-                    return '<tr><td class="fw-semibold">' + esc(p.name) + '</td><td class="small text-muted">' + esc(p.room || '—') + '</td><td><span class="badge bg-info-subtle text-info">' + esc(p.type) + '</span>' + (p.massal ? ' <span class="badge bg-warning-subtle text-warning">Masal</span>' : '') + '</td><td><span class="badge ' + (badgeClass[p.status] || 'bg-light text-dark') + '">' + esc(p.status_text) + '</span></td><td class="small">' + esc(p.companion || '—') + '</td><td><button type="button" class="btn btn-sm ' + (isPickup ? 'btn-outline-info' : 'btn-outline-success') + '" data-bs-toggle="modal" data-bs-target="#updateStatusModal" data-permit-id="' + esc(p.id) + '" data-status="' + esc(p.status) + '" data-massal="' + (p.massal ? '1' : '') + '" data-student-name="' + esc(p.name) + '"><i class="' + (isPickup ? 'ri-logout-box-r-line' : 'ri-home-heart-line') + ' me-1"></i>' + label + '</button></td></tr>';
+                    return '<tr><td class="fw-semibold">' + esc(p.name) + '</td><td class="small text-muted">' + esc(p.room || '—') + '</td><td><span class="badge bg-info-subtle text-info">' + esc(p.type) + '</span>' + (p.massal ? ' <span class="badge bg-warning-subtle text-warning">Masal</span>' : '') + '</td><td><span class="badge ' + (badgeClass[p.status] || 'bg-light text-dark') + '">' + esc(p.status_text) + '</span></td><td class="small">' + esc(p.companion || '—') + '</td><td class="text-nowrap">' +
+                        (isPickup ? '<button type="button" class="btn btn-sm btn-outline-warning me-1" data-bs-toggle="modal" data-bs-target="#updateStatusModal" data-permit-id="' + esc(p.id) + '" data-status="late_confirm" data-student-name="' + esc(p.name) + '"><i class="ri-timer-line me-1"></i>Terlambat</button>' : '') +
+                        '<button type="button" class="btn btn-sm ' + (isPickup ? 'btn-outline-info' : 'btn-outline-success') + '" data-bs-toggle="modal" data-bs-target="#updateStatusModal" data-permit-id="' + esc(p.id) + '" data-status="' + esc(p.status) + '" data-massal="' + (p.massal ? '1' : '') + '" data-student-name="' + esc(p.name) + '"><i class="' + (isPickup ? 'ri-logout-box-r-line' : 'ri-home-heart-line') + ' me-1"></i>' + label + '</button></td></tr>';
                 }).join('') + '</tbody></table></div>';
         }
         input.addEventListener('input', render);
