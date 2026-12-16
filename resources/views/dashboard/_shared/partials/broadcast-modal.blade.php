@@ -6,28 +6,15 @@
 
 <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-hidden="true"
      data-alim-broadcast-modal data-storage-key="{{ $storageKey }}">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable {{ $broadcasts->contains(fn ($item) => ! empty($item['image'])) ? 'modal-xl' : 'modal-lg' }}">
         <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">
+            <div class="modal-header py-2">
+                <h5 class="modal-title fs-6">
                     <i class="ri-send-plane-2-line me-2 text-primary"></i>Broadcast
-                    <span class="badge bg-info-subtle text-info ms-2" id="{{ $modalId }}-counter">
-                        {{ $broadcasts->count() }} pesan
-                    </span>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <div class="modal-body">
-                <div class="d-flex gap-2 overflow-auto pb-2 mb-3" id="{{ $modalId }}-tabs">
-                    @foreach($broadcasts as $index => $broadcast)
-                        <button type="button"
-                                class="btn btn-sm {{ $index === 0 ? 'btn-primary' : 'btn-light border' }} flex-shrink-0"
-                                data-broadcast-tab="{{ $index }}">
-                            {{ \Illuminate\Support\Str::limit($broadcast['title'], 28) }}
-                        </button>
-                    @endforeach
-                </div>
-
                 @foreach($broadcasts as $index => $broadcast)
                     @php
                         $severity = $broadcast['severity'];
@@ -37,26 +24,41 @@
                             default => 'info',
                         };
                     @endphp
-                    <div data-broadcast-panel="{{ $index }}" @if($index !== 0) style="display:none" @endif>
+                    <div data-broadcast-panel="{{ $index }}">
                         @if($broadcast['image'])
-                            <img src="{{ $broadcast['image'] }}" alt="Lampiran broadcast" class="img-fluid rounded mb-3" style="max-height:240px;object-fit:cover;">
+                            <button type="button"
+                                    class="broadcast-thumb border-0 bg-transparent p-0 w-100 mb-3"
+                                    data-broadcast-open="{{ $index }}"
+                                    data-has-image="1"
+                                    title="Klik untuk melihat keterangan"
+                                    aria-label="Klik untuk melihat keterangan broadcast">
+                                <img src="{{ $broadcast['image'] }}" alt="Broadcast" class="img-fluid rounded w-100" style="max-height:70vh;object-fit:contain;">
+                            </button>
+                        @else
+                            <button type="button" class="btn btn-sm btn-light border w-100 text-start mb-3"
+                                    data-broadcast-open="{{ $index }}">
+                                {{ \Illuminate\Support\Str::limit($broadcast['title'], 60) }}
+                            </button>
                         @endif
-                        <div class="d-flex flex-wrap gap-2 mb-2">
-                            <span class="badge bg-{{ $color }}-subtle text-{{ $color }}">{{ ucfirst($severity) }}</span>
-                            @if($broadcast['ack_required'])
-                                <span class="badge bg-danger-subtle text-danger">Wajib dibaca</span>
-                            @endif
-                            @if($broadcast['published_at'])
-                                <span class="badge bg-light text-muted">
-                                    {{ \Illuminate\Support\Carbon::parse($broadcast['published_at'])->diffForHumans() }}
-                                </span>
-                            @endif
+
+                        <div data-broadcast-detail="{{ $index }}" style="display:none">
+                            <div class="d-flex flex-wrap gap-2 mb-2">
+                                <span class="badge bg-{{ $color }}-subtle text-{{ $color }}">{{ ucfirst($severity) }}</span>
+                                @if($broadcast['ack_required'])
+                                    <span class="badge bg-danger-subtle text-danger">Wajib dibaca</span>
+                                @endif
+                                @if($broadcast['published_at'])
+                                    <span class="badge bg-light text-muted">
+                                        {{ \Illuminate\Support\Carbon::parse($broadcast['published_at'])->diffForHumans() }}
+                                    </span>
+                                @endif
+                            </div>
+                            <h5 class="mb-2">{{ $broadcast['title'] }}</h5>
+                            <p class="mb-3" style="white-space: pre-wrap;">{{ $broadcast['content'] }}</p>
+                            <a href="{{ $broadcast['url'] }}" class="btn btn-sm btn-light border">
+                                <i class="ri-external-link-line me-1"></i>Buka detail
+                            </a>
                         </div>
-                        <h5 class="mb-2">{{ $broadcast['title'] }}</h5>
-                        <p class="mb-3" style="white-space: pre-wrap;">{{ $broadcast['content'] }}</p>
-                        <a href="{{ $broadcast['url'] }}" class="btn btn-sm btn-light border">
-                            <i class="ri-external-link-line me-1"></i>Buka detail
-                        </a>
                     </div>
                 @endforeach
             </div>
@@ -103,18 +105,33 @@
             new bootstrap.Modal(modalEl, { backdrop: 'static', keyboard: !items.some(function (i) { return i.ack_required; }) }).show();
         }, 800);
 
-        modalEl.querySelectorAll('[data-broadcast-tab]').forEach(function (tab) {
-            tab.addEventListener('click', function () {
-                var index = tab.getAttribute('data-broadcast-tab');
-                modalEl.querySelectorAll('[data-broadcast-tab]').forEach(function (other) {
-                    other.classList.toggle('btn-primary', other === tab);
-                    other.classList.toggle('btn-light', other !== tab);
-                    other.classList.toggle('border', other !== tab);
-                });
-                modalEl.querySelectorAll('[data-broadcast-panel]').forEach(function (panel) {
-                    panel.style.display = panel.getAttribute('data-broadcast-panel') === index ? '' : 'none';
-                });
+        // Semua broadcast tampil sebagai gambar/ringkasan; detail baru muncul saat diklik.
+        modalEl.querySelectorAll('[data-broadcast-open]').forEach(function (trigger) {
+            trigger.addEventListener('click', function () {
+                var index = trigger.getAttribute('data-broadcast-open');
+                var detail = modalEl.querySelector('[data-broadcast-detail="' + index + '"]');
+                if (!detail) return;
+
+                detail.style.display = '';
+                if (trigger.getAttribute('data-has-image') === '1') {
+                    trigger.classList.add('d-none');
+                }
+                detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             });
+        });
+
+        // Klik gambar yang sudah terbuka untuk menutup keterangannya lagi.
+        modalEl.querySelectorAll('[data-broadcast-panel]').forEach(function (panel) {
+            var detail = panel.querySelector('[data-broadcast-detail]');
+            if (detail) {
+                detail.addEventListener('click', function (event) {
+                    if (event.target.closest('a, button')) return;
+                    var index = detail.getAttribute('data-broadcast-detail');
+                    var trigger = panel.querySelector('[data-broadcast-open="' + index + '"]');
+                    detail.style.display = 'none';
+                    if (trigger) trigger.classList.remove('d-none');
+                });
+            }
         });
 
         function acknowledge(id) {
@@ -139,6 +156,16 @@
 
         modalEl.addEventListener('hidden.bs.modal', function () {
             items.forEach(function (item) { markSeen(item.id); });
+        });
+
+        // Reset semua keterangan ke kondisi tertutup saat modal ditutup.
+        modalEl.addEventListener('hidden.bs.modal', function () {
+            modalEl.querySelectorAll('[data-broadcast-detail]').forEach(function (detail) {
+                detail.style.display = 'none';
+            });
+            modalEl.querySelectorAll('[data-broadcast-open]').forEach(function (trigger) {
+                trigger.classList.remove('d-none');
+            });
         });
     })();
 </script>

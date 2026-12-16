@@ -1087,4 +1087,7 @@
     /* ---------- MODAL BROADCAST ---------- */
     [data-alim-broadcast-modal] .modal-content { border-radius: 14px; }
     [data-alim-broadcast-modal] .modal-body p { line-height: 1.7; }
+    [data-alim-broadcast-modal] .broadcast-thumb { cursor: zoom-in; }
+    [data-alim-broadcast-modal] .broadcast-thumb img { transition: transform .2s ease; }
+    [data-alim-broadcast-modal] .broadcast-thumb:hover img { transform: scale(1.01); }
 </style>
