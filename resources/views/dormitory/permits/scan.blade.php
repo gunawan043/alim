@@ -48,6 +48,17 @@
     .permits-table-wrap tbody td.cell-penjemput {
         white-space: normal; min-width: 180px;
     }
+    /* Kolom Aksi selalu terlihat (sticky di kanan) walau tabel lebar di layar sempit */
+    .permits-table-wrap thead th:last-child,
+    .permits-table-wrap tbody td:last-child {
+        position: sticky; right: 0; background: #fff; z-index: 2;
+        box-shadow: -4px 0 6px -4px rgba(0,0,0,.12);
+        white-space: nowrap;
+    }
+    .permits-table-wrap thead th:last-child { background: #f8f9fa; z-index: 3; }
+    .permits-table-wrap tbody tr.table-danger-subtle td:last-child { background: #f8d7da; }
+    .permits-table-wrap tbody tr.table-info-subtle td:last-child { background: #cff4fc; }
+    .permits-table-wrap tbody tr.table-success-subtle td:last-child { background: #d1e7dd; }
     @media (max-width: 575.98px) {
         .permits-table-wrap table { min-width: 640px; }
         .permits-table-wrap tbody td.cell-penjemput { min-width: 160px; }
@@ -915,18 +926,62 @@
         const activeTab = document.querySelector('#visitStepper .nav-link.active');
         const currentTab = activeTab ? activeTab.id.replace('-tab', '') : 'step-pending';
         tabInput.value = currentTab;
+        // Simpan tab aktif di URL agar pilihan tab tidak hilang saat reload.
+        const syncTab = function () {
+            const active = document.querySelector('#visitStepper .nav-link.active');
+            tabInput.value = active ? active.id.replace('-tab', '') : 'step-pending';
+        };
+        document.querySelectorAll('#visitStepper .nav-link').forEach(btn => {
+            btn.addEventListener('shown.bs.tab', syncTab);
+        });
+        // Kirim permintaan di latar belakang lalu ganti isi daftar saja (tanpa reload halaman),
+        // sehingga fokus tetap di kolom ketik dan pengguna cukup mengetik nama saja.
         let timer = null;
+        let controller = null;
+        const applyResults = function (html) {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            ['step-pending', 'step-picked', 'step-completed'].forEach(id => {
+                const src = doc.getElementById(id);
+                const dst = document.getElementById(id);
+                if (src && dst) dst.innerHTML = src.innerHTML;
+            });
+            // Perbarui badge jumlah di tab
+            const newTabs = doc.querySelectorAll('#visitStepper .nav-link');
+            const curTabs = document.querySelectorAll('#visitStepper .nav-link');
+            newTabs.forEach((nt, i) => {
+                const badgeNew = nt.querySelector('.badge');
+                const badgeCur = curTabs[i]?.querySelector('.badge');
+                if (badgeNew && badgeCur) badgeCur.textContent = badgeNew.textContent;
+            });
+            // Perbarui badge filter aktif (badge di tombol Filter Lanjutan)
+            const newBtn = doc.querySelector('#scanFilterForm')?.closest('.card-header')?.querySelector('button[data-bs-target="#filterModal"] .badge');
+            const curBtn = document.querySelector('button[data-bs-target="#filterModal"] .badge');
+            if (newBtn && curBtn) curBtn.textContent = newBtn.textContent;
+        };
+        const runSearch = async function () {
+            syncTab();
+            const params = new URLSearchParams();
+            new FormData(form).forEach((v, k) => params.append(k, v));
+            params.set('search', input.value);
+            const url = form.action + (form.action.includes('?') ? '&' : '?') + params.toString();
+            try { window.history.replaceState(null, '', url); } catch (e) {}
+            if (controller) controller.abort();
+            controller = new AbortController();
+            try {
+                const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, signal: controller.signal });
+                if (!res.ok) return;
+                applyResults(await res.text());
+            } catch (e) { /* dibatalkan oleh ketikan berikutnya */ }
+        };
         input.addEventListener('input', function () {
             clearTimeout(timer);
-            timer = setTimeout(function () {
-                form.submit();
-            }, 500);
+            timer = setTimeout(runSearch, 300);
         });
         input.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 clearTimeout(timer);
-                form.submit();
+                runSearch();
             }
         });
     })();
