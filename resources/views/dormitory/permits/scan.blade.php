@@ -263,19 +263,8 @@
                 </div>
             </div>
 
-            {{-- Hasil pencarian cepat nama (tampil langsung saat mengetik, tanpa reload) --}}
-            <div class="card mb-3 d-none" id="manual-lookup-card">
-                <div class="card-body py-3">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                        <div class="small fw-semibold"><i class="ri-user-search-line me-1 text-primary"></i>Hasil pencarian nama <span class="text-muted" id="manual_lookup_count"></span></div>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="manual_lookup_clear"><i class="ri-close-line me-1"></i>Tutup</button>
-                    </div>
-                    <div id="manual_lookup_results"></div>
-                </div>
-            </div>
-
             {{-- Wizard Tabs: 1) Belum Keluar → 2) Sedang di Luar → 3) Sudah Kembali --}}
-            <div class="card">
+            <div class="card" id="manual-lookup-card">
                 <div class="card-header border-bottom-dashed pb-0">
                     <ul class="nav nav-tabs nav-tabs-custom" id="visitStepper" role="tablist" style="border-bottom: none;">
                         <li class="nav-item" role="presentation">
@@ -303,6 +292,7 @@
                 </div>
 
                 <div class="card-body p-3">
+                    <div id="manual_lookup_results" class="mb-3 d-none"></div>
                     <div class="tab-content" id="visitStepperTabContent">
                          {{-- Tab Belum Keluar --}}
                         <div class="tab-pane fade show active" id="step-pending" role="tabpanel">
@@ -1202,12 +1192,9 @@
     // langsung di bawah filter (semua izin aktif: belum keluar, massal menunggu, sedang di luar, terlambat).
     (function initManualLookup() {
         const searchInput = document.getElementById('scanSearchInput');
-        const card = document.getElementById('manual-lookup-card');
         const results = document.getElementById('manual_lookup_results');
-        const countEl = document.getElementById('manual_lookup_count');
         const dataEl = document.getElementById('manual_lookup_data');
-        const clearBtn = document.getElementById('manual_lookup_clear');
-        if (!searchInput || !card || !results || !dataEl) return;
+        if (!searchInput || !results || !dataEl) return;
         let list = [];
         try { list = JSON.parse(dataEl.value || '[]'); } catch (e) { list = []; }
         const badgeClass = {
@@ -1218,34 +1205,27 @@
         function render() {
             const q = (searchInput.value || '').trim().toLowerCase();
             if (q.length < 2) {
-                card.classList.add('d-none');
+                results.classList.add('d-none');
                 results.innerHTML = '';
-                if (countEl) countEl.textContent = '';
                 return;
             }
             const found = list.filter(p => (p.name || '').toLowerCase().includes(q) || (p.companion || '').toLowerCase().includes(q));
-            card.classList.remove('d-none');
-            if (countEl) countEl.textContent = '(' + found.length + ')';
+            results.classList.remove('d-none');
             if (!found.length) {
-                results.innerHTML = '<div class="text-muted small">Tidak ada izin aktif yang cocok dengan "' + esc(q) + '".</div>';
+                results.innerHTML = '<div class="alert alert-light border small mb-0">Tidak ada izin aktif yang cocok dengan "' + esc(q) + '".</div>';
                 return;
             }
-            results.innerHTML = '<div class="permits-table-wrap"><table class="table table-sm table-hover align-middle"><thead><tr><th>Santri</th><th>Kamar</th><th>Jenis</th><th>Status</th><th>Penjemput</th><th>Aksi</th></tr></thead><tbody>' +
+            results.innerHTML = '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><div class="small fw-semibold"><i class="ri-user-search-line me-1 text-primary"></i>Hasil pencarian nama <span class="text-muted">(' + found.length + ')</span></div></div>' +
+                '<div class="permits-table-wrap"><table class="table table-sm table-hover align-middle mb-0"><thead><tr><th>Santri</th><th>Kamar</th><th>Jenis</th><th>Status</th><th>Penjemput</th><th>Aksi</th></tr></thead><tbody>' +
                 found.slice(0, 20).map(p => {
                     const isPickup = ['pending', 'approved', 'overdue'].includes(p.status);
                     const label = p.status === 'pending' ? 'Setujui & Catat Keluar' : (isPickup ? 'Catat Keluar' : 'Catat Kembali');
                     return '<tr><td class="fw-semibold">' + esc(p.name) + '</td><td class="small text-muted">' + esc(p.room || '—') + '</td><td><span class="badge bg-info-subtle text-info">' + esc(p.type) + '</span>' + (p.massal ? ' <span class="badge bg-warning-subtle text-warning">Masal</span>' : '') + '</td><td><span class="badge ' + (badgeClass[p.status] || 'bg-light text-dark') + '">' + esc(p.status_text) + '</span></td><td class="small">' + esc(p.companion || '—') + '</td><td class="text-nowrap">' +
                         (isPickup ? '<button type="button" class="btn btn-sm btn-outline-warning me-1" data-bs-toggle="modal" data-bs-target="#updateStatusModal" data-permit-id="' + esc(p.id) + '" data-status="late_confirm" data-student-name="' + esc(p.name) + '"><i class="ri-timer-line me-1"></i>Terlambat</button>' : '') +
                         '<button type="button" class="btn btn-sm ' + (isPickup ? 'btn-outline-info' : 'btn-outline-success') + '" data-bs-toggle="modal" data-bs-target="#updateStatusModal" data-permit-id="' + esc(p.id) + '" data-status="' + esc(p.status) + '" data-massal="' + (p.massal ? '1' : '') + '" data-student-name="' + esc(p.name) + '"><i class="' + (isPickup ? 'ri-logout-box-r-line' : 'ri-home-heart-line') + ' me-1"></i>' + label + '</button></td></tr>';
-                }).join('') + '</tbody></table></div>';
+                }).join('') + '</tbody></table></div><hr class="my-3">';
         }
         searchInput.addEventListener('input', render);
-        if (clearBtn) clearBtn.addEventListener('click', () => {
-            searchInput.value = '';
-            render();
-            searchInput.focus();
-            document.getElementById('scanFilterForm')?.submit();
-        });
         // Kalau halaman dimuat dengan kata kunci (setelah debounce), tampilkan hasil langsung.
         if ((searchInput.value || '').trim().length >= 2) render();
     })();
