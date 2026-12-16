@@ -484,7 +484,8 @@ class DormitoryRoomApiController extends Controller
             ->where('is_active', true)
             ->pluck('student_id');
 
-        $query = \App\Models\Student::query()
+        // Ketua boleh lintas satuan pendidikan, jadi scope school_context harus dilepas.
+        $query = \App\Models\Student::withoutGlobalScope('school_context')
             ->where('status', 'active')
             ->whereNotIn('id', $alreadyInRoom)
             ->where(function ($q) use ($dormitory) {
@@ -569,7 +570,7 @@ class DormitoryRoomApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Asrama tidak ditemukan.'], 404);
         }
 
-        $student = \App\Models\Student::find($data['student_id']);
+        $student = \App\Models\Student::withoutGlobalScope('school_context')->find($data['student_id']);
         if (! $student || $student->status !== 'active') {
             return response()->json(['success' => false, 'message' => 'Santri tidak aktif.'], 422);
         }

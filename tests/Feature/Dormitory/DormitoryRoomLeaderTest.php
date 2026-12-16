@@ -141,6 +141,21 @@ class DormitoryRoomLeaderTest extends TestCase
         $this->assertNotContains('Ahmad Sendiri', $names, 'Santri satuan pendidikan asrama ini masuk lewat Tarik Data, bukan wizard ketua.');
     }
 
+    public function test_wizard_tetap_menemukan_ketua_saat_pengguna_punya_konteks_sekolah(): void
+    {
+        $this->makeStudent('Ahmad Lain', $this->otherSchool, 'L', '8800000003');
+
+        // Simulasikan middleware konteks sekolah (mis. kepala asrama dengan sekolah konteks = sekolah asrama).
+        $this->withMiddleware();
+        $this->app->instance('request', tap(request(), fn ($r) => $r->attributes->set('schoolContextId', $this->school->id)));
+
+        $names = collect(
+            $this->actingAs($this->admin)->getJson($this->candidatesUrl().'?q=Ahmad')->json('students')
+        )->pluck('name');
+
+        $this->assertContains('Ahmad Lain', $names);
+    }
+
     public function test_wizard_menjaga_gender_asrama(): void
     {
         $this->makeStudent('Bunga Lain', $this->otherSchool, 'L', '8800000011');
