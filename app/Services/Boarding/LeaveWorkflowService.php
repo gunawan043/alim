@@ -351,7 +351,7 @@ class LeaveWorkflowService
             }
 
             // ── Notifikasi penjemput di luar mahrom ─────────────────────
-            if (($pickupAuthorization['status'] ?? null) === 'pending' && ! $permit->isMassal()) {
+            if (($pickupAuthorization['status'] ?? null) === 'pending') {
                 try {
                     app(NotificationUniversalService::class)->notifyDormitoryStaff(
                         $permit->dormitory_id,
@@ -396,7 +396,8 @@ class LeaveWorkflowService
 
         // Pengajuan yang masih menunggu persetujuan: kabari wali & kepala
         // asrama. Pengajuan yang auto-approved sudah dikabari lewat event
-        // persetujuan agar tidak dobel. Izin massal tidak dikabari.
+        // persetujuan agar tidak dobel. Izin massal: pengajuan tidak dikabari WA,
+        // tetapi notifikasi saat dijemput/kembali tetap berjalan.
         if ($permit->status !== DormitoryPermit::STATUS_APPROVED && ! $permit->isMassal()) {
             try {
                 app(GuardianWhatsAppNotifier::class)->notifyPermitSubmitted($permit->fresh(['student']));
@@ -1118,9 +1119,6 @@ class LeaveWorkflowService
      */
     private function notifyKepalaAsramaOfEmergency(DormitoryPermit $permit): void
     {
-        if ($permit->isMassal()) {
-            return;
-        }
         try {
             $policy = DormitoryLeavePolicy::where('dormitory_id', $permit->dormitory_id)
                 ->where('permit_type', 'darurat')

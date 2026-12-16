@@ -15,11 +15,6 @@ class SendWaliNotificationOnPermitDecision
     public function handle(BoardingPermitDecided $event): void
     {
         $permit = $event->permit;
-        // Izin massal tidak mengirim pemberitahuan ke wali.
-        if ($permit->isMassal()) {
-            return;
-        }
-
         $student = $permit->student;
         if (! $student) {
             return;

@@ -699,7 +699,7 @@ class DormitoryPermitController extends Controller
 
         // Notifikasi IN-APP petugas asrama: izin disetujui (izin massal tidak dikabari).
         try {
-            if ($approvedPermit && $approvedPermit->student && ! $approvedPermit->isMassal()) {
+            if ($approvedPermit && $approvedPermit->student) {
                 app(NotificationUniversalService::class)->notifyDormitoryStaff($asramaUuid, [
                     'module' => 'dormitory',
                     'reference_type' => 'dormitory_permit',
@@ -726,7 +726,7 @@ class DormitoryPermitController extends Controller
         // Notifikasi IN-APP petugas asrama: izin ditolak (izin massal tidak dikabari).
         try {
             $rejectedPermitForStaff = DormitoryPermit::with('student')->where('id', $permitUuid)->first();
-            if ($rejectedPermitForStaff && $rejectedPermitForStaff->student && ! $rejectedPermitForStaff->isMassal()) {
+            if ($rejectedPermitForStaff && $rejectedPermitForStaff->student) {
                 app(NotificationUniversalService::class)->notifyDormitoryStaff($asramaUuid, [
                     'module' => 'dormitory',
                     'reference_type' => 'dormitory_permit',

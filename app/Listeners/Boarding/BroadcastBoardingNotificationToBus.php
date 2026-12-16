@@ -31,11 +31,6 @@ class BroadcastBoardingNotificationToBus implements ShouldQueue
 
     public function handleLeaveApproved(LeaveApproved $event): void
     {
-        // Izin massal tidak mengirim pemberitahuan.
-        if ($event->permit->isMassal()) {
-            return;
-        }
-
         $data = [
             'title' => 'Izin Pulang Disetujui',
             'message' => 'Permohonan izin pulang disetujui.',
@@ -58,11 +53,6 @@ class BroadcastBoardingNotificationToBus implements ShouldQueue
 
     public function handleLeaveReturned(LeaveReturned $event): void
     {
-        // Izin massal tidak mengirim pemberitahuan.
-        if ($event->permit->isMassal()) {
-            return;
-        }
-
         $data = [
             'title' => 'Santri Telah Kembali',
             'message' => 'Santri telah kembali dari izin pulang.',

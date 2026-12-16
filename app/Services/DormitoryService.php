@@ -34,11 +34,6 @@ class DormitoryService
      */
     public function notifyMahromOnPermitApproval(DormitoryPermit $permit): void
     {
-        // Izin massal tidak mengirim pemberitahuan.
-        if ($permit->isMassal()) {
-            return;
-        }
-
         $student = $permit->student;
         if (! $student) {
             return;
@@ -182,9 +177,6 @@ class DormitoryService
      */
     public function notifyMahromOnAlpa(DormitoryPermit $permit): void
     {
-        if ($permit->isMassal()) {
-            return;
-        }
         $student = $permit->student;
         if (! $student) {
             return;
@@ -324,11 +316,6 @@ class DormitoryService
      */
     public function notifyPermitPickedUpInApp(DormitoryPermit $permit): void
     {
-        // Izin massal tidak mengirim pemberitahuan.
-        if ($permit->isMassal()) {
-            return;
-        }
-
         if (! $permit->student) {
             return;
         }
@@ -366,11 +353,6 @@ class DormitoryService
      */
     public function notifyPermitReturnedInApp(DormitoryPermit $permit): void
     {
-        // Izin massal tidak mengirim pemberitahuan.
-        if ($permit->isMassal()) {
-            return;
-        }
-
         if (! $permit->student) {
             return;
         }

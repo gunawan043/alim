@@ -90,14 +90,11 @@ class ReturnReminderService
             }
 
             try {
-                // Izin massal tidak mengirim pemberitahuan.
-                if (! $permit->isMassal()) {
-                    if ($setting->hasChannel('whatsapp')) {
-                        $this->whatsapp->notifyOverdue($permit);
-                    }
-
-                    $this->notifyGuardians($permit, $setting);
+                if ($setting->hasChannel('whatsapp')) {
+                    $this->whatsapp->notifyOverdue($permit);
                 }
+
+                $this->notifyGuardians($permit, $setting);
 
                 $permit->increment('overdue_notified_count');
                 $permit->forceFill(['overdue_notified_at' => $now])->save();
@@ -151,7 +148,7 @@ class ReturnReminderService
                 sourceSystem: 'dormitory.return-reminder-job',
             );
 
-            if ($setting->notify_staff && $permit->student && ! $permit->isMassal()) {
+            if ($setting->notify_staff && $permit->student) {
                 try {
                     $this->notifications->notifyDormitoryStaff($dormitory->id, [
                         'module' => 'dormitory',

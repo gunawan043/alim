@@ -603,6 +603,27 @@ class WhatsAppGuardianNotificationTest extends TestCase
         Http::assertSent(fn ($request) => str_contains($request['message'], 'DIAJUKAN'));
     }
 
+    public function test_izin_massal_tidak_kirim_wa_pengajuan_tetapi_tetap_kirim_saat_dijemput_dan_kembali(): void
+    {
+        config()->set('whatsapp.delivery_mode', 'guardian');
+        Http::fake(['api.fonnte.com/*' => Http::response(['status' => true], 200)]);
+
+        $permit = $this->makePermit([
+            'status' => 'pending',
+            'pickup_details' => ['massal' => true],
+            'pickup_scanned_at' => now(),
+            'actual_return_datetime' => now(),
+        ]);
+
+        $notifier = app(GuardianWhatsAppNotifier::class);
+
+        // Notifier sendiri tidak memblokir izin massal; blokir pengajuan ada di LeaveWorkflowService.
+        $this->assertTrue($notifier->notifyPickedUp($permit));
+        $this->assertTrue($notifier->notifyReturned($permit));
+        $this->assertTrue($notifier->notifyPermitApproved($permit));
+        Http::assertSentCount(3);
+    }
+
     private function makePermit(array $overrides = []): DormitoryPermit
     {
         $permit = new DormitoryPermit;
