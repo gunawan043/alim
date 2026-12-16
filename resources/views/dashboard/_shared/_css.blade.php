@@ -1090,4 +1090,78 @@
     [data-alim-broadcast-modal] .broadcast-thumb { cursor: zoom-in; }
     [data-alim-broadcast-modal] .broadcast-thumb img { transition: transform .2s ease; }
     [data-alim-broadcast-modal] .broadcast-thumb:hover img { transform: scale(1.01); }
+
+    /* Mode gambar penuh: tanpa card, header, footer, dan tepi yang terlihat. */
+    [data-alim-broadcast-modal] .broadcast-frame-dialog {
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        margin: 0;
+    }
+    [data-alim-broadcast-modal] .broadcast-frame-dialog .modal-content {
+        background: transparent !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        color: #fff;
+    }
+    [data-alim-broadcast-modal] .broadcast-frame-dialog .modal-body {
+        padding: 0;
+        background: transparent !important;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100%;
+    }
+    [data-alim-broadcast-modal] .broadcast-frame-dialog [data-broadcast-panel] {
+        width: 100%;
+        text-align: center;
+    }
+    [data-alim-broadcast-modal] .broadcast-frame-dialog .broadcast-thumb {
+        display: block;
+        margin: 0 auto;
+        cursor: zoom-in;
+    }
+    [data-alim-broadcast-modal] .broadcast-frame-dialog .broadcast-frame-img {
+        display: block;
+        margin: 0 auto;
+        width: auto;
+        max-width: 100vw;
+        max-height: 100vh;
+        height: auto;
+        border-radius: 0 !important;
+        object-fit: contain;
+    }
+    [data-alim-broadcast-modal] .broadcast-frame-dialog .broadcast-frame-close {
+        position: fixed;
+        top: 12px;
+        right: 16px;
+        z-index: 1060;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border-radius: 50%;
+        background: rgba(15, 23, 42, .55) url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23fff'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414z'/%3e%3c/svg%3e") center/1rem no-repeat !important;
+    }
+    [data-alim-broadcast-modal] .broadcast-frame-dialog .broadcast-frame-close:hover {
+        background-color: rgba(15, 23, 42, .8) !important;
+    }
+    [data-alim-broadcast-modal] .broadcast-frame-dialog .modal-header,
+    [data-alim-broadcast-modal] .broadcast-frame-dialog .modal-footer {
+        display: none;
+    }
+    [data-alim-broadcast-modal] .broadcast-frame-dialog .broadcast-frame-detail {
+        text-align: left;
+        max-width: 720px;
+        width: min(90vw, 720px);
+        margin: 0 auto;
+        padding: 20px 24px;
+        background: rgba(15, 23, 42, .82);
+        border-radius: 14px;
+        color: #fff;
+    }
+    [data-alim-broadcast-modal] .broadcast-frame-dialog .broadcast-frame-detail p { color: #e2e8f0; }
+    [data-alim-broadcast-modal] .broadcast-frame-dialog .broadcast-frame-detail .text-muted { color: #cbd5e1 !important; }
+    [data-alim-broadcast-modal] .modal-backdrop.show { opacity: .85; }
 </style>

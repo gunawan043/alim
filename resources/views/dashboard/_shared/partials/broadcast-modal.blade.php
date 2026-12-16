@@ -1,4 +1,5 @@
 @php
+    $hasImage = $broadcasts->contains(fn ($item) => ! empty($item['image']));
     $first = $broadcasts->first();
     $modalId = 'broadcast-modal-'.substr(md5($user->id), 0, 6);
     $storageKey = 'alim.broadcast.seen.'.$user->id;
@@ -6,14 +7,18 @@
 
 <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-hidden="true"
      data-alim-broadcast-modal data-storage-key="{{ $storageKey }}">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable {{ $broadcasts->contains(fn ($item) => ! empty($item['image'])) ? 'modal-xl' : 'modal-lg' }}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable {{ $hasImage ? 'modal-fullscreen broadcast-frame-dialog' : 'modal-lg' }}">
         <div class="modal-content">
-            <div class="modal-header py-2">
-                <h5 class="modal-title fs-6">
-                    <i class="ri-send-plane-2-line me-2 text-primary"></i>Broadcast
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-            </div>
+            @if($hasImage)
+                <button type="button" class="btn-close broadcast-frame-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            @else
+                <div class="modal-header py-2">
+                    <h5 class="modal-title fs-6">
+                        <i class="ri-send-plane-2-line me-2 text-primary"></i>Broadcast
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+            @endif
             <div class="modal-body">
                 @foreach($broadcasts as $index => $broadcast)
                     @php
@@ -32,7 +37,7 @@
                                     data-has-image="1"
                                     title="Klik untuk melihat keterangan"
                                     aria-label="Klik untuk melihat keterangan broadcast">
-                                <img src="{{ $broadcast['image'] }}" alt="Broadcast" class="img-fluid rounded w-100" style="max-height:70vh;object-fit:contain;">
+                                <img src="{{ $broadcast['image'] }}" alt="Broadcast" class="broadcast-frame-img">
                             </button>
                         @else
                             <button type="button" class="btn btn-sm btn-light border w-100 text-start mb-3"
@@ -41,7 +46,7 @@
                             </button>
                         @endif
 
-                        <div data-broadcast-detail="{{ $index }}" style="display:none">
+                        <div data-broadcast-detail="{{ $index }}" @if($hasImage) class="broadcast-frame-detail" @endif style="display:none">
                             <div class="d-flex flex-wrap gap-2 mb-2">
                                 <span class="badge bg-{{ $color }}-subtle text-{{ $color }}">{{ ucfirst($severity) }}</span>
                                 @if($broadcast['ack_required'])
@@ -62,16 +67,18 @@
                     </div>
                 @endforeach
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">
-                    <i class="ri-check-line me-1"></i>Tutup
-                </button>
-                @if($first['ack_required'])
-                    <button type="button" class="btn btn-primary" data-broadcast-ack="{{ $first['id'] }}">
-                        <i class="ri-check-double-line me-1"></i>Saya sudah membaca
+            @unless($hasImage)
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">
+                        <i class="ri-check-line me-1"></i>Tutup
                     </button>
-                @endif
-            </div>
+                    @if($first['ack_required'])
+                        <button type="button" class="btn btn-primary" data-broadcast-ack="{{ $first['id'] }}">
+                            <i class="ri-check-double-line me-1"></i>Saya sudah membaca
+                        </button>
+                    @endif
+                </div>
+            @endunless
         </div>
     </div>
 </div>
@@ -120,18 +127,16 @@
             });
         });
 
-        // Klik gambar yang sudah terbuka untuk menutup keterangannya lagi.
-        modalEl.querySelectorAll('[data-broadcast-panel]').forEach(function (panel) {
-            var detail = panel.querySelector('[data-broadcast-detail]');
-            if (detail) {
-                detail.addEventListener('click', function (event) {
-                    if (event.target.closest('a, button')) return;
-                    var index = detail.getAttribute('data-broadcast-detail');
-                    var trigger = panel.querySelector('[data-broadcast-open="' + index + '"]');
-                    detail.style.display = 'none';
-                    if (trigger) trigger.classList.remove('d-none');
-                });
-            }
+        // Klik detail yang sudah terbuka untuk menutup keterangannya lagi.
+        modalEl.querySelectorAll('[data-broadcast-detail]').forEach(function (detail) {
+            detail.addEventListener('click', function (event) {
+                if (event.target.closest('a, button')) return;
+                var index = detail.getAttribute('data-broadcast-detail');
+                var panel = modalEl.querySelector('[data-broadcast-panel="' + index + '"]');
+                var trigger = panel ? panel.querySelector('[data-broadcast-open="' + index + '"]') : null;
+                detail.style.display = 'none';
+                if (trigger) trigger.classList.remove('d-none');
+            });
         });
 
         function acknowledge(id) {
@@ -156,10 +161,6 @@
 
         modalEl.addEventListener('hidden.bs.modal', function () {
             items.forEach(function (item) { markSeen(item.id); });
-        });
-
-        // Reset semua keterangan ke kondisi tertutup saat modal ditutup.
-        modalEl.addEventListener('hidden.bs.modal', function () {
             modalEl.querySelectorAll('[data-broadcast-detail]').forEach(function (detail) {
                 detail.style.display = 'none';
             });
