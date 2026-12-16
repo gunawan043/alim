@@ -124,6 +124,7 @@ class DormitoryPermitManualScanTest extends TestCase
 
         $this->actingAs($admin)->withSession(['sa_school_id' => $dormitory->school_id]);
 
+        // Default periode "Semua": izin massal yang jadwal keluarnya bukan hari ini tetap tampil.
         $this->get(route('user.asrama.permits.scan', [
             'userId' => $admin->id,
             'asramaUuid' => $dormitory->id,
@@ -131,5 +132,22 @@ class DormitoryPermitManualScanTest extends TestCase
             ->assertSee('Catat Manual (Tanpa Scan)')
             ->assertSee('Catat Keluar')
             ->assertSee($student->name);
+
+        // Izin overdue (lewat jadwal berangkat, belum keluar) juga muncul di tab Belum Keluar.
+        $overdue = DormitoryPermit::create([
+            'student_id' => $student->id,
+            'dormitory_id' => $dormitory->id,
+            'room_id' => $room->id,
+            'academic_year_id' => $year->id,
+            'permit_type' => 'pulang',
+            'departure_datetime' => now()->subDay(),
+            'expected_return_datetime' => now()->subHour(),
+            'status' => DormitoryPermit::STATUS_OVERDUE,
+            'created_by' => $admin->id,
+        ]);
+        $this->get(route('user.asrama.permits.scan', [
+            'userId' => $admin->id,
+            'asramaUuid' => $dormitory->id,
+        ]))->assertOk()->assertSee($overdue->id);
     }
 }
