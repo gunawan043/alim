@@ -115,6 +115,10 @@ class DormitoryPlacementSpreadsheetReader
                     : '';
 
                 $nama = $value('nama_kamar') !== '' ? $value('nama_kamar') : $value('nama');
+                if ($nama === '') {
+                    // Template bawaan menaruh nama kamar di kolom KM (bukan kode).
+                    $nama = $value('km');
+                }
                 $gedung = $value('gedung');
 
                 if ($nama === '' || $gedung === '') {
@@ -123,7 +127,9 @@ class DormitoryPlacementSpreadsheetReader
 
                 $plans[] = [
                     'nama' => $nama,
-                    'kode' => $value('km') !== '' ? $value('km') : $value('kode_kamar'),
+                    // Kolom KM di template berisi nama kamar, bukan kode; kode
+                    // kamar asli tidak tersedia di sheet PILIHAN_KAMAR.
+                    'kode' => $value('kode_kamar') !== '' ? $value('kode_kamar') : '',
                     'gedung' => $gedung,
                     'lantai' => $value('lantai') !== '' ? (int) $value('lantai') : 1,
                     'blok' => $value('blok'),

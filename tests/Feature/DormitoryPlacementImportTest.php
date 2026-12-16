@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Tests\TestCase;
 
 /**
@@ -398,6 +399,43 @@ class DormitoryPlacementImportTest extends TestCase
         $this->assertSame($room->id, $resident->room_id);
     }
 
+    public function test_pilihan_kamar_kolom_km_berisi_nama_kamar_dibaca_sebagai_rencana_kamar_baru(): void
+    {
+        AssetBuilding::forceCreate([
+            'id' => (string) Str::uuid(), 'work_unit_id' => $this->dormitory->fresh()->work_unit_id,
+            'school_id' => $this->school->id, 'building_code' => 'GD-PA-02',
+            'building_name' => 'Umar bin Khattab', 'building_type' => 'asrama',
+            'is_active' => true, 'created_by' => $this->admin->id,
+        ]);
+
+        // Berkas meniru template bawaan: sheet PILIHAN_KAMAR hanya punya kolom
+        // KM (berisi NAMA kamar "11"), GEDUNG, LANTAI, BLOK, KAPASITAS, TERISI.
+        $path = $this->uploadPath(function (Spreadsheet $book) {
+            $sheet = $book->getActiveSheet();
+            $sheet->setTitle('PENEMPATAN');
+            $sheet->fromArray(['NO', 'NISN', 'NAMA', 'ROMBEL', 'GEDUNG', 'LANTAI', 'BLOK', 'KM', 'WALI KAMAR', 'KOORDINATOR'], null, 'A4');
+            $sheet->fromArray([1, '1110000001', 'Ahmad Fauzi', '-', '', '', '', '11', '', ''], null, 'A5');
+
+            $ref = $book->createSheet();
+            $ref->setTitle('PILIHAN_KAMAR');
+            $ref->fromArray(['KM', 'GEDUNG', 'LANTAI', 'BLOK', 'WALI KAMAR', 'KOORDINATOR', 'KAPASITAS', 'TERISI'], null, 'A1');
+            $ref->fromArray(['11', 'Umar bin Khattab', 1, 'Umar bin Khattab', '', '', 4, 0], null, 'A2');
+        });
+
+        $reader = new DormitoryPlacementSpreadsheetReader;
+        $plans = $reader->readRoomPlans($path);
+
+        $this->assertCount(1, $plans);
+        $this->assertSame('11', $plans[0]['nama']);
+        $this->assertSame('Umar bin Khattab', $plans[0]['gedung']);
+        $this->assertSame(4, $plans[0]['kapasitas']);
+
+        $preview = $this->service()->withRoomPlans($plans)->preview($reader->read($path));
+
+        $this->assertSame('placed', $preview['items'][0]['status'], $preview['items'][0]['message']);
+        $this->assertStringContainsString('kamar baru KM-PA-0001', $preview['items'][0]['message']);
+    }
+
     public function test_kamar_baru_dengan_nama_sama_hanya_dibuat_sekali_untuk_beberapa_santri(): void
     {
         AssetBuilding::forceCreate([
@@ -489,6 +527,20 @@ class DormitoryPlacementImportTest extends TestCase
             '1,1110000001,Ahmad Fauzi,,,,,GD-PA-0102,,',
             '2,1110000002,Bilal Rahman,,,,,GD-PA-0101,,',
         ]);
+    }
+
+    /**
+     * Buat berkas .xlsx sementara dari callback yang mengisi Spreadsheet.
+     */
+    private function uploadPath(callable $fill): UploadedFile
+    {
+        $book = new Spreadsheet;
+        $fill($book);
+
+        $path = sys_get_temp_dir().'/penempatan_uji_'.uniqid().'.xlsx';
+        IOFactory::createWriter($book, 'Xlsx')->save($path);
+
+        return new UploadedFile($path, basename($path), null, null, true);
     }
 
     private function downloadTemplatePath(): string
