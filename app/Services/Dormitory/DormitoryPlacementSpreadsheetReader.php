@@ -73,6 +73,110 @@ class DormitoryPlacementSpreadsheetReader
         return $output;
     }
 
+    /**
+     * Baca lembar PILIHAN_KAMAR: daftar kamar yang dipakai sebagai rencana
+     * kamar baru. Kolom KM boleh berisi nama kamar (mis. "28") atau kode
+     * kamar; yang dipakai adalah nama kamar + gedung + lantai + blok +
+     * kapasitas. Baris berjudul/ringkasan yang tidak memuat nama kamar atau
+     * gedung dilewati.
+     *
+     * @return array<int, array{nama: string, kode: string, gedung: string, lantai: int, blok: string, kapasitas: int, tipe: string}>
+     */
+    public function readRoomPlans(UploadedFile $file): array
+    {
+        $spreadsheet = $this->loadSpreadsheet($file);
+
+        if (! $spreadsheet) {
+            return [];
+        }
+
+        foreach ($spreadsheet->getAllSheets() as $sheet) {
+            if (mb_strtoupper(trim($sheet->getTitle())) !== 'PILIHAN_KAMAR') {
+                continue;
+            }
+
+            $rows = $sheet->toArray(null, true, false, false);
+
+            $headerIndex = $this->roomPlanHeaderRowIndex($rows);
+            if ($headerIndex === null) {
+                return [];
+            }
+
+            $columns = $this->columnMap($rows[$headerIndex]);
+            $plans = [];
+
+            foreach (array_slice($rows, $headerIndex + 1, null, true) as $raw) {
+                if (! is_array($raw)) {
+                    continue;
+                }
+
+                $value = fn (string $key) => isset($columns[$key])
+                    ? trim((string) ($raw[$columns[$key]] ?? ''))
+                    : '';
+
+                $nama = $value('nama_kamar') !== '' ? $value('nama_kamar') : $value('nama');
+                $gedung = $value('gedung');
+
+                if ($nama === '' || $gedung === '') {
+                    continue;
+                }
+
+                $plans[] = [
+                    'nama' => $nama,
+                    'kode' => $value('km') !== '' ? $value('km') : $value('kode_kamar'),
+                    'gedung' => $gedung,
+                    'lantai' => $value('lantai') !== '' ? (int) $value('lantai') : 1,
+                    'blok' => $value('blok'),
+                    'kapasitas' => $value('kapasitas') !== '' ? (int) $value('kapasitas') : 0,
+                    'tipe' => $value('tipe_kamar') !== '' ? $value('tipe_kamar') : $value('tipe'),
+                ];
+            }
+
+            return $plans;
+        }
+
+        return [];
+    }
+
+    private function loadSpreadsheet(UploadedFile $file): ?\PhpOffice\PhpSpreadsheet\Spreadsheet
+    {
+        try {
+            $extension = strtolower($file->getClientOriginalExtension());
+            $reader = $extension === 'csv'
+                ? \PhpOffice\PhpSpreadsheet\IOFactory::createReader('Csv')
+                : \PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($file->getRealPath());
+
+            $reader->setReadDataOnly(true);
+
+            if ($extension === 'csv') {
+                $reader->setInputEncoding('UTF-8');
+            }
+
+            return $reader->load($file->getRealPath());
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    private function roomPlanHeaderRowIndex(array $rows): ?int
+    {
+        foreach ($rows as $index => $raw) {
+            if (! is_array($raw)) {
+                continue;
+            }
+
+            $map = $this->columnMap($raw);
+
+            if (isset($map['gedung']) && (isset($map['nama']) || isset($map['nama_kamar']) || isset($map['km']))) {
+                return $index;
+            }
+        }
+
+        return null;
+    }
+
     private function headerRowIndex(array $rows): ?int
     {
         $preferred = DormitorySantriPlacementTemplateExport::HEADER_ROW - 1;

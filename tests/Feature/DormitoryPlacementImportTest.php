@@ -342,6 +342,92 @@ class DormitoryPlacementImportTest extends TestCase
         $this->assertStringContainsString('NISN kosong', $messages[2]);
     }
 
+    public function test_kolom_km_berisi_nama_kamar_dan_kamar_baru_dibuat_dari_sheet_pilihan_kamar(): void
+    {
+        $building = AssetBuilding::forceCreate([
+            'id' => (string) Str::uuid(), 'work_unit_id' => $this->dormitory->fresh()->work_unit_id,
+            'school_id' => $this->school->id, 'building_code' => 'GD-PA-02',
+            'building_name' => 'Umar bin Khattab', 'building_type' => 'asrama',
+            'is_active' => true, 'created_by' => $this->admin->id,
+        ]);
+
+        $plans = [[
+            'nama' => '28', 'kode' => '', 'gedung' => 'Umar bin Khattab',
+            'lantai' => 2, 'blok' => 'Umar bin Khattab', 'kapasitas' => 4, 'tipe' => 'reguler',
+        ]];
+
+        $service = $this->service()->withRoomPlans($plans);
+
+        // KM berisi NAMA kamar (bukan kode) yang belum ada di asrama → direncanakan sebagai kamar baru.
+        $preview = $service->preview([
+            ['row' => 5, 'nisn' => '1110000001', 'nama' => 'Ahmad Fauzi', 'km' => '28'],
+            // Nama kamar yang sudah ada tetap dikenali.
+            ['row' => 6, 'nisn' => '1110000002', 'nama' => 'Bilal Rahman', 'km' => 'Ruang 102'],
+            // Tanpa baris di PILIHAN_KAMAR tetap ditolak.
+            ['row' => 7, 'nisn' => '1110000003', 'nama' => 'Cahya Hidayat', 'km' => 'TIDAK-ADA'],
+        ]);
+
+        $items = collect($preview['items'])->keyBy('nisn');
+        $this->assertSame('placed', $items['1110000001']['status'], $items['1110000001']['message']);
+        $this->assertStringContainsString('kamar baru KM-PA-0001', $items['1110000001']['message']);
+        $this->assertSame('moved', $items['1110000002']['status'], $items['1110000002']['message']);
+        $this->assertSame('invalid', $items['1110000003']['status']);
+
+        // Pratinjau tidak membuat kamar/blok apa pun.
+        $this->assertSame(3, DormitoryRoom::count());
+        $this->assertSame(1, DormitoryWing::count());
+
+        $result = $service->apply($preview['items']);
+        $this->assertSame([], $result['failed']);
+        $this->assertSame(1, $result['placed']);
+        $this->assertSame(1, $result['moved']);
+
+        $room = DormitoryRoom::where('name', '28')->first();
+        $this->assertNotNull($room, 'Kamar baru dibuat dari sheet PILIHAN_KAMAR.');
+        $this->assertSame('KM-PA-0001', $room->code);
+        $this->assertSame(4, (int) $room->capacity);
+        $this->assertSame(2, (int) $room->floor);
+
+        $wing = DormitoryWing::find($room->wing_id);
+        $this->assertNotNull($wing);
+        $this->assertSame($building->id, $wing->asset_building_id);
+        $this->assertSame(2, (int) $wing->floor);
+        $this->assertSame($building->building_name.' — Lantai 2', $wing->name);
+
+        $resident = DormitoryResident::where('student_id', $this->santriBaru->id)->where('is_active', true)->first();
+        $this->assertSame($room->id, $resident->room_id);
+    }
+
+    public function test_kamar_baru_dengan_nama_sama_hanya_dibuat_sekali_untuk_beberapa_santri(): void
+    {
+        AssetBuilding::forceCreate([
+            'id' => (string) Str::uuid(), 'work_unit_id' => $this->dormitory->fresh()->work_unit_id,
+            'school_id' => $this->school->id, 'building_code' => 'GD-PA-02',
+            'building_name' => 'Umar bin Khattab', 'building_type' => 'asrama',
+            'is_active' => true, 'created_by' => $this->admin->id,
+        ]);
+
+        $plans = [[
+            'nama' => '28', 'kode' => '', 'gedung' => 'Umar bin Khattab',
+            'lantai' => 1, 'blok' => '', 'kapasitas' => 4, 'tipe' => 'reguler',
+        ]];
+
+        $service = $this->service()->withRoomPlans($plans);
+        $preview = $service->preview([
+            ['row' => 5, 'nisn' => '1110000001', 'nama' => 'Ahmad Fauzi', 'km' => '28'],
+            ['row' => 6, 'nisn' => '1110000002', 'nama' => 'Bilal Rahman', 'km' => '28'],
+        ]);
+
+        $this->assertSame(['placed', 'moved'], collect($preview['items'])->pluck('status')->all());
+
+        $result = $service->apply($preview['items']);
+        $this->assertSame([], $result['failed']);
+
+        $this->assertSame(1, DormitoryRoom::where('name', '28')->count());
+        $room = DormitoryRoom::where('name', '28')->first();
+        $this->assertSame(2, DormitoryResident::where('room_id', $room->id)->where('is_active', true)->count());
+    }
+
     public function test_kolom_km_dikosongkan_mengeluarkan_santri_dari_kamar(): void
     {
         $preview = $this->service()->preview([

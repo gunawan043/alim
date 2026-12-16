@@ -47,6 +47,8 @@ class DormitoryImportController extends Controller
 
         $request->validate([
             'file' => 'required|file|mimes:xlsx,xls,csv|max:5120',
+        ], [
+            'file.required' => 'Pilih berkas template yang sudah diisi.',
         ]);
 
         $import = new DormitoryRoomsImport($asramaUuid, $dormitory->gender ?? 'putra', $userId);
@@ -54,7 +56,9 @@ class DormitoryImportController extends Controller
         try {
             Excel::import($import, $request->file('file'));
         } catch (\Throwable $e) {
-            return back()->with('error', 'Import gagal: '.$e->getMessage());
+            report($e);
+
+            return back()->with('error', 'Berkas tidak dapat dibaca. Pastikan memakai template Gedung & Kamar yang diunduh dari halaman ini.');
         }
 
         $message = "Import selesai: {$import->created} kamar baru, {$import->updated} kamar diperbarui, {$import->skipped} baris dilewati.";
@@ -93,7 +97,9 @@ class DormitoryImportController extends Controller
         ]);
 
         try {
-            $rows = app(DormitoryPlacementSpreadsheetReader::class)->read($request->file('file'));
+            $readerService = app(DormitoryPlacementSpreadsheetReader::class);
+            $rows = $readerService->read($request->file('file'));
+            $roomPlans = $readerService->readRoomPlans($request->file('file'));
         } catch (\Throwable $e) {
             report($e);
 
@@ -104,7 +110,7 @@ class DormitoryImportController extends Controller
             return back()->with('error', 'Tidak ada baris yang terbaca. Header kolom NISN dan KM harus ada seperti pada template.');
         }
 
-        $service = new DormitoryPlacementImportService($dormitory);
+        $service = (new DormitoryPlacementImportService($dormitory))->withRoomPlans($roomPlans);
         $preview = $service->preview($rows);
         $reader = new DormitoryPlacementReader($dormitory);
 
@@ -112,6 +118,7 @@ class DormitoryImportController extends Controller
         // sudah dilihat pengguna, bukan membaca ulang berkas.
         $request->session()->put($this->previewKey($asramaUuid), [
             'items' => $preview['items'],
+            'room_plans' => $roomPlans,
             'created_at' => now()->toDateTimeString(),
         ]);
 
@@ -140,7 +147,9 @@ class DormitoryImportController extends Controller
                 ->with('error', 'Rencana import sudah tidak berlaku. Silakan unggah ulang berkas template.');
         }
 
-        $result = (new DormitoryPlacementImportService($dormitory))->apply($plan['items']);
+        $result = (new DormitoryPlacementImportService($dormitory))
+            ->withRoomPlans($plan['room_plans'] ?? [])
+            ->apply($plan['items']);
 
         $parts = [];
         if ($result['placed'] > 0) {
