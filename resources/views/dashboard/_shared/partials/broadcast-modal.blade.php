@@ -7,7 +7,7 @@
 
 <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-hidden="true"
      data-alim-broadcast-modal data-storage-key="{{ $storageKey }}">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable {{ $hasImage ? 'modal-fullscreen broadcast-frame-dialog' : 'modal-lg' }}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable {{ $hasImage ? 'broadcast-frame-dialog' : 'modal-lg' }}">
         <div class="modal-content">
             @if($hasImage)
                 <button type="button" class="btn-close broadcast-frame-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
@@ -31,14 +31,19 @@
                     @endphp
                     <div data-broadcast-panel="{{ $index }}">
                         @if($broadcast['image'])
-                            <button type="button"
-                                    class="broadcast-thumb border-0 bg-transparent p-0 w-100 mb-3"
-                                    data-broadcast-open="{{ $index }}"
-                                    data-has-image="1"
-                                    title="Klik untuk melihat keterangan"
-                                    aria-label="Klik untuk melihat keterangan broadcast">
-                                <img src="{{ $broadcast['image'] }}" alt="Broadcast" class="broadcast-frame-img">
-                            </button>
+                            <div class="broadcast-frame-stage">
+                                <a href="{{ $broadcast['url'] }}"
+                                   class="broadcast-thumb"
+                                   data-broadcast-open="{{ $index }}"
+                                   data-has-image="1"
+                                   title="Buka detail"
+                                   aria-label="Buka detail broadcast">
+                                    <img src="{{ $broadcast['image'] }}" alt="{{ $broadcast['title'] }}" class="broadcast-frame-img">
+                                </a>
+                                @if($broadcasts->count() > 1)
+                                    <span class="broadcast-frame-count">{{ $index + 1 }}/{{ $broadcasts->count() }}</span>
+                                @endif
+                            </div>
                         @else
                             <button type="button" class="btn btn-sm btn-light border w-100 text-start mb-3"
                                     data-broadcast-open="{{ $index }}">
@@ -112,30 +117,24 @@
             new bootstrap.Modal(modalEl, { backdrop: 'static', keyboard: !items.some(function (i) { return i.ack_required; }) }).show();
         }, 800);
 
-        // Semua broadcast tampil sebagai gambar/ringkasan; detail baru muncul saat diklik.
+        // Klik gambar = buka halaman detail broadcast (tautan <a>).
+        // Trigger tanpa gambar tetap menampilkan detail di dalam modal.
         modalEl.querySelectorAll('[data-broadcast-open]').forEach(function (trigger) {
+            if (trigger.tagName === 'A') return;
             trigger.addEventListener('click', function () {
                 var index = trigger.getAttribute('data-broadcast-open');
                 var detail = modalEl.querySelector('[data-broadcast-detail="' + index + '"]');
                 if (!detail) return;
 
                 detail.style.display = '';
-                if (trigger.getAttribute('data-has-image') === '1') {
-                    trigger.classList.add('d-none');
-                }
                 detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             });
         });
 
-        // Klik detail yang sudah terbuka untuk menutup keterangannya lagi.
         modalEl.querySelectorAll('[data-broadcast-detail]').forEach(function (detail) {
             detail.addEventListener('click', function (event) {
                 if (event.target.closest('a, button')) return;
-                var index = detail.getAttribute('data-broadcast-detail');
-                var panel = modalEl.querySelector('[data-broadcast-panel="' + index + '"]');
-                var trigger = panel ? panel.querySelector('[data-broadcast-open="' + index + '"]') : null;
                 detail.style.display = 'none';
-                if (trigger) trigger.classList.remove('d-none');
             });
         });
 
@@ -163,9 +162,6 @@
             items.forEach(function (item) { markSeen(item.id); });
             modalEl.querySelectorAll('[data-broadcast-detail]').forEach(function (detail) {
                 detail.style.display = 'none';
-            });
-            modalEl.querySelectorAll('[data-broadcast-open]').forEach(function (trigger) {
-                trigger.classList.remove('d-none');
             });
         });
     })();
