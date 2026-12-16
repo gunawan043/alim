@@ -153,39 +153,6 @@
                 </div>
             </div>
 
-            {{-- Catat Manual tanpa scan: cari santri berdasarkan nama --}}
-            <div class="card mb-3" id="manual-lookup-card">
-                <div class="card-header border-bottom-dashed">
-                    <h5 class="card-title mb-0"><i class="ri-hand-coin-line me-2 text-primary"></i>Catat Manual (Tanpa Scan)</h5>
-                    <p class="text-muted mb-0 mt-1" style="font-size: 13px;">Jika kartu hilang, QR rusak, atau kamera tidak bisa dipakai: cari nama santri, lalu catat keluar/kembali dari daftar di bawah.</p>
-                </div>
-                <div class="card-body">
-                    <div class="row g-2 align-items-end">
-                        <div class="col-md-8">
-                            <label for="manual_lookup" class="form-label small fw-semibold">Nama Santri</label>
-                            <input type="text" id="manual_lookup" class="form-control form-control-sm" placeholder="Ketik nama santri (min. 2 huruf)…" autocomplete="off">
-                        </div>
-                        <div class="col-md-4">
-                            <button type="button" class="btn btn-sm btn-outline-primary w-100" id="manual_lookup_clear"><i class="ri-refresh-line me-1"></i>Bersihkan</button>
-                        </div>
-                    </div>
-                    <div class="mt-3" id="manual_lookup_results">
-                        <div class="text-muted small">Belum ada pencarian. Semua izin yang belum keluar/sedang di luar bisa juga dilihat di tab di bawah.</div>
-                    </div>
-                    <input type="hidden" id="manual_lookup_data" value="{{ json_encode(($awaitingScan->concat($massalPending)->concat($sudahDijemput)->concat($terlambatBelumKembali ?? collect()))->map(fn ($p) => [
-                        'id' => $p->id,
-                        'name' => $p->student?->name ?? '—',
-                        'room' => $p->room?->name ?? '',
-                        'type' => $p->permit_type_text ?? $p->permit_type,
-                        'status' => $p->status,
-                        'status_text' => $p->status_text ?? $p->status,
-                        'massal' => $p->isMassal(),
-                        'companion' => $p->companion_name ?? '',
-                        'departure' => $p->departure_datetime?->format('d/m/Y H:i') ?? '',
-                    ])->values()) }}">
-                </div>
-            </div>
-
             {{-- Filter Bar (mirip visits) --}}
             <div class="card mb-3">
                 <div class="card-header border-bottom-dashed">
@@ -193,7 +160,7 @@
                         <div class="col-sm">
                             <div>
                                 <h5 class="card-title mb-0"><i class="ri-filter-3-line me-2 text-primary"></i>Daftar Izin</h5>
-                                <p class="text-muted mb-0 mt-1" style="font-size: 13px;">Menunjukkan izin sesuai filter periode & pencarian.</p>
+                                <p class="text-muted mb-0 mt-1" style="font-size: 13px;">Ketik nama santri untuk menyaring daftar langsung — bisa juga untuk catat manual tanpa scan. Menunjukkan izin sesuai filter periode &amp; pencarian.</p>
                             </div>
                         </div>
                         <div class="col-sm-auto">
@@ -204,6 +171,17 @@
                                                class="form-control form-control-sm" placeholder="Cari nama santri…" style="width: 260px;" autocomplete="off">
                                         <button type="submit" class="btn btn-sm btn-primary"><i class="ri-search-line"></i> Cari</button>
                                     </div>
+                                    <input type="hidden" id="manual_lookup_data" value="{{ json_encode(($awaitingScan->concat($massalPending)->concat($sudahDijemput)->concat($terlambatBelumKembali ?? collect()))->map(fn ($p) => [
+                                        'id' => $p->id,
+                                        'name' => $p->student?->name ?? '—',
+                                        'room' => $p->room?->name ?? '',
+                                        'type' => $p->permit_type_text ?? $p->permit_type,
+                                        'status' => $p->status,
+                                        'status_text' => $p->status_text ?? $p->status,
+                                        'massal' => $p->isMassal(),
+                                        'companion' => $p->companion_name ?? '',
+                                        'departure' => $p->departure_datetime?->format('d/m/Y H:i') ?? '',
+                                    ])->values()) }}">
 
                                     <button type="button" class="btn btn-sm btn-info" data-bs-toggle="modal" data-bs-target="#filterModal">
                                         <i class="bx bx-filter-alt align-bottom me-1"></i> Filter Lanjutan
@@ -282,6 +260,17 @@
                             </div>
                         </form>
                     </div>
+                </div>
+            </div>
+
+            {{-- Hasil pencarian cepat nama (tampil langsung saat mengetik, tanpa reload) --}}
+            <div class="card mb-3 d-none" id="manual-lookup-card">
+                <div class="card-body py-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div class="small fw-semibold"><i class="ri-user-search-line me-1 text-primary"></i>Hasil pencarian nama <span class="text-muted" id="manual_lookup_count"></span></div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="manual_lookup_clear"><i class="ri-close-line me-1"></i>Tutup</button>
+                    </div>
+                    <div id="manual_lookup_results"></div>
                 </div>
             </div>
 
@@ -1209,13 +1198,16 @@
         });
     }
 
-    // Catat Manual: cari santri berdasarkan nama, lalu buka modal aksi cepat
+    // Catat Manual (tanpa scan): ketik nama di kolom pencarian → daftar hasil muncul
+    // langsung di bawah filter (semua izin aktif: belum keluar, massal menunggu, sedang di luar, terlambat).
     (function initManualLookup() {
-        const input = document.getElementById('manual_lookup');
+        const searchInput = document.getElementById('scanSearchInput');
+        const card = document.getElementById('manual-lookup-card');
         const results = document.getElementById('manual_lookup_results');
+        const countEl = document.getElementById('manual_lookup_count');
         const dataEl = document.getElementById('manual_lookup_data');
         const clearBtn = document.getElementById('manual_lookup_clear');
-        if (!input || !results || !dataEl) return;
+        if (!searchInput || !card || !results || !dataEl) return;
         let list = [];
         try { list = JSON.parse(dataEl.value || '[]'); } catch (e) { list = []; }
         const badgeClass = {
@@ -1224,12 +1216,16 @@
         };
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         function render() {
-            const q = (input.value || '').trim().toLowerCase();
+            const q = (searchInput.value || '').trim().toLowerCase();
             if (q.length < 2) {
-                results.innerHTML = '<div class="text-muted small">Ketik minimal 2 huruf nama santri.</div>';
+                card.classList.add('d-none');
+                results.innerHTML = '';
+                if (countEl) countEl.textContent = '';
                 return;
             }
             const found = list.filter(p => (p.name || '').toLowerCase().includes(q) || (p.companion || '').toLowerCase().includes(q));
+            card.classList.remove('d-none');
+            if (countEl) countEl.textContent = '(' + found.length + ')';
             if (!found.length) {
                 results.innerHTML = '<div class="text-muted small">Tidak ada izin aktif yang cocok dengan "' + esc(q) + '".</div>';
                 return;
@@ -1243,8 +1239,15 @@
                         '<button type="button" class="btn btn-sm ' + (isPickup ? 'btn-outline-info' : 'btn-outline-success') + '" data-bs-toggle="modal" data-bs-target="#updateStatusModal" data-permit-id="' + esc(p.id) + '" data-status="' + esc(p.status) + '" data-massal="' + (p.massal ? '1' : '') + '" data-student-name="' + esc(p.name) + '"><i class="' + (isPickup ? 'ri-logout-box-r-line' : 'ri-home-heart-line') + ' me-1"></i>' + label + '</button></td></tr>';
                 }).join('') + '</tbody></table></div>';
         }
-        input.addEventListener('input', render);
-        if (clearBtn) clearBtn.addEventListener('click', () => { input.value = ''; render(); input.focus(); });
+        searchInput.addEventListener('input', render);
+        if (clearBtn) clearBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            render();
+            searchInput.focus();
+            document.getElementById('scanFilterForm')?.submit();
+        });
+        // Kalau halaman dimuat dengan kata kunci (setelah debounce), tampilkan hasil langsung.
+        if ((searchInput.value || '').trim().length >= 2) render();
     })();
 
     window.addEventListener('beforeunload', () => { if(html5QrCode) html5QrCode.stop().catch(()=>{}); });

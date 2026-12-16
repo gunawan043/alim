@@ -129,7 +129,8 @@ class DormitoryPermitManualScanTest extends TestCase
             'userId' => $admin->id,
             'asramaUuid' => $dormitory->id,
         ]))->assertOk()
-            ->assertSee('Catat Manual (Tanpa Scan)')
+            ->assertDontSee('Catat Manual (Tanpa Scan)')
+            ->assertSee('manual-lookup-card')
             ->assertSee('Catat Keluar')
             ->assertSee($student->name);
 
