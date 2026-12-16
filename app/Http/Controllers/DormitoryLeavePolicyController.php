@@ -188,6 +188,21 @@ class DormitoryLeavePolicyController extends Controller
         }
         unset($data['emergency_approver_roles_string']);
 
+        // Kuota pulang punya kartu sendiri (Batas + Periode). Kosongkan batas
+        // berarti tanpa batas; bila batas diisi, periode wajib dipilih agar
+        // tidak tersimpan nilai yang membingungkan.
+        if (($data['permit_type'] ?? null) === 'pulang') {
+            $pulangQuota = $data['pulang_quota'] ?? null;
+            if ($pulangQuota === null || (int) $pulangQuota <= 0) {
+                $data['pulang_quota'] = null;
+                $data['pulang_quota_period'] = null;
+            } elseif (blank($data['pulang_quota_period'] ?? null)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'pulang_quota_period' => 'Pilih periode untuk batas izin pulang.',
+                ]);
+            }
+        }
+
         $data['special_quota_mode'] = $data['special_quota_mode'] ?? 'none';
         $data['dormitory_id'] = $asramaUuid;
         $data['updated_by'] = auth()->id();

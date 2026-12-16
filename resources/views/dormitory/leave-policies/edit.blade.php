@@ -53,13 +53,43 @@
                     </div>
                 </div>
 
-                {{-- Row 2: Kuota per Periode --}}
+                {{-- Row 2: Kuota — izin pulang punya kartu sendiri (Kuota Pulang), jenis lain memakai Kuota per Periode --}}
+                @if ($permitType === 'pulang')
+                <div class="card mt-4">
+                    <div class="card-header border-bottom-dashed">
+                        <h5 class="card-title mb-0 fw-semibold text-primary"><i class="ri-home-heart-line me-2"></i>Kuota Pulang</h5>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted mb-3">Batas jumlah izin <strong>pulang</strong> yang disetujui untuk satu santri. Kosongkan batas jika tidak dibatasi.</p>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="pulang_quota" class="form-label">Batas Izin Pulang</label>
+                                <input type="number" name="pulang_quota" id="pulang_quota" min="1" max="9999"
+                                       value="{{ old('pulang_quota', $policy->pulang_quota ?? '') }}"
+                                       class="form-control" placeholder="Kosongkan = tanpa batas">
+                                <small class="text-muted">Contoh: 1 = maksimal 1 kali pulang per periode.</small>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="pulang_quota_period" class="form-label">Periode</label>
+                                <select name="pulang_quota_period" id="pulang_quota_period" class="form-select">
+                                    <option value="">— Pilih periode —</option>
+                                    <option value="monthly" {{ old('pulang_quota_period', $policy->pulang_quota_period ?? '') === 'monthly' ? 'selected' : '' }}>Per Bulan</option>
+                                    <option value="quarterly" {{ old('pulang_quota_period', $policy->pulang_quota_period ?? '') === 'quarterly' ? 'selected' : '' }}>Per Quarter (3 Bulan)</option>
+                                    <option value="semester" {{ old('pulang_quota_period', $policy->pulang_quota_period ?? '') === 'semester' ? 'selected' : '' }}>Per Semester</option>
+                                    <option value="yearly" {{ old('pulang_quota_period', $policy->pulang_quota_period ?? '') === 'yearly' ? 'selected' : '' }}>Per Tahun Ajaran</option>
+                                </select>
+                                <small class="text-muted">Wajib dipilih jika batas izin pulang diisi.</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                @else
                 <div class="card mt-4">
                     <div class="card-header border-bottom-dashed">
                         <h5 class="card-title mb-0 fw-semibold text-primary"><i class="ri-calendar-check-line me-2"></i>Kuota per Periode</h5>
                     </div>
                     <div class="card-body">
-                        <p class="text-muted mb-3">Kosongkan untuk tanpa batas. Periode lebih spesifik (mingguan) menimpa periode lebih umum (bulanan) bila keduanya diisi.</p>
+                        <p class="text-muted mb-3">Kosongkan untuk tanpa batas. Bila lebih dari satu periode diisi, periode paling spesifik yang dipakai (minggu → bulan → semester → tahun).</p>
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label for="quota_per_week" class="form-label">Per Minggu</label>
@@ -84,37 +114,6 @@
                                 <input type="number" name="quota_per_year" id="quota_per_year" min="0" max="9999"
                                        value="{{ old('quota_per_year', $policy->quota_per_year ?? '') }}"
                                        class="form-control" placeholder="Kosongkan = tanpa batas">
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {{-- Row 2.5: Kuota Pulang (hanya untuk permit_type = pulang) --}}
-                @if ($permitType === 'pulang')
-                <div class="card mt-4 border-primary">
-                    <div class="card-header bg-primary-subtle text-primary">
-                        <h4 class="card-title mb-0"><i class="ri-home-heart-line me-2"></i>Kuota Pulang</h4>
-                    </div>
-                    <div class="card-body">
-                        <p class="text-muted mb-3">Atur batas izin <strong>pulang</strong> dan tentukan apakah izin khusus (keluar kota, berobat, dll.) ikut dihitung ke dalam kuota yang sama.</p>
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <label for="pulang_quota" class="form-label">Batas Kuota Pulang</label>
-                                <input type="number" name="pulang_quota" id="pulang_quota" min="0" max="9999"
-                                       value="{{ old('pulang_quota', $policy->pulang_quota ?? '') }}"
-                                       class="form-control" placeholder="Kosongkan = tanpa batas">
-                                <small class="text-muted">Maks pengajuan pulang per periode di bawah.</small>
-                            </div>
-                            <div class="col-md-6">
-                                <label for="pulang_quota_period" class="form-label">Periode</label>
-                                <select name="pulang_quota_period" id="pulang_quota_period" class="form-select">
-                                    <option value="">— Pilih periode —</option>
-                                    <option value="monthly" {{ old('pulang_quota_period', $policy->pulang_quota_period ?? '') === 'monthly' ? 'selected' : '' }}>Per Bulan</option>
-                                    <option value="quarterly" {{ old('pulang_quota_period', $policy->pulang_quota_period ?? '') === 'quarterly' ? 'selected' : '' }}>Per Quarter (3 Bulan)</option>
-                                    <option value="semester" {{ old('pulang_quota_period', $policy->pulang_quota_period ?? '') === 'semester' ? 'selected' : '' }}>Per Semester</option>
-                                    <option value="yearly" {{ old('pulang_quota_period', $policy->pulang_quota_period ?? '') === 'yearly' ? 'selected' : '' }}>Per Tahun Ajaran</option>
-                                </select>
-                                <small class="text-muted">Wajib diisi jika batas kuota diisi.</small>
                             </div>
                         </div>
                     </div>
@@ -167,23 +166,25 @@
                         <h4 class="card-title mb-0"><i class="ri-checkbox-circle-line me-2"></i>Auto-Approve (Lewati Approval)</h4>
                     </div>
                     <div class="card-body">
-                        <p class="text-muted mb-3">Pengajuan langsung berstatus approved ketika diajukan oleh peran tertentu.</p>
+                        <p class="text-muted mb-3">Pengajuan langsung berstatus disetujui ketika diajukan oleh petugas asrama yang ditugaskan pada asrama ini (Kepala, Wakil, Koordinator, Staf Asrama, Wali Kamar, Staf Perizinan).</p>
 
                         <div class="form-check form-switch mb-3">
                             <input class="form-check-input" type="checkbox" role="switch" id="auto_approve_gtk" name="auto_approve_gtk" value="1" {{ old('auto_approve_gtk', $policy->auto_approve_gtk ?? false) ? 'checked' : '' }}>
                             <label class="form-check-label" for="auto_approve_gtk">
-                                Auto-approve GTK
-                                <small class="d-block text-muted">Pengajuan oleh GTK langsung disetujui (mis. guru pengasuh yang mendampingi izin berobat).</small>
+                                Auto-approve GTK Asrama
+                                <small class="d-block text-muted">Hanya berlaku untuk GTK yang ditugaskan di asrama ini (Pembagian Tugas). GTK di luar asrama tidak ikut auto-approve.</small>
                             </label>
                         </div>
 
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" role="switch" id="auto_approve_kepala_asrama" name="auto_approve_kepala_asrama" value="1" {{ old('auto_approve_kepala_asrama', $policy->auto_approve_kepala_asrama ?? false) ? 'checked' : '' }}>
                             <label class="form-check-label" for="auto_approve_kepala_asrama">
-                                Auto-approve Kepala Asrama
-                                <small class="d-block text-muted">Pengajuan oleh kepala asrama langsung disetujui.</small>
+                                Auto-approve Kepala/Wakil Asrama
+                                <small class="d-block text-muted">Pengajuan oleh kepala asrama atau wakil kepala asrama langsung disetujui.</small>
                             </label>
                         </div>
+
+                        <p class="text-muted small mb-0 mt-3">Izin lebih dari {{ (int) config('asrama.max_learning_leave_days', 3) }} hari dan izin darurat tetap menunggu persetujuan Kepala/Wakil Asrama.</p>
                     </div>
                 </div>
 

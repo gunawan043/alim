@@ -16,6 +16,7 @@ use App\Models\BoardingPolicy;
 use App\Models\Dormitory;
 use App\Models\DormitoryLeavePolicy;
 use App\Models\DormitoryPermit;
+use App\Models\DormitoryStaffAssignment;
 use App\Models\GtkProfile;
 use App\Models\PermitType;
 use App\Models\Student;
@@ -61,7 +62,33 @@ class LeaveWorkflowService
     ) {}
 
     /**
-     * Check whether a user has GTK role.
+     * Check whether a user is GTK yang ditugaskan di asrama ini
+     * (Pembagian Tugas / scope staf asrama aktif). GTK di luar asrama
+     * tidak dianggap GTK asrama.
+     */
+    private function isGtkAsrama(?string $userId, string $dormitoryId): bool
+    {
+        if (! $userId) {
+            return false;
+        }
+
+        $isAssigned = DormitoryStaffAssignment::query()
+            ->active()
+            ->forUser($userId)
+            ->forDormitory($dormitoryId)
+            ->exists();
+
+        if (! $isAssigned) {
+            return false;
+        }
+
+        // GTK asrama = punya profil GTK atau memakai peran berbau GTK.
+        // Asrama di sini diwakili penugasan aktif pada asrama tersebut.
+        return $this->isGtk($userId);
+    }
+
+    /**
+     * Check whether a user is GTK asrama (fallback umum: GTK profile / role gtk).
      */
     private function isGtk(?string $userId): bool
     {
@@ -282,21 +309,23 @@ class LeaveWorkflowService
 
         // ── Auto-approve sesuai pengaturan asrama ──────────────────
         // Izin biasa (kategori default, mis. pulang terjadwal) adalah hak
-        // santri dan tidak perlu approval. Izin khusus/darurat selalu
-        // menunggu Kepala/Wakil Asrama.
+        // santri dan tidak perlu approval. Izin khusus menunggu Kepala/Wakil
+        // Asrama, kecuali petugas GTK asrama (yang ditugaskan di asrama ini)
+        // saat Auto-approve GTK Asrama aktif. Izin darurat & izin panjang
+        // (melebihi batas hari) selalu menunggu Kepala/Wakil Asrama.
         $permitCategory = $permitTypeMaster?->category;
         $isOrdinaryPermit = $permitCategory === 'default';
-        $forceRequiresApproval = in_array($permitType, self::getSpecialPermitTypes(), true);
+        $isEmergencyPermit = $permitCategory === 'emergency' || $permitType === 'darurat';
         $requiresApproval = $leavePolicy?->requires_approval ?? true;
 
         // Izin panjang (melebihi batas hari) selalu butuh approval Kepala Asrama.
         $shouldAutoApprove = $isOrdinaryPermit && ! $isLongLeave;
-        if (! $isOrdinaryPermit && ! $forceRequiresApproval && ! $isLongLeave) {
+        if (! $isOrdinaryPermit && ! $isLongLeave && ! $isEmergencyPermit) {
             if (! $requiresApproval) {
                 $shouldAutoApprove = true;
             } elseif (! empty($data['is_special_permission'])) {
                 $shouldAutoApprove = true;
-            } elseif ($this->isGtk($creator) && $leavePolicy?->auto_approve_gtk) {
+            } elseif ($this->isGtkAsrama($creator, $dormitoryId) && $leavePolicy?->auto_approve_gtk) {
                 $shouldAutoApprove = true;
             } elseif ($leavePolicy?->auto_approve_kepala_asrama
                 && ($creatorUser = User::find($creator))
