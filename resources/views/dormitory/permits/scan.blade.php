@@ -153,6 +153,39 @@
                 </div>
             </div>
 
+            {{-- Catat Manual tanpa scan: cari santri berdasarkan nama --}}
+            <div class="card mb-3" id="manual-lookup-card">
+                <div class="card-header border-bottom-dashed">
+                    <h5 class="card-title mb-0"><i class="ri-hand-coin-line me-2 text-primary"></i>Catat Manual (Tanpa Scan)</h5>
+                    <p class="text-muted mb-0 mt-1" style="font-size: 13px;">Jika kartu hilang, QR rusak, atau kamera tidak bisa dipakai: cari nama santri, lalu catat keluar/kembali dari daftar di bawah.</p>
+                </div>
+                <div class="card-body">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-8">
+                            <label for="manual_lookup" class="form-label small fw-semibold">Nama Santri</label>
+                            <input type="text" id="manual_lookup" class="form-control form-control-sm" placeholder="Ketik nama santri (min. 2 huruf)…" autocomplete="off">
+                        </div>
+                        <div class="col-md-4">
+                            <button type="button" class="btn btn-sm btn-outline-primary w-100" id="manual_lookup_clear"><i class="ri-refresh-line me-1"></i>Bersihkan</button>
+                        </div>
+                    </div>
+                    <div class="mt-3" id="manual_lookup_results">
+                        <div class="text-muted small">Belum ada pencarian. Semua izin yang belum keluar/sedang di luar bisa juga dilihat di tab di bawah.</div>
+                    </div>
+                    <input type="hidden" id="manual_lookup_data" value="{{ json_encode(($awaitingScan->concat($massalPending)->concat($sudahDijemput)->concat($terlambatBelumKembali ?? collect()))->map(fn ($p) => [
+                        'id' => $p->id,
+                        'name' => $p->student?->name ?? '—',
+                        'room' => $p->room?->name ?? '',
+                        'type' => $p->permit_type_text ?? $p->permit_type,
+                        'status' => $p->status,
+                        'status_text' => $p->status_text ?? $p->status,
+                        'massal' => $p->isMassal(),
+                        'companion' => $p->companion_name ?? '',
+                        'departure' => $p->departure_datetime?->format('d/m/Y H:i') ?? '',
+                    ])->values()) }}">
+                </div>
+            </div>
+
             {{-- Filter Bar (mirip visits) --}}
             <div class="card mb-3">
                 <div class="card-header border-bottom-dashed">
@@ -180,7 +213,7 @@
                                     </button>
 
                                     @if($activeFilterCount > 0)
-                                    <a href="{{ route('user.asrama.permits.scan', ['userId' => $userId, 'asramaUuid' => $dormitory->id, 'search' => $search, 'period' => $period]) }}"
+                                    <a href="{{ route('user.asrama.permits.scan', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}"
                                        class="btn btn-sm btn-outline-secondary" title="Reset filter"><i class="ri-close-line"></i> Reset</a>
                                     @endif
                                 </div>
@@ -210,7 +243,7 @@
                         @if($search !== '')
                         <span class="filter-badge active">Pencarian: "{{ $search }}"</span>
                         @endif
-                        @if($period !== 'today')
+                        @if($period !== 'all')
                         <span class="filter-badge active">Periode: {{ $periods[$period] }}</span>
                         @endif
                     </div>
@@ -267,7 +300,7 @@
                             <button class="nav-link" id="step-picked-tab" data-bs-toggle="tab"
                                     data-bs-target="#step-picked" type="button" role="tab">
                                 <span class="step-number">2</span><i class="ri-walk-line me-1"></i>Sedang di Luar
-                                <span class="badge bg-info-subtle text-info ms-2">{{ $sudahDijemput->count() }}</span>
+                                <span class="badge bg-info-subtle text-info ms-2">{{ $sudahDijemput->count() + ($terlambatBelumKembali ?? collect())->count() }}</span>
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
@@ -287,7 +320,7 @@
                             @if(($massalPending ?? collect())->isNotEmpty())
                             <div class="alert alert-warning small">
                                 <i class="ri-information-line me-1"></i>
-                                {{ $massalPending->count() }} izin massal masih <strong>menunggu</strong>. Saat kartu di-scan keluar, izin otomatis disetujui lalu scan ulang untuk mencatat penjemput (atau setujui massal dari halaman perizinan).
+                                {{ $massalPending->count() }} izin massal masih <strong>menunggu persetujuan</strong>. Scan kartu: scan pertama menyetujui izin, scan kedua mencatat keluar. Atau klik <strong>Catat Keluar</strong> untuk menyetujui + mencatat keluar sekaligus tanpa scan (isi nama penjemput).
                             </div>
                             <div class="permits-table-wrap">
                             <table class="table table-hover">
@@ -307,13 +340,29 @@
                                         <span class="badge bg-info-subtle text-info">{{ $permit->permit_type_text }}</span>
                                         <span class="badge bg-warning-subtle text-warning">Masal</span>
                                     </td>
-                                    <td class="cell-penjemput"><span class="text-muted small">Diisi saat scan</span></td>
+                                    <td class="cell-penjemput">
+                                        @if($permit->companion_name)
+                                            <div style="font-size:13px;">{{ $permit->companion_name }}</div>
+                                            @if($permit->companion_relation)
+                                                <small class="text-muted">{{ $permit->companion_relation }}</small>
+                                            @endif
+                                        @else
+                                            <span class="text-muted small">Diisi saat penjemputan</span>
+                                        @endif
+                                    </td>
                                     <td class="text-center"><span class="badge {{ $permit->status_badge }}">{{ $permit->status_text }}</span></td>
                                     <td class="text-center">
                                         <a href="{{ route('user.asrama.permits.show', ['userId'=>$userId,'asramaUuid'=>$dormitory->id,'permitUuid'=>$permit->id]) }}"
-                                           class="btn btn-sm btn-outline-secondary">
+                                           class="btn btn-sm btn-outline-secondary me-1">
                                             <i class="ri-eye-line me-1"></i>Detail
                                         </a>
+                                        <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
+                                                data-permit-id="{{ $permit->id }}"
+                                                data-status="pending"
+                                                data-massal="1"
+                                                data-student-name="{{ $permit->student?->name ?? '—' }}">
+                                            <i class="ri-logout-box-r-line me-1"></i>Catat Keluar
+                                        </button>
                                     </td>
                                 </tr>
                                 @endforeach
@@ -367,12 +416,12 @@
                                         </a>
 
                                         {{-- Update Status (Aksi Cepat) --}}
-                                        <button type="button" class="btn btn-sm {{ in_array($permit->status, ['approved','overdue']) ? 'btn-outline-info' : 'btn-outline-success' }}" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
+                                        <button type="button" class="btn btn-sm {{ in_array($permit->status, ['approved','overdue','pending']) ? 'btn-outline-info' : 'btn-outline-success' }}" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
                                                 data-permit-id="{{ $permit->id }}"
                                                 data-status="{{ $permit->status }}"
                                                 data-massal="{{ $permit->isMassal() ? '1' : '' }}"
                                                 data-student-name="{{ $permit->student?->name ?? '—' }}">
-                                            @if(in_array($permit->status, ['approved','overdue']))
+                                            @if(in_array($permit->status, ['approved','overdue','pending']))
                                                 <i class="ri-logout-box-r-line me-1"></i>Catat Keluar
                                             @elseif($permit->status === 'picked_up')
                                                 <i class="ri-home-heart-line me-1"></i>Catat Kembali
@@ -391,6 +440,45 @@
 
                          {{-- Tab Sedang di Luar (sudah meninggalkan asrama, menunggu kepulangan) --}}
                         <div class="tab-pane fade" id="step-picked" role="tabpanel">
+                            @if(($terlambatBelumKembali ?? collect())->isNotEmpty())
+                            <div class="alert alert-danger small">
+                                <i class="ri-error-warning-line me-1"></i>
+                                {{ $terlambatBelumKembali->count() }} izin <strong>terlambat kembali</strong> belum dicatat kembali. Klik <strong>Catat Kembali</strong> saat santri sudah tiba di asrama.
+                            </div>
+                            <div class="permits-table-wrap mb-3">
+                            <table class="table table-hover">
+                                <thead><tr><th>#</th><th>Santri</th><th>Jenis</th><th>Batas Kembali</th><th>Penjemput</th><th>Status</th><th>Aksi</th></tr></thead>
+                                <tbody>
+                                @php $nl=1; @endphp
+                                @foreach($terlambatBelumKembali as $permit)
+                                <tr class="table-danger-subtle">
+                                    <td class="text-center">{{ $nl++ }}</td>
+                                    <td class="cell-santri">
+                                        <div class="fw-semibold">{{ $permit->student?->name ?? '—' }}</div>
+                                        @if($permit->room)<div class="text-muted small">Kamar: {{ $permit->room->name }}</div>@endif
+                                    </td>
+                                    <td><span class="badge bg-info-subtle text-info">{{ $permit->permit_type_text }}</span></td>
+                                    <td>{{ $permit->expected_return_datetime?->format('d/m/Y H:i') ?? '—' }}</td>
+                                    <td class="cell-penjemput">{{ $permit->companion_name ?? '—' }}</td>
+                                    <td class="text-center"><span class="badge {{ $permit->status_badge }}">{{ $permit->status_text }}</span></td>
+                                    <td class="text-center">
+                                        <a href="{{ route('user.asrama.permits.show', ['userId'=>$userId,'asramaUuid'=>$dormitory->id,'permitUuid'=>$permit->id]) }}" class="btn btn-sm btn-outline-secondary me-1">
+                                            <i class="ri-eye-line me-1"></i>Detail
+                                        </a>
+                                        <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
+                                                data-permit-id="{{ $permit->id }}"
+                                                data-status="late_return"
+                                                data-massal="{{ $permit->isMassal() ? '1' : '' }}"
+                                                data-student-name="{{ $permit->student?->name ?? '—' }}">
+                                            <i class="ri-home-heart-line me-1"></i>Catat Kembali
+                                        </button>
+                                    </td>
+                                </tr>
+                                @endforeach
+                                </tbody>
+                            </table>
+                            </div>
+                            @endif
                             @if($sudahDijemput->isEmpty())
                             <div class="text-center py-4 text-muted">Tidak ada izin yang sedang di luar asrama.</div>
                             @else
@@ -432,14 +520,14 @@
                                            class="btn btn-sm btn-outline-secondary me-1">
                                             <i class="ri-eye-line me-1"></i>Detail
                                         </a>
-                                        <button type="button" class="btn btn-sm {{ in_array($permit->status, ['approved','overdue']) ? 'btn-outline-info' : (in_array($permit->status, ['returned','rejected']) ? 'btn-outline-secondary' : 'btn-outline-success') }}" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
+                                        <button type="button" class="btn btn-sm {{ in_array($permit->status, ['approved','overdue','pending']) ? 'btn-outline-info' : (in_array($permit->status, ['returned','rejected']) ? 'btn-outline-secondary' : 'btn-outline-success') }}" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
                                                 data-permit-id="{{ $permit->id }}"
                                                 data-status="{{ $permit->status }}"
                                                 data-massal="{{ $permit->isMassal() ? '1' : '' }}"
                                                 data-student-name="{{ $permit->student?->name ?? '—' }}">
-                                            @if(in_array($permit->status, ['approved','overdue']))
+                                            @if(in_array($permit->status, ['approved','overdue','pending']))
                                                 <i class="ri-logout-box-r-line me-1"></i>Catat Keluar
-                                            @elseif($permit->status === 'picked_up')
+                                            @elseif(in_array($permit->status, ['picked_up','late_return'], true))
                                                 <i class="ri-home-heart-line me-1"></i>Catat Kembali
                                             @else
                                                 <i class="ri-information-line me-1"></i>Lihat Detail
@@ -497,7 +585,7 @@
                                            class="btn btn-sm btn-outline-secondary me-1">
                                             <i class="ri-eye-line me-1"></i>Lihat Detail
                                         </a>
-                                        <button type="button" class="btn btn-sm {{ in_array($permit->status, ['approved','overdue']) ? 'btn-outline-info' : (in_array($permit->status, ['returned','rejected']) ? 'btn-outline-secondary' : 'btn-outline-success') }}" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
+                                        <button type="button" class="btn btn-sm {{ in_array($permit->status, ['approved','overdue','pending']) ? 'btn-outline-info' : (in_array($permit->status, ['returned','rejected']) ? 'btn-outline-secondary' : 'btn-outline-success') }}" data-bs-toggle="modal" data-bs-target="#updateStatusModal"
                                                 data-permit-id="{{ $permit->id }}"
                                                 data-status="{{ $permit->status }}"
                                                 data-massal="{{ $permit->isMassal() ? '1' : '' }}"
@@ -578,6 +666,9 @@
                                         <div class="mb-3"><span id="update-current-status"></span></div>
                                     </div>
 
+                                    <div class="alert alert-info small text-start mb-3" id="update-picker-note" style="display:none;">
+                                        <i class="ri-information-line me-1"></i>Izin massal ini masih menunggu persetujuan. Aksi ini akan <strong>menyetujui izin sekaligus mencatat keluar</strong> asrama. Isi nama penjemput yang sebenarnya.
+                                    </div>
                                     <div class="text-start mb-3" id="update-picker-fields" style="display:none;">
                                         <div class="row g-2">
                                             <div class="col-md-5">
@@ -854,6 +945,7 @@
                 'approved': '<span class="badge bg-info">Belum Keluar</span>',
                 'overdue': '<span class="badge bg-danger">Melewati Jadwal</span>',
                 'picked_up': '<span class="badge bg-info">Sedang di Luar</span>',
+                'late_return': '<span class="badge bg-danger">Terlambat Kembali</span>',
                 'returned': '<span class="badge bg-success">Sudah Kembali</span>',
                 'rejected': '<span class="badge bg-secondary">Ditolak</span>',
             };
@@ -873,6 +965,7 @@
         'approved': '<span class="badge bg-info">Belum Keluar</span>',
         'overdue': '<span class="badge bg-danger">Melewati Jadwal</span>',
         'picked_up': '<span class="badge bg-info">Sedang di Luar</span>',
+        'late_return': '<span class="badge bg-danger">Terlambat Kembali</span>',
         'returned': '<span class="badge bg-success">Sudah Kembali</span>',
         'rejected': '<span class="badge bg-secondary">Ditolak</span>',
     };
@@ -911,6 +1004,28 @@
             iconSrc: 'https://cdn.lordicon.com/lupuorrc.json',
             iconColor: '#08a88a',
             buttonIcon: 'ri-home-heart-line',
+        },
+        late_return: {
+            action: 'return',
+            title: 'Konfirmasi Kepulangan (Terlambat)',
+            buttonLabel: 'Catat Kembali ke Asrama',
+            busyLabel: 'Mencatat Kepulangan...',
+            fallbackMessage: 'Kepulangan berhasil dicatat.',
+            btnClass: 'btn-success',
+            iconSrc: 'https://cdn.lordicon.com/lupuorrc.json',
+            iconColor: '#08a88a',
+            buttonIcon: 'ri-home-heart-line',
+        },
+        pending: {
+            action: 'pickup',
+            title: 'Konfirmasi Penjemputan (Izin Massal)',
+            buttonLabel: 'Setujui & Catat Keluar',
+            busyLabel: 'Memproses...',
+            fallbackMessage: 'Izin disetujui dan santri dicatat keluar asrama.',
+            btnClass: 'btn-info',
+            iconSrc: 'https://cdn.lordicon.com/lupuorrc.json',
+            iconColor: '#08a88a',
+            buttonIcon: 'ri-walk-line',
         },
     };
 
@@ -967,7 +1082,9 @@
             lordIcon.setAttribute('colors', 'primary:' + currentConfig.iconColor + ',secondary:' + currentConfig.iconColor);
 
             // Izin massal: data penjemput diisi petugas saat penjemputan.
-            const isMassalPickup = currentConfig.action === 'pickup' && btn.dataset.massal === '1';
+            const isMassalPickup = currentConfig.action === 'pickup' && (btn.dataset.massal === '1' || status === 'pending');
+            const pickerNote = document.getElementById('update-picker-note');
+            if (pickerNote) pickerNote.style.display = status === 'pending' ? '' : 'none';
             const pickerFields = document.getElementById('update-picker-fields');
             const pickerInfo = document.getElementById('update-picker-info');
             const pickerNameInput = document.getElementById('update-picker-name');
@@ -1044,6 +1161,42 @@
             }
         });
     }
+
+    // Catat Manual: cari santri berdasarkan nama, lalu buka modal aksi cepat
+    (function initManualLookup() {
+        const input = document.getElementById('manual_lookup');
+        const results = document.getElementById('manual_lookup_results');
+        const dataEl = document.getElementById('manual_lookup_data');
+        const clearBtn = document.getElementById('manual_lookup_clear');
+        if (!input || !results || !dataEl) return;
+        let list = [];
+        try { list = JSON.parse(dataEl.value || '[]'); } catch (e) { list = []; }
+        const badgeClass = {
+            pending: 'bg-warning text-dark', approved: 'bg-info', overdue: 'bg-danger',
+            picked_up: 'bg-info', late_return: 'bg-danger', returned: 'bg-success', rejected: 'bg-secondary'
+        };
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        function render() {
+            const q = (input.value || '').trim().toLowerCase();
+            if (q.length < 2) {
+                results.innerHTML = '<div class="text-muted small">Ketik minimal 2 huruf nama santri.</div>';
+                return;
+            }
+            const found = list.filter(p => (p.name || '').toLowerCase().includes(q) || (p.companion || '').toLowerCase().includes(q));
+            if (!found.length) {
+                results.innerHTML = '<div class="text-muted small">Tidak ada izin aktif yang cocok dengan "' + esc(q) + '".</div>';
+                return;
+            }
+            results.innerHTML = '<div class="permits-table-wrap"><table class="table table-sm table-hover align-middle"><thead><tr><th>Santri</th><th>Kamar</th><th>Jenis</th><th>Status</th><th>Penjemput</th><th>Aksi</th></tr></thead><tbody>' +
+                found.slice(0, 20).map(p => {
+                    const isPickup = ['pending', 'approved', 'overdue'].includes(p.status);
+                    const label = p.status === 'pending' ? 'Setujui & Catat Keluar' : (isPickup ? 'Catat Keluar' : 'Catat Kembali');
+                    return '<tr><td class="fw-semibold">' + esc(p.name) + '</td><td class="small text-muted">' + esc(p.room || '—') + '</td><td><span class="badge bg-info-subtle text-info">' + esc(p.type) + '</span>' + (p.massal ? ' <span class="badge bg-warning-subtle text-warning">Masal</span>' : '') + '</td><td><span class="badge ' + (badgeClass[p.status] || 'bg-light text-dark') + '">' + esc(p.status_text) + '</span></td><td class="small">' + esc(p.companion || '—') + '</td><td><button type="button" class="btn btn-sm ' + (isPickup ? 'btn-outline-info' : 'btn-outline-success') + '" data-bs-toggle="modal" data-bs-target="#updateStatusModal" data-permit-id="' + esc(p.id) + '" data-status="' + esc(p.status) + '" data-massal="' + (p.massal ? '1' : '') + '" data-student-name="' + esc(p.name) + '"><i class="' + (isPickup ? 'ri-logout-box-r-line' : 'ri-home-heart-line') + ' me-1"></i>' + label + '</button></td></tr>';
+                }).join('') + '</tbody></table></div>';
+        }
+        input.addEventListener('input', render);
+        if (clearBtn) clearBtn.addEventListener('click', () => { input.value = ''; render(); input.focus(); });
+    })();
 
     window.addEventListener('beforeunload', () => { if(html5QrCode) html5QrCode.stop().catch(()=>{}); });
 })();

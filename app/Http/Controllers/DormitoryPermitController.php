@@ -1296,7 +1296,7 @@ class DormitoryPermitController extends Controller
         $dateTo = $request->query('date_to');
         $period = in_array($request->query('period'), ['today', 'week', 'month', 'all'], true)
             ? $request->query('period')
-            : 'today';
+            : 'all';
 
         // Tanggal efektif untuk masing-masing sumber data (mengikuti period, kecuali user pilih date range eksplisit)
         [$fromDate, $toDate] = $this->resolveDateRange($period, $dateFrom, $dateTo);
@@ -1314,18 +1314,22 @@ class DormitoryPermitController extends Controller
             return $q;
         };
 
-        // 1. Permit yang belum dipindai (menunggu penjemputan) — status approved dan belum pernah di-scan
+        // 1. Permit yang belum dipindai (menunggu penjemputan) — status approved/overdue
+        // dan belum pernah di-scan. Overdue (lewat jadwal berangkat tapi belum keluar)
+        // juga perlu bisa dicatat keluar.
         $awaitingScan = $baseQuery()
-            ->where('status', 'approved')
+            ->whereIn('status', ['approved', 'overdue'])
             ->whereNull('pickup_scanned_at')
             ->when($fromDate && $toDate, fn ($q) => $q->whereBetween('departure_datetime', [$fromDate.' 00:00:00', $toDate.' 23:59:59']))
             ->orderByDesc('departure_datetime')
             ->get();
 
-        // 1b. Izin massal yang masih menunggu — disetujui otomatis saat kartu di-scan.
+        // 1b. Izin massal yang masih menunggu — disetujui otomatis saat kartu di-scan
+        // atau saat dicatat manual lewat tombol "Catat Keluar".
         $massalPending = $baseQuery()
             ->where('status', 'pending')
             ->whereNull('pickup_scanned_at')
+            ->when($fromDate && $toDate, fn ($q) => $q->whereBetween('departure_datetime', [$fromDate.' 00:00:00', $toDate.' 23:59:59']))
             ->orderByDesc('departure_datetime')
             ->get()
             ->filter(fn ($p) => $p->isMassal())
@@ -1340,6 +1344,13 @@ class DormitoryPermitController extends Controller
             ->orderByDesc('pickup_scanned_at')
             ->get();
 
+        // 2b. Izin terlambat kembali yang belum dicatat kembali (late_return) — sudah keluar, menunggu scan/catat kembali.
+        $terlambatBelumKembali = $baseQuery()
+            ->where('status', 'late_return')
+            ->whereNull('return_scanned_at')
+            ->orderByDesc('departure_datetime')
+            ->get();
+
         // 3. Riwayat kepulangan (sudah kembali ke asrama) — status returned
         $riwayatKepulangan = $baseQuery()
             ->where('status', 'returned')
@@ -1349,10 +1360,10 @@ class DormitoryPermitController extends Controller
             ->limit(20)
             ->get();
 
-        $activeFilterCount = ($search !== '' ? 1 : 0) + ($period !== 'today' ? 1 : 0) + ($dateFrom ? 1 : 0) + ($dateTo ? 1 : 0);
+        $activeFilterCount = ($search !== '' ? 1 : 0) + ($period !== 'all' ? 1 : 0) + ($dateFrom ? 1 : 0) + ($dateTo ? 1 : 0);
 
         return view('dormitory.permits.scan', compact(
-            'dormitory', 'userId', 'awaitingScan', 'massalPending', 'sudahDijemput', 'riwayatKepulangan',
+            'dormitory', 'userId', 'awaitingScan', 'massalPending', 'sudahDijemput', 'terlambatBelumKembali', 'riwayatKepulangan',
             'search', 'dateFrom', 'dateTo', 'period', 'activeFilterCount'
         ));
     }
@@ -1636,6 +1647,31 @@ class DormitoryPermitController extends Controller
                     ? 'Penjemput ditolak oleh pengasuh.'
                     : 'Penjemput belum diverifikasi oleh Kepala/Wakil Asrama.',
             ], 422);
+        }
+
+        // Izin massal yang masih menunggu: disetujui dulu (seperti scan pertama),
+        // lalu langsung dicatat keluar dalam satu aksi manual. Nama penjemput
+        // wajib diisi sebelum izin disetujui agar tidak ada izin disetujui tanpa
+        // data penjemput.
+        if ($permit->status === 'pending' && $permit->isMassal() && is_null($permit->pickup_scanned_at)) {
+            $pickerNamePending = trim((string) $request->input('picker_name', ''));
+            if ($pickerNamePending === '') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Izin massal: isi nama penjemput terlebih dahulu.',
+                ], 422);
+            }
+
+            try {
+                $this->leave->approve($permit->id, $asramaUuid, 'Disetujui saat catat keluar manual.');
+                DormitoryAudit::log('DORMITORY_PERMIT_APPROVED', 'dormitory_permits', $permit->id);
+                $permit = $permit->fresh(['student']);
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Izin belum dapat disetujui: '.$e->getMessage(),
+                ], 422);
+            }
         }
 
         // Hanya bisa pickup jika status approved/overdue dan belum pernah dipickup.

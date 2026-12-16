@@ -263,6 +263,7 @@ class DormitoryMassalPickerImportController extends Controller
         ]);
 
         $settings['permit_type'] = $settings['permit_type'] ?: 'pulang';
+        $settings['auto_approve'] = $request->boolean('auto_approve');
 
         $permitController = app(DormitoryPermitController::class);
         $createPermit = function (string $studentId) use ($permitController, $dormitory, $settings, $request) {
