@@ -200,8 +200,8 @@
                             <form method="GET" action="{{ route('user.asrama.permits.scan', ['userId' => $userId, 'asramaUuid' => $dormitory->id]) }}" id="scanFilterForm">
                                 <div class="d-flex flex-wrap align-items-start gap-2">
                                     <div class="d-flex gap-2">
-                                        <input type="text" name="search" value="{{ $search }}"
-                                               class="form-control form-control-sm" placeholder="Cari nama santri…" style="width: 260px;">
+                                        <input type="text" name="search" id="scanSearchInput" value="{{ $search }}"
+                                               class="form-control form-control-sm" placeholder="Cari nama santri…" style="width: 260px;" autocomplete="off">
                                         <button type="submit" class="btn btn-sm btn-primary"><i class="ri-search-line"></i> Cari</button>
                                     </div>
 
@@ -922,6 +922,27 @@
             await processScan(url);
         });
     }
+
+    // Cari nama langsung menampilkan hasil saat mengetik (tanpa klik tombol Cari).
+    (function initLiveSearch() {
+        const input = document.getElementById('scanSearchInput');
+        const form = document.getElementById('scanFilterForm');
+        if (!input || !form) return;
+        let timer = null;
+        input.addEventListener('input', function () {
+            clearTimeout(timer);
+            timer = setTimeout(function () {
+                form.submit();
+            }, 500);
+        });
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                clearTimeout(timer);
+                form.submit();
+            }
+        });
+    })();
 
     // Period filter helper
     window.setPeriod = function(period) {
