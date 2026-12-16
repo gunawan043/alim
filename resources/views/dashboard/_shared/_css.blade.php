@@ -1093,9 +1093,9 @@
 
     /* Mode gambar: kartu gambar melengkung di tengah layar, tidak memenuhi layar. */
     [data-alim-broadcast-modal] .broadcast-frame-dialog {
-        width: min(92vw, 880px);
-        max-width: 880px;
-        max-height: 88vh;
+        width: min(78vw, 620px);
+        max-width: 620px;
+        max-height: 76vh;
         margin: 0 auto;
     }
     [data-alim-broadcast-modal] .broadcast-frame-dialog .modal-content {
@@ -1133,7 +1133,7 @@
         display: block;
         max-width: 100%;
         height: auto;
-        max-height: 78vh;
+        max-height: 60vh;
         width: auto;
         border-radius: 0 !important;
         object-fit: contain;
@@ -1170,8 +1170,8 @@
     }
     [data-alim-broadcast-modal] .broadcast-frame-dialog .broadcast-frame-detail {
         text-align: left;
-        max-width: 720px;
-        width: min(90vw, 720px);
+        max-width: 100%;
+        width: 100%;
         margin: 12px auto;
         padding: 20px 24px;
         background: rgba(15, 23, 42, .82);
