@@ -17,6 +17,7 @@ use App\Models\StudentClassHistory;
 use App\Models\StudentHealthRecord;
 use App\Models\StudentMahrom;
 use App\Models\TahfidzEvaluation;
+use App\Models\TahfidzJuzProgress;
 use App\Models\TahfidzProgressRecap;
 use App\Models\TahfidzSetoran;
 use App\Models\TahfidzStudentTarget;
@@ -26,6 +27,7 @@ use App\Services\GuardianGradeColumnService;
 use App\Services\SumatifHarianService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class SantriDataController extends Controller
 {
@@ -149,6 +151,7 @@ class SantriDataController extends Controller
                     'id' => $n->id,
                     'mata_pelajaran_id' => $n->adminBook?->subject_id,
                     'mata_pelajaran' => $n->adminBook?->subject?->name,
+                    'subject_name' => $n->adminBook?->subject?->name,
                     'semester' => $n->semester,
                     's1' => $n->s1,
                     's2' => $n->s2,
@@ -183,7 +186,8 @@ class SantriDataController extends Controller
             ->map(fn ($n) => [
                 'id' => $n->id,
                 'mata_pelajaran_id' => $n->adminBook?->subject_id,
-                    'mata_pelajaran' => $n->adminBook?->subject?->name,
+                'mata_pelajaran' => $n->adminBook?->subject?->name,
+                'subject_name' => $n->adminBook?->subject?->name,
                 'semester' => $n->semester,
                 'skor_lkpd' => $n->skor_lkpd,
                 'skor_diskusi' => $n->skor_diskusi,
@@ -509,7 +513,7 @@ class SantriDataController extends Controller
             ]);
 
         // Progres per juz (hafalan): status belum/sedang/selesai_ziyadah/sudah_tasmi.
-        $juzProgress = \App\Models\TahfidzJuzProgress::where('student_id', $id)
+        $juzProgress = TahfidzJuzProgress::where('student_id', $id)
             ->orderBy('juz_number')
             ->get()
             ->map(fn ($j) => [
@@ -518,7 +522,7 @@ class SantriDataController extends Controller
                 'percentage' => $j->percentage !== null ? round((float) $j->percentage, 1) : null,
                 'halaman_completed' => $j->halaman_completed !== null ? (float) $j->halaman_completed : null,
                 'total_halaman' => $j->total_halaman_juz !== null ? (float) $j->total_halaman_juz : null,
-                'completed_at' => $j->ziyadah_completed_at ? \Illuminate\Support\Carbon::parse($j->ziyadah_completed_at)->toDateString() : null,
+                'completed_at' => $j->ziyadah_completed_at ? Carbon::parse($j->ziyadah_completed_at)->toDateString() : null,
             ])
             ->values();
 

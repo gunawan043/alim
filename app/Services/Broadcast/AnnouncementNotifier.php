@@ -8,6 +8,7 @@ use App\Models\WaliSantri;
 use App\Services\NotificationBroadcastService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -100,7 +101,26 @@ class AnnouncementNotifier
      */
     private function waliLinks(HumasAnnouncement $announcement)
     {
-        return WaliSantri::with(['student:id,name,school_id', 'student.school:id,name'])
+        // Gagal tertutup: target asrama/kelas tanpa ID, atau target tak dikenal,
+        // TIDAK dikirim ke siapa pun (dulu filter dilewati → semua wali).
+        $type = $announcement->target_type ?: ($announcement->school_id ? 'school' : 'global');
+        // Tanpa school_id = pengumuman pondok (semua wali), sesuai konvensi model.
+        $missingTarget = match ($type) {
+            'global', 'school' => false,
+            'dormitory' => ! $announcement->dormitory_id,
+            'class' => ! $announcement->study_group_id,
+            default => true,
+        };
+        if ($missingTarget) {
+            Log::warning('Pengumuman tidak dikirim: target penerima tidak lengkap', [
+                'announcement_id' => $announcement->id,
+                'target_type' => $type,
+            ]);
+
+            return collect();
+        }
+
+        $links = WaliSantri::with(['student:id,name,school_id', 'student.school:id,name'])
             ->where('status', WaliSantri::STATUS_ACTIVE)
             ->whereNotNull('user_id')
             ->when($announcement->target_type === 'school' && $announcement->school_id,
@@ -117,6 +137,10 @@ class AnnouncementNotifier
                         ->where('is_active', true)
                 )))
             ->get();
+
+        // Satu notifikasi per akun wali (wali dengan 2 anak di target yang sama
+        // tidak menerima ganda).
+        return $links->unique('user_id')->values();
     }
 
     /**

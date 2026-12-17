@@ -12,6 +12,7 @@ use App\Models\NotificationPreference;
 use App\Models\NotificationUniversal;
 use App\Models\User;
 use App\Models\WaliSantri;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -40,7 +41,7 @@ class NotificationUniversalService
     public function send($userId, array $data)
     {
         // Penerima dapat dikirim sebagai User model (mis. observer wali).
-        if ($userId instanceof \Illuminate\Database\Eloquent\Model) {
+        if ($userId instanceof Model) {
             $userId = $userId->getKey();
         }
 
@@ -201,7 +202,7 @@ class NotificationUniversalService
         foreach ($chunks as $chunkUserIds) {
             $insertData = [];
             foreach ($chunkUserIds as $userId) {
-                if ($userId instanceof \Illuminate\Database\Eloquent\Model) {
+                if ($userId instanceof Model) {
                     $userId = $userId->getKey();
                 }
 
@@ -334,11 +335,22 @@ class NotificationUniversalService
             }
         }
 
-        // Push Notification (Web)
-        if (($data['send_push'] ?? false) && $pushEnabled && $prefs->push_enabled && $topicAllowed
+        // Push (FCM/APNs/Web). Wali: notifikasi in-app selalu ikut dikirim ke
+        // HP (aplikasi wali tidak punya kanal lain) kecuali pengirim menolak
+        // tegas dengan send_push=false. Pengguna lain: hanya bila diminta.
+        $wantsPush = array_key_exists('send_push', $data)
+            ? (bool) $data['send_push']
+            : $this->isWaliRecipient($user);
+        if ($wantsPush && $pushEnabled && $prefs->push_enabled && $topicAllowed
             && $this->channelAllowed($action, 'push')) {
             $this->sendPushNotification($user, $notification);
         }
+    }
+
+    /** Penerima adalah wali santri (punya akun wali / tautan santri aktif). */
+    private function isWaliRecipient(User $user): bool
+    {
+        return (bool) $user->is_wali || $user->activeWaliSantri()->exists();
     }
 
     /**

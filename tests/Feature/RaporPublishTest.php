@@ -663,6 +663,7 @@ class RaporPublishTest extends TestCase
 
         $filtered = GuardianGradeColumnService::filterPayload([
             'id' => 'row-1',
+            'mata_pelajaran' => 'Mapel Publish',
             'subject_name' => 'Mapel Publish',
             's1' => 80,
             'sumatif_harian' => ['s1' => 80],
@@ -674,6 +675,8 @@ class RaporPublishTest extends TestCase
 
         $this->assertSame('row-1', $filtered['id']);
         $this->assertSame('Mapel Publish', $filtered['subject_name']);
+        // Nama mapel wajib lolos filter kolom (aplikasi wali membaca keduanya).
+        $this->assertSame('Mapel Publish', $filtered['mata_pelajaran']);
         $this->assertSame(82, $filtered['nr_final']);
         $this->assertArrayNotHasKey('sts', $filtered);
         $this->assertArrayNotHasKey('sas', $filtered);

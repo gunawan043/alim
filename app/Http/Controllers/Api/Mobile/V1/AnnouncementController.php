@@ -244,7 +244,12 @@ class AnnouncementController extends Controller
         return HumasAnnouncement::query()
             ->whereIn('audience', ['all', 'wali'])
             ->where(function (Builder $query) use ($context) {
-                $query->whereNull('school_id');
+                // Tanpa sekolah = untuk semua wali, HANYA bila targetnya global.
+                // Pengumuman asrama/kelas tanpa school_id tidak boleh bocor ke semua wali.
+                $query->where(fn (Builder $global) => $global
+                    ->whereNull('school_id')
+                    ->where(fn (Builder $type) => $type->whereNull('target_type')
+                        ->orWhereNotIn('target_type', ['dormitory', 'class'])));
 
                 if ($context['school_ids']->isNotEmpty()) {
                     $query->orWhere(fn (Builder $sub) => $sub
@@ -326,7 +331,9 @@ class AnnouncementController extends Controller
             'school' => $announcement->school_id
                 ? $links->where('school_id', $announcement->school_id)
                 : $links,
-            default => $links,
+            'global', null, '' => $links,
+            // Target tak dikenal → tidak ada anak yang memenuhi (gagal tertutup).
+            default => collect(),
         };
 
         $severity = $announcement->severity ?: 'info';
