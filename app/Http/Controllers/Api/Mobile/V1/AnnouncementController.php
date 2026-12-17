@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Feed pengumuman wali:
@@ -155,10 +156,33 @@ class AnnouncementController extends Controller
             return $this->notFound('Pengumuman tidak ditemukan.');
         }
 
-        NotificationUniversal::where('user_id', $request->user()->id)
+        $userId = $request->user()->id;
+        $updated = NotificationUniversal::where('user_id', $userId)
             ->where('reference_type', $reference['type'])
             ->where('reference_id', $id)
             ->update(['is_read' => true, 'read_at' => now()]);
+
+        // Status baca diambil dari notifikasi wali. Pengumuman yang tidak
+        // pernah dikirim sebagai notifikasi ke akun ini (mis. anak dihubungkan
+        // setelah pengumuman terbit) dicatat sebagai notifikasi yang sudah dibaca
+        // agar tidak terus tampil "belum dibaca".
+        if ($updated === 0) {
+            $announcement = $reference['model'];
+            NotificationUniversal::create([
+                'user_id' => $userId,
+                'module' => 'system',
+                'type' => 'info',
+                'priority' => 'medium',
+                'title' => $announcement->title,
+                'message' => $announcement->excerpt ?: Str::limit(strip_tags((string) $announcement->content), 180),
+                'reference_type' => $reference['type'],
+                'reference_id' => $id,
+                'action_text' => 'Baca Pengumuman',
+                'is_read' => true,
+                'read_at' => now(),
+                'data' => ['announcement_id' => $id],
+            ]);
+        }
 
         return response()->json(['success' => true, 'message' => 'Pengumuman ditandai sudah dibaca.']);
     }

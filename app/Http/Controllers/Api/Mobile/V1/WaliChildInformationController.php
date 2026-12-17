@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Mobile\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\AcademicYear;
 use App\Models\DormitoryResident;
 use App\Models\DormitoryReward;
 use App\Models\EkstrakurikulerAnggota;
@@ -20,11 +21,13 @@ use App\Models\StudentHealthCheckup;
 use App\Models\StudentHealthMetric;
 use App\Models\StudentHealthPermit;
 use App\Models\StudentMedicineLog;
+use App\Models\TeachingAssignment;
 use App\Models\Uks\UksPatient;
 use App\Models\WaliSantri;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 /**
  * Informasi tambahan per anak untuk wali: kesehatan, perpustakaan,
@@ -317,44 +320,95 @@ class WaliChildInformationController extends Controller
     public function teachers(Request $request, string $studentId): JsonResponse
     {
         $student = $this->student($request, $studentId);
-        $current = StudentClassHistory::with(['studyGroup.homeroomTeacher:id,name', 'studyGroup.gradeLevel:id,name'])
+        $current = StudentClassHistory::with(['studyGroup.homeroomTeacher:id,name,no_hp', 'studyGroup.gradeLevel:id,name'])
             ->where('student_id', $student->id)->where('is_active', true)->first();
 
         $teachers = collect();
+        $group = $current?->studyGroup;
 
-        if ($current?->studyGroup) {
-            if ($current->studyGroup->homeroomTeacher) {
-                $teachers->push([
-                    'id' => $current->studyGroup->homeroomTeacher->id,
-                    'name' => $current->studyGroup->homeroomTeacher->name,
-                    'role' => 'Wali Kelas',
-                    'subject' => null,
-                ]);
-            }
+        // Wali kelas — nomor HP ditampilkan agar wali bisa menghubungi.
+        if ($group?->homeroomTeacher) {
+            $teachers->push([
+                'id' => 'wali_kelas-'.$group->homeroomTeacher->id,
+                'name' => $group->homeroomTeacher->name,
+                'role' => 'wali_kelas',
+                'role_label' => 'Wali kelas',
+                'subject' => $group->name,
+                'phone' => $group->homeroomTeacher->no_hp,
+            ]);
+        }
 
-            $schedules = JadwalKbm::with(['teacher:id,name', 'subject:id,name'])
-                ->where('study_group_id', $current->studyGroup->id)
-                ->where('is_active', true)
-                ->get();
+        // Wali kamar dari penempatan asrama aktif (penugasan RoomSupervisor / SK).
+        $resident = DormitoryResident::with('room.activeSupervisor.user:id,name,no_hp')
+            ->where('student_id', $student->id)
+            ->where('is_active', true)
+            ->orderByDesc('check_in_date')
+            ->first();
+        $roomSupervisor = $resident?->room?->activeSupervisor?->user;
+        if ($roomSupervisor) {
+            $teachers->push([
+                'id' => 'wali_kamar-'.$roomSupervisor->id,
+                'name' => $roomSupervisor->name,
+                'role' => 'wali_kamar',
+                'role_label' => 'Wali kamar',
+                'subject' => $resident->room->name ?: $resident->room->code,
+                'phone' => $roomSupervisor->no_hp,
+            ]);
+        }
 
-            foreach ($schedules as $schedule) {
-                if (! $schedule->teacher || ! $schedule->subject) {
-                    continue;
-                }
-                $teachers->push([
-                    'id' => $schedule->teacher->id,
-                    'name' => $schedule->teacher->name,
-                    'role' => 'Guru Mata Pelajaran',
-                    'subject' => $schedule->subject->name,
-                ]);
-            }
+        if ($group) {
+            $teachers = $teachers->concat($this->subjectTeachers($group->id));
         }
 
         return $this->ok([
-            'current_class' => $current?->studyGroup?->name,
-            'grade_level' => $current?->studyGroup?->gradeLevel?->name,
-            'teachers' => $teachers->unique('id')->values(),
+            'current_class' => $group?->name,
+            'grade_level' => $group?->gradeLevel?->name,
+            'teachers' => $teachers->values(),
         ], 'Kontak guru berhasil diambil.');
+    }
+
+    /**
+     * Guru mapel kelas: utama dari SK pembagian tugas mengajar
+     * (TeachingAssignment aktif tahun ajaran berjalan), cadangan dari jadwal
+     * KBM. Satu baris per guru; mapel yang diampu digabung.
+     */
+    private function subjectTeachers(string $studyGroupId): Collection
+    {
+        $activeYearId = AcademicYear::where('is_active', true)->value('id');
+
+        $pairs = TeachingAssignment::with(['teacher:id,name', 'subject:id,name'])
+            ->where('study_group_id', $studyGroupId)
+            ->where('status', 'active')
+            ->when($activeYearId, fn ($q) => $q->where('academic_year_id', $activeYearId))
+            ->get()
+            ->map(fn ($a) => [$a->teacher, $a->subject]);
+
+        if ($pairs->isEmpty()) {
+            $pairs = JadwalKbm::with(['teacher:id,name', 'subject:id,name'])
+                ->where('study_group_id', $studyGroupId)
+                ->where('is_active', true)
+                ->get()
+                ->map(fn ($j) => [$j->teacher, $j->subject]);
+        }
+
+        return $pairs
+            ->filter(fn ($pair) => $pair[0] && $pair[1])
+            ->groupBy(fn ($pair) => $pair[0]->id)
+            ->map(function ($rows) {
+                $teacher = $rows->first()[0];
+                $subjects = $rows->map(fn ($pair) => $pair[1]->name)->unique()->sort()->values();
+
+                return [
+                    'id' => 'guru_mapel-'.$teacher->id,
+                    'name' => $teacher->name,
+                    'role' => 'guru_mapel',
+                    'role_label' => 'Guru mapel',
+                    'subject' => $subjects->implode(', '),
+                    'phone' => null,
+                ];
+            })
+            ->sortBy('subject')
+            ->values();
     }
 
     /** Jangkauan ujian yang sudah lewat (hari) untuk riwayat di aplikasi wali. */

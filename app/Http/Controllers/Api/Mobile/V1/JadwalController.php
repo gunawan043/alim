@@ -10,6 +10,7 @@ use App\Models\StudentClassHistory;
 use App\Models\WaliSantri;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 class JadwalController extends Controller
 {
@@ -27,9 +28,7 @@ class JadwalController extends Controller
             $date = $parsed->format('Y-m-d');
         }
 
-        $studentIds = WaliSantri::where('user_id', $user->id)
-            ->active()
-            ->pluck('student_id');
+        $studentIds = $this->scopedStudentIds($request, $user->id);
 
         $studyGroups = StudentClassHistory::whereIn('student_id', $studentIds)
             ->where('is_active', true)
@@ -91,9 +90,7 @@ class JadwalController extends Controller
 
         $weekStart = $request->query('week_start', now()->startOfWeek()->format('Y-m-d'));
 
-        $studentIds = WaliSantri::where('user_id', $user->id)
-            ->active()
-            ->pluck('student_id');
+        $studentIds = $this->scopedStudentIds($request, $user->id);
 
         $studyGroups = StudentClassHistory::whereIn('student_id', $studentIds)
             ->where('is_active', true)
@@ -152,6 +149,24 @@ class JadwalController extends Controller
                 'days' => $days,
             ],
         ]);
+    }
+
+    /**
+     * Santri aktif wali; `student_id` (opsional) mempersempit ke satu anak
+     * dan hanya berlaku bila anak itu memang tertaut aktif ke wali ini.
+     */
+    private function scopedStudentIds(Request $request, $userId): Collection
+    {
+        $studentIds = WaliSantri::where('user_id', $userId)
+            ->active()
+            ->pluck('student_id');
+
+        $requested = $request->query('student_id');
+        if (is_string($requested) && $requested !== '') {
+            return $studentIds->filter(fn ($id) => (string) $id === $requested)->values();
+        }
+
+        return $studentIds;
     }
 
     private function dayLabel(int $day): string

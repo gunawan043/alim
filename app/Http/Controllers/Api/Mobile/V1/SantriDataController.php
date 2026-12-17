@@ -128,6 +128,16 @@ class SantriDataController extends Controller
         ]);
     }
 
+    /** Kelompok mapel untuk aplikasi wali: hanya "agama" atau "umum" (bahasa → umum). */
+    private static function subjectGroup(?string $kelompok): ?string
+    {
+        if ($kelompok === null || $kelompok === '') {
+            return null;
+        }
+
+        return strtolower($kelompok) === 'agama' ? 'agama' : 'umum';
+    }
+
     // ── GET /api/mobile/v1/santri/{id}/grades ──────────────────────────────
 
     public function grades(Request $request, string $id): JsonResponse
@@ -140,7 +150,7 @@ class SantriDataController extends Controller
         $activeYear = AcademicYear::where('is_active', true)->first();
         $yearId = $request->query('academic_year_id', $activeYear?->id);
 
-        $sumatif = NilaiSumatif::with(['adminBook:id,subject_id,published_at,guardian_visible_columns', 'adminBook.subject:id,name'])
+        $sumatif = NilaiSumatif::with(['adminBook:id,subject_id,published_at,guardian_visible_columns', 'adminBook.subject:id,name,kelompok'])
             ->where('student_id', $id)
             ->when($yearId, fn ($q) => $q->where('academic_year_id', $yearId))
             ->whereHas('adminBook', fn ($q) => $q->whereNotNull('published_at'))
@@ -152,6 +162,7 @@ class SantriDataController extends Controller
                     'mata_pelajaran_id' => $n->adminBook?->subject_id,
                     'mata_pelajaran' => $n->adminBook?->subject?->name,
                     'subject_name' => $n->adminBook?->subject?->name,
+                    'subject_group' => self::subjectGroup($n->adminBook?->subject?->kelompok),
                     'semester' => $n->semester,
                     's1' => $n->s1,
                     's2' => $n->s2,
@@ -177,7 +188,7 @@ class SantriDataController extends Controller
                     : $payload;
             });
 
-        $formatif = NilaiFormatif::with(['adminBook:id,subject_id,published_at', 'adminBook.subject:id,name'])
+        $formatif = NilaiFormatif::with(['adminBook:id,subject_id,published_at', 'adminBook.subject:id,name,kelompok'])
             ->where('student_id', $id)
             ->when($yearId, fn ($q) => $q->where('academic_year_id', $yearId))
             ->whereHas('adminBook', fn ($q) => $q->whereNotNull('published_at'))
@@ -188,6 +199,7 @@ class SantriDataController extends Controller
                 'mata_pelajaran_id' => $n->adminBook?->subject_id,
                 'mata_pelajaran' => $n->adminBook?->subject?->name,
                 'subject_name' => $n->adminBook?->subject?->name,
+                'subject_group' => self::subjectGroup($n->adminBook?->subject?->kelompok),
                 'semester' => $n->semester,
                 'skor_lkpd' => $n->skor_lkpd,
                 'skor_diskusi' => $n->skor_diskusi,
@@ -304,7 +316,7 @@ class SantriDataController extends Controller
             return $this->notFoundError('Santri tidak ditemukan atau Anda tidak memiliki akses.');
         }
 
-        $resident = DormitoryResident::with(['dormitory', 'room.wing'])
+        $resident = DormitoryResident::with(['dormitory', 'room.wing', 'room.activeSupervisor.user:id,name,no_hp'])
             ->where('student_id', $id)
             ->where('is_active', true)
             ->orderByDesc('check_in_date')
@@ -332,10 +344,16 @@ class SantriDataController extends Controller
                 'room' => [
                     'id' => $resident->room?->id,
                     'code' => $resident->room?->code,
+                    'name' => $resident->room?->name,
                     'floor' => $resident->room?->floor,
                     'gender' => $resident->room?->gender,
                     'capacity' => $resident->room?->capacity,
                 ],
+                // Wali kamar aktif (penugasan RoomSupervisor dari SK).
+                'room_supervisor' => $resident->room?->activeSupervisor?->user ? [
+                    'name' => $resident->room->activeSupervisor->user->name,
+                    'phone' => $resident->room->activeSupervisor->user->no_hp,
+                ] : null,
                 'bed_number' => $resident->bed_number,
                 'check_in_date' => $resident->check_in_date?->format('Y-m-d'),
             ],

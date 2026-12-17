@@ -60,7 +60,7 @@ class GuardianGradeColumnService
 
         // Identitas mapel/semester selalu dipertahankan.
         $filtered = array_intersect_key($payload, array_flip([
-            'id', 'mata_pelajaran_id', 'mata_pelajaran', 'subject_name', 'semester',
+            'id', 'mata_pelajaran_id', 'mata_pelajaran', 'subject_name', 'subject_group', 'semester',
         ]));
 
         if (in_array('sumatif_harian', $allowed, true)) {
