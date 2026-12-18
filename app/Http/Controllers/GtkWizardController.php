@@ -470,9 +470,16 @@ class GtkWizardController extends Controller
                 'id' => $position->id,
                 'nama' => $position->name,
                 'jenis_gtk_id' => $position->jenis_gtk_id,
+                'domain_id' => $position->domain_id,
                 'roles' => $roleName ? [$roleName] : [],
             ];
         })->values()->all();
+
+        // Domain tiap satuan kerja dipakai untuk memfilter jabatan di form:
+        // jabatan pada halaman edit mengikuti satuan kerja yang dipilih.
+        $workUnitDomains = $workUnits
+            ->mapWithKeys(fn (WorkUnit $unit) => [$unit->id => $unit->domain_id])
+            ->all();
 
         $primaryWorkUnitId = $gtk->gtkWorkUnits->firstWhere('is_primary', true)?->work_unit_id;
 
@@ -481,6 +488,7 @@ class GtkWizardController extends Controller
             'userId',
             'provinces',
             'workUnits',
+            'workUnitDomains',
             'jenisGtk',
             'jabatan',
             'jabatanPayload',
@@ -1484,6 +1492,14 @@ class GtkWizardController extends Controller
 
         $validated = $request->validate($rules);
 
+        // Jabatan harus sesuai satuan kerja: bila unit kerja punya domain dan
+        // jabatan punya domain, keduanya harus sama. (Jika salah satunya tidak
+        // punya domain, mis. data lama, aturan ini dilewati.)
+        $this->assertJabatanMatchesWorkUnit(
+            $validated['kepegawaian']['jabatan'] ?? null,
+            $validated['work_unit_id'] ?? null
+        );
+
         $nupy = $validated['kepegawaian']['nupy'];
 
         $data = [
@@ -2121,6 +2137,33 @@ class GtkWizardController extends Controller
         return StructuralPosition::query()
             ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($name))])
             ->value('id');
+    }
+
+    /**
+     * Pastikan jabatan yang dipilih milik satuan kerja yang dipilih.
+     *
+     * Relasinya melalui domain: work_units.domain_id harus sama dengan
+     * structural_positions.domain_id. Aturan dilewati bila salah satu domain
+     * kosong (data lama/unit baru) agar tidak memblokir simpanan yang sah.
+     */
+    private function assertJabatanMatchesWorkUnit(?string $jabatanId, ?string $workUnitId): void
+    {
+        if (! $jabatanId || ! $workUnitId) {
+            return;
+        }
+
+        $positionDomainId = StructuralPosition::whereKey($jabatanId)->value('domain_id');
+        $unitDomainId = WorkUnit::whereKey($workUnitId)->value('domain_id');
+
+        if (! $positionDomainId || ! $unitDomainId) {
+            return;
+        }
+
+        if ((string) $positionDomainId !== (string) $unitDomainId) {
+            throw ValidationException::withMessages([
+                'kepegawaian.jabatan' => 'Jabatan yang dipilih tidak sesuai dengan satuan kerja.',
+            ]);
+        }
     }
 
     /**

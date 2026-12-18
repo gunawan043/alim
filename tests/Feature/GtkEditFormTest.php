@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\GtkWizardController;
+use App\Models\Domain;
 use App\Models\GtkEmployment;
 use App\Models\GtkProfile;
 use App\Models\GtkWorkUnit;
@@ -274,5 +275,91 @@ class GtkEditFormTest extends TestCase
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame($countBefore, \App\Models\GtkFamilyMember::count());
+    }
+
+    private function domain(string $code): Domain
+    {
+        return Domain::firstOrCreate(
+            ['code' => $code],
+            ['name' => ucfirst(str_replace('_', ' ', $code)), 'is_active' => true]
+        );
+    }
+
+    public function test_update_rejects_jabatan_from_another_work_unit_domain(): void
+    {
+        $unitDomain = $this->domain('unit_test_a');
+        $otherDomain = $this->domain('unit_test_b');
+
+        $unit = WorkUnit::findOrFail($this->workUnit->id);
+        $unit->update(['domain_id' => $unitDomain->id]);
+
+        // Jabatan ada di domain lain -> harus ditolak.
+        $this->jabatan->update(['domain_id' => $otherDomain->id]);
+
+        $response = app(GtkWizardController::class)->update(
+            $this->request($this->requestPayload()),
+            (string) $this->admin->id,
+            (string) $this->target->id
+        );
+
+        $this->assertSame(422, $response->getStatusCode(), $response->getContent());
+        $json = json_decode($response->getContent(), true);
+        $this->assertFalse($json['success']);
+        $this->assertArrayHasKey('kepegawaian.jabatan', $json['errors']);
+        $this->assertSame(
+            'Jabatan yang dipilih tidak sesuai dengan satuan kerja.',
+            $json['errors']['kepegawaian.jabatan'][0]
+        );
+    }
+
+    public function test_update_accepts_jabatan_in_same_work_unit_domain(): void
+    {
+        $domain = $this->domain('unit_test_same');
+
+        WorkUnit::findOrFail($this->workUnit->id)->update(['domain_id' => $domain->id]);
+        $this->jabatan->update(['domain_id' => $domain->id]);
+
+        $response = app(GtkWizardController::class)->update(
+            $this->request($this->requestPayload()),
+            (string) $this->admin->id,
+            (string) $this->target->id
+        );
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+    }
+
+    public function test_update_allows_jabatan_when_work_unit_has_no_domain(): void
+    {
+        // Unit tanpa domain (data lama) tidak diblokir aturan domain.
+        WorkUnit::findOrFail($this->workUnit->id)->update(['domain_id' => null]);
+        $this->jabatan->update(['domain_id' => $this->domain('unit_test_legacy')->id]);
+
+        $response = app(GtkWizardController::class)->update(
+            $this->request($this->requestPayload()),
+            (string) $this->admin->id,
+            (string) $this->target->id
+        );
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+    }
+
+    public function test_edit_view_sends_domain_for_work_unit_and_jabatan(): void
+    {
+        $domain = $this->domain('unit_test_view');
+        WorkUnit::findOrFail($this->workUnit->id)->update(['domain_id' => $domain->id]);
+        $this->jabatan->update(['domain_id' => $domain->id]);
+
+        $this->actingAs($this->admin);
+
+        $request = Request::create('/', 'GET');
+        $request->setUserResolver(fn () => $this->admin);
+
+        $view = app(GtkWizardController::class)->edit($request, (string) $this->admin->id, (string) $this->target->id);
+        $data = $view->getData();
+
+        $this->assertSame($domain->id, $data['workUnitDomains'][$this->workUnit->id]);
+
+        $entry = collect($data['jabatanPayload'])->firstWhere('id', $this->jabatan->id);
+        $this->assertSame($domain->id, $entry['domain_id']);
     }
 }

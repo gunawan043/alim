@@ -617,18 +617,17 @@
                                                 </div>
 
                                                 <div class="col-md-6">
-                                                    <label class="form-label">Jenis GTK <span class="text-danger">*</span></label>
-                                                    <select class="form-select" id="jenis_gtk"
-                                                            name="kepegawaian[jenis_gtk]" required>
-                                                        <option value="">Pilih...</option>
-                                                        @foreach($jenisGtk as $jg)
-                                                            <option value="{{ $jg->id }}"
-                                                                {{ old('kepegawaian.jenis_gtk', $gtk->employment?->jenis_gtk_id) == $jg->id ? 'selected' : '' }}>
-                                                                {{ $jg->nama }}
+                                                    <label class="form-label">Unit Kerja <span class="text-danger">*</span></label>
+                                                    <select class="form-select" id="work_unit_id" name="work_unit_id" required>
+                                                        <option value="">Pilih Unit Kerja</option>
+                                                        @foreach ($workUnits as $unit)
+                                                            <option value="{{ $unit->id }}"
+                                                                {{ old('work_unit_id', $gtk->gtkWorkUnits?->where('is_primary',true)->first()?->work_unit_id) == $unit->id ? 'selected' : '' }}>
+                                                                {{ $unit->name }} ({{ $unit->code }})
                                                             </option>
                                                         @endforeach
                                                     </select>
-                                                    <div class="invalid-feedback">Harap pilih jenis GTK</div>
+                                                    <div class="invalid-feedback">Harap pilih unit kerja</div>
                                                 </div>
 
                                                 <div class="col-md-6">
@@ -644,6 +643,21 @@
                                                         Role otomatis: <span class="badge bg-info">GTK</span>
                                                         <span class="jabatan-roles-badges"></span>
                                                     </small>
+                                                </div>
+
+                                                <div class="col-md-6">
+                                                    <label class="form-label">Jenis GTK <span class="text-danger">*</span></label>
+                                                    <select class="form-select" id="jenis_gtk"
+                                                            name="kepegawaian[jenis_gtk]" required>
+                                                        <option value="">Pilih...</option>
+                                                        @foreach($jenisGtk as $jg)
+                                                            <option value="{{ $jg->id }}"
+                                                                {{ old('kepegawaian.jenis_gtk', $gtk->employment?->jenis_gtk_id) == $jg->id ? 'selected' : '' }}>
+                                                                {{ $jg->nama }}
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                    <div class="invalid-feedback">Harap pilih jenis GTK</div>
                                                 </div>
 
                                                 <div class="col-md-6">
@@ -691,20 +705,6 @@
                                                            name="kepegawaian[pangkat_golongan]"
                                                            placeholder="Contoh: III/A"
                                                            value="{{ old('kepegawaian.pangkat_golongan', $gtk->employment?->pangkat_golongan) }}">
-                                                </div>
-
-                                                <div class="col-md-6">
-                                                    <label class="form-label">Unit Kerja <span class="text-danger">*</span></label>
-                                                    <select class="form-select" id="work_unit_id" name="work_unit_id" required>
-                                                        <option value="">Pilih Unit Kerja</option>
-                                                        @foreach ($workUnits as $unit)
-                                                            <option value="{{ $unit->id }}"
-                                                                {{ old('work_unit_id', $gtk->gtkWorkUnits?->where('is_primary',true)->first()?->work_unit_id) == $unit->id ? 'selected' : '' }}>
-                                                                {{ $unit->name }} ({{ $unit->code }})
-                                                            </option>
-                                                        @endforeach
-                                                    </select>
-                                                    <div class="invalid-feedback">Harap pilih unit kerja</div>
                                                 </div>
                                             </div>
 
@@ -981,6 +981,9 @@ const existingKtp = {
 const currentJenisGtk = '{{ $gtk->employment?->jenis_gtk_id ?? "" }}';
 const currentJabatan  = '{{ $gtk->employment?->jabatan_id ?? "" }}';
 const currentJabatanName = @json($gtk->employment?->jabatan);
+// Domain tiap satuan kerja (dari work_units.domain_id) — dipakai untuk
+// memfilter jabatan supaya hanya jabatan milik unit kerja tersebut tampil.
+const workUnitDomains = @json($workUnitDomains ?? []);
 
 /* ==========================================================================
    INIT
@@ -1039,12 +1042,31 @@ function populateJabatan(jenisGtk, selectedJabatan, selectedName) {
     if (!jabatanSelect) return;
 
     const placeholder = '<option value="">Pilih jabatan...</option>';
+    const allJabatan = Object.values(jabatanByJenis).flat();
 
-    // Utamakan jabatan sesuai jenis GTK; bila kosong, pakai seluruh jabatan
-    // aktif agar dropdown tidak pernah kosong tanpa penjelasan.
-    let list = jabatanByJenis[jenisGtk] || [];
+    // Jabatan mengikuti satuan kerja: bila unit kerja terpilih punya domain,
+    // tampilkan hanya jabatan dengan domain yang sama. Jenis GTK tetap dipakai
+    // sebagai penyaring sekunder selama masih cocok dengan domain unit.
+    const unitId = document.getElementById('work_unit_id')?.value || '';
+    const unitDomain = unitId ? (workUnitDomains[unitId] || '') : '';
+
+    let list = [];
+    if (unitDomain) {
+        list = allJabatan.filter(function(j) { return j && j.domain_id === unitDomain; });
+        if (jenisGtk) {
+            const byJenis = list.filter(function(j) { return j.jenis_gtk_id === jenisGtk; });
+            if (byJenis.length) list = byJenis;
+        }
+    }
+
+    // Fallback: bila domain unit tidak dikenal atau tidak punya jabatan,
+    // pakai jenis GTK; terakhir seluruh jabatan aktif agar dropdown tidak
+    // pernah kosong tanpa penjelasan.
     if (!list.length) {
-        list = Object.values(jabatanByJenis).flat();
+        list = jabatanByJenis[jenisGtk] || [];
+    }
+    if (!list.length) {
+        list = allJabatan;
     }
 
     jabatanSelect.innerHTML = placeholder;
@@ -1121,6 +1143,15 @@ function setupJenisGtkListener() {
         populateJabatan(this.value, '', '');
         updateProgress();
     });
+
+    // Jabatan mengikuti satuan kerja: ganti unit kerja -> daftar jabatan
+    // dibangun ulang (pilihan lama direset agar tidak menyimpan jabatan
+    // dari unit lain).
+    document.getElementById('work_unit_id')?.addEventListener('change', function () {
+        populateJabatan(document.getElementById('jenis_gtk')?.value || '', '', '');
+        updateProgress();
+    });
+
     document.getElementById('jabatan')?.addEventListener('change', function () {
         syncJabatanValue();
         updateJabatanRolePreview();

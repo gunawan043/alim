@@ -21,6 +21,7 @@ class StructuralPosition extends Model
         'is_active',
         'jenis_gtk_id',
         'role_id',
+        'domain_id',
         'kategori',
         'urutan',
     ];
