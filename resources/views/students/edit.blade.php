@@ -25,23 +25,45 @@
     @endif
     @endisset
 
-    <form method="POST" action="{{ route('user.students.update', ['userId' => $userId, 'santriUuid' => $student->id]) }}" enctype="multipart/form-data">
+    <form method="POST" action="{{ route('user.students.update', ['userId' => $userId, 'santriUuid' => $student->id]) }}" enctype="multipart/form-data" novalidate>
         @csrf
         @method('PUT')
 
-        <ul class="nav nav-tabs mb-3" role="tablist">
-            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-identitas" type="button"><i class="ri-user-line me-1"></i>Identitas</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-alamat" type="button"><i class="ri-home-line me-1"></i>Alamat</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-kesehatan" type="button"><i class="ri-heart-line me-1"></i>Kesehatan</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-keluarga" type="button"><i class="ri-parent-line me-1"></i>Keluarga</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-pendaftaran" type="button"><i class="ri-file-list-line me-1"></i>Pendaftaran</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-bank" type="button"><i class="ri-bank-line me-1"></i>Bank</button></li>
+        <ul class="nav nav-tabs mb-3" role="tablist" id="studentEditTabs">
+            @php
+                $errorFields = $errors->any() ? array_keys($errors->toArray()) : [];
+                $tabs = [
+                    ['id' => 'tab-identitas', 'icon' => 'ri-user-line', 'label' => 'Identitas', 'fields' => ['school_id','nisn','nis','name','name_ar','nik','no_kk','gender','birth_place','birth_date','religion','special_needs','child_number','sibling_count','status','graduation_year','graduation_date','photo_path','remove_photo']],
+                    ['id' => 'tab-alamat', 'icon' => 'ri-home-line', 'label' => 'Alamat', 'fields' => ['address','rt','rw','hamlet','village_code','district_code','city_code','province_code','postal_code','phone','mobile_phone','email','residence_type','transportation','distance_to_school','boarding_status']],
+                    ['id' => 'tab-kesehatan', 'icon' => 'ri-heart-line', 'label' => 'Kesehatan', 'fields' => ['height','weight','head_circumference']],
+                    ['id' => 'tab-keluarga', 'icon' => 'ri-parent-line', 'label' => 'Keluarga', 'fields' => ['father_name','father_birth_year','father_education','father_occupation','father_income','father_nik','mother_name','mother_birth_year','mother_education','mother_occupation','mother_income','mother_nik','guardian_name','guardian_birth_year','guardian_education','guardian_occupation','guardian_income','guardian_nik']],
+                    ['id' => 'tab-pendaftaran', 'icon' => 'ri-file-list-line', 'label' => 'Pendaftaran', 'fields' => ['previous_school','entry_date','entry_grade_level','skhun','ujian_national_number','certificate_number','birth_certificate_number','is_kps_receiver','kps_number','is_kip_receiver','kip_number','kip_name','kks_number','is_pip_eligible','pip_reason']],
+                    ['id' => 'tab-bank', 'icon' => 'ri-bank-line', 'label' => 'Bank', 'fields' => ['bank_name','bank_account_number','bank_account_name']],
+                ];
+                $activeTab = 'tab-identitas';
+                foreach ($tabs as $tab) {
+                    if (count(array_intersect($errorFields, $tab['fields'])) > 0) {
+                        $activeTab = $tab['id'];
+                        break;
+                    }
+                }
+            @endphp
+            @foreach($tabs as $tab)
+                <li class="nav-item">
+                    <button class="nav-link {{ $activeTab === $tab['id'] ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#{{ $tab['id'] }}" type="button">
+                        <i class="{{ $tab['icon'] }} me-1"></i>{{ $tab['label'] }}
+                        @if(count(array_intersect($errorFields, $tab['fields'])) > 0)
+                            <span class="badge bg-danger ms-1">!</span>
+                        @endif
+                    </button>
+                </li>
+            @endforeach
         </ul>
 
         <div class="tab-content">
 
             {{-- TAB 1: Identitas --}}
-            <div class="tab-pane fade show active" id="tab-identitas" role="tabpanel">
+            <div class="tab-pane fade {{ $activeTab === 'tab-identitas' ? 'show active' : '' }}" id="tab-identitas" role="tabpanel">
                 <div class="card">
                     <div class="card-header border-bottom-dashed"><h5 class="mb-0">Identitas Santri</h5></div>
                     <div class="card-body">
@@ -55,24 +77,28 @@
                                 </select>
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label">NISN <span class="text-danger">*</span></label>
-                                <input type="text" name="nisn" class="form-control" value="{{ old('nisn', $student->nisn) }}" maxlength="20" required>
+                                <label class="form-label">NISN</label>
+                                <input type="text" name="nisn" class="form-control @error('nisn') is-invalid @enderror" value="{{ old('nisn', $student->nisn) }}" maxlength="20" inputmode="numeric" autocomplete="off">
+                                @error('nisn')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label">NIS</label>
-                                <input type="text" name="nis" class="form-control" value="{{ old('nis', $student->nis) }}" maxlength="20">
+                                <input type="text" name="nis" class="form-control @error('nis') is-invalid @enderror" value="{{ old('nis', $student->nis) }}" maxlength="20" autocomplete="off">
+                                @error('nis')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">Nama Lengkap <span class="text-danger">*</span></label>
-                                <input type="text" name="name" class="form-control" value="{{ old('name', $student->name) }}" required>
+                                <input type="text" name="name" class="form-control @error('name') is-invalid @enderror" value="{{ old('name', $student->name) }}" required autocomplete="off">
+                                @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">Nama Lengkap (Arab)</label>
-                                <input type="text" name="name_ar" class="form-control" value="{{ old('name_ar', $student->name_ar) }}" maxlength="255" dir="rtl" placeholder="الاسم بالعربية">
+                                <input type="text" name="name_ar" class="form-control" value="{{ old('name_ar', $student->name_ar) }}" maxlength="255" dir="rtl" placeholder="الاسم بالعربية" autocomplete="off">
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label">NIK</label>
-                                <input type="text" name="nik" class="form-control" value="{{ old('nik', $student->nik) }}" maxlength="30">
+                                <input type="text" name="nik" class="form-control @error('nik') is-invalid @enderror" value="{{ old('nik', $student->nik) }}" maxlength="30" inputmode="numeric" autocomplete="off">
+                                @error('nik')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label">No. KK</label>
@@ -114,8 +140,9 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">Upload Foto</label>
-                                <input type="file" name="photo_path" class="form-control" accept="image/*">
-                                <small class="text-muted">JPG/PNG, maks 2MB</small>
+                                <input type="file" name="photo_path" class="form-control @error('photo_path') is-invalid @enderror" accept="image/jpeg,image/png,image/webp">
+                                <small class="text-muted">JPG/PNG/WEBP, maks 2MB</small>
+                                @error('photo_path')<div class="invalid-feedback">{{ $message }}</div>@enderror
                                 @if($student->photo_path)
                                     <div class="mt-2 d-flex align-items-center gap-2">
                                         <img src="{{ asset('storage/' . $student->photo_path) }}" class="rounded" width="52" height="52" style="object-fit:cover">
@@ -131,7 +158,7 @@
             </div>
 
             {{-- TAB 2: Alamat --}}
-            <div class="tab-pane fade" id="tab-alamat" role="tabpanel">
+            <div class="tab-pane fade {{ $activeTab === 'tab-alamat' ? 'show active' : '' }}" id="tab-alamat" role="tabpanel">
                 <div class="card">
                     <div class="card-header border-bottom-dashed"><h5 class="mb-0">Alamat Lengkap</h5></div>
                     <div class="card-body">
@@ -199,7 +226,7 @@
             </div>
 
             {{-- TAB 3: Kesehatan --}}
-            <div class="tab-pane fade" id="tab-kesehatan" role="tabpanel">
+            <div class="tab-pane fade {{ $activeTab === 'tab-kesehatan' ? 'show active' : '' }}" id="tab-kesehatan" role="tabpanel">
                 <div class="card">
                     <div class="card-header border-bottom-dashed"><h5 class="mb-0">Data Kesehatan</h5></div>
                     <div class="card-body">
@@ -214,7 +241,7 @@
             </div>
 
             {{-- TAB 4: Keluarga --}}
-            <div class="tab-pane fade" id="tab-keluarga" role="tabpanel">
+            <div class="tab-pane fade {{ $activeTab === 'tab-keluarga' ? 'show active' : '' }}" id="tab-keluarga" role="tabpanel">
                 <div class="card mb-3">
                     <div class="card-header bg-light"><h6 class="mb-0">Data Ayah</h6></div>
                     <div class="card-body">
@@ -257,7 +284,7 @@
             </div>
 
             {{-- TAB 5: Pendaftaran --}}
-            <div class="tab-pane fade" id="tab-pendaftaran" role="tabpanel">
+            <div class="tab-pane fade {{ $activeTab === 'tab-pendaftaran' ? 'show active' : '' }}" id="tab-pendaftaran" role="tabpanel">
                 <div class="card">
                     <div class="card-header border-bottom-dashed"><h5 class="mb-0">Data Pendaftaran & Sekolah Asal</h5></div>
                     <div class="card-body">
@@ -307,13 +334,12 @@
             </div>
 
             {{-- TAB 6: Bank --}}
-            <div class="tab-pane fade" id="tab-bank" role="tabpanel">
+            <div class="tab-pane fade {{ $activeTab === 'tab-bank' ? 'show active' : '' }}" id="tab-bank" role="tabpanel">
                 <div class="card">
                     <div class="card-header border-bottom-dashed"><h5 class="mb-0">Informasi Bank</h5></div>
                     <div class="card-body">
                         <div class="row g-3">
                             <div class="col-md-4"><label class="form-label">Nama Bank</label><input type="text" name="bank_name" class="form-control" value="{{ old('bank_name', $student->bank_name) }}"></div>
-                            <div class="col-md-4"><label class="form-label">Cabang</label><input type="text" name="bank_cabang" class="form-control" value="{{ old('bank_cabang', $student->bank_cabang) }}"></div>
                             <div class="col-md-4"><label class="form-label">No. Rekening</label><input type="text" name="bank_account_number" class="form-control" value="{{ old('bank_account_number', $student->bank_account_number) }}"></div>
                             <div class="col-md-4"><label class="form-label">Atas Nama</label><input type="text" name="bank_account_name" class="form-control" value="{{ old('bank_account_name', $student->bank_account_name) }}"></div>
                         </div>
@@ -324,7 +350,7 @@
         </div>
 
         <div class="d-flex justify-content-end gap-2 mt-3">
-            <a href="{{ route('user.students.index', ['userId' => $userId]) }}" class="btn btn-light">Batal</a>
+            <a href="{{ route('user.students.show', ['userId' => $userId, 'santriUuid' => $student->id]) }}" class="btn btn-light">Batal</a>
             <button type="submit" class="btn btn-success"><i class="ri-save-line me-1"></i> Simpan Perubahan</button>
         </div>
     </form>
@@ -397,7 +423,10 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
     const hash = window.location.hash;
-    if (hash) { const tab = new bootstrap.Tab(document.querySelector(`[href='${hash}']`)); if (tab) tab.show(); }
+    if (hash) {
+        const trigger = document.querySelector(`[data-bs-target='${hash}']`);
+        if (trigger) new bootstrap.Tab(trigger).show();
+    }
 });
 </script>
 @endsection

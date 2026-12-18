@@ -20,6 +20,7 @@ use App\Services\StudentEnrollmentService;
 use App\Services\TahfidzAccess;
 use App\Services\Uks\StudentHealthSyncService;
 use App\Support\StudentOrder;
+use App\Support\TransaksiKunci;
 use App\Support\UserJabatan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -568,9 +569,12 @@ class StudentController extends Controller
 
         $data = $request->validate([
             'school_id' => 'required|exists:schools,id',
-            'nisn' => 'nullable|string|max:20|unique:students,nisn,'.$santriUuid,
-            'nis' => ['nullable', 'string', 'max:20', Rule::unique('students', 'nis')->where('school_id', $request->input('school_id', $student->school_id))->ignore($santriUuid)],
-            'nik' => 'nullable|string|max:30|unique:students,nik,'.$santriUuid,
+            // NISN & NIK: nilai sama dengan milik sendiri lolos (ignore $santriUuid).
+            'nisn' => ['nullable', 'string', 'max:20', Rule::unique('students', 'nisn')->ignore($santriUuid)],
+            // NIS unik per sekolah; pakai sekolah efektif (bukan input mentah)
+            // agar form yang mengirim school_id lain tidak menolak NIS sendiri.
+            'nis' => ['nullable', 'string', 'max:20', Rule::unique('students', 'nis')->where('school_id', $schoolId ?? $student->school_id)->ignore($santriUuid)],
+            'nik' => ['nullable', 'string', 'max:30', Rule::unique('students', 'nik')->ignore($santriUuid)],
             'no_kk' => 'nullable|string|max:30',
             'name' => 'required|string|max:255',
             'name_ar' => 'nullable|string|max:255',
@@ -639,8 +643,19 @@ class StudentController extends Controller
             'status' => 'nullable|in:active,inactive,graduate,dropped,transfer_in,transfer_out',
             'graduation_year' => 'nullable|integer|min:1900|max:2100',
             'graduation_date' => 'nullable|date',
-            'photo_path' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+            'photo_path' => 'nullable|file|image|mimes:jpg,jpeg,png,webp|max:2048',
             'remove_photo' => 'nullable|boolean',
+        ], [
+            'nisn.unique' => 'NISN sudah dipakai santri lain.',
+            'nis.unique' => 'NIS sudah dipakai santri lain di sekolah ini.',
+            'nik.unique' => 'NIK sudah dipakai santri lain.',
+            'name.required' => 'Nama lengkap wajib diisi.',
+            'gender.required' => 'Jenis kelamin wajib dipilih.',
+            'school_id.required' => 'Sekolah wajib dipilih.',
+            'email.email' => 'Format email tidak valid.',
+            'photo_path.image' => 'File foto harus berupa gambar.',
+            'photo_path.mimes' => 'Foto harus JPG, PNG, atau WEBP.',
+            'photo_path.max' => 'Ukuran foto maksimal 2 MB.',
         ]);
 
         // Jangan izinkan form memindahkan santri ke sekolah lain.
@@ -648,21 +663,19 @@ class StudentController extends Controller
             $data['school_id'] = $schoolId;
         }
 
-        $this->markArabicNameReviewed($data, $request);
+        // Hanya tinjau ulang nama Arab bila memang dikirim oleh form; bila
+        // field tidak terkirim, status review yang sudah ada jangan ditimpa.
+        if ($request->exists('name_ar')) {
+            $this->markArabicNameReviewed($data, $request);
+        }
 
         // Handle photo upload
         if ($request->hasFile('photo_path')) {
-            if ($student->photo_path) {
-                Storage::disk('public')->delete($student->photo_path);
-            }
             $path = $request->file('photo_path')->store('students/photos', 'public');
             $data['photo_path'] = $path;
         }
         // Remove photo
         if ($request->boolean('remove_photo')) {
-            if ($student->photo_path) {
-                Storage::disk('public')->delete($student->photo_path);
-            }
             $data['photo_path'] = null;
         }
 
@@ -674,22 +687,33 @@ class StudentController extends Controller
             unset($data['graduation_year'], $data['graduation_date']);
         }
 
-        $student->update($data);
+        $oldPhotoPath = $student->photo_path;
 
-        if ($request->hasAny(['height', 'weight', 'head_circumference'])) {
-            app(StudentHealthSyncService::class)->sync($student);
-        }
+        // Satu transaksi: update data + sinkron kesehatan + event lifecycle.
+        // Tanpa ini, kegagalan di sinkronisasi kesehatan/event membuat data
+        // sudah tersimpan setengah jalan dan error muncul ke pengguna.
+        TransaksiKunci::jalankan(function () use ($request, $student, $data, $previousStatus) {
+            $student->update($data);
+            if ($request->hasAny(['height', 'weight', 'head_circumference'])) {
+                app(StudentHealthSyncService::class)->sync($student);
+            }
 
-        // Perubahan status manual (graduate/dropped/transfer) harus menjalankan
-        // efek lifecycle: tutup rombel, buat alumni, audit, notifikasi wali.
-        if ($previousStatus !== $student->status) {
-            StudentStatusChanged::dispatch($student, [
-                'previous_status' => $previousStatus,
-                'new_status' => $student->status,
-                'actor_id' => $request->user()?->id,
-                'graduation_date' => $data['graduation_date'] ?? $student->graduation_date?->toDateString(),
-                'graduation_year' => $data['graduation_year'] ?? $student->graduation_year,
-            ]);
+            if ($previousStatus !== $student->status) {
+                StudentStatusChanged::dispatch($student, [
+                    'previous_status' => $previousStatus,
+                    'new_status' => $student->status,
+                    'actor_id' => $request->user()?->id,
+                    'graduation_date' => $data['graduation_date'] ?? $student->graduation_date?->toDateString(),
+                    'graduation_year' => $data['graduation_year'] ?? $student->graduation_year,
+                ]);
+            }
+
+            return true;
+        });
+
+        // Hapus foto lama setelah data benar-benar tersimpan.
+        if ($oldPhotoPath && $oldPhotoPath !== $student->photo_path) {
+            Storage::disk('public')->delete($oldPhotoPath);
         }
 
         return redirect()->route('user.students.show', ['userId' => $request->route('userId'), 'santriUuid' => $student->id])
@@ -964,14 +988,30 @@ class StudentController extends Controller
      */
     /**
      * Unit operasional tidak boleh mengubah data induk santri.
+     *
+     * Pengecualian: Tata Usaha (kepala/staf TU) tetap boleh menambah dan
+     * mengubah data induk santri meskipun ditempatkan di unit operasional
+     * (mis. SMP & SMA IT Putra). Tanpa pengecualian ini TU unit operasional
+     * ditolak 403 saat menambah/mengedit santri.
      */
     private function abortIfOperationalMasterEdit(Request $request): void
     {
         $schoolId = $request->attributes->get('schoolContextId');
 
-        if ($schoolId && app(SchoolUnitService::class)->isOperational($schoolId)) {
-            abort(403, 'Data induk santri hanya dapat diubah oleh satuan pendidikan induk.');
+        if (! $schoolId || ! app(SchoolUnitService::class)->isOperational($schoolId)) {
+            return;
         }
+
+        if (UserJabatan::hasAnyLoose($request->user(), [
+            'kepala tata usaha',
+            'kepala staf tata usaha',
+            'tata usaha',
+            'staf tata usaha',
+        ])) {
+            return;
+        }
+
+        abort(403, 'Data induk santri hanya dapat diubah oleh satuan pendidikan induk.');
     }
 
     private function authorizeStudentAccess(Request $request, Student $student): void
