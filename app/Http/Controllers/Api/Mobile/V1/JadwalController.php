@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\Mobile\V1;
 use App\Http\Controllers\Controller;
 use App\Models\JadwalKbm;
 use App\Models\StudentClassHistory;
+use App\Models\TeachingAssignment;
 use App\Models\WaliSantri;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -49,6 +50,8 @@ class JadwalController extends Controller
             $query->where('school_id', $schoolId);
         }
 
+        $skTeachers = $this->assignmentTeachers($studyGroups);
+
         $records = $query->get()->map(fn ($j) => [
             'id' => $j->id,
             'hari' => $j->hari,
@@ -65,10 +68,7 @@ class JadwalController extends Controller
                 'id' => $j->subject->id,
                 'name' => $j->subject->name,
             ] : null,
-            'teacher' => $j->teacher ? [
-                'id' => $j->teacher->id,
-                'name' => $j->teacher->name,
-            ] : null,
+            'teacher' => $this->teacherFor($j, $skTeachers),
         ]);
 
         return response()->json([
@@ -115,6 +115,7 @@ class JadwalController extends Controller
             ->get();
 
         $byDay = $records->groupBy('day_of_week');
+        $skTeachers = $this->assignmentTeachers($studyGroups);
 
         $days = [];
         $current = new \DateTime($start);
@@ -134,7 +135,7 @@ class JadwalController extends Controller
                     'end_time' => $j->end_time,
                     'room' => $j->room,
                     'subject' => $j->subject ? ['id' => $j->subject->id, 'name' => $j->subject->name] : null,
-                    'teacher' => $j->teacher ? ['id' => $j->teacher->id, 'name' => $j->teacher->name] : null,
+                    'teacher' => $this->teacherFor($j, $skTeachers),
                     'study_group' => $j->studyGroup ? ['id' => $j->studyGroup->id, 'name' => $j->studyGroup->name] : null,
                 ])->values(),
             ];
@@ -181,5 +182,34 @@ class JadwalController extends Controller
             6 => 'Sabtu',
             default => '?',
         };
+    }
+
+    /**
+     * Guru dari SK mengajar (TeachingAssignment aktif) per "rombel|mapel" —
+     * cadangan bila slot jadwal belum diisi guru.
+     *
+     * @param  Collection<int, string>  $studyGroups
+     * @return Collection<string, array{id: string, name: string}>
+     */
+    private function assignmentTeachers(Collection $studyGroups): Collection
+    {
+        return TeachingAssignment::with('teacher:id,name')
+            ->whereIn('study_group_id', $studyGroups)
+            ->where('status', 'active')
+            ->get()
+            ->filter(fn ($a) => $a->teacher && $a->subject_id)
+            ->mapWithKeys(fn ($a) => [
+                $a->study_group_id.'|'.$a->subject_id => ['id' => $a->teacher->id, 'name' => $a->teacher->name],
+            ]);
+    }
+
+    /** @param  Collection<string, array{id: string, name: string}>  $skTeachers */
+    private function teacherFor(JadwalKbm $j, Collection $skTeachers): ?array
+    {
+        if ($j->teacher) {
+            return ['id' => $j->teacher->id, 'name' => $j->teacher->name];
+        }
+
+        return $skTeachers->get($j->study_group_id.'|'.$j->subject_id);
     }
 }

@@ -6,53 +6,30 @@
      tahfidz sekolah. KSP & Waka boleh melihat daftar, tetapi tidak menyusun. --}}
 @php
     $tahfidzSidebarUser = auth()->user();
+    $setoranActive = isActiveAny($currentRoute, [
+        'user.tahfidz.setoran-bulk.', 'user.tahfidz.setoran.', 'user.tahfidz.input.', 'user.tahfidz.monitoring.sheet',
+    ]);
     $canManageTahfidzRpp = ($showAll ?? false) || ($tahfidzSidebarUser && (
         app(\App\Services\TahfidzAccess::class)->canManageCurriculum($tahfidzSidebarUser)
         || app(\App\Services\TahfidzAccess::class)->isSchoolCoordinator($tahfidzSidebarUser, $sekolahId ?? null)
     ));
 @endphp
 @if($tahfidzMode === 'teacher')
-    {{-- Menu guru tahfidz:
-         1) Ruang kerja & pekerjaan harian berdiri sendiri di level atas
-            (Buku Kerja, Absensi Halaqah, Input Setoran Harian, Lembar
-            Monitoring, Buku Nilai) — tidak perlu membuka grup dulu.
-         2) Menu pendukung dikelompokkan per fungsi: Santri & Target dan
-            Ujian & Laporan.
-         Format Penilaian Mapel milik koordinator/departemen, bukan guru.
-         Guru yang mengampu mapel tahfidz lewat buku mapel ($showHalaqahMenus
-         = false) tidak melihat menu yang isinya halaqah. --}}
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.workspace.']) ? ' active' : '' }}"
-           href="{{ route('user.tahfidz.workspace.index', ['userId' => $userId]) }}">
-            <i class="ri-book-2-line"></i><span>Buku Kerja</span>
-        </a>
-    </li>
+    @include('layouts.sidebar.partials.buku-nilai-tahfidz', ['personalBooks' => $teacherMapelBooks])
+
+    @unless($teacherOnMapelTahfidz ?? false)
+        <li class="nav-item">
+            <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.attendance.']) ? ' active' : '' }}"
+               href="{{ route('user.tahfidz.attendance.index', ['userId' => $userId]) }}">
+                <i class="ri-calendar-check-line"></i><span>Absensi Halaqah</span>
+            </a>
+        </li>
+    @endunless
 
     <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.attendance.']) ? ' active' : '' }}"
-           href="{{ route('user.tahfidz.attendance.index', ['userId' => $userId]) }}">
-            <i class="ri-calendar-check-line"></i><span>Absensi Halaqah</span>
-        </a>
-    </li>
-
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.setoran-bulk.', 'user.tahfidz.setoran.create', 'user.tahfidz.setoran.store', 'user.tahfidz.input.']) ? ' active' : '' }}"
+        <a class="nav-link menu-link{{ $setoranActive ? ' active' : '' }}"
            href="{{ route('user.tahfidz.setoran-bulk.index', ['userId' => $userId]) }}">
             <i class="ri-file-add-line"></i><span>Input Setoran Harian</span>
-        </a>
-    </li>
-
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.monitoring.sheet']) ? ' active' : '' }}"
-           href="{{ route('user.tahfidz.monitoring.sheet', ['userId' => $userId]) }}">
-            <i class="ri-file-chart-line"></i><span>Lembar Monitoring</span>
-        </a>
-    </li>
-
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.penilaian.']) ? ' active' : '' }}"
-           href="{{ route('user.tahfidz.penilaian.index', ['userId' => $userId]) }}">
-            <i class="ri-file-list-3-line"></i><span>Buku Nilai Tahfidz</span>
         </a>
     </li>
 
@@ -67,34 +44,19 @@
             </a>
         </li>
 
-        {{-- Buku nilai per halaqah: satu halaman untuk semua halaqah. --}}
-        <li class="nav-item">
-            <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.gradebook.']) ? ' active' : '' }}"
-               href="{{ route('user.tahfidz.gradebook.index', ['userId' => $userId]) }}">
-                <i class="ri-book-3-line"></i><span>Buku Nilai Halaqah</span>
-            </a>
-        </li>
     @endif
 
     @php
         $tahfidzSantriActive = isActiveAny($currentRoute, [
             'user.tahfidz.progress.', 'user.tahfidz.targets.',
-            'user.tahfidz.setoran.', 'user.tahfidz.monitoring.index',
+            'user.tahfidz.monitoring.index', 'user.tahfidz.monitoring.notify',
         ]);
     @endphp
     <x-sidebar-section id="sp_sec_guru_tahfidz_santri" label="Santri &amp; Target" icon="ri-team-line"
         :open="$tahfidzSantriActive">
         <li class="nav-item">
-            <a class="nav-link{{ isActiveAny($currentRoute, ['user.tahfidz.progress.']) ? ' active' : '' }}"
-               href="{{ route('user.tahfidz.progress.index', ['userId' => $userId]) }}">Progres Hafalan</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link{{ isActiveAny($currentRoute, ['user.tahfidz.targets.']) ? ' active' : '' }}"
-               href="{{ route('user.tahfidz.targets.index', ['userId' => $userId]) }}">Target Hafalan</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link{{ isActiveAny($currentRoute, ['user.tahfidz.setoran.index', 'user.tahfidz.setoran.edit', 'user.tahfidz.setoran.update']) ? ' active' : '' }}"
-               href="{{ route('user.tahfidz.setoran.index', ['userId' => $userId]) }}">Riwayat Setoran</a>
+            <a class="nav-link{{ isActiveAny($currentRoute, ['user.tahfidz.progress.', 'user.tahfidz.targets.']) ? ' active' : '' }}"
+               href="{{ route('user.tahfidz.progress.index', ['userId' => $userId]) }}">Progres &amp; Target Hafalan</a>
         </li>
         <li class="nav-item">
             <a class="nav-link{{ isActiveAny($currentRoute, ['user.tahfidz.monitoring.index', 'user.tahfidz.monitoring.notify']) ? ' active' : '' }}"
@@ -120,61 +82,39 @@
 @endif
 
 @if($tahfidzMode === 'manage')
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.monitoring.index', 'user.tahfidz.monitoring.notify']) ? ' active' : '' }}"
-           href="{{ route('user.tahfidz.monitoring.index', ['userId' => $userId]) }}">
-            <i class="ri-line-chart-line"></i><span>Ringkasan Tahfidz</span>
-        </a>
-    </li>
+    @if(! ($showTahfidzTeacher ?? false))
+        <li class="nav-item">
+            <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.monitoring.index', 'user.tahfidz.monitoring.notify']) ? ' active' : '' }}"
+               href="{{ route('user.tahfidz.monitoring.index', ['userId' => $userId]) }}">
+                <i class="ri-line-chart-line"></i><span>Ringkasan Tahfidz</span>
+            </a>
+        </li>
 
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.halaqah.']) ? ' active' : '' }}"
-           href="{{ route('user.tahfidz.halaqah.index', ['userId' => $userId]) }}">
-            <i class="ri-team-line"></i><span>Halaqah</span>
-        </a>
-    </li>
+        <li class="nav-item">
+            <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.halaqah.']) ? ' active' : '' }}"
+               href="{{ route('user.tahfidz.halaqah.index', ['userId' => $userId]) }}">
+                <i class="ri-team-line"></i><span>Halaqah</span>
+            </a>
+        </li>
 
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.monitoring.sheet']) ? ' active' : '' }}"
-           href="{{ route('user.tahfidz.monitoring.sheet', ['userId' => $userId]) }}">
-            <i class="ri-file-chart-line"></i><span>Lembar Monitoring</span>
-        </a>
-    </li>
+        @if(! ($showMengajar ?? false))
+            @include('layouts.sidebar.partials.buku-nilai-tahfidz', ['personalBooks' => collect()])
+        @endif
 
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.gradebook.']) ? ' active' : '' }}"
-           href="{{ route('user.tahfidz.gradebook.index', ['userId' => $userId]) }}">
-            <i class="ri-book-3-line"></i><span>Buku Nilai</span>
-        </a>
-    </li>
+        <li class="nav-item">
+            <a class="nav-link menu-link{{ $setoranActive ? ' active' : '' }}"
+               href="{{ route('user.tahfidz.setoran.index', ['userId' => $userId]) }}">
+                <i class="ri-file-add-line"></i><span>Setoran Hafalan</span>
+            </a>
+        </li>
 
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.setoran.']) ? ' active' : '' }}"
-           href="{{ route('user.tahfidz.setoran.index', ['userId' => $userId]) }}">
-            <i class="ri-file-add-line"></i><span>Setoran Hafalan</span>
-        </a>
-    </li>
-
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.setoran-bulk.']) ? ' active' : '' }}"
-           href="{{ route('user.tahfidz.setoran-bulk.index', ['userId' => $userId]) }}">
-            <i class="ri-file-add-line"></i><span>Input Setoran Harian</span>
-        </a>
-    </li>
-
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.tasmi.']) ? ' active' : '' }}"
-           href="{{ route('user.tahfidz.tasmi.index', ['userId' => $userId]) }}">
-            <i class="ri-award-line"></i><span>Tasmi’ &amp; Syahadah</span>
-        </a>
-    </li>
-
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.muqorror.']) ? ' active' : '' }}"
-           href="{{ route('user.tahfidz.muqorror.index', ['userId' => $userId]) }}">
-            <i class="ri-book-open-line"></i><span>Muqorror Tahfizh</span>
-        </a>
-    </li>
+        <li class="nav-item">
+            <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.tasmi.']) ? ' active' : '' }}"
+               href="{{ route('user.tahfidz.tasmi.index', ['userId' => $userId]) }}">
+                <i class="ri-award-line"></i><span>Tasmi’ &amp; Syahadah</span>
+            </a>
+        </li>
+    @endif
 
     <li class="nav-item">
         <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.executive.']) ? ' active' : '' }}"

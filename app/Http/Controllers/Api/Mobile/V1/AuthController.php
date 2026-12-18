@@ -9,6 +9,7 @@ use App\Http\Requests\Mobile\LoginWaliRequest;
 use App\Http\Requests\Mobile\RegisterWaliRequest;
 use App\Http\Services\WaliSantriService;
 use App\Models\AuditLog;
+use App\Models\DormitoryResident;
 use App\Models\LoginOtp;
 use App\Models\TwoFactorRecoveryCode;
 use App\Models\User;
@@ -661,11 +662,18 @@ class AuthController extends Controller
     {
         $user = $request->user();
 
-        $students = WaliSantri::with(['student', 'student.school'])
+        $links = WaliSantri::with(['student', 'student.school'])
             ->where('user_id', $user->id)
             ->active()
             ->get()
-            ->filter(fn ($link) => $link->student !== null)
+            ->filter(fn ($link) => $link->student !== null);
+        // Santri mondok = punya penempatan asrama aktif, atau tercatat boarding/asrama.
+        $residentIds = DormitoryResident::whereIn('student_id', $links->pluck('student_id'))
+            ->where('is_active', true)
+            ->pluck('student_id')
+            ->flip();
+
+        $students = $links
             ->map(fn ($link) => [
                 'id' => $link->student->id,
                 'name' => $link->student->name,
@@ -675,6 +683,10 @@ class AuthController extends Controller
                 'school' => $link->student->school?->name,
                 // L/P — aplikasi memakai ini untuk tema & maskot santri.
                 'gender' => in_array($link->student->gender, ['L', 'P'], true) ? $link->student->gender : null,
+                // Menu perizinan asrama hanya untuk santri mondok.
+                'is_boarding' => $residentIds->has($link->student->id)
+                    || $link->student->boarding_status === 'boarding'
+                    || $link->student->residence_type === 'asrama',
             ]);
 
         $schools = $this->schoolsFor($user);

@@ -40,7 +40,7 @@ class TahfidzAttendanceTest extends TestCase
         $this->actingAs($admin)->withSession(['sa_school_id' => $school->id])
             ->get("/{$admin->id}/tahfidz/attendance?group_id={$group->id}&date=".now()->toDateString())
             ->assertOk()
-            ->assertSee('Buku Kerja Tahfidz')
+            ->assertSee('Buku Nilai — Absensi Halaqah')
             ->assertSee('Riwayat')
             ->assertSee('Rekap Bulanan')
             ->assertSee('Santri Absensi');

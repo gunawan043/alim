@@ -11,6 +11,7 @@ use App\Models\AlurTujuanPembelajaranItem;
 use App\Models\GradeLevel;
 use App\Models\PerangkatPembelajaran;
 use App\Models\Subject;
+use App\Models\TeachingAssignment;
 use App\Models\TujuanPembelajaran;
 use App\Models\User;
 use App\Services\CurriculumProfileFilterService;
@@ -102,9 +103,20 @@ class AlurTujuanPembelajaranController extends Controller
             ->orderBy('level')
             ->get(['id', 'name', 'fase']);
 
+        // Tahun ajaran pada form Susun ATP: guru hanya TA yang ia ampu.
+        $formAcademicYears = $this->access->isKurikulumEditor($request->user())
+            ? $academicYears
+            : $academicYears->filter(fn ($ay) => TeachingAssignment::query()
+                ->where('teacher_id', $request->user()->id)
+                ->where('academic_year_id', $ay->id)
+                ->where('status', 'active')
+                ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                ->exists())->values();
+
         return view('kurikulum.atp.index', compact(
             'userId',
             'academicYears',
+            'formAcademicYears',
             'academicYearId',
             'semester',
             'atpList',

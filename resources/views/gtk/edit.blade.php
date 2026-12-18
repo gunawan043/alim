@@ -13,6 +13,7 @@
     @php
         $alamatDomisili = $gtk->gtkProfile?->addresses?->where('type','domisili')->first();
         $alamatKtp      = $gtk->gtkProfile?->addresses?->where('type','ktp')->first();
+        $canEditEmployment = \App\Support\GtkAccess::isManager(auth()->user());
     @endphp
 
     <div class="row">
@@ -597,6 +598,13 @@
                                             <div>
                                                 <h5>Kepegawaian & Unit Kerja</h5>
                                                 <p class="text-muted">Edit data kepegawaian GTK</p>
+                                                @unless($canEditEmployment)
+                                                    <div class="alert alert-info py-2 mb-3">
+                                                        <i class="ri-information-line me-1"></i>
+                                                        Data kepegawaian dan unit kerja hanya dapat diubah oleh pengelola kepegawaian.
+                                                        Perubahan Anda di bagian ini tidak akan disimpan.
+                                                    </div>
+                                                @endunless
                                             </div>
 
                                             <div class="row g-3">
@@ -626,9 +634,11 @@
                                                 <div class="col-md-6">
                                                     <label class="form-label">Jabatan <span class="text-danger">*</span></label>
                                                     <select class="form-select" id="jabatan"
-                                                            name="kepegawaian[jabatan]" required>
+                                                            @unless($canEditEmployment) disabled @endunless>
                                                         <option value="">Pilih jabatan...</option>
                                                     </select>
+                                                    <input type="hidden" name="kepegawaian[jabatan]" id="jabatan_value"
+                                                           value="{{ old('kepegawaian.jabatan', $gtk->employment?->jabatan_id ?? $gtk->employment?->jabatan) }}">
                                                     <div class="invalid-feedback">Harap pilih jabatan</div>
                                                     <small id="jabatan-role-preview" class="form-text text-muted d-none">
                                                         Role otomatis: <span class="badge bg-info">GTK</span>
@@ -902,14 +912,14 @@
 /* ==========================================================================
    CONSTANTS & STATE
    ========================================================================== */
+// Payload dikirim sebagai JSON mentah (tidak di-escape) supaya tanda kutip
+// UUID tidak berubah menjadi entitas HTML dan memutus seluruh script.
 const jabatanByJenis = {};
-@foreach($jabatan as $j)
-if (!jabatanByJenis['{{ $j->jenis_gtk_id }}']) jabatanByJenis['{{ $j->jenis_gtk_id }}'] = [];
-jabatanByJenis['{{ $j->jenis_gtk_id }}'].push({
-    id: '{{ $j->id }}',
-    nama: @json($j->nama),
-    roles: @json($j->roles ?? [])
-});
+@foreach($jabatanPayload ?? [] as $j)
+{
+    const __jenis = @json($j['jenis_gtk_id'] ?? null);
+    (jabatanByJenis[__jenis] = jabatanByJenis[__jenis] || []).push({!! json_encode($j) !!});
+}
 @endforeach
 
 @php
@@ -970,6 +980,7 @@ const existingKtp = {
 
 const currentJenisGtk = '{{ $gtk->employment?->jenis_gtk_id ?? "" }}';
 const currentJabatan  = '{{ $gtk->employment?->jabatan_id ?? "" }}';
+const currentJabatanName = @json($gtk->employment?->jabatan);
 
 /* ==========================================================================
    INIT
@@ -987,9 +998,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         document.getElementById('v-pills-keluarga-tab')?.click();
     }
 
-    if (currentJenisGtk) {
-        populateJabatan(currentJenisGtk, currentJabatan);
-    }
+    populateJabatan(currentJenisGtk, currentJabatan, currentJabatanName);
 
     await restoreAddressDropdowns();
     updateProgress();
@@ -1025,19 +1034,65 @@ async function restoreAddressDropdowns() {
 /* ==========================================================================
    JABATAN
    ========================================================================== */
-function populateJabatan(jenisGtk, selectedJabatan) {
+function populateJabatan(jenisGtk, selectedJabatan, selectedName) {
     const jabatanSelect = document.getElementById('jabatan');
-    jabatanSelect.innerHTML = '<option value="">Pilih jabatan...</option>';
-    const list = jabatanByJenis[jenisGtk] || [];
+    if (!jabatanSelect) return;
+
+    const placeholder = '<option value="">Pilih jabatan...</option>';
+
+    // Utamakan jabatan sesuai jenis GTK; bila kosong, pakai seluruh jabatan
+    // aktif agar dropdown tidak pernah kosong tanpa penjelasan.
+    let list = jabatanByJenis[jenisGtk] || [];
+    if (!list.length) {
+        list = Object.values(jabatanByJenis).flat();
+    }
+
+    jabatanSelect.innerHTML = placeholder;
+
+    let matched = false;
+    const seen = new Set();
     list.forEach(function(j) {
+        if (!j || !j.id || seen.has(j.id)) return;
+        seen.add(j.id);
         const opt = document.createElement('option');
         opt.value = j.id;
         opt.textContent = j.nama;
         opt.dataset.roles = (j.roles || []).join(',');
-        if (j.id === selectedJabatan) opt.selected = true;
+        if (selectedJabatan && j.id === selectedJabatan) {
+            opt.selected = true;
+            matched = true;
+        }
         jabatanSelect.appendChild(opt);
     });
+
+    // Data lama sering hanya menyimpan nama jabatan (jabatan_id kosong atau
+    // sudah tidak ada di master). Pilih ulang berdasarkan nama agar pilihan
+    // tidak diam-diam kosong dan form tetap bisa disimpan.
+    if (!matched && selectedJabatan) {
+        matched = Array.from(jabatanSelect.options).some(function(o) { return o.value === selectedJabatan; });
+    }
+    if (!matched && selectedName) {
+        const target = String(selectedName).trim().toLowerCase();
+        const byName = Array.from(jabatanSelect.options).find(function(o) {
+            return o.value && o.textContent.trim().toLowerCase() === target;
+        });
+        if (byName) {
+            byName.selected = true;
+            matched = true;
+        }
+    }
+
+    syncJabatanValue();
     updateJabatanRolePreview();
+}
+
+// Simpan nilai jabatan terpilih ke input hidden yang ikut terkirim ke server.
+function syncJabatanValue() {
+    const select = document.getElementById('jabatan');
+    const hidden = document.getElementById('jabatan_value');
+    if (select && hidden) {
+        hidden.value = select.value || '';
+    }
 }
 
 function updateJabatanRolePreview() {
@@ -1063,10 +1118,15 @@ function updateJabatanRolePreview() {
 
 function setupJenisGtkListener() {
     document.getElementById('jenis_gtk')?.addEventListener('change', function () {
-        populateJabatan(this.value, '');
+        populateJabatan(this.value, '', '');
         updateProgress();
     });
-    document.getElementById('jabatan')?.addEventListener('change', updateJabatanRolePreview);
+    document.getElementById('jabatan')?.addEventListener('change', function () {
+        syncJabatanValue();
+        updateJabatanRolePreview();
+        this.classList.remove('is-invalid');
+        updateProgress();
+    });
 }
 
 /* ==========================================================================
@@ -1119,18 +1179,48 @@ function updateProgress() {
 /* ==========================================================================
    VALIDATION
    ========================================================================== */
+function fieldValid(f) {
+    if (f.type === 'hidden') {
+        // Input hidden untuk jabatan mewakili pilihan dropdown; validasi
+        // pilihannya dari <select> agar pesan error menunjuk field yang benar.
+        const select = document.getElementById('jabatan');
+        if (select) return fieldValid(select);
+        return !!String(f.value || '').trim();
+    }
+    const val = (f.value || '').trim();
+    if (!val) return false;
+    if (f.name === 'nik')   return /^\d{16}$/.test(val);
+    if (f.name === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
+    return true;
+}
+
+function firstInvalidField(scope) {
+    const fields = (scope || document).querySelectorAll('#gtkWizardForm [required]');
+    for (let i = 0; i < fields.length; i++) {
+        if (!fieldValid(fields[i])) return fields[i];
+    }
+    return null;
+}
+
+function revealField(f) {
+    if (!f) return;
+    // Pastikan field berada di step yang tampil sebelum di-scroll/focus.
+    const pane = f.closest('.tab-pane');
+    if (pane && !pane.classList.contains('active')) {
+        const tabBtn = document.querySelector('[data-bs-target="#' + pane.id + '"]');
+        if (tabBtn) bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+    }
+}
+
 function validateCurrentStep() {
     const pane = document.querySelector('.tab-pane.active');
     if (!pane) return true;
-    const fields = pane.querySelectorAll('[required]');
+    const fields = pane.querySelectorAll('#gtkWizardForm [required]');
     let valid = true;
     let first = null;
     fields.forEach(function(f) {
         f.classList.remove('is-invalid');
-        let ok = !!f.value.trim();
-        if (ok && f.name === 'nik')   ok = /^\d{16}$/.test(f.value);
-        if (ok && f.name === 'email') ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.value);
-        if (!ok) {
+        if (!fieldValid(f)) {
             f.classList.add('is-invalid');
             valid = false;
             if (!first) first = f;
@@ -1881,22 +1971,30 @@ function showReviewData() {
    ========================================================================== */
 async function submitForm() {
     const allRequired = document.querySelectorAll('#gtkWizardForm [required]');
-    let valid = true;
-    let firstInvalid = null;
+    const invalidFields = [];
     allRequired.forEach(function(f) {
         f.classList.remove('is-invalid');
-        let ok = !!f.value.trim();
-        if (ok && f.name === 'nik')   ok = /^\d{16}$/.test(f.value);
-        if (ok && f.name === 'email') ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.value);
-        if (!ok) {
+        if (!fieldValid(f)) {
             f.classList.add('is-invalid');
-            valid = false;
-            if (!firstInvalid) firstInvalid = f;
+            invalidFields.push(f);
         }
     });
-    if (!valid) {
-        Swal.fire({ icon: 'error', title: 'Data Belum Lengkap', text: 'Harap lengkapi semua field wajib.' });
-        firstInvalid?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (invalidFields.length) {
+        const firstInvalid = invalidFields[0];
+        revealField(firstInvalid);
+        setTimeout(function() {
+            firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            firstInvalid.focus();
+        }, 250);
+        const hints = invalidFields.slice(0, 5).map(function(f) {
+            const label = f.closest('div')?.querySelector('label')?.textContent?.replace('*', '').trim() || f.name;
+            return '<li>' + escHtml(label) + '</li>';
+        }).join('');
+        Swal.fire({
+            icon: 'error',
+            title: 'Data Belum Lengkap',
+            html: 'Harap lengkapi field wajib berikut:<ul class="text-start mb-0">' + hints + '</ul>'
+        });
         return;
     }
 
@@ -1907,6 +2005,7 @@ async function submitForm() {
     try {
         const formData = new FormData(document.getElementById('gtkWizardForm'));
         formData.set('_method', 'PUT');
+        formData.set('is_active', document.getElementById('is_active')?.checked ? '1' : '0');
         Object.entries(educationFiles).forEach(function([idx, files]) {
             if (files.ijazah)    formData.append('pendidikan_files[' + idx + '][ijazah]',    files.ijazah,    files.ijazah.name);
             if (files.transkrip) formData.append('pendidikan_files[' + idx + '][transkrip]', files.transkrip, files.transkrip.name);
@@ -1922,10 +2021,28 @@ async function submitForm() {
             },
             body: formData,
         });
-        const result = await response.json();
+
+        let result = null;
+        try {
+            result = await response.json();
+        } catch (parseErr) {
+            result = null;
+        }
 
         btn.disabled = false;
         btn.innerHTML = '<i class="ri-save-line label-icon align-middle fs-16 me-2"></i> Simpan Perubahan';
+
+        // Respons non-JSON (mis. 419 sesi habis) jangan sampai memunculkan error jaringan.
+        if (!result) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal Menyimpan',
+                text: response.status === 419
+                    ? 'Sesi Anda telah berakhir. Muat ulang halaman lalu coba lagi.'
+                    : 'Server tidak mengembalikan respons yang valid (HTTP ' + response.status + ').'
+            });
+            return;
+        }
 
         if (result.success) {
             Swal.fire({

@@ -27,6 +27,7 @@
     @endphp
     @include('tahfidz._styles')
     @component('components.breadcrumb') @slot('li_1') Tahfidz @endslot @slot('li_2') Operasional @endslot @slot('title') Input Setoran Harian @endslot @endcomponent
+    @include('tahfidz.setoran.nav', ['navigationGroup' => $selectedGroupId])
 
     @if(session('success'))<div class="alert alert-success alert-dismissible fade show"><i class="ri-check-line me-1"></i>{{ session('success') }}<button class="btn-close" data-bs-dismiss="alert"></button></div>@endif
     @if(session('error'))<div class="alert alert-warning alert-dismissible fade show"><i class="ri-information-line me-1"></i>{{ session('error') }}<button class="btn-close" data-bs-dismiss="alert"></button></div>@endif
@@ -40,10 +41,6 @@
                         Pilih <strong>Ziyadah</strong> (hafalan baru) atau <strong>Rabt</strong> (mengikat hafalan lama)
                         pada baris santri. Halaman input dibuka sesuai jenis yang dipilih.
                     </p>
-                </div>
-                <div class="col-sm-auto">
-                    <a href="{{ route('user.tahfidz.setoran.index', ['userId' => $userId, 'group_id' => $selectedGroupId]) }}"
-                       class="btn btn-soft-secondary"><i class="ri-history-line me-1"></i>Riwayat Setoran</a>
                 </div>
             </div>
         </div>

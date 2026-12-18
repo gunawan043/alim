@@ -63,46 +63,56 @@
                     <h5 class="card-title mb-2"><i class="ri-article-line me-1 text-primary"></i>Buku Nilai — Format Tahfidz</h5>
                     <div class="d-flex flex-wrap gap-2 align-items-center">
                         <span class="badge bg-primary-subtle text-primary"><i class="ri-book-2-line me-1"></i>{{ $ab->subject->name ?? '-' }}</span>
-                        <span class="badge bg-secondary-subtle text-secondary"><i class="ri-team-line me-1"></i>Kelas - {{ $ab->studyGroup->name }}</span>
+                        @include('nilai-guru.partials.identitas-halaqah', ['adminBook' => $ab])
                         <span class="badge bg-dark-subtle text-dark"><i class="ri-calendar-line me-1"></i>Semester {{ ucfirst($ab->semester) }}</span>
                         <span class="badge bg-warning-subtle text-warning"><i class="ri-calendar-2-line me-1"></i>{{ $ab->academicYear->name ?? '-' }}</span>
-                        @if($group)
-                            <span class="badge bg-info-subtle text-info"><i class="ri-team-line me-1"></i>Halaqah {{ $group->name }}</span>
+                        @if($canEditScores)
+                            <span id="autosave-indicator" class="badge bg-light text-primary border d-flex align-items-center gap-1" style="font-size:.75rem;">
+                                <span id="autosave-dot" class="rounded-circle bg-secondary" style="width:8px;height:8px;display:inline-block;"></span>
+                                <span id="autosave-text">Menunggu perubahan…</span>
+                            </span>
+                        @else
+                            <span class="badge bg-secondary-subtle text-secondary">Hanya lihat</span>
                         @endif
-                        <span id="autosave-indicator" class="badge bg-light text-primary border d-flex align-items-center gap-1" style="font-size:.75rem;">
-                            <span id="autosave-dot" class="rounded-circle bg-secondary" style="width:8px;height:8px;display:inline-block;"></span>
-                            <span id="autosave-text">Menunggu perubahan…</span>
-                        </span>
                     </div>
                 </div>
                 <div class="col-md-auto d-flex justify-content-md-end align-items-center gap-2 flex-wrap">
-                    <div class="form-check form-switch mb-0">
-                        <input class="form-check-input" type="checkbox" role="switch" id="autoPublishToggle"
-                               {{ $ab->auto_publish ? 'checked' : '' }}>
-                        <label class="form-check-label small" for="autoPublishToggle">
-                            Auto publish
-                        </label>
-                    </div>
-                    @if($ab->auto_publish)
-                        <span class="badge bg-success-subtle text-success" style="font-size:11px;padding:6px 10px;">
-                            <i class="ri-checkbox-circle-line me-1"></i>Terpublikasi ke wali
-                        </span>
+                    <a class="btn btn-sm btn-light border" href="{{ route('user.schools.guru-mapel.index', ['userId' => $userId]) }}">
+                        <i class="ri-book-open-line me-1"></i>Semua buku
+                    </a>
+                    @if($canEditScores && ! ($book['departmentBook'] ?? false))
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="autoPublishToggle"
+                                   {{ $ab->auto_publish ? 'checked' : '' }}>
+                            <label class="form-check-label small" for="autoPublishToggle">
+                                Auto publish
+                            </label>
+                        </div>
+                        @if($ab->auto_publish)
+                            <span class="badge bg-success-subtle text-success" style="font-size:11px;padding:6px 10px;">
+                                <i class="ri-checkbox-circle-line me-1"></i>Terpublikasi ke wali
+                            </span>
+                        @endif
                     @endif
                     <a class="btn btn-outline-primary btn-sm" data-bs-toggle="collapse" href="#collapseBobotTahfidz" role="button" aria-expanded="false" aria-controls="collapseBobotTahfidz">
                         <i class="ri-settings-3-line me-1"></i> Pengaturan NR Final
                     </a>
-                    <a href="{{ route('user.schools.guru-mapel.export', ['userId' => $userId, 'adminBookId' => $ab->id]) }}"
-                       class="btn btn-outline-secondary btn-sm"
-                       title="Unduh seluruh tab Buku Nilai sebagai sheet Excel">
-                        <i class="ri-file-excel-2-line me-1"></i> Export Excel
-                    </a>
-                    <select class="form-select form-select-sm" style="width:auto;" onchange="location.href=this.value">
-                        @foreach($books as $b)
-                            <option value="{{ route('user.schools.guru-mapel.w3', ['userId' => $userId, 'adminBookId' => $b->id]) }}" {{ $b->id == $ab->id ? 'selected' : '' }}>
-                                {{ $b->subject->name ?? '-' }} | {{ $b->studyGroup->name }}
-                            </option>
-                        @endforeach
-                    </select>
+                    @unless($book['departmentBook'] ?? false)
+                        <a href="{{ route('user.schools.guru-mapel.export', ['userId' => $userId, 'adminBookId' => $ab->id, 'group_id' => $group?->id]) }}"
+                           class="btn btn-outline-secondary btn-sm"
+                           title="Unduh seluruh tab Buku Nilai sebagai sheet Excel">
+                            <i class="ri-file-excel-2-line me-1"></i> Export Excel
+                        </a>
+                        @if(! $group && $books->count() > 1)
+                            <select class="form-select form-select-sm" style="width:auto;" onchange="location.href=this.value">
+                                @foreach($books as $b)
+                                    <option value="{{ route('user.schools.guru-mapel.w3', ['userId' => $userId, 'adminBookId' => $b->id]) }}" {{ $b->id == $ab->id ? 'selected' : '' }}>
+                                        {{ $b->subject->name ?? '-' }} | {{ $b->studyGroup->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        @endif
+                    @endunless
                 </div>
             </div>
             <div class="collapse mt-2" id="collapseBobotTahfidz">
@@ -133,14 +143,18 @@
     <div class="card mt-3">
         <div class="card-header border-bottom-dashed py-2 d-flex flex-wrap align-items-center gap-2">
             <div class="d-flex gap-1 flex-wrap">
-                <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Presensi Siswa</a>
-                <a href="{{ route('user.schools.guru-mapel.w2', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Jurnal Pembelajaran</a>
-                <a href="{{ route('user.schools.guru-mapel.w3', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-primary">Nilai Tahfidz</a>
-                <a href="{{ route('user.schools.guru-mapel.w5', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Penghargaan Akademik</a>
-                <a href="{{ route('user.schools.guru-mapel.w6', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Catatan Guru</a>
-                <a href="{{ route('user.schools.guru-mapel.cadangan', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary" title="Cadangan isi buku nilai">
-                    <i class="ri-database-2-line me-1"></i> Cadangan Nilai
-                </a>
+                <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $ab->id, 'group_id' => $group?->id, 'guru' => $guruKoordinator]) }}" class="btn btn-outline-secondary">{{ $isRosterMode ? 'Presensi Rombel' : 'Presensi Halaqah' }}</a>
+                @unless($book['departmentBook'] ?? false)
+                    <a href="{{ route('user.schools.guru-mapel.w2', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Jurnal Pembelajaran</a>
+                @endunless
+                <a href="{{ route('user.schools.guru-mapel.w3', ['userId' => $userId, 'adminBookId' => $ab->id, 'group_id' => $group?->id, 'guru' => $guruKoordinator]) }}" class="btn btn-primary">Nilai Tahfidz</a>
+                @unless($book['departmentBook'] ?? false)
+                    <a href="{{ route('user.schools.guru-mapel.w5', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Penghargaan Akademik</a>
+                    <a href="{{ route('user.schools.guru-mapel.w6', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary">Catatan Guru</a>
+                    <a href="{{ route('user.schools.guru-mapel.cadangan', ['userId' => $userId, 'adminBookId' => $ab->id]) }}" class="btn btn-outline-secondary" title="Cadangan isi buku nilai">
+                        <i class="ri-database-2-line me-1"></i> Cadangan Nilai
+                    </a>
+                @endunless
             </div>
             @include('partials.urutan-santri', [
                 'urutanStudyGroupId' => $ab->study_group_id,
@@ -168,9 +182,9 @@
                 <div class="alert alert-info d-flex gap-2 align-items-start mb-0">
                     <i class="ri-information-line fs-5"></i>
                     <div>
-                        <div class="fw-semibold">Belum ada halaqah untuk rombel ini.</div>
+                        <div class="fw-semibold">Belum ada halaqah yang dapat dibuka.</div>
                         <div class="small">
-                            Minta koordinator tahfidz membuat halaqah dan memasukkan santrinya, lalu muat ulang halaman ini.
+                            Periksa penugasan Anda bersama koordinator Tahfidz.
                         </div>
                     </div>
                 </div>
@@ -180,14 +194,18 @@
                 <div class="mx-3 mt-3">
                     <form method="GET" class="d-flex align-items-center gap-2 flex-wrap">
                         <label class="form-label small mb-0"><i class="ri-filter-3-line me-1"></i>Halaqah</label>
+                        @if($guruKoordinator)
+                            <input type="hidden" name="guru" value="{{ $guruKoordinator }}">
+                        @endif
+                        <input type="hidden" name="tab" value="{{ $rekapTabAktif }}">
                         <select name="group_id" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
                             @foreach($groups as $row)
                                 <option value="{{ $row['group']->id }}" {{ $group && $group->id === $row['group']->id ? 'selected' : '' }}>
-                                    {{ $row['group']->name }} ({{ $row['member_count'] }} santri rombel ini)
+                                    {{ $row['group']->name }} ({{ $row['member_count'] }} santri)
                                 </option>
                             @endforeach
                         </select>
-                        <span class="text-muted small">Satu rombel dapat mengambil santri dari beberapa halaqah.</span>
+                        <span class="text-muted small">Nilai mengikuti anggota aktif halaqah terpilih.</span>
                     </form>
                 </div>
             @endif
@@ -213,7 +231,9 @@
                 <li class="mb-2"><strong>KKM</strong> menampilkan <strong>Lulus</strong> bila Nilai Rapor STS &ge; KKM mapel, dan <strong>Tidak Lulus</strong> bila di bawahnya. KKM diatur di KKTP mapel, bukan di halaman ini.</li>
                 <li class="mb-2">Tempel (<kbd>Ctrl</kbd>+<kbd>V</kbd>) satu kolom atau matriks dari Excel mulai dari sel yang dipilih — sel terisi ke bawah/ke samping sesuai posisinya.</li>
                 <li class="mb-2"><kbd>Ctrl</kbd>+<kbd>Z</kbd> membatalkan perubahan terakhir, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> mengulanginya. Klik judul kolom untuk mengurutkan, kotak cari untuk menyaring santri.</li>
-                <li>Klik <strong>Simpan Nilai</strong> atau biarkan tersimpan otomatis (autosave) saat berpindah sel.</li>
+                @if($canEditScores)
+                    <li>Klik <strong>Simpan Nilai</strong> atau biarkan tersimpan otomatis saat berpindah sel.</li>
+                @endif
             </ol>
         </div>
     </div>
@@ -230,6 +250,7 @@
 @endif
 @endsection
 
+@if($canEditScores)
 @push('scripts')
 <script>
     var NILAI_ROUNDING = @json($nilaiRounding ?? 'nearest');
@@ -525,3 +546,4 @@
 })();
 </script>
 @endpush
+@endif

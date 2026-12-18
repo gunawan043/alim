@@ -36,10 +36,17 @@
         ];
     };
 
+    $directBook = $userId && $isTahfidzDashboard ? \App\Support\TeacherWorkspace::singleTahfidzBook($userId) : null;
+    $addBookLink = function () use ($addLink, $directBook, $isTahfidzDashboard) {
+        $addLink(true, $directBook ? 'user.schools.guru-mapel.w1' : 'user.schools.guru-mapel.index',
+            $isTahfidzDashboard ? 'Buku Nilai' : 'Buku Nilai Saya', 'ri-book-3-line', 'success',
+            $directBook ? ['adminBookId' => $directBook->id] : []);
+    };
+
     if ($isGuruDashboard) {
         $addLink(true, 'user.teacher-qr.scan', 'Scan QR Kehadiran', 'ri-qr-scan-2-line', 'primary');
         $addLink(true, 'user.teacher-qr.history', 'Riwayat Kehadiran', 'ri-history-line', 'info');
-        $addLink(true, 'user.schools.guru-mapel.index', 'Buku Nilai Saya', 'ri-book-3-line', 'success');
+        $addBookLink();
         $addLink(true, 'user.jadwal-kbm.for-teacher', 'Jadwal Mengajar', 'ri-time-line', 'warning', ['teacherId' => $userId]);
         $addLink(! $isTahfidzDashboard && $canOpenJurnal, 'user.kurikulum.realisasi.index', 'Jurnal Pembelajaran', 'ri-article-line', 'secondary');
         $addLink(! $isTahfidzDashboard, 'user.bank-soal.index', 'Bank Soal', 'ri-file-edit-line', 'purple');
@@ -59,7 +66,7 @@
 
     if (! $isGuruDashboard && ! $isManagerDashboard && ! $isTuDashboard && ! $isWaliDashboard) {
         $addLink(true, 'user.teacher-qr.scan', 'Scan QR Kehadiran', 'ri-qr-scan-2-line', 'primary');
-        $addLink(true, 'user.schools.guru-mapel.index', 'Buku Nilai Saya', 'ri-book-3-line', 'success');
+        $addBookLink();
         $addLink(true, 'user.jadwal-kbm.for-teacher', 'Jadwal Mengajar', 'ri-time-line', 'warning', ['teacherId' => $userId]);
         $addLink($canOpenJurnal, 'user.kurikulum.realisasi.index', 'Jurnal Pembelajaran', 'ri-article-line', 'secondary');
     }

@@ -10,6 +10,9 @@ use App\Models\School;
 use App\Models\Student;
 use App\Models\TeacherAdminBook;
 use App\Models\TeachingAssignment;
+use App\Services\AcademicPeriodService;
+use App\Services\TahfidzSubjectResolver;
+use Illuminate\Support\Collection;
 
 /**
  * Satu sumber kebenaran untuk pertanyaan "GTK ini mengajar di mana?".
@@ -22,6 +25,27 @@ use App\Models\TeachingAssignment;
  */
 class TeacherWorkspace
 {
+    /** Satu buku Tahfidz aktif bisa langsung dibuka. Selebihnya pilih di daftar. */
+    public static function singleTahfidzBook(string $userId, ?Collection $books = null): ?TeacherAdminBook
+    {
+        $year = app(AcademicPeriodService::class)->activeAcademicYear();
+        if (! $year) {
+            return null;
+        }
+
+        $schoolId = request()->attributes->get('schoolContextId');
+        $books ??= TeacherAdminBook::query()->forTeacherWorkspace($userId)
+            ->where('academic_year_id', $year->id)->where('semester', $year->semester)
+            ->where('is_active', true)->with('subject')->get();
+        $resolver = app(TahfidzSubjectResolver::class);
+        $matches = $books->filter(fn ($book) => $book->is_active && $book->academic_year_id === $year->id
+            && $book->semester === $year->semester && (! $schoolId || $book->school_id === $schoolId)
+            && $resolver->isTahfidz($book->subject))
+            ->unique(fn ($book) => $book->subject_id.'|'.$book->study_group_id);
+
+        return $matches->count() === 1 ? $matches->first() : null;
+    }
+
     /** Naik bila aturan penentuan sekolah berubah (lihat AppServiceProvider). */
     public const CACHE_VERSION = 1;
 

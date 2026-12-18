@@ -1,11 +1,11 @@
 @extends('layouts.master')
-@section('title') Nilai Saya @endsection
+@section('title') Buku Nilai @endsection
 @php $userId = $userId ?? request()->route('userId') ?? (function_exists('auth') && auth()->check() ? auth()->id() : null); @endphp
 
 @section('content')
     @component('components.breadcrumb')
         @slot('li_1') Akademik @endslot
-        @slot('title') Nilai Saya @endslot
+        @slot('title') Buku Nilai @endslot
     @endcomponent
 
     @if(session('success'))
@@ -22,44 +22,75 @@
     @endif
 
     @php
-        $allBooks = $adminBooks->flatten();
-
-        $filteredBooks = $allBooks
-            ->filter(fn($b) => !request('subject_id') || $b->subject_id == request('subject_id'))
-            ->filter(fn($b) => !request('study_group_id') || $b->study_group_id == request('study_group_id'))
-            ->values();
-
-        $totalBooks     = $allBooks->count();
-        $totalSubjects  = $allBooks->pluck('subject_id')->unique()->filter()->count();
-        $totalGroups    = $allBooks->pluck('study_group_id')->unique()->filter()->count();
-
-        $stats = [
-            'books'    => ['label' => 'Total Buku Admin', 'value' => $totalBooks,    'icon' => 'ri-book-2-line',      'color' => 'primary', 'note' => 'Buku administrasi tersedia'],
-            'subjects' => ['label' => 'Mata Pelajaran',   'value' => $totalSubjects, 'icon' => 'ri-book-open-line',   'color' => 'info',    'note' => 'Mapel yang diampu'],
-            'groups'   => ['label' => 'Kelas',            'value' => $totalGroups,   'icon' => 'ri-group-line',       'color' => 'success', 'note' => 'Kelas yang diampu'],
-            'shown'    => ['label' => 'Hasil Filter',     'value' => $filteredBooks->count(), 'icon' => 'ri-filter-3-line', 'color' => 'warning', 'note' => 'Buku sesuai filter'],
-        ];
-
-        // Tab, statistik, filter, dan tabel berada dalam satu card.
-        $isArsipView = $isArsipView ?? false;
-        $arsipBooks = $arsipBooks ?? collect();
+        $department = app(\App\Services\TahfidzAccess::class)->isDepartment(auth()->user());
+        $classes = $classBooks->pluck('studyGroup')->filter();
+        $hasFilter = request()->filled('subject_id') || request()->filled('study_group_id');
+        $filteredBooks = $classBooks
+            ->filter(fn ($b) => ! request('subject_id') || $b->subject_id == request('subject_id'))
+            ->filter(fn ($b) => ! request('study_group_id') || $b->study_group_id == request('study_group_id'));
+        $halaqahs = $tahfidzRows
+            ->filter(fn ($row) => ! request('subject_id') || $row['book']->subject_id == request('subject_id'))
+            ->filter(fn ($row) => ! request('study_group_id') || $row['memberClasses']->contains('id', request('study_group_id')));
+        $subjects = $subjects->concat($tahfidzRows->pluck('subject'))->filter()->unique('id')->sortBy('name');
+        $classes = $classes->concat($tahfidzRows->flatMap(fn ($row) => $row['memberClasses']))->unique('id')->sortBy('name', SORT_NATURAL);
+        $totalBooks = $classBooks->count() + $tahfidzRows->count();
+        $shown = $filteredBooks->count() + $halaqahs->count();
         $arsipTotal = $arsipBooks->sum(fn ($periode) => $periode['books']->count());
-        $showTabs = ($isCoordinatorRumpun ?? false) || $arsipBooks->isNotEmpty() || $allBooks->isNotEmpty();
     @endphp
-
-    {{-- ============================================================
-         CARD UTAMA — tab di header card, isi di body card
-    ============================================================ --}}
-    <div class="row">
+    <style>
+        .nilai-list .nilai-cover { width: 44px; height: 48px; border-radius: 5px 10px 10px 5px;
+            display: grid; place-items: center; flex: none; border-inline-start: 4px solid currentColor; font-size: 22px; }
+        .nilai-list .nilai-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+        .nilai-list .nilai-item { min-width: 0; display: flex; flex-direction: column; gap: 1rem; padding: 1rem;
+            border: 1px solid var(--vz-border-color, #d8e0e7); border-radius: 12px; transition: border-color .15s, box-shadow .15s; }
+        .nilai-list .nilai-item:hover, .nilai-list .nilai-item:focus-within { border-color: var(--vz-primary, #405189); box-shadow: 0 5px 14px rgba(28,48,77,.08); }
+        .nilai-list .nilai-heading { overflow-wrap: anywhere; min-width: 0; }
+        .nilai-list .nilai-toolbar { background: var(--vz-light, #f4f6f9); border-radius: 10px; padding: .85rem; }
+        .nilai-list .nilai-tabs { gap: .25rem; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
+        .nilai-list .nilai-tabs .nav-link { padding: .75rem .9rem; }
+        .nilai-list .btn-success { --vz-btn-bg: #087763; --vz-btn-border-color: #087763; --vz-btn-hover-bg: #055e50; --vz-btn-hover-border-color: #055e50; }
+        .nilai-list .btn-success:not(:hover):not(:active) { background-color: #087763; border-color: #087763; color: #fff; }
+        .nilai-list .btn-success:hover { background-color: #055e50; border-color: #055e50; color: #fff; }
+        .nilai-list .text-success { color: #087763 !important; background-color: #e1f5ef !important; }
+        .nilai-list .text-primary { color: #24558a !important; background-color: #eaf2fc !important; }
+        .nilai-list .btn-outline-primary:not(:hover) { color: #24558a; background: #eaf2fc; border-color: #c6dbef; }
+        .nilai-list .btn-primary { background: #24558a; border-color: #24558a; }
+        .nilai-list .btn-primary:hover { background: #184372; }
+        .nilai-list .nilai-item .btn { min-height: 38px; display: inline-flex; justify-content: center; align-items: center; }
+        @media (max-width: 575px) {
+            .nilai-list .nilai-tabs .nav-link { padding: .65rem .55rem; }
+            .nilai-list .nilai-item { padding: .8rem; }
+            .nilai-list .nilai-item .btn { flex: 1 1 auto; }
+            .nilai-list .nilai-heading { flex: 1; }
+        }
+    </style>
+    <div class="row nilai-list">
         <div class="col-lg-12">
             <div class="card">
-                <div class="card-header border-bottom-dashed">
-                    @if($showTabs)
-                        <ul class="nav nav-tabs card-header-tabs mb-0" role="tablist">
+                <div class="card-header pb-0">
+                    <div class="d-flex align-items-center gap-3 flex-wrap mb-3">
+                        <div class="nilai-cover bg-primary-subtle text-primary"><i class="ri-book-open-line"></i></div>
+                        <div class="flex-grow-1">
+                            <h4 class="mb-1">{{ $isArsipView ? 'Arsip Buku Nilai' : ($department ? 'Buku Nilai Tahfidz' : 'Buku Nilai Saya') }}</h4>
+                            <div class="text-muted">{{ $isArsipView ? 'Riwayat buku per semester' : ($department ? 'Pilih halaqah untuk melihat presensi dan nilai santri.' : 'Pilih buku untuk membuka presensi, jurnal, dan nilai.') }}</div>
+                        </div>
+                        @if(! $isArsipView && $department)
+                            <a href="{{ route('user.tahfidz.attendance.index', ['userId' => $userId]) }}" class="btn btn-light border">
+                                <i class="ri-calendar-check-line me-1"></i>Presensi lintas halaqah
+                            </a>
+                        @endif
+                        @if(! $isArsipView && $activeYear)
+                            <span class="badge bg-primary-subtle text-primary fs-12 p-2">
+                                <i class="ri-calendar-line me-1"></i>{{ $activeYear->name }} · Semester {{ ucfirst($activeSemester) }}
+                            </span>
+                        @endif
+                    </div>
+                    <nav aria-label="Daftar buku nilai">
+                        <ul class="nav nav-tabs nilai-tabs">
                             <li class="nav-item">
                                 <a class="nav-link {{ $isArsipView ? '' : 'active' }}"
                                    href="{{ route('user.schools.guru-mapel.index', ['userId' => $userId]) }}">
-                                    <i class="ri-book-3-line me-1"></i>Nilai Saya
+                                    <i class="ri-book-3-line me-1"></i>Buku aktif <span class="badge bg-primary-subtle text-primary ms-1">{{ $totalBooks }}</span>
                                 </a>
                             </li>
                             <li class="nav-item">
@@ -80,9 +111,7 @@
                                 </li>
                             @endif
                         </ul>
-                    @else
-                        <h5 class="card-title mb-0">Nilai Saya</h5>
-                    @endif
+                    </nav>
                 </div>
 
                 <div class="card-body">
@@ -93,7 +122,7 @@
                         <p class="text-muted small mb-3">
                             Buku nilai periode lain — semester atau tahun ajaran yang tidak sedang aktif, serta
                             buku ganda lama yang tidak dipakai SK. Arsip hanya dapat dilihat, tidak dapat diubah.
-                            Buku periode aktif ada di tab <strong>Nilai Saya</strong>.
+                            Buku periode aktif ada di tab <strong>Buku aktif</strong>.
                         </p>
 
                         @forelse($arsipBooks as $periode)
@@ -117,8 +146,8 @@
                                                 <td class="text-center text-muted">{{ $i + 1 }}</td>
                                                 <td>
                                                     <span class="fw-semibold">{{ $book->subject->name ?? '—' }}</span>
-                                                    @if($book->subject->code)
-                                                        <span class="text-muted ms-1">{{ $book->subject->code }}</span>
+                                                    @if($book->subject?->code)
+                                                        <span class="text-muted ms-1">{{ $book->subject?->code }}</span>
                                                     @endif
                                                     @if(! $book->is_active)
                                                         <span class="badge bg-secondary-subtle text-secondary ms-1"
@@ -158,196 +187,106 @@
                             </div>
                         @endforelse
                     @else
-                        @if($allBooks->isNotEmpty())
-                            {{-- STATS CARDS --}}
-                            <div class="row">
-                                @foreach($stats as $key => $card)
-                                    <div class="col-xl-3 col-md-6">
-                                        <div class="card card-animate stat-card h-90">
-                                            <div class="card-body py-3">
-                                                <div class="d-flex align-items-center gap-2 mb-2">
-                                                    <div class="avatar-sm flex-shrink-0">
-                                                        <span class="avatar-title bg-{{ $card['color'] }}-subtle rounded">
-                                                            <i class="{{ $card['icon'] }} text-{{ $card['color'] }}"></i>
-                                                        </span>
-                                                    </div>
-                                                    <div class="flex-grow-1">
-                                                        <p class="stat-label mb-0">{{ $card['label'] }}</p>
-                                                        <h3 class="stat-value">{{ number_format($card['value']) }}</h3>
-                                                    </div>
-                                                </div>
-                                                <p class="stat-note mb-0"><i class="ri-information-line me-1"></i>{{ $card['note'] }}</p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                @endforeach
-                            </div>
-
-                            {{-- BUKU HALAQAH — khusus guru tahfidz --}}
-                            @if(($tahfidzRows ?? collect())->isNotEmpty())
-                                <div class="mb-4">
-                                    <h5 class="mb-1"><i class="ri-book-3-line me-2 text-primary"></i>Buku Nilai Halaqah (Tahfidz)</h5>
-                                    <p class="text-muted mb-2 small">
-                                        Buku nilai tahfidz diikat ke halaqah Anda — bukan rombel. Nilai diisi dengan kolom
-                                        Ziyadah, Rabt, STS, dan SAS dan tersimpan otomatis.
-                                    </p>
-                                    <div class="table-responsive">
-                                        <table class="table table-hover align-middle mb-0">
-                                            <thead>
-                                                <tr>
-                                                    <th class="text-center" style="width:50px;">No</th>
-                                                    <th>Halaqah</th>
-                                                    <th>Rombel / Tingkat Santri</th>
-                                                    <th>Mata Pelajaran</th>
-                                                    <th class="text-center">Santri</th>
-                                                    <th class="text-center">Semester</th>
-                                                    <th class="text-center" style="width:110px;">Aksi</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                @foreach($tahfidzRows as $i => $row)
-                                                    <tr>
-                                                        <td class="text-center text-muted">{{ $i + 1 }}</td>
-                                                        <td class="fw-semibold">{{ $row['group']->name }}</td>
-                                                        <td class="small text-muted">Halaqah · {{ $row['group']->studyGroup?->name ?? 'lintas rombel' }}</td>
-                                                        <td>{{ $row['subject']?->name ?? '—' }}</td>
-                                                        <td class="text-center">{{ $row['member_count'] }} santri</td>
-                                                        <td class="text-center">
-                                                            <span class="badge bg-{{ $row['book']->semester == 'ganjil' ? 'info' : 'warning' }}-subtle text-{{ $row['book']->semester == 'ganjil' ? 'info' : 'warning' }}">
-                                                                {{ ucfirst($row['book']->semester) }}
-                                                            </span>
-                                                        </td>
-                                                        <td class="text-center">
-                                                            <a href="{{ route('user.tahfidz.penilaian.index', ['userId' => $userId, 'group_id' => $row['group']->id, 'subject_id' => $row['subject']?->id, 'semester' => $row['book']->semester]) }}"
-                                                               class="btn btn-sm btn-outline-primary">
-                                                                <i class="ri-folder-open-line me-1"></i> Buka
-                                                            </a>
-                                                        </td>
-                                                    </tr>
-                                                @endforeach
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            @endif
-
-                            {{-- FILTER CEPAT (inline) --}}
-                            <form method="GET" id="filterForm" class="mb-3">
+                        @if($totalBooks > 1 || $classes->count() > 1 || $hasFilter)
+                            <form method="GET" class="nilai-toolbar mb-4">
                                 <div class="row g-2 align-items-end">
-                                    <div class="col-12 col-md-5">
-                                        <label class="form-label fs-12 text-muted mb-1">Mata Pelajaran</label>
-                                        <select name="subject_id" class="form-select form-select-sm">
-                                            <option value="">Semua Mapel</option>
-                                            @foreach($subjects as $sub)
-                                                <option value="{{ $sub->id }}" {{ request('subject_id') == $sub->id ? 'selected' : '' }}>{{ $sub->name }}</option>
+                                    <div class="col-12 col-md">
+                                        <label class="form-label mb-1" for="nilai-subject">Mata pelajaran</label>
+                                        <select id="nilai-subject" name="subject_id" class="form-select">
+                                            <option value="">Semua mata pelajaran</option>
+                                            @foreach($subjects as $subject)
+                                                <option value="{{ $subject->id }}" @selected(request('subject_id') == $subject->id)>{{ $subject->name }}</option>
                                             @endforeach
                                         </select>
                                     </div>
-                                    <div class="col-12 col-md-5">
-                                        <label class="form-label fs-12 text-muted mb-1">Kelas</label>
-                                        <select name="study_group_id" class="form-select form-select-sm">
-                                            <option value="">Semua Kelas</option>
-                                            @foreach($allBooks->pluck('studyGroup')->unique('id') as $sg)
-                                                <option value="{{ $sg->id }}" {{ request('study_group_id') == $sg->id ? 'selected' : '' }}>{{ $sg->name }}</option>
+                                    <div class="col-12 col-md">
+                                        <label class="form-label mb-1" for="nilai-class">Kelas</label>
+                                        <select id="nilai-class" name="study_group_id" class="form-select">
+                                            <option value="">Semua kelas</option>
+                                            @foreach($classes as $class)
+                                                <option value="{{ $class->id }}" @selected(request('study_group_id') == $class->id)>{{ $class->name }}</option>
                                             @endforeach
                                         </select>
                                     </div>
                                     <div class="col-12 col-md-auto d-flex gap-2">
-                                        <button type="submit" class="btn btn-primary btn-sm flex-shrink-0">
-                                            <i class="ri-filter-3-line me-1"></i> Terapkan
-                                        </button>
-                                        <a href="{{ request()->url() }}"
-                                           class="btn btn-light btn-sm flex-shrink-0" title="Reset filter">
-                                            <i class="ri-refresh-line"></i>
-                                        </a>
+                                        <button type="submit" class="btn btn-primary flex-fill"><i class="ri-filter-3-line me-1"></i>Terapkan</button>
+                                        @if($hasFilter)
+                                            <a href="{{ request()->url() }}" class="btn btn-light border">Atur ulang</a>
+                                        @endif
                                     </div>
                                 </div>
                             </form>
-
-                            {{-- Counter --}}
-                            <div class="d-flex align-items-center gap-2 mb-2">
-                                <small class="text-muted">
-                                    <i class="ri-file-list-line me-1"></i> Menampilkan
-                                    <strong>{{ $filteredBooks->count() }}</strong> dari
-                                    <strong>{{ $totalBooks }}</strong> buku admin
-                                </small>
+                        @endif
+                        @if($halaqahs->isNotEmpty())
+                            <h5 class="mb-3">Buku Nilai Halaqah <span class="badge bg-success-subtle text-success ms-1">{{ $halaqahs->count() }}</span></h5>
+                            <div class="nilai-grid">
+                                @foreach($halaqahs as $row)
+                                    @php
+                                        $group = $row['group'];
+                                        $links = $row['adminBooks'];
+                                        $linkedBook = $links->firstWhere('study_group_id', request('study_group_id') ?: $group->study_group_id) ?? $links->first();
+                                        $params = ['userId' => $userId, 'group_id' => $group->id];
+                                        $openUrl = $linkedBook
+                                            ? route('user.schools.guru-mapel.w1', $params + ['adminBookId' => $linkedBook->id])
+                                            : route('user.tahfidz.penilaian.index', $params + ['subject_id' => $row['book']->subject_id, 'semester' => $row['book']->semester]);
+                                    @endphp
+                                    <article class="nilai-item">
+                                        <div class="d-flex align-items-start gap-3">
+                                            <div class="nilai-cover bg-success-subtle text-success"><i class="ri-book-read-line"></i></div>
+                                            <div class="nilai-heading">
+                                                <h5 class="mb-1">{{ $group->name }}</h5>
+                                                <div class="text-muted">{{ $row['subject']?->name ?? 'Tahfidz' }}</div>
+                                            </div>
+                                        </div>
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <span class="badge bg-success-subtle text-success fs-12"><i class="ri-group-line me-1"></i>{{ $row['member_count'] }} santri</span>
+                                            @if($row['memberClasses']->isNotEmpty())
+                                                <small>Rombel {{ $row['memberClasses']->pluck('name')->join(', ') }}</small>
+                                            @endif
+                                            <small class="text-muted">{{ $group->school?->name }}</small>
+                                        </div>
+                                        <div class="d-flex align-items-center flex-wrap gap-2 mt-auto">
+                                            <a href="{{ $openUrl }}" class="btn btn-success flex-grow-1" aria-label="Buka {{ $group->name }}">
+                                                Buka buku <i class="ri-arrow-right-line ms-2"></i>
+                                            </a>
+                                            @unless($linkedBook)
+                                                <a href="{{ route('user.tahfidz.attendance.index', $params) }}" class="btn btn-light border">Presensi</a>
+                                            @endunless
+                                            <a href="{{ route('user.tahfidz.gradebook.index', $params) }}" class="btn btn-light border" aria-label="Rekap setoran dan Tasmi’ {{ $group->name }}">Rekap setoran</a>
+                                        </div>
+                                    </article>
+                                @endforeach
                             </div>
-
-                            {{-- TABEL BUKU AKTIF --}}
-                            <div class="table-container">
-                                <table class="table table-hover align-middle">
-                                    <thead>
-                                        <tr>
-                                            <th class="text-center" style="width:50px;">No</th>
-                                            <th>Mata Pelajaran</th>
-                                            <th>Kelas</th>
-                                            <th class="text-center">Semester</th>
-                                            <th class="text-center" style="width:110px;">Aksi</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @forelse($filteredBooks as $i => $book)
-                                            <tr>
-                                                <td class="text-center text-muted">{{ $i + 1 }}</td>
-                                                <td>
-                                                    <span class="fw-semibold">{{ $book->subject->name ?? '—' }}</span>
-                                                    @if($book->subject->code)
-                                                        <span class="text-muted ms-1">{{ $book->subject->code }}</span>
-                                                    @endif
-                                                    @if(! $book->is_active)
-                                                        <span class="badge bg-secondary-subtle text-secondary ms-1"
-                                                              title="Buku ini ditandai nonaktif saat sinkronisasi SK (buku ganda warisan data lama). Nilainya tetap tersimpan dan dapat Anda buka.">
-                                                            Buku ganda lama
-                                                        </span>
-                                                    @endif
-                                                </td>
-                                                <td>
-                                                    <span class="badge bg-primary-subtle text-primary">
-                                                        <i class="ri-group-line me-1"></i>{{ $book->studyGroup->name }}
-                                                    </span>
-                                                </td>
-                                                <td class="text-center">
-                                                    <span class="badge bg-{{ $book->semester == 'ganjil' ? 'info' : 'warning' }}-subtle text-{{ $book->semester == 'ganjil' ? 'info' : 'warning' }}">
-                                                        <i class="ri-{{ $book->semester == 'ganjil' ? 'sun-line' : 'moon-line' }} me-1"></i>
-                                                        {{ ucfirst($book->semester) }}
-                                                    </span>
-                                                </td>
-                                                <td class="text-center">
-                                                    <div class="d-flex gap-1 justify-content-center">
-                                                        <a href="{{ route('user.schools.guru-mapel.wizard', ['userId' => $userId, 'adminBookId' => $book->id]) }}"
-                                                           class="btn btn-sm btn-outline-primary" title="Buka Buku Admin">
-                                                            <i class="ri-folder-open-line me-1"></i> Buka
-                                                        </a>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        @empty
-                                            <tr>
-                                                <td colspan="5" class="text-center py-5">
-                                                    <lord-icon
-                                                        src="https://cdn.lordicon.com/msoeawqm.json"
-                                                        trigger="loop"
-                                                        colors="primary:#121331,secondary:#08a88a"
-                                                        style="width:75px;height:75px">
-                                                    </lord-icon>
-                                                    <h6 class="text-muted mb-1 mt-3">Belum ada buku admin</h6>
-                                                    <p class="text-muted mb-0 small">Belum ada mapel yang diampu.</p>
-                                                </td>
-                                            </tr>
-                                        @endforelse
-                                    </tbody>
-                                </table>
+                        @endif
+                        @if($filteredBooks->isNotEmpty())
+                            <h5 class="mb-3 {{ $halaqahs->isNotEmpty() ? 'mt-4' : '' }}">Buku per kelas <span class="badge bg-primary-subtle text-primary ms-1">{{ $filteredBooks->count() }}</span></h5>
+                            <div class="nilai-grid">
+                                @foreach($filteredBooks as $book)
+                                    <article class="nilai-item">
+                                        <div class="d-flex align-items-start gap-3">
+                                            <div class="nilai-cover bg-primary-subtle text-primary"><i class="ri-book-2-line"></i></div>
+                                            <div class="nilai-heading">
+                                                <h5 class="mb-1">{{ $book->subject?->name ?? 'Mata pelajaran' }}</h5>
+                                                <div class="text-muted">Kelas {{ $book->studyGroup?->name ?? '—' }} · {{ ucfirst($book->semester) }}</div>
+                                            </div>
+                                        </div>
+                                        <a href="{{ route('user.schools.guru-mapel.w1', ['userId' => $userId, 'adminBookId' => $book->id]) }}"
+                                           class="btn btn-outline-primary mt-auto" aria-label="Buka {{ $book->subject?->name }} kelas {{ $book->studyGroup?->name }}">
+                                            Buka buku <i class="ri-arrow-right-line ms-2"></i>
+                                        </a>
+                                    </article>
+                                @endforeach
                             </div>
-                        @else
+                        @endif
+                        @if(! $shown)
                             <div class="text-center py-5">
-                                <lord-icon
-                                    src="https://cdn.lordicon.com/msoeawqm.json"
-                                    trigger="loop"
-                                    colors="primary:#121331,secondary:#08a88a"
-                                    style="width:75px;height:75px">
-                                </lord-icon>
-                                <h6 class="text-muted mb-1 mt-3">Belum ada buku admin</h6>
-                                <p class="text-muted mb-0 small">Belum ada mapel yang diampu.</p>
+                                <i class="ri-book-open-line fs-1 text-muted"></i>
+                                <h5 class="mt-2">{{ $hasFilter ? 'Tidak ada buku yang sesuai' : 'Belum ada buku aktif' }}</h5>
+                                @if($hasFilter)
+                                    <a href="{{ request()->url() }}">Lihat semua buku</a>
+                                @else
+                                    <p class="text-muted mb-0">Buku akan muncul setelah penugasan mengajar atau halaqah Anda aktif.</p>
+                                @endif
                             </div>
                         @endif
                     @endif

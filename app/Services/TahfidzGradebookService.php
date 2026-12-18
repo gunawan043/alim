@@ -210,15 +210,17 @@ class TahfidzGradebookService
      *
      * @return Collection<int, TahfidzGradebook>
      */
-    public function ensureBooks(TahfidzGroup $group, string $academicYearId): Collection
+    public function ensureBooks(TahfidzGroup $group, string $academicYearId, ?string $semester = null): Collection
     {
+        $semester ??= $this->semesterFor($group, $academicYearId);
+
         return $this->tahfidzSubjectsFor($group, $academicYearId)
             ->map(fn (Subject $subject) => TahfidzGradebook::firstOrCreate(
                 [
                     'tahfidz_group_id' => $group->id,
                     'subject_id' => $subject->id,
                     'academic_year_id' => $academicYearId,
-                    'semester' => $this->semesterFor($group, $academicYearId),
+                    'semester' => $semester,
                 ],
                 [
                     'school_id' => $group->school_id,
@@ -226,7 +228,7 @@ class TahfidzGradebookService
                     ...app(TahfidzWeightService::class)->bookAttributes(
                         $group->school_id,
                         $academicYearId,
-                        $this->semesterFor($group, $academicYearId),
+                        $semester,
                     ),
                 ],
             ))
@@ -363,7 +365,8 @@ class TahfidzGradebookService
             $manualNrFinal = isset($row['nr_final']) ? $this->numberOrNull($row['nr_final']) : null;
             $hasManualInput = $manualNrFinal !== null;
 
-            $hasValue = $hasValue || $manualNrFinal !== null;
+            $hafalan = $row['total_hafalan'] ?? null;
+            $hasValue = $hasValue || $manualNrFinal !== null || is_numeric($hafalan);
             $hasExistingValue = $existing && (
                 collect(array_map(fn ($key) => $existing->{$key}, TahfidzGradebookCalculator::KEYS))
                     ->contains(fn ($v) => $v !== null)
@@ -406,8 +409,7 @@ class TahfidzGradebookService
             // perlu menghitung ulang saat bobot departemen berubah.
             $score->kkm = $kkm;
 
-            $hafalan = $row['total_hafalan'] ?? null;
-            if ($hafalan !== null && $hafalan !== '' && is_numeric($hafalan)) {
+            if (is_numeric($hafalan)) {
                 $score->total_hafalan = round((float) $hafalan, 2);
             }
 

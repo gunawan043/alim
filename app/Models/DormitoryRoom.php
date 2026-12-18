@@ -83,6 +83,21 @@ class DormitoryRoom extends Model
      * relasi bisa mengembalikan null. Cukup urutkan, hasOne mengambil yang
      * pertama.
      */
+    /**
+     * Wali kamar untuk ditampilkan ke wali santri: SK aktif yang belum berakhir;
+     * yang sudah mulai didahulukan, SK dengan tanggal mulai mendatang tetap dipakai.
+     */
+    public function currentSupervisor(): HasOne
+    {
+        return $this->hasOne(RoomSupervisor::class, 'room_id')
+            ->where('status', 'active')
+            ->where(function ($q) {
+                $q->whereNull('end_date')->orWhereDate('end_date', '>=', today());
+            })
+            ->orderByRaw('CASE WHEN start_date IS NULL OR start_date <= ? THEN 0 ELSE 1 END', [today()->toDateString()])
+            ->orderByDesc('start_date');
+    }
+
     public function activeSupervisor(): HasOne
     {
         return $this->hasOne(RoomSupervisor::class, 'room_id')

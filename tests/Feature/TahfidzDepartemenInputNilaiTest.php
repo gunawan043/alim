@@ -220,7 +220,28 @@ class TahfidzDepartemenInputNilaiTest extends TestCase
             ->get(route('user.schools.guru-mapel.index', ['userId' => $this->departemen->id]));
 
         $response->assertOk();
-        $response->assertSee('Halaqah 4A');
+        $response->assertSee('Halaqah 4A')->assertSee('Presensi lintas halaqah')
+            ->assertDontSee('<span>Absensi Halaqah</span>', false)
+            ->assertDontSee('Dashboard QC Tahfidz');
+        $this->assertSame(1, substr_count($response->getContent(), '<span>Buku Nilai</span>'));
+    }
+
+    public function test_buku_departemen_membuka_presensi_dengan_konteks_halaqah(): void
+    {
+        $params = ['userId' => $this->departemen->id, 'adminBookId' => $this->tahfidzBook->id];
+        $w1 = route('user.schools.guru-mapel.w1', $params);
+        $url = $w1.'?group_id='.$this->group->id;
+        $this->actingAs($this->departemen)
+            ->get(route('user.schools.guru-mapel.index', ['userId' => $this->departemen->id]))
+            ->assertOk()->assertSee($url, false);
+        $this->get($url)->assertOk()->assertSee($this->santri->name)
+            ->assertDontSee(route('user.schools.guru-mapel.w5', $params), false);
+        $this->get($w1)->assertForbidden();
+        $this->post($w1, ['attendance_date' => '2026-12-04', 'status' => [$this->santri->id => 'hadir']])
+            ->assertForbidden();
+        $this->get(route('user.schools.guru-mapel.w1', [
+            'userId' => $this->departemen->id, 'adminBookId' => $this->umumBook->id, 'group_id' => $this->group->id,
+        ]))->assertForbidden();
     }
 
     public function test_departemen_tidak_boleh_mengisi_buku_mapel_umum(): void

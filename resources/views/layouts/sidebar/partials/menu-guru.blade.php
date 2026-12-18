@@ -18,7 +18,7 @@
 
     if ($guruMenuUserId && $guruMenuAy) {
         $guruMenuBooks = \App\Models\TeacherAdminBook::query()
-            ->with(['subject:id,name', 'studyGroup:id,name'])
+            ->with(['subject:id,name,penilaian_format', 'studyGroup:id,name'])
             ->forTeacherWorkspace($guruMenuUserId)
             ->when($guruMenuSchoolId, fn ($q, $sid) => $q->where('school_id', $sid))
             ->where('is_active', true)
@@ -164,19 +164,15 @@
 
 <x-sidebar-section id="guru_menu_nilai" label="Nilai &amp; Asesmen" icon="ri-survey-line"
     :open="$guruSectionOpen(['user.schools.guru-mapel.', 'user.tahfidz.penilaian.', 'user.asesmen.', 'user.bank-soal.', 'user.kisi-kisi-soal.', 'user.paket-soal.', 'user.ljk.'])">
+    @if($guruMenuHalaqah || app(\App\Services\TahfidzAccess::class)->isDepartment(auth()->user()) || $guruMenuBooks->contains(fn ($b) => app(\App\Services\TahfidzSubjectResolver::class)->isTahfidz($b->subject)))
+        @include('layouts.sidebar.partials.buku-nilai-tahfidz', ['personalBooks' => $guruMenuBooks])
+    @else
     <li class="nav-item">
         <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.schools.guru-mapel.']) ? ' active' : '' }}"
            href="{{ $guruMenuUrl('user.schools.guru-mapel.index') }}">
             <i class="ri-book-3-line"></i><span>Buku Nilai Saya</span>
         </a>
     </li>
-    @if($guruMenuHalaqah)
-        <li class="nav-item">
-            <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.penilaian.']) ? ' active' : '' }}"
-               href="{{ $guruMenuUrl('user.tahfidz.penilaian.index') }}">
-                <i class="ri-file-list-3-line"></i><span>Buku Nilai Halaqah</span>
-            </a>
-        </li>
     @endif
     <li class="nav-item">
         <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.asesmen.']) ? ' active' : '' }}"

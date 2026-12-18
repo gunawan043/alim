@@ -6,6 +6,7 @@
 
     Variabel: $rows, $weights, $kkm, $group, $ab, $userId
 --}}
+@php $locked = ! $canEditScores || ($ab->isPublished() && ! $ab->auto_publish); @endphp
 <form id="form-nilai" method="POST" action="{{ route('user.schools.guru-mapel.w3.store', ['userId' => $userId, 'adminBookId' => $ab->id]) }}">
     @csrf
     <input type="hidden" name="tahfidz_group_id" value="{{ $group?->id }}">
@@ -52,7 +53,6 @@
                         $score = $row['score'] ?? null;
                         $auto = (array) ($row['auto'] ?? []);
                         $sid = $member['student_id'] ?? null;
-                        $locked = $ab->isPublished() && ! $ab->auto_publish;
 
                         // Angka rapor ditampilkan dari nilai tersimpan;
                         // bila belum pernah disimpan, dihitung dari kolom
@@ -71,7 +71,12 @@
                     <tr>
                         <td class="text-center fw-bold text-muted">{{ $nomor }}</td>
                         <td class="text-muted text-center"><code>{{ $member['nis'] ?? '-' }}</code></td>
-                        <td><span>{{ mb_strtoupper($member['name'] ?? '—') }}</span></td>
+                        <td>
+                            <span>{{ mb_strtoupper($member['name'] ?? '—') }}</span>
+                            @if($group)
+                                <small class="d-block text-muted">{{ $member['study_group_name'] ? 'Rombel '.$member['study_group_name'] : 'Rombel belum tercatat' }}</small>
+                            @endif
+                        </td>
                         @foreach(\App\Services\TahfidzGradebookCalculator::KEYS as $key)
                             @php
                                 $val = $score?->{$key};
@@ -123,7 +128,7 @@
                     </tr>
                 @endforeach
                 @if($rows->isEmpty())
-                    <tr><td colspan="13" class="text-center text-muted py-3">Belum ada santri aktif di rombel ini.</td></tr>
+                    <tr><td colspan="13" class="text-center text-muted py-3">Belum ada santri aktif di {{ $group ? 'halaqah' : 'rombel' }} ini.</td></tr>
                 @endif
             </tbody>
         </table>
@@ -135,7 +140,7 @@
             </span>
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <span id="save-status" class="text-muted" style="font-size:.8rem;"></span>
-                @if($rows->isNotEmpty() && ! ($ab->isPublished() && ! $ab->auto_publish))
+                @if($rows->isNotEmpty() && ! $locked)
                     <button type="submit" class="btn btn-primary">
                         <i class="ri-save-line me-1"></i> Simpan Nilai
                     </button>

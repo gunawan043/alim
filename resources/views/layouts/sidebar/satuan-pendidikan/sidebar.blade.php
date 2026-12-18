@@ -688,24 +688,17 @@
 
         {{-- Nilai: buku nilai & asesmen --}}
         <x-sidebar-section id="sp_sec_guru_nilai" label="Nilai" icon="ri-survey-line"
-            :open="$sectionOpen(['user.schools.guru-mapel.', 'user.asesmen.', 'user.kisi-kisi-soal.', 'user.bank-soal.', 'user.soal.', 'user.paket-soal.', 'user.tu-paket-soal.', 'user.bank-soal-terpusat.', 'user.review-soal.', 'user.ljk.'])">
-            <li class="nav-item">
-                <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.schools.guru-mapel.']) ? ' active' : '' }}"
-                   href="{{ route('user.schools.guru-mapel.index', ['userId' => $userId]) }}">
-                    <i class="ri-book-3-line"></i><span>Buku Nilai Saya</span>@include('layouts.sidebar.partials.indicator-badge', ['key' => 'nilai_guru', 'title' => 'Buku nilai yang belum lengkap'])</a>
-            </li>
-
-            @if(($isKoorTahfidz || $isGuruHalaqah) && ! $teacherOnMapelTahfidz)
-                {{-- Guru halaqah membuka Buku Nilai Saya: isinya buku halaqah
-                     (Ziyadah, Rabt, STS, SAS), bukan buku mapel per rombel.
-                     Guru tahfidz sudah punya menunya di section atas. --}}
-                @if(! $showTahfidzTeacher)
-                <li class="nav-item">
-                    <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.penilaian.']) ? ' active' : '' }}"
-                       href="{{ route('user.tahfidz.penilaian.index', ['userId' => $userId]) }}">
-                        <i class="ri-file-list-3-line"></i><span>Buku Nilai Halaqah</span>
-                    </a>
-                </li>
+            :open="$sectionOpen([$showTahfidzTeacher ? '' : 'user.schools.guru-mapel.', 'user.asesmen.', 'user.kisi-kisi-soal.', 'user.bank-soal.', 'user.soal.', 'user.paket-soal.', 'user.tu-paket-soal.', 'user.bank-soal-terpusat.', 'user.review-soal.', 'user.ljk.'])">
+            @if(! $showTahfidzTeacher)
+                @if($isKoorTahfidz || $isGuruHalaqah || $teacherOnMapelTahfidz)
+                    @include('layouts.sidebar.partials.buku-nilai-tahfidz', ['personalBooks' => $teacherMapelBooks])
+                @else
+                    <li class="nav-item">
+                        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.schools.guru-mapel.']) ? ' active' : '' }}"
+                           href="{{ route('user.schools.guru-mapel.index', ['userId' => $userId]) }}">
+                            <i class="ri-book-3-line"></i><span>Buku Nilai Saya</span>@include('layouts.sidebar.partials.indicator-badge', ['key' => 'nilai_guru', 'title' => 'Buku nilai yang belum lengkap'])
+                        </a>
+                    </li>
                 @endif
             @endif
 

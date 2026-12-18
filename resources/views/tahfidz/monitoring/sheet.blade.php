@@ -34,6 +34,7 @@
         @slot('li_2') Monitoring @endslot
         @slot('title') Lembar Monitoring Hafalan @endslot
     @endcomponent
+    @include('tahfidz.setoran.nav', ['navigationGroup' => $selectedGroupId])
 
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show">
@@ -78,7 +79,18 @@
         </div>
         <div class="card-body border-bottom">
             <form method="GET" action="{{ route('user.tahfidz.monitoring.sheet', ['userId' => $userId]) }}" class="row g-2 align-items-end">
-                <div class="col-md-5">
+                <div class="col-md-3">
+                    <label class="form-label small" for="sheetGroup">Halaqah</label>
+                    <select id="sheetGroup" name="group_id" class="form-select" onchange="this.form.elements.student_id.value='';this.form.submit()">
+                        <option value="">Semua halaqah</option>
+                        @foreach($groups as $availableGroup)
+                            <option value="{{ $availableGroup->id }}" @selected($selectedGroupId === $availableGroup->id)>
+                                {{ $availableGroup->name }} · {{ $availableGroup->school?->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-4">
                     <label class="form-label small">Santri</label>
                     <select name="student_id" class="form-select" onchange="this.form.submit()">
                         <option value="">— Pilih Santri —</option>
@@ -94,9 +106,6 @@
                     <label class="form-label small">Bulan</label>
                     <input type="month" name="month" value="{{ $monthInput }}" class="form-control" onchange="this.form.submit()">
                 </div>
-                @if($selectedGroupId)
-                    <input type="hidden" name="group_id" value="{{ $selectedGroupId }}">
-                @endif
                 <div class="col-md-2">
                     <button class="btn btn-primary w-100" type="submit"><i class="ri-filter-3-line me-1"></i>Terapkan</button>
                 </div>

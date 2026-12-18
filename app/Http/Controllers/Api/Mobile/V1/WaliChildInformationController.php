@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Mobile\V1;
 
 use App\Http\Controllers\Controller;
-use App\Models\AcademicYear;
 use App\Models\DormitoryResident;
 use App\Models\DormitoryReward;
+use App\Models\DormitoryRoom;
 use App\Models\EkstrakurikulerAnggota;
 use App\Models\ExamSchedule;
 use App\Models\JadwalKbm;
 use App\Models\LibraryLoan;
 use App\Models\LibraryMember;
 use App\Models\LibraryVisit;
+use App\Models\LjkExam;
+use App\Models\RoomSupervisor;
 use App\Models\Student;
 use App\Models\StudentAchievement;
 use App\Models\StudentClassHistory;
@@ -21,6 +23,7 @@ use App\Models\StudentHealthCheckup;
 use App\Models\StudentHealthMetric;
 use App\Models\StudentHealthPermit;
 use App\Models\StudentMedicineLog;
+use App\Models\StudyGroup;
 use App\Models\TeachingAssignment;
 use App\Models\Uks\UksPatient;
 use App\Models\WaliSantri;
@@ -28,6 +31,7 @@ use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Informasi tambahan per anak untuk wali: kesehatan, perpustakaan,
@@ -339,25 +343,21 @@ class WaliChildInformationController extends Controller
         }
 
         // Wali kamar dari penempatan asrama aktif (penugasan RoomSupervisor / SK).
-        $resident = DormitoryResident::with('room.activeSupervisor.user:id,name,no_hp')
-            ->where('student_id', $student->id)
-            ->where('is_active', true)
-            ->orderByDesc('check_in_date')
-            ->first();
-        $roomSupervisor = $resident?->room?->activeSupervisor?->user;
-        if ($roomSupervisor) {
+        $resident = $this->activeResident($student->id);
+        $roomSupervisor = $resident?->room ? $this->roomSupervisor($resident->room->id) : null;
+        if ($roomSupervisor?->user) {
             $teachers->push([
-                'id' => 'wali_kamar-'.$roomSupervisor->id,
-                'name' => $roomSupervisor->name,
+                'id' => 'wali_kamar-'.$roomSupervisor->user->id,
+                'name' => $roomSupervisor->user->name,
                 'role' => 'wali_kamar',
                 'role_label' => 'Wali kamar',
                 'subject' => $resident->room->name ?: $resident->room->code,
-                'phone' => $roomSupervisor->no_hp,
+                'phone' => $roomSupervisor->user->no_hp,
             ]);
         }
 
         if ($group) {
-            $teachers = $teachers->concat($this->subjectTeachers($group->id));
+            $teachers = $teachers->concat($this->subjectTeachers($group));
         }
 
         return $this->ok([
@@ -372,20 +372,21 @@ class WaliChildInformationController extends Controller
      * (TeachingAssignment aktif tahun ajaran berjalan), cadangan dari jadwal
      * KBM. Satu baris per guru; mapel yang diampu digabung.
      */
-    private function subjectTeachers(string $studyGroupId): Collection
+    private function subjectTeachers(StudyGroup $group): Collection
     {
-        $activeYearId = AcademicYear::where('is_active', true)->value('id');
-
-        $pairs = TeachingAssignment::with(['teacher:id,name', 'subject:id,name'])
-            ->where('study_group_id', $studyGroupId)
+        // Tahun ajaran disimpan per unit & semester: pakai tahun ajaran milik
+        // rombel; bila SK tercatat di tahun lain, ambil semua SK aktif rombel.
+        $assignments = TeachingAssignment::with(['teacher:id,name', 'subject:id,name'])
+            ->where('study_group_id', $group->id)
             ->where('status', 'active')
-            ->when($activeYearId, fn ($q) => $q->where('academic_year_id', $activeYearId))
-            ->get()
+            ->get();
+        $sameYear = $assignments->where('academic_year_id', $group->academic_year_id);
+        $pairs = ($sameYear->isNotEmpty() ? $sameYear : $assignments)
             ->map(fn ($a) => [$a->teacher, $a->subject]);
 
         if ($pairs->isEmpty()) {
             $pairs = JadwalKbm::with(['teacher:id,name', 'subject:id,name'])
-                ->where('study_group_id', $studyGroupId)
+                ->where('study_group_id', $group->id)
                 ->where('is_active', true)
                 ->get()
                 ->map(fn ($j) => [$j->teacher, $j->subject]);
@@ -411,6 +412,26 @@ class WaliChildInformationController extends Controller
             ->values();
     }
 
+    /** Penempatan asrama terkini santri (aktif, atau belum check-out). */
+    private function activeResident(string $studentId): ?DormitoryResident
+    {
+        return DormitoryResident::with('room:id,code,name')
+            ->where('student_id', $studentId)
+            ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('check_out_date'))
+            ->orderByDesc('is_active')
+            ->orderByDesc('check_in_date')
+            ->first();
+    }
+
+    /** Wali kamar aktif kamar ini (lihat DormitoryRoom::currentSupervisor). */
+    private function roomSupervisor(string $roomId): ?RoomSupervisor
+    {
+        return RoomSupervisor::query()
+            ->whereKey(DormitoryRoom::find($roomId)?->currentSupervisor()->value('id'))
+            ->with('user:id,name,no_hp')
+            ->first();
+    }
+
     /** Jangkauan ujian yang sudah lewat (hari) untuk riwayat di aplikasi wali. */
     private const EXAM_PAST_DAYS = 30;
 
@@ -423,25 +444,49 @@ class WaliChildInformationController extends Controller
             return $this->ok(['records' => [], 'total' => 0], 'Santri belum memiliki kelas aktif.');
         }
 
-        $records = ExamSchedule::with(['subject:id,name', 'teacher:id,name'])
+        $since = now()->subDays(self::EXAM_PAST_DAYS)->toDateString();
+
+        // Sumber utama: ujian LJK yang dibuat guru (bukan draft).
+        $records = LjkExam::with(['subject:id,name', 'creator:id,name'])
             ->where('study_group_id', $current->study_group_id)
-            // Ujian 30 hari terakhir ikut dikirim untuk tab "Selesai" di aplikasi.
-            ->where('tanggal_ujian', '>=', now()->subDays(self::EXAM_PAST_DAYS)->toDateString())
-            ->orderBy('tanggal_ujian')
-            ->orderBy('waktu_mulai')
+            ->where('status', '!=', LjkExam::STATUS_DRAFT)
+            ->whereNotNull('tanggal')
+            ->where('tanggal', '>=', $since)
             ->get()
-            ->map(fn (ExamSchedule $row) => [
+            ->map(fn (LjkExam $row) => [
                 'id' => $row->id,
-                'subject' => $row->subject?->name,
-                'teacher' => $row->teacher?->name,
+                'subject' => $row->subject?->name ?? $row->judul,
+                'teacher' => $row->creator?->name,
                 'type' => $row->jenis_ujian,
-                'date' => $row->tanggal_ujian?->toDateString(),
+                'date' => $row->tanggal?->toDateString(),
                 'start_time' => $row->waktu_mulai?->format('H:i'),
                 'end_time' => $row->waktu_selesai?->format('H:i'),
-                'room' => $row->ruangan,
+                'room' => null,
                 'status' => $row->status,
-                'notes' => $row->catatan,
+                'notes' => $row->judul,
             ]);
+
+        // Tabel lama `exam_schedules` hanya ada di sebagian instalasi.
+        if (Schema::hasTable('exam_schedules')) {
+            $records = $records->concat(ExamSchedule::with(['subject:id,name', 'teacher:id,name'])
+                ->where('study_group_id', $current->study_group_id)
+                ->where('tanggal_ujian', '>=', $since)
+                ->get()
+                ->map(fn (ExamSchedule $row) => [
+                    'id' => $row->id,
+                    'subject' => $row->subject?->name,
+                    'teacher' => $row->teacher?->name,
+                    'type' => $row->jenis_ujian,
+                    'date' => $row->tanggal_ujian?->toDateString(),
+                    'start_time' => $row->waktu_mulai?->format('H:i'),
+                    'end_time' => $row->waktu_selesai?->format('H:i'),
+                    'room' => $row->ruangan,
+                    'status' => $row->status,
+                    'notes' => $row->catatan,
+                ]));
+        }
+
+        $records = $records->sortBy(fn (array $r) => ($r['date'] ?? '').' '.($r['start_time'] ?? ''))->values();
 
         return $this->ok(['records' => $records, 'total' => $records->count()], 'Jadwal ujian berhasil diambil.');
     }

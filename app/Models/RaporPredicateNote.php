@@ -132,15 +132,25 @@ class RaporPredicateNote extends Model
                         ->where('grade_level_id', $gradeLevelId));
                 }
 
-                $q->orWhere('scope', 'sekolah');
+                // Cakupan sekolah hanya baris yang benar-benar global. Tanpa
+                // filter ini, baris sekolah yang masih menyimpan study_group_id
+                // (mis. sisa perubahan cakupan) ikut terbaca di rombel lain.
+                $q->orWhere(fn ($sub) => $sub->where('scope', 'sekolah')
+                    ->whereNull('study_group_id')
+                    ->whereNull('grade_level_id'));
             })
             ->get();
 
-        // Umum dulu, spesifik terakhir agar menimpa.
+        // Umum dulu, spesifik terakhir agar menimpa. Urutan dalam satu
+        // cakupan dibuat tetap (id naik) supaya hasilnya tidak bergantung
+        // pada urutan baris yang kebetulan dikembalikan database.
         $rank = ['sekolah' => 0, 'tingkat' => 1, 'rombel' => 2];
         $map = [];
 
-        foreach ($rows->sortBy(fn ($row) => $rank[$row->scope] ?? 0) as $row) {
+        foreach ($rows->sortBy([
+            fn ($a, $b) => ($rank[$a->scope] ?? 0) <=> ($rank[$b->scope] ?? 0),
+            fn ($a, $b) => (int) $a->id <=> (int) $b->id,
+        ]) as $row) {
             $map[$row->predicate] = (string) $row->{$column};
         }
 

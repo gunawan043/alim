@@ -11,6 +11,7 @@ use App\Models\TahfidzSurahMaster;
 use App\Services\Pdf\DocumentPdfService;
 use App\Services\QuranPositionService;
 use App\Services\TahfidzAccess;
+use App\Services\TahfidzGradebookService;
 use App\Services\TahfidzPresenceService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -91,7 +92,12 @@ class TahfidzMonitoringSheetController extends Controller
         $academicYears = AcademicYear::orderByDesc('start_date')->get();
         $activeYear = $academicYears->firstWhere('is_active', true) ?? $academicYears->first();
         $groups = $this->accessibleGroups($request, $activeYear?->id);
+        $selectedGroupId = (string) $request->input('group_id', '');
         $groupIds = $groups->pluck('id');
+        if ($selectedGroupId !== '') {
+            abort_unless($groupIds->containsStrict($selectedGroupId), 403);
+            $groupIds = [$selectedGroupId];
+        }
 
         $members = TahfidzGroupMember::with([
             'student:id,name,nis,school_id,origin_school_id',
@@ -99,7 +105,7 @@ class TahfidzMonitoringSheetController extends Controller
             'group.teacher:id,name',
         ])
             ->whereIn('tahfidz_group_id', $groupIds)
-            ->where('status', 'aktif')
+            ->whereIn('status', TahfidzGradebookService::ACTIVE_MEMBER_STATUSES)
             ->when($activeYear, fn ($query) => $query->where('academic_year_id', $activeYear->id))
             ->get()
             ->sortBy(fn ($member) => \App\Support\StudentOrder::nameSortKey($member->student?->name))
@@ -115,11 +121,7 @@ class TahfidzMonitoringSheetController extends Controller
             ->forStudents($students->pluck('id'), now());
 
         $selectedStudentId = (string) $request->input('student_id', '');
-        $selectedGroupId = (string) $request->input('group_id', '');
-        $selectedMember = $members->first(function (TahfidzGroupMember $member) use ($selectedStudentId, $selectedGroupId) {
-            return (string) $member->student_id === $selectedStudentId
-                && ($selectedGroupId === '' || (string) $member->tahfidz_group_id === $selectedGroupId);
-        });
+        $selectedMember = $members->firstWhere('student_id', '===', $selectedStudentId);
 
         $monthInput = $this->monthInput($request);
         $month = Carbon::createFromFormat('Y-m-d', $monthInput.'-01')->startOfDay();
@@ -381,7 +383,8 @@ class TahfidzMonitoringSheetController extends Controller
         abort_unless(
             TahfidzGroupMember::where('tahfidz_group_id', $group->id)
                 ->where('student_id', $studentId)
-                ->where('status', 'aktif')
+                ->where('academic_year_id', $group->academic_year_id)
+                ->whereIn('status', TahfidzGradebookService::ACTIVE_MEMBER_STATUSES)
                 ->exists(),
             422,
             'Santri bukan anggota aktif halaqah ini.'

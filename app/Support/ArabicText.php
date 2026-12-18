@@ -404,6 +404,185 @@ final class ArabicText
     }
 
     /**
+     * Ganti tanda baca Latin dengan padanan Arab pada teks Arab.
+     *
+     * Catatan wali sering diketik dengan tanda Latin: `"` (kutip), `,`
+     * (koma), `;`, `?`. Di baris Arab tanda itu tercetak terbalik atau
+     * memaksa baris berpindah tempat ("تقدير ":ممتاز مرتفع"،"), karena
+     * bentuk dan arahnya tidak mengikuti tulisan Arab. Di sini:
+     *
+     *  - kutip ganda `"`  → `«` dan `»` bergantian (buka/tutup);
+     *  - koma `,`         → `،` (koma Arab);
+     *  - titik koma `;`   → `؛` (titik koma Arab);
+     *  - tanda tanya `?`  → `؟`.
+     *
+     * Hanya menyentuh tanda baca di luar segmen Latin/angka, agar angka
+     * desimal dan teks Latin tidak berubah.
+     */
+    public static function arabicPunctuation(?string $text): string
+    {
+        $text = (string) $text;
+
+        if ($text === '') {
+            return '';
+        }
+
+        $out = '';
+        $quoteOpen = null;
+
+        // Tanda baca netral (kutip, koma) menempel langsung pada huruf Arab
+        // tanpa spasi, sehingga splitSegments menganggapnya bagian teks
+        // Latin. Karena itu penggantian dilakukan per karakter pada teks
+        // utuh. Tanda hanya diganti bila kalimatnya Arab, dan tidak diganti
+        // bila menempel pada angka/Latin ("8,5") atau berada di dalam
+        // segmen Latin.
+        $chars = preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        if (! self::hasArabic($text)) {
+            return $text;
+        }
+
+        $inLatin = false;
+        $count = count($chars);
+
+        foreach ($chars as $position => $char) {
+            $isArabic = self::isArabicChar($char);
+
+            if ($isArabic) {
+                $inLatin = false;
+            } elseif (self::hasArabic($char)) {
+                // Tanda baca Arab (، ؛ ؟ …): tetap bagian teks Arab.
+            } elseif (preg_match('/[A-Za-z0-9]/', $char) === 1) {
+                $inLatin = true;
+            }
+
+            if (! $isArabic && $inLatin) {
+                $out .= $char;
+
+                continue;
+            }
+
+            $prev = $chars[$position - 1] ?? '';
+            $next = $chars[$position + 1] ?? '';
+
+            if (preg_match('/[A-Za-z0-9]/', $prev) === 1 || preg_match('/[A-Za-z0-9]/', $next) === 1) {
+                $out .= $char;
+
+                continue;
+            }
+
+            if ($char === '"') {
+                // Kutip ganda dibaca dari AWAL kalimat (sisi kanan): kutip
+                // pertama membuka «، pasangannya menutup ».
+                $quoteOpen ??= true;
+                $out .= $quoteOpen ? '«' : '»';
+                $quoteOpen = ! $quoteOpen;
+
+                continue;
+            }
+
+            $out .= match ($char) {
+                ',' => '،',
+                ';' => '؛',
+                '?' => '؟',
+                default => $char,
+            };
+        }
+
+        return $out;
+    }
+
+    /**
+     * Pastikan tanda baca menempel ke kata ARABNYA, bukan ke tanda lain.
+     *
+     * Bila teks ditulis "تقدير  \":ممتاز مرتفع\"،" maka token pertama
+     * kalimat adalah `":ممتاز` — huruf pertama yang terlihat adalah kutip,
+     * bukan huruf Arab. Saat urutan kata dibalik, kutip itu ikut terlempar
+     * ke ujung lain ("ممتاز:«" alih-alih "«ممتاز"). Di sini token dirapatkan:
+     * tiap kata Arab dibuat selalu diawali dan diakhiri huruf Arab, lalu
+     * tanda baca dikembalikan ke sisi yang benar.
+     *
+     * Tanda baca Latin diganti padanan Arab (kutip ganda → «…», koma →
+     * koma Arab) sebelum penempatan, karena bentuk tanda itulah yang akan
+     * dicetak.
+     *
+     * @param  array<int, string>  $words
+     * @return array<int, string>
+     */
+    public static function attachPunctuation(array $words): array
+    {
+        $words = array_values(array_map(
+            static fn (string $word) => self::arabicPunctuation($word),
+            $words
+        ));
+
+        if (count($words) < 2) {
+            return $words;
+        }
+
+        // Tanda baca yang menempel ke huruf Arab (di teks Arab tanda baca
+        // berada di SISI KIRI kata, yaitu AWAL kata secara visual).
+        $edge = ['،', '؛', '؟', '!', ':', '.'];
+
+        // Kata Arab selalu diawali dan diakhiri huruf Arab. Tanda baca di
+        // depan sebuah kata berasal dari kata sebelumnya ("تقدير" + ":ممتاز").
+        $after = [];
+
+        foreach ($words as $index => $word) {
+            $chars = preg_split('//u', $word, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+            // Tanda baca di depan kata menempel ke kata sebelumnya. Kutip
+            // buka « tidak ikut pindah: ia mengawali kutipan, sedangkan tanda
+            // di belakangnya (":«") tetap milik kata sesudahnya.
+            $lead = '';
+            while ($chars !== [] && in_array($chars[0], $edge, true)) {
+                $lead .= array_shift($chars);
+            }
+
+            if (($chars[0] ?? null) === '«') {
+                array_shift($chars);
+
+                while ($chars !== [] && in_array($chars[0], $edge, true)) {
+                    $lead .= array_shift($chars);
+                }
+
+                array_unshift($chars, '«');
+            }
+
+            $trail = '';
+            while ($chars !== [] && in_array($chars[count($chars) - 1], $edge, true)) {
+                $trail = array_pop($chars).$trail;
+            }
+
+            $words[$index] = implode('', $chars);
+
+            if ($index === 0) {
+                $words[$index] = $lead.$words[$index];
+            } else {
+                $after[$index - 1] = ($after[$index - 1] ?? '').$lead;
+            }
+
+            if ($trail !== '') {
+                $after[$index] = ($after[$index] ?? '').$trail;
+            }
+        }
+
+        foreach ($after as $index => $trail) {
+            $words[$index] .= $trail;
+        }
+
+        // Kutip di sisi VISUAL (setelah urutan kata dibalik): pada teks Arab
+        // awal kalimat berada di kanan, sehingga « dicetak di kanan dan »
+        // di kiri. Karena tiap token dibalik menjadi kiri→kanan, sisi itu
+        // bertukar — kutip dicerminkan agar tetap mengapit teks dengan benar.
+        // Tanda baca lain (titik dua, koma) tidak dicerminkan.
+        return array_map(
+            static fn (string $word) => strtr($word, ['«' => '»', '»' => '«']),
+            $words
+        );
+    }
+
+    /**
      * Ubah teks Arab menjadi bentuk visual siap-render (shaping + susunan RTL).
      */
     public static function shape(string $text): string
@@ -450,7 +629,11 @@ final class ArabicText
         // dan tidak bisa terpecah saat dibungkus, sedangkan spasi antar-kata
         // tetap menjadi titik pembungkusan.
         $tokens = preg_split('/\s+/u', trim($line), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $tokens = array_reverse($tokens);
+
+        // Tanda baca Latin diganti padanan Arab dan ditempelkan ke kata
+        // Arabnya SEBELUM urutan kata dibalik, agar kutip/koma tidak
+        // terlempar ke ujung lain kalimat.
+        $tokens = array_reverse(self::attachPunctuation($tokens));
 
         $htmlTokens = [];
         foreach ($tokens as $token) {
@@ -514,6 +697,13 @@ final class ArabicText
      */
     private static function splitSegments(string $text): array
     {
+        // Bentuk presentasi Arab (U+FB50–U+FEFF) juga harus di-shape: ia
+        // sudah berupa huruf tersambung, tetapi urutan visualnya tetap
+        // perlu dibalik dan penggantiannya (mis. lam-alef) tetap berlaku.
+        if (preg_match('/[\x{FB50}-\x{FEFF}]/u', $text) === 1) {
+            return [['text' => $text, 'arabic' => true]];
+        }
+
         $chars = preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $segments = [];
         $current = '';
@@ -571,22 +761,59 @@ final class ArabicText
         $chars = preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $codes = array_map(static fn (string $c) => mb_ord($c, 'UTF-8'), $chars);
 
-        // Kata "الله" (lafal Allah) memakai lam-lam-hamzah yang menyatu
-        // menjadi lam bertasydid: alif lam kedua tidak dicetak, dan lam
-        // pertama memakai bentuk tasydid (U+FEFB/U+FEFC). Bentuk inilah yang
-        // lazim pada penulisan Arab, sehingga "لله" tidak tercetak sebagai
-        // dua lam terpisah. Harakat yang menempel pada alif lam kedua ikut
-        // dibuang bersama alifnya.
+        // Kata "الله" (lafal Allah): alif lam kedua menyatu menjadi lam
+        // bertasydid. Alif pada "الله" TIDAK dicetak dan TIDAK dilebur
+        // dengan lam pertama — bila dilebur, terbentuk ligatur lam-alef dan
+        // huruf lam sesudahnya hilang ("الصلوات" → "لاة"). Karena itu alif
+        // ini dicatat agar dilewati, bukan dijadikan lam-alef.
+        $skip = [];
+        $lamLamHeh = [];
         $out = [];
         $count = count($codes);
 
         for ($i = 0; $i < $count; $i++) {
-            if ($codes[$i] === 0x0627
-                && ($codes[$i + 1] ?? null) === 0x0644
-                && ($codes[$i + 2] ?? null) === 0x0644
-                && ($codes[$i + 3] ?? null) === 0x0647) {
-                $out[] = mb_chr(self::LAM_ALEF[0x0627][self::previousJoins($codes, $i) ? 1 : 0], 'UTF-8');
-                $i += 2;
+            if (isset($skip[$i])) {
+                continue;
+            }
+
+            if ($codes[$i] === 0x0627 && ($harakat = self::matchLamLamHeh($codes, $i)) !== null) {
+                // Alif "الله" tidak dicetak. Bentuk lam-lam-heh dipilih saat
+                // mencetak lam kedua (lihat blok di akhir).
+                $skip[$i] = true;
+                $lamLamHeh[$i + 2] = [
+                    'harakat' => array_map(static fn (int $position) => $chars[$position], $harakat),
+                ];
+
+                continue;
+            }
+
+            // Lam-alef juga dibentuk saat harakat menempel di antaranya
+            // ("الصَّلَاة"). Tanpa ini, alif memakai bentuk tunggal yang
+            // bersambung ke belakang sehingga lam-alef tampil terbalik
+            // ("لاة") dan harakatnya melayang di tempat lain.
+            $lamAlef = self::matchLamAlef($codes, $i);
+
+            if ($lamAlef !== null) {
+                $out[] = mb_chr(self::lamAlefForm($lamAlef['alef'], self::previousJoins($codes, $i)), 'UTF-8');
+
+                // Harakat di antara lam dan alif ikut ditempel pada gugus
+                // ligatur: harakat alif (fathah "لَا") dan shadda lam
+                // ("الصَّلَاة"). Bentuk ligatur lam-alef belum memuat harakat,
+                // jadi tanpa ini tanda itu pindah ke huruf berikutnya.
+                // Urutannya dibalik agar harakat menempel pada hurufnya
+                // setelah gugus dibalik di akhir: shadda (milik lam, di
+                // kanan) menjadi harakat pertama di memori.
+                foreach (array_reverse($lamAlef['marks']) as $position) {
+                    $out[count($out) - 1] .= $chars[$position];
+                }
+
+                // Alif madah/hamzah berdiri sendiri setelah lam: harakat
+                // lam ("قُرْآن") tetap bisa ditempel di atas alif.
+                if ($lamAlef['alef'] === 0x0622 || $lamAlef['alef'] === 0x0623) {
+                    $out[] = mb_chr(self::FORMS[$lamAlef['alef']][0], 'UTF-8');
+                }
+
+                $i = $lamAlef['end'];
 
                 continue;
             }
@@ -605,13 +832,38 @@ final class ArabicText
                 continue;
             }
 
+            // Lam kedua pada "الله": alif tidak dicetak, lam memakai bentuk
+            // presentasi lam final agar menyambung ke heh (lihat allahuLam).
+            if (isset($lamLamHeh[$i])) {
+                // Harakat menempel pada lam (huruf di kanan gugus): saat gugus
+                // dibalik, urutannya ikut terbalik.
+                $out[] = mb_chr(self::allahuLam(), 'UTF-8')
+                    .implode('', $lamLamHeh[$i]['harakat']);
+
+                continue;
+            }
+
             $prevJoins = self::previousJoins($codes, $i);
             $nextJoins = self::nextJoins($codes, $i);
 
-            if ($code === 0x0644 && isset(self::LAM_ALEF[$codes[$i + 1] ?? 0])) {
-                $forms = self::LAM_ALEF[$codes[$i + 1]];
-                $out[] = mb_chr($prevJoins ? $forms[1] : $forms[0], 'UTF-8');
-                $i++;
+            // Lam yang diikuti alif (boleh diselingi harakat: "لَا",
+            // "الصَّلَاة") selalu membentuk ligatur lam-alef. Pencarian ini
+            // harus memakai matchLamAlef: tanpa itu alif tercetak sebagai
+            // huruf sambung dan kata seperti "الصلاة" menjadi "لاة".
+            $lamAlef = $code === 0x0644 ? self::matchLamAlef($codes, $i) : null;
+
+            if ($lamAlef !== null) {
+                $out[] = mb_chr(self::lamAlefForm($lamAlef['alef'], $prevJoins), 'UTF-8');
+
+                foreach (array_reverse($lamAlef['marks']) as $position) {
+                    $out[count($out) - 1] .= $chars[$position];
+                }
+
+                if ($lamAlef['alef'] === 0x0622 || $lamAlef['alef'] === 0x0623) {
+                    $out[] = mb_chr(self::FORMS[$lamAlef['alef']][0], 'UTF-8');
+                }
+
+                $i = $lamAlef['end'];
 
                 continue;
             }
@@ -630,6 +882,118 @@ final class ArabicText
         }
 
         return implode('', $out);
+    }
+
+    /**
+     * Bentuk lam kedua pada lafal "الله".
+     *
+     * Selalu bentuk presentasi lam final (U+FEDF). Bentuk itu terbukti
+     * menyambung ke heh (U+FEEA) pada semua font rapor yang dipakai:
+     * Times New Roman, Arial, Amiri, dan Noto Naskh — lihat uji render
+     * tests/Feature/RaporPengaturanArabTest.php.
+     *
+     * Jangan memakai ligatur lam-alef (U+FEFB/U+FEFC) di sini: glyph itu
+     * adalah lam-alef biasa, bukan lam yang menyambung ke heh. Memakainya
+     * membuat "الله" terpecah menjadi "لا" + "ه" sehingga terbaca "لاه".
+     */
+    private static function allahuLam(): int
+    {
+        return 0xFEDF;
+    }
+
+    /**
+     * Bentuk visual ligatur lam-alef untuk huruf alif tertentu.
+     *
+     * Alif madah (U+0622) dan alif hamzah (U+0623) bertumpuk dengan lam
+     * sehingga harakat tidak bisa ditempel di atasnya: huruf itu dicetak
+     * terpisah setelah lam-alef, mis. "القرآن" → "قر" + lam-alef + "آ".
+     * Selain itu dipakai ligatur lam-alef bawaan (U+FEF5–U+FEFC).
+     */
+    private static function lamAlefForm(int $alef, bool $joinsBefore): int
+    {
+        if ($alef === 0x0622 || $alef === 0x0623) {
+            return self::LAM_ALEF[$alef][$joinsBefore ? 1 : 0];
+        }
+
+        return self::LAM_ALEF[0x0627][$joinsBefore ? 1 : 0];
+    }
+
+    /**
+     * Cari bentuk "الله": alif + lam + lam (+ harakat) + heh.
+     *
+     * Alif pada bentuk ini tidak dicetak: alif lam kedua melebur menjadi
+     * lam bertasydid. Lam pertama tetap lam biasa yang menyambung ke belakang
+     * bila ada huruf sebelum alif (mis. "لله" pada "الحمدلله").
+     *
+     * @param  array<int, int>  $codes
+     * @return array<int, int>|null indeks harakat pada lam kedua
+     */
+    private static function matchLamLamHeh(array $codes, int $index): ?array
+    {
+        if (($codes[$index] ?? null) !== 0x0627 || ($codes[$index + 1] ?? null) !== 0x0644) {
+            return null;
+        }
+
+        // Urutan: alif + lam pertama + lam kedua + harakat + heh. Harakat
+        // menempel pada lam kedua ("اللَّه", "اللهُ"), bukan pada heh.
+        if (($codes[$index + 2] ?? null) !== 0x0644) {
+            return null;
+        }
+
+        $j = $index + 3;
+        $harakat = [];
+
+        while (isset($codes[$j]) && in_array($codes[$j], self::TRANSPARENT, true)) {
+            $harakat[] = $j;
+            $j++;
+        }
+
+        if (($codes[$j] ?? null) !== 0x0647) {
+            return null;
+        }
+
+        return $harakat;
+    }
+
+    /**
+     * Cari ligatur lam-alef yang dimulai pada $index (harus huruf lam).
+     *
+     * Alif boleh diikuti harakat sebelum lam kedua, mis. "الصَّلَاة" dan
+     * "الْقُرْآن". Tanpa ligatur, alif memakai bentuk sambung dan harakatnya
+     * berpindah ke huruf berikutnya. Harakat di antara lam dan alif
+     * dikembalikan agar tetap ditempel pada gugus ligatur.
+     *
+     * Alif madah (U+0622, "آ") dan alif hamzah (U+0623, "أ") tidak
+     * dilebur: huruf itu bertumpuk dengan lam sehingga harakat lam
+     * ("قُرْآن") tidak bisa ditempel di atasnya. Keduanya dilaporkan
+     * apa adanya agar dicetak terpisah setelah lam-alef.
+     *
+     * @param  array<int, int>  $codes
+     * @return array{alef: int, marks: array<int, int>, end: int}|null
+     *         alef: kode huruf alif; marks: indeks harakat di antara
+     *         lam dan alif; end: indeks huruf alif
+     */
+    private static function matchLamAlef(array $codes, int $index): ?array
+    {
+        if (($codes[$index] ?? null) !== 0x0644) {
+            return null;
+        }
+
+        $j = $index + 1;
+        $marks = [];
+
+        while (isset($codes[$j]) && in_array($codes[$j], self::TRANSPARENT, true)) {
+            $marks[] = $j;
+            $j++;
+        }
+
+        $alef = $codes[$j] ?? null;
+
+        if (! in_array($alef, [0x0627, 0x0622, 0x0623], true)) {
+            return null;
+        }
+
+        return ['alef' => $alef, 'marks' => $marks, 'end' => $j];
     }
 
     /**

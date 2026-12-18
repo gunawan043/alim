@@ -116,15 +116,6 @@
     </li>
 @endif
 
-@if($isKoorTahfidz)
-    <li class="nav-item">
-        <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.tahfidz.workspace.']) ? ' active' : '' }}"
-           href="{{ $taskUrl('user.tahfidz.workspace.index') }}">
-            <i class="ri-book-read-line"></i><span>Buku Kerja Tahfidz</span>
-        </a>
-    </li>
-@endif
-
 @if($isPembinaEkskul && menu_allowed('ekstrakurikuler'))
     <li class="nav-item">
         <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['waka.ekstrakurikuler.']) ? ' active' : '' }}"

@@ -475,6 +475,69 @@ class RaporPengaturanArabTest extends TestCase
         );
     }
 
+    public function test_lafal_allah_tetap_utuh_dan_lam_alef_berharakat_terbentuk(): void
+    {
+        // "الله" tidak boleh kehilangan huruf: alif tidak dicetak, lam kedua
+        // memakai bentuk presentasi lam final (U+FEDF), dan heh tetap heh —
+        // bukan alif ("لاه"). U+FEDF terbukti menyambung ke heh di Times New
+        // Roman, Arial, Amiri, dan Noto Naskh.
+        // Hasil visual kiri→kanan: heh, lam kedua, lam pertama.
+        $this->assertSame("\u{FEEA}\u{FEDF}\u{FEDF}", ArabicText::shape('الله'));
+        $this->assertStringContainsString("\u{FEEA}\u{FEDF}\u{FEDF}", ArabicText::shape('اتقي الله'));
+        $this->assertStringNotContainsString("\u{FEFB}", ArabicText::shape('الله'));
+        $this->assertStringNotContainsString("\u{0627}", ArabicText::shape('الله'));
+        // Lam mentah (U+0644) tidak boleh tersisa di gugus "الله": glyph itu
+        // tidak punya bentuk presentasi sehingga terbaca terputus.
+        $this->assertStringNotContainsString("\u{0644}", ArabicText::shape('الله'));
+
+        // Lam-alef (U+FEFB/U+FEFC) hanya terbentuk pada lam yang diikuti
+        // alif. Alif pada "الله" TIDAK boleh dianggap lam-alef: bila itu
+        // terjadi, huruf lam sesudahnya hilang ("الصلوات" → "لاة").
+        // Bentuknya dua: isolated (U+FEFB) bila berdiri sendiri, final
+        // (U+FEFC) bila huruf sebelumnya menyambung.
+        $this->assertStringContainsString("\u{FEFB}", ArabicText::shape('لا'));
+        $this->assertStringContainsString("\u{FEFC}", ArabicText::shape('الصلاة'));
+        $this->assertStringContainsString("\u{FEFC}", ArabicText::shape('الصَّلَاة'));
+
+        // Lam di akhir kata tetap dicetak sebelum alif lam berikutnya.
+        $this->assertStringNotContainsString("\u{FEFB}", ArabicText::shape('الحمدلله'));
+        $this->assertStringNotContainsString("\u{FEFB}", ArabicText::shape('الصلوات'));
+        $this->assertSame("\u{FE95}\u{FE8D}\u{FEEE}\u{FEE0}\u{FEBC}\u{FEDF}\u{FE8D}", ArabicText::shape('الصلوات'));
+    }
+
+    public function test_tanda_baca_latin_diganti_tanda_arab_dan_menempel_ke_kata(): void
+    {
+        // Kutip ganda → «…», koma → koma Arab. Angka desimal tidak berubah.
+        $this->assertSame('تقدير «ممتاز مرتفع»،', ArabicText::arabicPunctuation('تقدير "ممتاز مرتفع"،'));
+        $this->assertSame('نilai 8,5، baik', ArabicText::arabicPunctuation('نilai 8,5, baik'));
+
+        // Tanda yang menempel di depan kata ikut ke kata sebelumnya, sehingga
+        // kata tidak pernah diawali tanda baca ("تقدير" lalu "»:").
+        $words = ArabicText::attachPunctuation(['تقدير', '":ممتاز', 'مرتفع"،']);
+        $this->assertSame('تقدير»:', $words[0]);
+        $this->assertSame('ممتاز', $words[1]);
+        $this->assertSame('مرتفع»،', $words[2]);
+    }
+
+    public function test_paragraf_arab_tidak_membalik_urutan_baris(): void
+    {
+        // Baris pertama harus tetap awal kalimat (paling atas), bukan
+        // kebalikan dari baris terakhir.
+        $html = \App\Support\ArabicParagraph::html(
+            'الحمدلله على حصول الطالبة تقدير ":ممتاز مرتفع"، زيدي على هذا الإنجاز في المستوى القادم اتقي الله واحفظي الصلوات الخمس وبري بوالديك',
+            60,
+            11
+        );
+
+        $this->assertStringContainsString('<br>', $html);
+
+        // Kata terakhir kalimat ("بوالديك") berada di baris TERAKHIR, dan
+        // kata pertama ("الحمدلله") di baris pertama.
+        $lines = array_values(array_filter(explode('<br>', $html)));
+        $this->assertStringContainsString('بوالديك', $lines[count($lines) - 1]);
+        $this->assertStringContainsString('الحمدلله', $lines[0]);
+    }
+
     public function test_footer_padding_dan_garis_mengikuti_pengaturan(): void
     {
         $student = Student::create([

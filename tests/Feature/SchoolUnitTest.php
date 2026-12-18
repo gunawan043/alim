@@ -209,6 +209,85 @@ class SchoolUnitTest extends TestCase
         $this->assertSame([$operationalStudent->id], $operationalIds);
     }
 
+    public function test_tata_usaha_unit_operasional_tetap_boleh_tambah_dan_ubah_santri(): void
+    {
+        $primary = $this->school('SMP IT Putra', '52010203');
+        $operational = $this->school('SMP & SMA IT Putra', '52010205');
+
+        SchoolUnitLink::create([
+            'primary_school_id' => $primary->id,
+            'operational_school_id' => $operational->id,
+            'relation_type' => 'operational',
+            'is_active' => true,
+        ]);
+
+        $role = \App\Models\Role::firstOrCreate(
+            ['name' => 'Satuan Pendidikan', 'guard_name' => 'web'],
+            ['level' => 8]
+        );
+
+        $tu = User::create([
+            'name' => 'Staf TU Unit Operasional',
+            'email' => 'tu.operasional@test.local',
+            'password' => bcrypt('password'),
+            'is_active' => true,
+        ]);
+        $tu->assignRole($role);
+
+        DB::table('gtk_employments')->insert([
+            'id' => (string) Str::uuid(),
+            'user_id' => $tu->id,
+            'school_id' => $operational->id,
+            'status_kepegawaian' => 'GTY',
+            'jenis_gtk' => 'Tenaga Kependidikan',
+            'jabatan' => 'Staf Tata Usaha',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $student = Student::create([
+            'school_id' => $primary->id,
+            'name' => 'Santri Unit Operasional',
+            'nisn' => '5555555555',
+            'gender' => 'L',
+            'status' => 'active',
+            'entry_date' => '2026-07-01',
+        ]);
+
+        // Santri ditempatkan di rombel operasional agar terbaca oleh unit operasional.
+        $year = AcademicYear::create([
+            'name' => '2026/2027', 'semester' => 'ganjil', 'is_active' => true,
+            'start_date' => '2026-07-01', 'end_date' => '2026-12-31',
+        ]);
+        $gradeId = (string) Str::uuid();
+        DB::table('grade_levels')->insert([
+            'id' => $gradeId, 'school_id' => $primary->id, 'level' => 7,
+            'name' => 'Kelas 7', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $group = StudyGroup::create([
+            'school_id' => $operational->id, 'unit_type' => 'operational', 'data_owner_school_id' => $primary->id,
+            'academic_year_id' => $year->id, 'grade_level_id' => $gradeId,
+            'name' => '7O', 'code' => '7O-O', 'capacity' => 30, 'is_active' => true,
+        ]);
+        StudentClassHistory::create([
+            'student_id' => $student->id, 'study_group_id' => $group->id,
+            'academic_year_id' => $year->id, 'is_active' => true, 'join_date' => '2026-07-01',
+        ]);
+
+        // Tambah santri tidak ditolak 403.
+        $this->actingAs($tu)
+            ->get(route('user.students.create', ['userId' => $tu->id]))
+            ->assertOk();
+
+        // Form edit santri juga tidak ditolak 403.
+        $this->actingAs($tu)
+            ->get(route('user.students.edit', [
+                'userId' => $tu->id,
+                'santriUuid' => $student->id,
+            ]))
+            ->assertOk();
+    }
+
     /**
      * Modal upload kop/TTD/stempel harus tetap bisa di-scroll.
      *

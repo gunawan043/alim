@@ -147,9 +147,11 @@
                                     </select>
                                     <a href="{{ route('user.kurikulum.cp.index', ['userId' => $userId]) }}" class="btn btn-light" title="Reset"><i class="ri-refresh-line"></i></a>
                                 </form>
-                                <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#cp-modal" onclick="openCreate()">
-                                    <i class="ri-add-line align-bottom me-1"></i> Tambah CP
-                                </button>
+                                @if($isKurikulumEditor ?? false)
+                                    <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#cp-modal" onclick="openCreate()">
+                                        <i class="ri-add-line align-bottom me-1"></i> Tambah CP
+                                    </button>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -202,6 +204,7 @@
                                     </td>
                                     <td class="text-center">{{ $cp->urutan }}</td>
                                     <td class="text-end">
+                                        @if($isKurikulumEditor ?? false)
                                         <button class="btn btn-sm btn-soft-warning"
                                             data-cp="{{ json_encode([
                                                 'id' => $cp->id,
@@ -221,6 +224,9 @@
                                             @csrf @method('DELETE')
                                             <button class="btn btn-sm btn-soft-danger" title="Hapus"><i class="ri-delete-bin-line"></i></button>
                                         </form>
+                                        @else
+                                            <span class="text-muted small">Hanya baca</span>
+                                        @endif
                                     </td>
                                 </tr>
                             @empty
@@ -228,7 +234,11 @@
                                     <td colspan="7" class="text-center py-5">
                                         <div class="text-muted">
                                             <i class="ri-flag-2-line fs-1 d-block mb-2"></i>
-                                            Belum ada CP. Klik <strong>Tambah CP</strong> untuk memulai.
+                                            @if($isKurikulumEditor ?? false)
+                                                Belum ada CP. Klik <strong>Tambah CP</strong> untuk memulai.
+                                            @else
+                                                Belum ada CP untuk mapel Anda.
+                                            @endif
                                         </div>
                                     </td>
                                 </tr>

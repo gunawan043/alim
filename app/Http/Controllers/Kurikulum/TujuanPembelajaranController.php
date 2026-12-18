@@ -132,6 +132,24 @@ class TujuanPembelajaranController extends Controller
 
         $taughtSubjectIds = array_values(array_unique(array_merge($taughtSubjectIds, $grantedSubjectIds)));
 
+        // Pilihan mapel pada form Tambah/Edit TP: hanya mapel yang boleh
+        // dikelola (diampu / pemegang izin edit); editor kurikulum → semua.
+        // Daftar filter di atas tetap memuat mapel serumpun untuk dibaca.
+        $formSubjects = $isKurikulumEditor
+            ? $subjects
+            : $subjects->whereIn('id', $taughtSubjectIds ?: ['-'])->values();
+
+        // Tahun ajaran pada form: guru hanya tahun ajaran yang ia ampu (agar
+        // tidak terpilih TA lain yang membuat simpan ditolak 403).
+        $formAcademicYears = $isKurikulumEditor
+            ? $academicYears
+            : $academicYears->filter(fn ($ay) => TeachingAssignment::query()
+                ->where('teacher_id', $request->user()->id)
+                ->where('academic_year_id', $ay->id)
+                ->where('status', 'active')
+                ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                ->exists())->values();
+
         $tpUpdateUrlTemplate = route('user.kurikulum.tp.update', ['userId' => $userId, 'id' => '__ID__']);
 
         $profileService = app(CurriculumProfileService::class);
@@ -147,6 +165,8 @@ class TujuanPembelajaranController extends Controller
             'subjectId',
             'tpList',
             'subjects',
+            'formSubjects',
+            'formAcademicYears',
             'gradeLevels',
             'cpOptions',
             'cpOptionsJson',

@@ -4,6 +4,7 @@
     @php $userId = $userId ?? auth()->id(); @endphp
     @include('tahfidz._styles')
     @component('components.breadcrumb') @slot('li_1') Tahfidz @endslot @slot('li_2') Operasional @endslot @slot('title') Setoran Tahfizh @endslot @endcomponent
+    @include('tahfidz.setoran.nav', ['navigationGroup' => $groups->firstWhere('id', request('group_id'))?->id])
     @if(session('success'))<div class="alert alert-success alert-dismissible fade show"><i class="ri-check-line me-1"></i>{{ session('success') }}<button class="btn-close" data-bs-dismiss="alert"></button></div>@endif
     @if(session('error'))<div class="alert alert-danger alert-dismissible fade show">{{ session('error') }}<button class="btn-close" data-bs-dismiss="alert"></button></div>@endif
     @if($errors->any())<div class="alert alert-danger alert-dismissible fade show"><strong>Periksa kembali data setoran.</strong><ul class="mb-0 mt-1">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul><button class="btn-close" data-bs-dismiss="alert"></button></div>@endif
@@ -29,12 +30,11 @@
 
     <div class="card">
         <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div><h5 class="card-title mb-0"><i class="ri-file-add-line text-primary me-1"></i>Setoran Tahfizh</h5><p class="text-muted mb-0 small">Input harian guru halaqah; setoran baru otomatis masuk progres. Verifikasi manual tersedia untuk audit.</p></div>
+            <div><h5 class="card-title mb-0"><i class="ri-file-add-line text-primary me-1"></i>Setoran Tahfizh</h5><p class="text-muted mb-0 small">Setoran baru otomatis masuk progres. Verifikasi manual tersedia untuk audit.</p></div>
             <div class="d-flex gap-2">
                 <a href="{{ route('user.tahfidz.halaqah.index', ['userId'=>$userId]) }}" class="btn btn-soft-info"><i class="ri-team-line me-1"></i>Halaqah</a>
-                <a href="{{ route('user.tahfidz.setoran-bulk.index', ['userId'=>$userId]) }}" class="btn btn-primary"><i class="ri-file-add-line me-1"></i>Input Harian</a>
                 @if($groups->isNotEmpty())
-                    <a href="{{ route('user.tahfidz.input.index', ['userId'=>$userId]) }}" class="btn btn-primary"><i class="ri-add-line me-1"></i>Input Setoran</a>
+                    <a href="{{ route('user.tahfidz.input.index', ['userId'=>$userId]) }}" class="btn btn-primary"><i class="ri-add-line me-1"></i>Input per Santri</a>
                 @endif
             </div>
         </div>

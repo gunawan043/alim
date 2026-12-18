@@ -292,7 +292,7 @@
                                 <label class="form-label">Mata Pelajaran <span class="text-danger">*</span></label>
                                 <select name="subject_id" id="tp-subject" class="form-select" required onchange="filterCpOptions()">
                                     <option value="">-- Pilih Mapel --</option>
-                                    @foreach($subjects as $subject)
+                                    @foreach(($formSubjects ?? $subjects) as $subject)
                                         <option value="{{ $subject->id }}">{{ $subject->name }}</option>
                                     @endforeach
                                 </select>
@@ -309,7 +309,7 @@
                             <div class="col-md-4">
                                 <label class="form-label">Tahun Ajaran <span class="text-danger">*</span></label>
                                 <select name="academic_year_id" id="tp-ay" class="form-select" required>
-                                    @foreach($academicYears as $ay)
+                                    @foreach(($formAcademicYears ?? $academicYears) as $ay)
                                         <option value="{{ $ay->id }}">{{ $ay->name }}</option>
                                     @endforeach
                                 </select>

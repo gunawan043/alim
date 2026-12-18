@@ -316,9 +316,10 @@ class SantriDataController extends Controller
             return $this->notFoundError('Santri tidak ditemukan atau Anda tidak memiliki akses.');
         }
 
-        $resident = DormitoryResident::with(['dormitory', 'room.wing', 'room.activeSupervisor.user:id,name,no_hp'])
+        $resident = DormitoryResident::with(['dormitory', 'room.wing', 'room.currentSupervisor.user:id,name,no_hp'])
             ->where('student_id', $id)
-            ->where('is_active', true)
+            ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('check_out_date'))
+            ->orderByDesc('is_active')
             ->orderByDesc('check_in_date')
             ->first();
 
@@ -350,9 +351,9 @@ class SantriDataController extends Controller
                     'capacity' => $resident->room?->capacity,
                 ],
                 // Wali kamar aktif (penugasan RoomSupervisor dari SK).
-                'room_supervisor' => $resident->room?->activeSupervisor?->user ? [
-                    'name' => $resident->room->activeSupervisor->user->name,
-                    'phone' => $resident->room->activeSupervisor->user->no_hp,
+                'room_supervisor' => $resident->room?->currentSupervisor?->user ? [
+                    'name' => $resident->room->currentSupervisor->user->name,
+                    'phone' => $resident->room->currentSupervisor->user->no_hp,
                 ] : null,
                 'bed_number' => $resident->bed_number,
                 'check_in_date' => $resident->check_in_date?->format('Y-m-d'),

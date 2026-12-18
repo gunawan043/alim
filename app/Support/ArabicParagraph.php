@@ -65,9 +65,9 @@ final class ArabicParagraph
             }
 
             foreach (self::splitSentences($paragraph) as $sentence) {
-                foreach (self::wrapSentence($sentence, $widthMm, $fontPt) as $line) {
-                    $lines[] = $line;
-                }
+                // Urutan baris TIDAK dibalik: satu kalimat = satu blok, dan
+                // baris-barisnya tetap dari atas (awal kalimat) ke bawah.
+                $lines[] = implode('', self::wrapSentence($sentence, $widthMm, $fontPt));
             }
         }
 
@@ -118,9 +118,14 @@ final class ArabicParagraph
             return [];
         }
 
+        // Tanda baca Latin → Arab, lalu ditempelkan ke kata Arabnya, agar
+        // kutip/koma tidak terlempar ke ujung lain baris saat urutan kata
+        // dibalik. $closing ikut diganti padanannya.
+        $words = ArabicText::attachPunctuation($words);
+        $closing = ArabicText::arabicPunctuation($closing);
+
         $spaceMm = self::widthMm(' ', $fontPt);
         $widths = array_map(fn (string $word) => self::widthMm($word, $fontPt), $words);
-
         // Baris dikumpulkan dari kata AWAL kalimat (paling kanan) ke kiri.
         $rows = [];
         $current = [];
@@ -147,6 +152,8 @@ final class ArabicParagraph
 
         // Tiap baris: balik urutan kata menjadi visual kiri→kanan, lalu
         // shape + span per kata seperti jalur teks Arab lain di aplikasi.
+        // Tanda baca Latin diganti padanan Arab sebelum shaping, sehingga
+        // kutip/koma tidak tercetak terbalik di dalam baris Arab.
         $htmlLines = [];
 
         foreach ($rows as $row) {
@@ -165,9 +172,10 @@ final class ArabicParagraph
         // Tanda penutup menempel di akhir baris terakhir (sisi kirinya) —
         // tanpa spasi, agar tidak menjadi kata tersendiri.
         $last = array_key_last($htmlLines);
-        $htmlLines[$last] = rtrim(substr($htmlLines[$last], 0, -4)).e($closing).'<br>';
+        $htmlLines[$last] = rtrim(substr($htmlLines[$last], 0, -4))
+            .e($closing).'<br>';
 
-        return [$last => implode('', $htmlLines)];
+        return $htmlLines;
     }
 
     /**

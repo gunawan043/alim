@@ -12,7 +12,7 @@
 @php
     // JANGAN memakai $rows: nama itu milik tabel isian (NPT…SAS) yang
     // di-include di tab Rekap Nilai. Baris rekap disimpan terpisah agar
-    // tabel isian tetap menerima daftar santri rombel lengkap.
+    // tabel isian tetap menerima semua anggota aktif.
     $rekapRows = collect($rekap['rows']);
     $months = collect($rekap['months']);
     $weeks = collect($rekap['weeks']);
@@ -58,7 +58,7 @@
 
     // Tautan tab tetap di halaman yang sama (w3 atau tab Mapel rombel) —
     // semua parameter lain, termasuk admin_book_id, ikut terbawa.
-    $tabUrl = fn (string $kode) => request()->fullUrlWithQuery(['tab' => $kode]);
+    $tabUrl = fn (string $kode) => request()->fullUrlWithQuery(array_filter(['group_id' => $group?->id, 'tab' => $kode]));
 @endphp
 
 <div class="rekap-tahfidz" id="rekap-tahfidz">
@@ -85,7 +85,7 @@
             <h6 class="card-title mb-0">{{ $tabAktif === 'rekap' ? 'Rekap Nilai' : $tahfidzTabel[$tabAktif]['judul'] }}</h6>
             <div class="text-muted" style="font-size:12px;">
                 @if($tabAktif === 'rekap')
-                    Tabel isian nilai seluruh santri rombel (NPT · Ziyadah · Rabt · Tikrar · STS · SAS).
+                    Nilai {{ $group ? 'anggota aktif halaqah' : 'santri rombel' }} (NPT · Ziyadah · Rabt · Tikrar · STS · SAS).
                 @else
                     {{ $tahfidzTabel[$tabAktif]['ket'] }}
                 @endif
@@ -239,7 +239,7 @@
                                 @endif
                             </tr>
                         @empty
-                            <tr><td colspan="30" class="text-center text-muted py-4">Belum ada santri aktif di rombel ini.</td></tr>
+                            <tr><td colspan="30" class="text-center text-muted py-4">Belum ada santri aktif di {{ $group ? 'halaqah' : 'rombel' }} ini.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

@@ -158,6 +158,7 @@ class DormitoryPermitController extends Controller
     {
         $payload = [
             'id' => $p->id,
+            'student_id' => $p->student_id,
             'permit_type' => $p->permit_type,
             'permit_type_text' => $p->permit_type_text,
             'destination' => $p->destination,

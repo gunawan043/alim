@@ -643,6 +643,38 @@ class KurikulumPembelajaranTest extends TestCase
             ->assertDontSee('CP_HADITS_LAIN');
     }
 
+    public function test_form_tp_guru_tidak_menampilkan_mapel_serumpun_dan_cp_tanpa_tombol_tambah(): void
+    {
+        $umum = SubjectGroup::firstOrCreate(['code' => 'umum'], ['name' => 'Umum', 'sort_order' => 1, 'is_active' => true]);
+        $this->math->update(['subject_group_id' => $umum->id]);
+        $this->fisika->update(['subject_group_id' => $umum->id]);
+
+        // Filter daftar TP boleh memuat mapel serumpun untuk dibaca...
+        $tpPage = $this->actingAs($this->guru)
+            ->get("/{$this->guru->id}/kurikulum/tp")
+            ->assertOk();
+
+        $html = $tpPage->getContent();
+        $filterPos = strpos($html, 'name="subject_id"');
+        $formPos = strpos($html, 'id="tp-subject"');
+        $this->assertNotFalse($filterPos);
+        $this->assertNotFalse($formPos);
+
+        $filterSelect = substr($html, $filterPos, strpos($html, '</select>', $filterPos) - $filterPos);
+        $this->assertStringContainsString('Fisika', $filterSelect);
+
+        // ...tetapi form Tambah TP hanya menawarkan mapel yang benar-benar diampu.
+        $formSelect = substr($html, $formPos, strpos($html, '</select>', $formPos) - $formPos);
+        $this->assertStringContainsString('Matematika', $formSelect);
+        $this->assertStringNotContainsString('Fisika', $formSelect);
+
+        // Guru murni tidak melihat tombol Tambah CP (CP hanya untuk tim kurikulum).
+        $cpPage = $this->actingAs($this->guru)
+            ->get("/{$this->guru->id}/kurikulum/cp")
+            ->assertOk();
+        $this->assertStringNotContainsString('data-bs-target="#cp-modal"', $cpPage->getContent());
+    }
+
     public function test_permintaan_akses_edit_harus_disetujui_sebelum_mengelola(): void
     {
         $umum = SubjectGroup::firstOrCreate(['code' => 'umum'], ['name' => 'Umum', 'sort_order' => 1, 'is_active' => true]);

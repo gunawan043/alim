@@ -253,7 +253,7 @@
                             <div class="col-md-6">
                                 <label class="form-label">Tahun Ajaran <span class="text-danger">*</span></label>
                                 <select name="academic_year_id" class="form-select" required>
-                                    @foreach($academicYears as $ay)
+                                    @foreach(($formAcademicYears ?? $academicYears) as $ay)
                                         <option value="{{ $ay->id }}" {{ $academicYearId == $ay->id ? 'selected' : '' }}>{{ $ay->name }}</option>
                                     @endforeach
                                 </select>

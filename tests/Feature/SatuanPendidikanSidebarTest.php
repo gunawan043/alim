@@ -284,10 +284,13 @@ class SatuanPendidikanSidebarTest extends TestCase
         $response->assertDontSee('Mengajar ·');
 
         // Pekerjaan harian berdiri sendiri di level atas — tidak dibungkus grup.
-        foreach (['Buku Kerja', 'Absensi Halaqah', 'Input Setoran Harian', 'Lembar Monitoring', 'Buku Nilai Tahfidz'] as $label) {
+        foreach (['Absensi Halaqah', 'Input Setoran Harian', 'Buku Nilai'] as $label) {
             $response->assertSee($label);
         }
         $response->assertDontSee('id="sp_sec_guru_tahfidz"', false);
+
+        $response->assertDontSee('>Lembar Monitoring<', false)
+            ->assertDontSee('>Riwayat Setoran<', false);
 
         // Menu pendukung dikelompokkan per fungsi.
         $response->assertSee('id="sp_sec_guru_tahfidz_santri"', false);
@@ -307,13 +310,15 @@ class SatuanPendidikanSidebarTest extends TestCase
         );
         $this->assertLessThan(
             strpos($html, 'sp_sec_guru_tahfidz_nilai'),
-            strpos($html, 'Buku Nilai Tahfidz'),
-            'Buku Nilai Tahfidz harus tampil sebelum grup Ujian & Laporan.'
+            strpos($html, 'Buku Nilai'),
+            'Buku Nilai harus tampil sebelum grup Ujian & Laporan.'
         );
 
         // Tidak ada tautan ganda untuk menu harian.
         $this->assertSame(1, substr_count($html, '>Input Setoran Harian<'));
-        $this->assertSame(1, substr_count($html, '>Buku Nilai Tahfidz<'));
-        $this->assertSame(1, substr_count($html, '>Buku Nilai Halaqah<'));
+        $this->assertSame(1, substr_count($html, '<span>Buku Nilai</span>'));
+        foreach (['Buku Kerja', 'Buku Nilai Halaqah', 'Buku Nilai Tahfidz', 'Buku Nilai Saya'] as $label) {
+            $this->assertStringNotContainsString('<span>'.$label.'</span>', $html);
+        }
     }
 }

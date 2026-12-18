@@ -22,7 +22,7 @@ use App\Models\StudyGroup;
 use App\Models\Subject;
 use App\Models\TahfidzGradebook;
 use App\Models\TahfidzGroup;
-use App\Models\TahfidzGroupAttendance;
+use App\Models\TahfidzGroupMember;
 use App\Models\TeacherAdminBook;
 use App\Models\TeachingAssignment;
 use App\Models\TujuanPembelajaran;
@@ -33,6 +33,7 @@ use App\Services\NilaiBookBackupService;
 use App\Services\NilaiPublishNotificationService;
 use App\Services\SumatifHarianService;
 use App\Services\SumatifKomponenService;
+use App\Services\Tahfidz\HalaqahAttendance;
 use App\Services\TahfidzAccess;
 use App\Services\TahfidzGradebookService;
 use App\Services\TahfidzSubjectResolver;
@@ -45,6 +46,7 @@ use App\Support\StudentOrder;
 use App\Support\TransaksiKunci;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -90,10 +92,12 @@ class NilaiGuruController extends Controller
 
         $adminBooks = $this->dedupeBooks((clone $baseQuery)->get())->groupBy('semester');
 
-        $subjects = $adminBooks->flatten()
-            ->pluck('subject_id')->unique()
-            ->map(fn ($id) => Subject::find($id))
-            ->filter()->sortBy('name')->values();
+        $allBooks = $adminBooks->flatten();
+        $subjects = $allBooks->pluck('subject')->filter()->unique('id')->sortBy('name')->values();
+
+        $tahfidzRows = $this->linkTahfidzBooks($tahfidzRows, $allBooks, $activeYear, $activeSemester);
+        $linkedIds = $tahfidzRows->flatMap(fn ($row) => $row['adminBooks']->pluck('id'));
+        $classBooks = $allBooks->reject(fn ($b) => $linkedIds->contains($b->id))->values();
 
         // Koordinator rumpun (tahfidz/agama/bahasa/umum) mendapat tab sendiri:
         // buku guru rumpunnya dipisah dari Buku Nilai Saya.
@@ -108,7 +112,7 @@ class NilaiGuruController extends Controller
 
         return view('nilai-guru.index', compact(
             'userId', 'adminBooks', 'subjects', 'tahfidzRows', 'isCoordinatorRumpun', 'coordinatorGroups',
-            'arsipBooks', 'isArsipView'
+            'arsipBooks', 'isArsipView', 'classBooks', 'activeYear', 'activeSemester'
         ));
     }
 
@@ -476,50 +480,31 @@ class NilaiGuruController extends Controller
             )->orderBy('semester')->get()
         );
 
-        $students = StudentClassHistory::with('student')
-            ->where('study_group_id', $adminBook->study_group_id)
-            ->where('academic_year_id', $adminBook->academic_year_id)
-            ->where('is_active', true)
-            ->orderedByStudentOfGroup($adminBook->study_group_id)->get();
-
-        $candidates = $this->tahfidzHalaqahForBook($adminBook, $userId);
-        $selected = $candidates->firstWhere(fn ($row) => (string) $row['group']->id === (string) $request->input('group_id'))
-            ?: $candidates->first();
-        $group = $selected['group'] ?? null;
-
-        try {
-            $date = Carbon::parse($request->input('attendance_date', now()->toDateString()));
-        } catch (\Throwable) {
-            $date = now();
+        $candidates = $this->tahfidzHalaqahForBook($adminBook, $guruId);
+        $group = $this->selectedTahfidzGroup($candidates, $request->input('group_id'));
+        $isRosterMode = ! $group && ! $this->classHasHalaqah($adminBook);
+        $isArsip = $this->isBookArsip($adminBook);
+        $readOnly = $isArsip || $adminBook->isLocked() || ($guruId && $guruId !== auth()->id());
+        $attendanceData = $group ? app(HalaqahAttendance::class)->forGroup($request, $group, $readOnly) : [];
+        $students = $attendanceData['members'] ?? collect();
+        if ($isRosterMode) {
+            $students = StudentClassHistory::with('student')
+                ->where('study_group_id', $adminBook->study_group_id)
+                ->where('academic_year_id', $adminBook->academic_year_id)
+                ->where('is_active', true)
+                ->orderedByStudentOfGroup($adminBook->study_group_id)->get();
         }
-        $dateString = $date->toDateString();
 
-        $presensiMap = collect();
-        $history = collect();
-        $isRosterMode = false;
+        $dateString = $attendanceData['dateString'] ?? now()->toDateString();
+        $presensiMap = $attendanceData['attendance'] ?? collect();
+        $history = $attendanceData['allRecords'] ?? collect();
 
-        if ($group) {
-            $rosterIds = $students->pluck('student_id');
-
-            $records = TahfidzGroupAttendance::query()
-                ->where('tahfidz_group_id', $group->id)
-                ->whereIn('student_id', $rosterIds)
-                ->orderByDesc('attendance_date')
-                ->get();
-
-            // Baris tanggal terpilih dipakai untuk mengisi form; seluruh
-            // riwayat dipakai untuk rekap di bawah tabel.
-            $presensiMap = $records
-                ->filter(fn ($row) => Carbon::parse($row->attendance_date)->toDateString() === $dateString)
-                ->unique('student_id')
-                ->keyBy('student_id');
-
-            $history = $records;
-        } else {
-            // Tanpa halaqah: absensi rombel memakai presensi mapel, dengan
-            // enam status yang sama. Tanpa ini guru tidak bisa mengabsen
-            // santri rombelnya sendiri hanya karena halaqah belum dibuat.
-            $isRosterMode = true;
+        if ($isRosterMode) {
+            try {
+                $dateString = Carbon::parse($request->input('attendance_date', $dateString))->toDateString();
+            } catch (\Throwable) {
+                $dateString = now()->toDateString();
+            }
 
             $meeting = AdminPresensiMapel::where('admin_book_id', $adminBook->id)
                 ->whereDate('attendance_date', $dateString)
@@ -541,8 +526,11 @@ class NilaiGuruController extends Controller
             'book' => $book,
             'books' => $books,
             'guruKoordinator' => $guruId,
-            'isArsip' => $this->isBookArsip($book['adminBook'] ?? null),
+            'isArsip' => $isArsip,
             'students' => $students,
+            'attendanceData' => $attendanceData,
+            'readOnly' => $readOnly,
+            'classNames' => $attendanceData['classNames'] ?? collect(),
             'group' => $group,
             'groups' => $candidates,
             'presensiMap' => $presensiMap,
@@ -557,8 +545,9 @@ class NilaiGuruController extends Controller
     {
         // Presensi buku tahfidz ditulis ke absensi halaqah, dengan enam
         // status yang sama seperti menu Absensi Halaqah.
-        if ($this->isTahfidzBook($this->loadAdminBook($userId, $adminBookId, true)['adminBook'])) {
-            return $this->wizard1StoreTahfidz($request, $userId, $adminBookId);
+        $book = $this->loadAdminBook($userId, $adminBookId, true);
+        if ($this->isTahfidzBook($book['adminBook'])) {
+            return $this->wizard1StoreTahfidz($request, $userId, $book['adminBook']);
         }
 
         $request->validate([
@@ -567,7 +556,6 @@ class NilaiGuruController extends Controller
             'status.*' => 'in:hadir,terlambat,izin,sakit,alpa',
         ]);
 
-        $book = $this->loadAdminBook($userId, $adminBookId, true);
         $semester = $book['adminBook']->semester;
 
         TransaksiKunci::jalankan(function () use ($request, $book, $semester) {
@@ -678,104 +666,37 @@ class NilaiGuruController extends Controller
         ));
     }
 
-    /**
-     * Simpan presensi halaqah dari w1.
-     *
-     * Enam status halaqah diterima; hanya santri rombel buku ini dan yang
-     * menjadi anggota halaqah terpilih yang ditulis. session_type mengikuti
-     * standar absensi halaqah (setoran), sehingga rekap di menu Absensi
-     * Halaqah tetap konsisten.
-     */
-    private function wizard1StoreTahfidz(Request $request, string $userId, string $adminBookId)
+    /** Presensi mengikuti anggota aktif halaqah lintas rombel dan jenis sesi yang dipilih. */
+    private function wizard1StoreTahfidz(Request $request, string $userId, TeacherAdminBook $adminBook)
     {
-        $book = $this->loadAdminBook($userId, $adminBookId, true);
-        $adminBook = $book['adminBook'];
+        $request->validate(['tahfidz_group_id' => 'nullable|string|exists:tahfidz_groups,id']);
+        $group = $this->writableTahfidzGroup($adminBook, $request->input('tahfidz_group_id'));
+        if (! $group) {
+            $validated = $request->validate([
+                'attendance_date' => 'required|date',
+                'status' => 'required|array',
+                'status.*' => 'required|in:hadir,terlambat,izin,sakit,alpa,belum_setor,belum_siap',
+                'notes' => 'nullable|array',
+                'notes.*' => 'nullable|string|max:255',
+            ]);
 
-        $validated = $request->validate([
-            'tahfidz_group_id' => 'nullable|exists:tahfidz_groups,id',
-            'attendance_date' => 'required|date',
-            'status' => 'required|array',
-            'status.*' => 'required|in:hadir,terlambat,izin,sakit,alpa,belum_setor,belum_siap',
-            'notes' => 'nullable|array',
-            'notes.*' => 'nullable|string|max:255',
-        ]);
-
-        // Tanpa halaqah: presensi rombel disimpan ke presensi mapel.
-        if (empty($validated['tahfidz_group_id'])) {
             return $this->wizard1StoreRoster($request, $userId, $adminBook, $validated);
         }
 
-        $group = $this->tahfidzHalaqahForBook($adminBook, $userId)
-            ->pluck('group')
-            ->firstWhere('id', $validated['tahfidz_group_id']);
+        // Formulir W1 lama mengirim status[] tanpa jenis sesi.
+        $request->mergeIfMissing(['statuses' => $request->input('status'), 'session_type' => 'setoran']);
+        $result = app(HalaqahAttendance::class)->save($request, $group);
+        if ($request->expectsJson()) {
+            return response()->json($result);
+        }
 
-        abort_unless($group, 403, 'Halaqah ini bukan halaqah rombel buku tersebut.');
-        abort_unless(
-            app(TahfidzAccess::class)->canInputSetoran($request->user(), $group),
-            403,
-            'Anda tidak berwenang mengisi absensi halaqah ini.'
-        );
-
-        $rosterIds = StudentClassHistory::query()
-            ->where('study_group_id', $adminBook->study_group_id)
-            ->where('academic_year_id', $adminBook->academic_year_id)
-            ->where('is_active', true)
-            ->pluck('student_id')
-            ->all();
-
-        $memberIds = \App\Models\TahfidzGroupMember::query()
-            ->where('tahfidz_group_id', $group->id)
-            ->where('status', 'aktif')
-            ->pluck('student_id')
-            ->all();
-
-        $saved = 0;
-
-        TransaksiKunci::jalankan(function () use ($validated, $group, $rosterIds, $memberIds, $request, &$saved) {
-            foreach ($validated['status'] as $studentId => $status) {
-                if (! in_array($studentId, $rosterIds, true) || ! in_array($studentId, $memberIds, true)) {
-                    continue;
-                }
-
-                $existing = TahfidzGroupAttendance::query()
-                    ->where('tahfidz_group_id', $group->id)
-                    ->where('student_id', $studentId)
-                    ->where('session_type', 'setoran')
-                    ->whereDate('attendance_date', $validated['attendance_date'])
-                    ->first();
-
-                $payload = [
-                    'academic_year_id' => $group->academic_year_id,
-                    'status' => $status,
-                    'notes' => $validated['notes'][$studentId] ?? null,
-                    // recorded_by bersifat NOT NULL dengan FK ke users; selalu
-                    // ada karena aksi ini hanya bisa dilakukan oleh pengguna login.
-                    'recorded_by' => (string) $request->user()->id,
-                ];
-
-                if ($existing) {
-                    $existing->update($payload);
-                } else {
-                    TahfidzGroupAttendance::create(array_merge($payload, [
-                        'tahfidz_group_id' => $group->id,
-                        'student_id' => $studentId,
-                        'attendance_date' => $validated['attendance_date'],
-                        'session_type' => 'setoran',
-                    ]));
-                }
-
-                $saved++;
-            }
-        });
-
-        return redirect()
-            ->route('user.schools.guru-mapel.w1', [
-                'userId' => $userId,
-                'adminBookId' => $adminBook->id,
-                'group_id' => $group->id,
-                'attendance_date' => $validated['attendance_date'],
-            ])
-            ->with('success', "Absensi halaqah tersimpan untuk {$saved} santri.");
+        return redirect()->route('user.schools.guru-mapel.w1', [
+            'userId' => $userId,
+            'adminBookId' => $adminBook->id,
+            'group_id' => $group->id,
+            'date' => $result['date'],
+            'session_type' => $result['session_type'],
+        ])->with('success', $result['message']);
     }
 
     /**
@@ -945,7 +866,7 @@ class NilaiGuruController extends Controller
         // disimpan ke tahfidz_gradebook_scores agar rapor dan leger membaca
         // angka yang sama.
         if ($this->isTahfidzBook($book['adminBook'])) {
-            return $this->wizard3Tahfidz($request, $userId, $book, true, $guruId);
+            return $this->wizard3Tahfidz($request, $userId, $book, $guruId);
         }
 
         $books = $this->dedupeBooks(
@@ -1046,19 +967,6 @@ class NilaiGuruController extends Controller
     }
 
     /**
-     * W3 format tahfidz — nilai buku halaqah untuk santri rombel buku ini.
-     *
-     * Hanya menampilkan santri rombel ini yang juga anggota halaqah terpilih,
-     * sehingga nilai masuk ke rapor rombel yang benar. Bila halaqah belum
-     * tersedia, halaman menjelaskan sebabnya dan tidak menebak halaqah lain.
-     */
-    /**
-     * Wizard leger tahfidz: rekap nilai dari setoran guru tahfidz.
-     *
-     * Tujuh tahap: Ziadah, Rabt, Tikrar, NPT STS, Rapor STS, NPT SAS,
-     * Rapor SAS. Hanya membaca — pengisian nilai tetap di tabel w3.
-     */
-    /**
      * Rekap nilai tahfidz untuk halaman w3.
      *
      * Halaman w3 adalah SATU tempat untuk semua nilai tahfidz: kolom isian
@@ -1068,15 +976,8 @@ class NilaiGuruController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function tahfidzLegerRecap(Request $request, string $userId, array $book): array
+    private function tahfidzLegerRecap(TeacherAdminBook $adminBook, Collection $rows, array $weights, ?float $kkm, ?TahfidzGroup $selectedGroup): array
     {
-        $adminBook = $book['adminBook'];
-
-        // Santri & nilai diambil dari jalur yang SAMA dengan tabel w3, sehingga
-        // rekap dan tabel isian tidak pernah menampilkan santri yang berbeda.
-        $view = $this->wizard3Tahfidz($request, $userId, $book, false)->getData();
-        $rows = collect($view['rows']);
-
         $studentMeta = [];
         $scores = [];
         foreach ($rows as $row) {
@@ -1103,7 +1004,8 @@ class NilaiGuruController extends Controller
         $groupNames = \App\Models\TahfidzGroupMember::query()
             ->with('group:id,name,teacher_id')
             ->whereIn('student_id', array_keys($studentMeta))
-            ->where('status', 'aktif')
+            ->when($selectedGroup, fn ($q) => $q->where('tahfidz_group_id', $selectedGroup->id))
+            ->whereIn('status', TahfidzGradebookService::ACTIVE_MEMBER_STATUSES)
             ->whereHas('group', fn ($q) => $q
                 ->where('academic_year_id', $adminBook->academic_year_id)
                 ->where('school_id', $adminBook->school_id))
@@ -1122,20 +1024,20 @@ class NilaiGuruController extends Controller
             array_keys($studentMeta),
             $studentMeta,
             $scores,
-            $view['weights'],
-            $view['kkm'],
+            $weights,
+            $kkm,
             $pengampu,
-            $adminBook->studyGroup?->name,
+            $selectedGroup ? null : $adminBook->studyGroup?->name,
         );
 
         return [
             'rekap' => $rekap,
-            'legerWeights' => $view['weights'],
-            'legerKkm' => $view['kkm'],
+            'legerWeights' => $weights,
+            'legerKkm' => $kkm,
         ];
     }
 
-    private function wizard3Tahfidz(Request $request, string $userId, array $book, bool $withRecap = true, ?string $guruId = null)
+    private function wizard3Tahfidz(Request $request, string $userId, array $book, ?string $guruId = null)
     {
         $adminBook = $book['adminBook'];
         $books = $this->dedupeBooks(
@@ -1147,10 +1049,9 @@ class NilaiGuruController extends Controller
             )->orderBy('semester')->get()
         );
 
-        $candidates = $this->tahfidzHalaqahForBook($adminBook, $userId);
-        $group = $candidates->firstWhere(fn ($row) => (string) $row['group']->id === (string) $request->input('group_id'))
-            ?: $candidates->first();
-        $group = $group['group'] ?? null;
+        $candidates = $this->tahfidzHalaqahForBook($adminBook, $guruId);
+        $group = $this->selectedTahfidzGroup($candidates, $request->input('group_id'));
+        $isRosterMode = ! $group && ! $this->classHasHalaqah($adminBook);
 
         $rows = collect();
         $weights = [];
@@ -1165,17 +1066,8 @@ class NilaiGuruController extends Controller
         }
 
         if ($gradebook) {
-            // Santri rombel buku ini saja — bukan seluruh anggota halaqah.
-            $rosterIds = StudentClassHistory::query()
-                ->where('study_group_id', $adminBook->study_group_id)
-                ->where('academic_year_id', $adminBook->academic_year_id)
-                ->where('is_active', true)
-                ->pluck('student_id');
-
             $members = app(TahfidzGradebookService::class)
-                ->activeMembers($group, (string) $adminBook->academic_year_id, $adminBook->studyGroup?->school_id)
-                ->filter(fn ($m) => $rosterIds->contains($m['student_id']))
-                ->values();
+                ->activeMembers($group, $adminBook->academic_year_id, $adminBook->school_id);
 
             $scores = app(TahfidzGradebookService::class)->existingScores($gradebook);
 
@@ -1200,7 +1092,7 @@ class NilaiGuruController extends Controller
             });
 
             $weights = $gradebook->weights();
-        } else {
+        } elseif ($isRosterMode) {
             // Jalur rombel: seluruh santri aktif rombel, nilai per rombel.
             $students = StudentClassHistory::with('student')
                 ->where('study_group_id', $adminBook->study_group_id)
@@ -1228,7 +1120,7 @@ class NilaiGuruController extends Controller
             $weights = $this->tahfidzRosterWeights($adminBook);
         }
 
-        if (array_sum($weights) <= 0) {
+        if (($isRosterMode || $group) && array_sum($weights) <= 0) {
             $weightError = 'Bobot format tahfidz belum diatur — nilai akhir tidak dapat dihitung.';
         }
 
@@ -1236,10 +1128,11 @@ class NilaiGuruController extends Controller
         // yang dipakai, bukan menghitung sendiri.
         $kkm = $this->tahfidzKkmFor($adminBook);
 
-        // Rekap tujuh tabel tahfidz tampil di halaman yang sama dengan tabel
-        // isian — satu tempat untuk seluruh nilai tahfidz. Saat rekap sedang
-        // dibangun, langkah ini dilewati agar tidak memanggil dirinya sendiri.
-        $leger = $withRecap ? $this->tahfidzLegerRecap($request, $userId, $book) : null;
+        $isArsip = $this->isBookArsip($adminBook);
+        $canEditScores = ! $isArsip && ! $adminBook->isLocked()
+            && (! $guruId || $guruId === auth()->id())
+            && ($isRosterMode || ($group && app(TahfidzAccess::class)->canInputSetoran($request->user(), $group)));
+        $leger = ($isRosterMode || $group) ? $this->tahfidzLegerRecap($adminBook, $rows, $weights, $kkm, $group) : null;
 
         return view('nilai-guru.wizard3-tahfidz', [
             'rekap' => $leger['rekap'] ?? null,
@@ -1252,14 +1145,17 @@ class NilaiGuruController extends Controller
             'group' => $group,
             'groups' => $candidates,
             'gradebook' => $gradebook,
+            'classNames' => $rows->pluck('member.study_group_name')->filter()->unique()->sort(SORT_NATURAL)->values(),
             'rows' => $rows,
             'autosaveUrl' => route('user.schools.guru-mapel.autosave', ['userId' => $userId, 'adminBookId' => $adminBook->id]),
             'weights' => $weights,
             'weightError' => $weightError,
             'kkm' => $kkm,
-            'isRosterMode' => $gradebook === null,
+            'isRosterMode' => $isRosterMode,
+            'guruKoordinator' => $guruId,
             'isTahfidz' => true,
-            'isArsip' => $this->isBookArsip($adminBook),
+            'isArsip' => $isArsip,
+            'canEditScores' => $canEditScores,
             'studentOrder' => StudentOrder::resolveFor($request, $adminBook->studyGroup?->school_id),
             'canManageStudentOrder' => self::canManageStudentOrder($userId),
         ]);
@@ -1334,7 +1230,7 @@ class NilaiGuruController extends Controller
         $adminBook = $book['adminBook'];
 
         $validated = $request->validate([
-            'tahfidz_group_id' => 'nullable|exists:tahfidz_groups,id',
+            'tahfidz_group_id' => 'nullable|string|exists:tahfidz_groups,id',
             'scores' => 'required|array',
             'scores.*.npt' => 'nullable|numeric|min:0|max:100',
             'scores.*.ziyadah' => 'nullable|numeric|min:0|max:100',
@@ -1345,31 +1241,13 @@ class NilaiGuruController extends Controller
             'scores.*.total_hafalan' => 'nullable|numeric|min:0|max:100000',
         ]);
 
-        // Hanya santri rombel buku ini yang boleh menerima nilai di sini.
-        $roster = StudentClassHistory::query()
-            ->where('study_group_id', $adminBook->study_group_id)
-            ->where('academic_year_id', $adminBook->academic_year_id)
-            ->where('is_active', true)
-            ->get(['student_id', 'study_group_id'])
-            ->keyBy('student_id');
-
-        $group = null;
-
-        if (! empty($validated['tahfidz_group_id'])) {
-            $group = $this->tahfidzHalaqahForBook($adminBook, $userId)
-                ->pluck('group')
-                ->firstWhere('id', $validated['tahfidz_group_id']);
-
-            abort_unless($group, 403, 'Halaqah ini bukan halaqah rombel buku tersebut.');
-        }
-
+        $group = $this->writableTahfidzGroup($adminBook, $validated['tahfidz_group_id'] ?? null);
         if ($group) {
             $gradebook = $this->tahfidzGradebookFor($adminBook, $group);
 
+            abort_unless($gradebook, 422, 'Buku nilai halaqah belum tersedia.');
             $members = app(TahfidzGradebookService::class)
-                ->activeMembers($group, (string) $adminBook->academic_year_id, $adminBook->studyGroup?->school_id)
-                ->filter(fn ($m) => $roster->has($m['student_id']))
-                ->values();
+                ->activeMembers($group, $adminBook->academic_year_id, $adminBook->school_id);
 
             $saved = app(TahfidzGradebookService::class)->saveScores($gradebook, $validated['scores'], $members);
 
@@ -1382,7 +1260,7 @@ class NilaiGuruController extends Controller
                 ->with('success', "Nilai tahfidz tersimpan untuk {$saved} santri.");
         }
 
-        $saved = $this->saveTahfidzRosterScores($adminBook, $validated['scores'], $roster);
+        $saved = $this->saveTahfidzRosterScores($adminBook, $validated['scores'], $this->tahfidzRoster($adminBook));
 
         return redirect()
             ->route('user.schools.guru-mapel.w3', [
@@ -1404,7 +1282,7 @@ class NilaiGuruController extends Controller
         $adminBook = $book['adminBook'];
 
         $validated = $request->validate([
-            'tahfidz_group_id' => 'nullable|exists:tahfidz_groups,id',
+            'tahfidz_group_id' => 'nullable|string|exists:tahfidz_groups,id',
             'scores' => 'array',
             'scores.*.npt' => 'nullable|numeric|min:0|max:100',
             'scores.*.ziyadah' => 'nullable|numeric|min:0|max:100',
@@ -1412,6 +1290,7 @@ class NilaiGuruController extends Controller
             'scores.*.tikrar' => 'nullable|numeric|min:0|max:100',
             'scores.*.sts' => 'nullable|numeric|min:0|max:100',
             'scores.*.sas' => 'nullable|numeric|min:0|max:100',
+            'scores.*.total_hafalan' => 'nullable|numeric|min:0|max:100000',
         ]);
 
         $scores = $validated['scores'] ?? [];
@@ -1420,39 +1299,19 @@ class NilaiGuruController extends Controller
             return response()->json(['saved' => true, 'skipped' => true]);
         }
 
-        // Hanya santri rombel buku ini yang boleh menerima nilai di sini.
-        $roster = StudentClassHistory::query()
-            ->where('study_group_id', $adminBook->study_group_id)
-            ->where('academic_year_id', $adminBook->academic_year_id)
-            ->where('is_active', true)
-            ->get(['student_id', 'study_group_id'])
-            ->keyBy('student_id');
-
-        $group = null;
-
-        if (! empty($validated['tahfidz_group_id'])) {
-            $group = $this->tahfidzHalaqahForBook($adminBook, (string) $request->route('userId'))
-                ->pluck('group')
-                ->firstWhere('id', $validated['tahfidz_group_id']);
-
-            if (! $group) {
-                return response()->json([
-                    'saved' => false,
-                    'message' => 'Halaqah ini bukan halaqah rombel buku tersebut.',
-                ], 403);
-            }
-        }
-
+        $group = $this->writableTahfidzGroup($adminBook, $validated['tahfidz_group_id'] ?? null);
         if ($group) {
             $gradebook = $this->tahfidzGradebookFor($adminBook, $group);
 
+            abort_unless($gradebook, 422, 'Buku nilai halaqah belum tersedia.');
             $members = app(TahfidzGradebookService::class)
-                ->activeMembers($group, (string) $adminBook->academic_year_id, $adminBook->studyGroup?->school_id)
-                ->filter(fn ($m) => $roster->has($m['student_id']))
-                ->values();
+                ->activeMembers($group, $adminBook->academic_year_id, $adminBook->school_id);
 
+            $scores = array_intersect_key($scores, $members->keyBy('student_id')->all());
             $saved = app(TahfidzGradebookService::class)->saveScores($gradebook, $scores, $members);
         } else {
+            $roster = $this->tahfidzRoster($adminBook);
+            $scores = array_intersect_key($scores, $roster->all());
             $saved = $this->saveTahfidzRosterScores($adminBook, $scores, $roster);
         }
 
@@ -4038,6 +3897,26 @@ class NilaiGuruController extends Controller
             }
         }
 
+        $departmentBook = false;
+        // Akses lintas guru Departemen terbatas pada presensi dan nilai
+        // halaqah aktif. Jangan gunakan pengecualian ini untuk tab umum.
+        if (! $adminBook && ! $teacherId && app(TahfidzAccess::class)->isDepartment(auth()->user())
+            && (request()->routeIs('user.schools.guru-mapel.w1', 'user.schools.guru-mapel.w1.store',
+                'user.schools.guru-mapel.w3', 'user.schools.guru-mapel.w3.store')
+                || (request()->routeIs('user.schools.guru-mapel.autosave') && request('type') === 'tahfidz'))) {
+            $year = app(AcademicPeriodService::class)->activeAcademicYear();
+            abort_unless($year, 403);
+            $adminBook = TeacherAdminBook::with(['subject', 'studyGroup.gradeLevel', 'academicYear', 'teacher'])
+                ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+                ->where('academic_year_id', $year->id)->where('semester', $year->semester)
+                ->where('is_active', true)->findOrFail($bookId);
+            $departmentBook = true;
+            $groupId = request($forWrite ? 'tahfidz_group_id' : 'group_id');
+            abort_unless(self::departmentTahfidzMayWrite($adminBook, auth()->user())
+                && is_string($groupId) && $groupId !== ''
+                && $this->classHalaqahQuery($adminBook)->whereKey($groupId)->exists(), 403);
+        }
+
         abort_if(! $adminBook, 404);
 
         // Hak tulis: hanya pemilik buku / guru yang masih memegang konteks.
@@ -4076,6 +3955,7 @@ class NilaiGuruController extends Controller
         }
 
         return [
+            'departmentBook' => $departmentBook,
             'adminBook' => $adminBook,
             'userId' => $userId,
         ];
@@ -4093,64 +3973,128 @@ class NilaiGuruController extends Controller
         return app(TahfidzSubjectResolver::class)->isTahfidz($book->subject);
     }
 
-    /**
-     * Halaqah yang boleh dipakai buku tahfidz ini.
-     *
-     * Dibatasi pada satuan pendidikan buku itu sendiri — tidak pernah
-     * mengambil halaqah sekolah lain. Halaqah tidak menyimpan rombel,
-     * sehingga keterkaitan dibaca dari keanggotaan: santri rombel buku ini
-     * yang juga anggota halaqah pada tahun ajaran yang sama.
-     *
-     * @return \Illuminate\Support\Collection<int, array{group: TahfidzGroup, member_count: int, can_input: bool}>
-     */
-    private function tahfidzHalaqahForBook(TeacherAdminBook $book, ?string $userId = null): \Illuminate\Support\Collection
+    /** Cocokkan seluruh kartu sekaligus. Hanya halaqah yang sudah diizinkan yang mendapat tautan. */
+    private function linkTahfidzBooks(Collection $rows, Collection $books, ?AcademicYear $year, ?string $semester): Collection
     {
-        $access = app(TahfidzAccess::class);
-        $user = $userId ? \App\Models\User::find($userId) : auth()->user();
-
-        if (! $user) {
-            return collect();
+        if (! $year || $rows->isEmpty()) {
+            return $rows;
         }
 
-        $studentIds = StudentClassHistory::query()
+        if (app(TahfidzAccess::class)->isDepartment(auth()->user())) {
+            $books = $books->concat(TeacherAdminBook::query()
+                ->whereIn('school_id', $rows->pluck('group.school_id')->unique())
+                ->whereIn('subject_id', $rows->pluck('book.subject_id')->unique())
+                ->where('academic_year_id', $year->id)->where('semester', $semester)
+                ->where('is_active', true)->orderBy('id')->get())->unique('id');
+        }
+
+        $bySubject = $books->groupBy('subject_id');
+        $classesByGroup = TahfidzGroupMember::query()
+            ->join('student_class_histories as h', 'h.student_id', '=', 'tahfidz_group_members.student_id')
+            ->whereIn('tahfidz_group_id', $rows->pluck('group.id')->unique())
+            ->where('tahfidz_group_members.academic_year_id', $year->id)
+            ->whereIn('tahfidz_group_members.status', TahfidzGradebookService::ACTIVE_MEMBER_STATUSES)
+            ->where('h.academic_year_id', $year->id)->where('h.is_active', true)
+            ->join('study_groups as sg', 'sg.id', '=', 'h.study_group_id')
+            ->toBase()->distinct()->get(['tahfidz_group_id', 'sg.id', 'sg.name', 'sg.school_id'])
+            ->groupBy('tahfidz_group_id');
+
+        $personal = ! app(TahfidzAccess::class)->canViewAllSchools(auth()->user());
+
+        return $rows->map(function ($row) use ($bySubject, $classesByGroup, $personal) {
+            $group = $row['group'];
+            $classes = $classesByGroup->get($group->id, collect())->where('school_id', $group->school_id);
+            $row['memberClasses'] = $classes->sortBy('name', SORT_NATURAL)->values();
+            $classesForBook = $classes->pluck('id')->push($group->study_group_id)->filter()->unique();
+            $candidates = $bySubject->get($row['book']->subject_id, collect())->where('school_id', $group->school_id);
+            $matches = $candidates->whereIn('study_group_id', $classesForBook);
+            // Halaqah per tingkat dapat berisi nol anggota dari rombel buku guru.
+            if ($personal && $matches->isEmpty() && $group->grade_level_id) {
+                $matches = $candidates->where('studyGroup.grade_level_id', $group->grade_level_id);
+            }
+            $row['adminBooks'] = $matches->values();
+
+            return $row;
+        });
+    }
+
+    private function tahfidzRoster(TeacherAdminBook $book): Collection
+    {
+        return StudentClassHistory::query()
             ->where('study_group_id', $book->study_group_id)
             ->where('academic_year_id', $book->academic_year_id)
             ->where('is_active', true)
-            ->pluck('student_id')
-            ->unique()
-            ->values();
+            ->get(['student_id', 'study_group_id'])->keyBy('student_id');
+    }
 
-        if ($studentIds->isEmpty()) {
-            return collect();
-        }
+    // Buku dapat mewakili halaqah satu tingkat meski tidak ada anggota
+    // dari rombel buku. Pilihan ini hanya untuk pengampu yang ditugaskan.
+    private function classHalaqahQuery(TeacherAdminBook $book, bool $includeGrade = false)
+    {
+        $roster = StudentClassHistory::query()->select('student_id')
+            ->where('study_group_id', $book->study_group_id)
+            ->where('academic_year_id', $book->academic_year_id)
+            ->where('is_active', true);
 
-        $groups = TahfidzGroup::query()
-            ->with('school:id,name')
+        return TahfidzGroup::query()
             ->where('school_id', $book->school_id)
             ->where('academic_year_id', $book->academic_year_id)
             ->where('is_active', true)
-            ->whereHas('members', fn ($q) => $q->whereIn('student_id', $studentIds))
-            ->orderBy('name')
-            ->get();
+            ->where(fn ($q) => $q->where('study_group_id', $book->study_group_id)
+                ->when($includeGrade && $book->studyGroup?->grade_level_id,
+                    fn ($q) => $q->orWhere('grade_level_id', $book->studyGroup->grade_level_id))
+                ->orWhereHas('members', fn ($m) => $m->whereIn('student_id', $roster)
+                    ->where('academic_year_id', $book->academic_year_id)
+                    ->whereIn('status', TahfidzGradebookService::ACTIVE_MEMBER_STATUSES)));
+    }
 
-        return $groups
-            ->map(function (TahfidzGroup $group) use ($studentIds, $access, $user) {
-                $memberCount = \App\Models\TahfidzGroupMember::query()
-                    ->where('tahfidz_group_id', $group->id)
-                    ->whereIn('student_id', $studentIds)
-                    ->where('status', 'aktif')
-                    ->count();
+    private function classHasHalaqah(TeacherAdminBook $book): bool
+    {
+        return $this->classHalaqahQuery($book)->exists();
+    }
 
-                return [
-                    'group' => $group,
-                    'member_count' => $memberCount,
-                    'can_input' => $access->canInputSetoran($user, $group),
-                ];
-            })
-            // Halaqah tanpa satu pun santri rombel ini tidak relevan.
-            ->filter(fn ($row) => $row['member_count'] > 0)
-            ->sortByDesc('member_count')
-            ->values();
+    private function tahfidzHalaqahForBook(TeacherAdminBook $book, ?string $teacherId = null): Collection
+    {
+        $teacherId ??= auth()->id();
+        $personal = $teacherId !== auth()->id() || ! app(TahfidzAccess::class)->canViewAllSchools(auth()->user());
+        $query = $this->classHalaqahQuery($book, $personal);
+        if ($personal) {
+            $query->where(fn ($q) => $q->where('teacher_id', $teacherId)
+                ->orWhereHas('teachers', fn ($t) => $t->where('user_id', $teacherId)->where('is_active', true)));
+        }
+
+        return $query->withCount(['members' => fn ($q) => $q
+            ->where('academic_year_id', $book->academic_year_id)
+            ->whereIn('status', TahfidzGradebookService::ACTIVE_MEMBER_STATUSES)])
+            ->orderBy('name')->orderBy('id')->get()
+            ->map(fn ($group) => ['group' => $group, 'member_count' => $group->members_count]);
+    }
+
+    private function selectedTahfidzGroup(Collection $candidates, mixed $id): ?TahfidzGroup
+    {
+        abort_unless($id === null || is_string($id), 422);
+        if (! $id) {
+            return $candidates->first()['group'] ?? null;
+        }
+
+        $group = $candidates->pluck('group')->firstWhere('id', '===', $id);
+        abort_unless($group, 403, 'Halaqah tidak tersedia untuk buku ini.');
+
+        return $group;
+    }
+
+    private function writableTahfidzGroup(TeacherAdminBook $book, ?string $id): ?TahfidzGroup
+    {
+        if (! $id) {
+            abort_if($this->classHasHalaqah($book) || $this->tahfidzHalaqahForBook($book)->isNotEmpty(), 403, 'Pilih halaqah yang Anda ampu.');
+
+            return null;
+        }
+
+        $group = $this->selectedTahfidzGroup($this->tahfidzHalaqahForBook($book), $id);
+        abort_unless(app(TahfidzAccess::class)->canInputSetoran(auth()->user(), $group), 403);
+
+        return $group;
     }
 
     /**
@@ -4160,12 +4104,13 @@ class NilaiGuruController extends Controller
     private function tahfidzGradebookFor(TeacherAdminBook $book, TahfidzGroup $group): ?TahfidzGradebook
     {
         $service = app(TahfidzGradebookService::class);
-        $service->ensureBooks($group, (string) $group->academic_year_id);
+        $service->ensureBooks($group, (string) $group->academic_year_id, $book->semester);
 
         return TahfidzGradebook::query()
             ->where('tahfidz_group_id', $group->id)
             ->where('subject_id', $book->subject_id)
             ->where('academic_year_id', $group->academic_year_id)
+            ->where('semester', $book->semester)
             ->first();
     }
 }

@@ -96,6 +96,9 @@ class CapaianPembelajaranController extends Controller
 
         $cpUpdateUrlTemplate = route('user.kurikulum.cp.update', ['userId' => $userId, 'id' => '__ID__']);
 
+        // Hanya tim kurikulum (editor) yang boleh menambah/mengubah/menghapus CP.
+        $isKurikulumEditor = $this->access->isKurikulumEditor($request->user());
+
         return view('kurikulum.cp.index', compact(
             'userId',
             'schoolId',
@@ -108,6 +111,7 @@ class CapaianPembelajaranController extends Controller
             'academicYearId',
             'selectedAy',
             'isArchiveAy',
+            'isKurikulumEditor',
             'curriculumProfile',
             'profileScope'
         ));

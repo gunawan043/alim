@@ -492,7 +492,7 @@ class GuruWorkspaceScopeTest extends TestCase
         $response->assertSee('id="sp_sec_guru_tahfidz_santri"', false);
         $response->assertSee('id="sp_sec_guru_tahfidz_nilai"', false);
         $response->assertSee('sp_sec_guru_nilai', false);
-        $response->assertSee('Buku Nilai Saya');
+        $response->assertSee('<span>Buku Nilai</span>', false)->assertDontSee('<span>Buku Nilai Saya</span>', false);
     }
 
     private function makeUser(string $name, string $email, string $roleName, string $jabatan): User

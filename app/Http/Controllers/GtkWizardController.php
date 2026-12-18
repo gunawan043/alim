@@ -457,16 +457,40 @@ class GtkWizardController extends Controller
         $provinces = Province::orderBy('name')->get();
         $workUnits = WorkUnit::where('is_active', true)->orderBy('name')->get();
         $jenisGtk = JenisGtk::active()->orderBy('urutan')->orderBy('nama')->get();
-        $jabatan = StructuralPosition::active()->orderBy('urutan')->orderBy('name')->get();
+        $jabatan = StructuralPosition::active()
+            ->with('role:id,name')
+            ->orderBy('urutan')
+            ->orderBy('name')
+            ->get();
 
-        return view('gtk.edit', compact('gtk', 'userId', 'provinces', 'workUnits', 'jenisGtk', 'jabatan'));
+        $jabatanPayload = $jabatan->map(function (StructuralPosition $position) {
+            $roleName = $position->role?->name;
+
+            return [
+                'id' => $position->id,
+                'nama' => $position->name,
+                'jenis_gtk_id' => $position->jenis_gtk_id,
+                'roles' => $roleName ? [$roleName] : [],
+            ];
+        })->values()->all();
+
+        $primaryWorkUnitId = $gtk->gtkWorkUnits->firstWhere('is_primary', true)?->work_unit_id;
+
+        return view('gtk.edit', compact(
+            'gtk',
+            'userId',
+            'provinces',
+            'workUnits',
+            'jenisGtk',
+            'jabatan',
+            'jabatanPayload',
+            'primaryWorkUnitId'
+        ));
     }
 
     public function update(Request $request, string $userId, string $uuid): JsonResponse
     {
         try {
-            DB::beginTransaction();
-
             $user = User::findOrFail($uuid);
             abort_unless(
                 GtkAccess::canAccess($request->user(), $user, $request->attributes->get('schoolContextId')),
@@ -484,33 +508,46 @@ class GtkWizardController extends Controller
                 $data['user']['is_active'] = $user->is_active;
             }
 
-            $user->update([
-                'name' => $data['user']['name'],
-                'email' => $data['user']['email'],
-                'is_active' => $data['user']['is_active'] ?? true,
-            ]);
+            TransaksiKunci::jalankan(function () use ($request, $user, $data) {
+                // Data yang tidak diisi di form tidak boleh menimpakan password
+                // bawaan baru ke akun yang sudah ada.
+                $user->update([
+                    'name' => $data['user']['name'],
+                    'email' => $data['user']['email'],
+                    'is_active' => $data['user']['is_active'] ?? true,
+                ]);
 
-            if ($user->gtkProfile) {
-                $user->gtkProfile->update($data['profile']);
-            } else {
-                $this->createGtkProfile($user->id, $data['profile']);
-                $user->load('gtkProfile');
-            }
+                if ($user->gtkProfile) {
+                    $user->gtkProfile->update($data['profile']);
+                    $user->load('gtkProfile');
+                } else {
+                    $this->createGtkProfile($user->id, $data['profile']);
+                    $user->load('gtkProfile');
+                }
 
-            $profileId = $user->gtkProfile->id;
+                $profileId = $user->gtkProfile->id;
 
-            $this->syncAddresses($profileId, $data['addresses'] ?? []);
-            $this->syncEducation($user->id, $data['education'] ?? []);
-            $this->syncContact($user->id, $data['contact'] ?? []);
-            $this->syncEmployment($user->id, $data['employment'] ?? []);
+                $this->syncAddresses($profileId, $data['addresses'] ?? []);
 
-            if (! empty($data['work_unit_id'])) {
-                $this->syncWorkUnit($user->id, $data['work_unit_id'], $data['employment']['jabatan'] ?? null);
-            }
+                if ($request->has('pendidikan')) {
+                    $this->syncEducation($user->id, $data['education'] ?? []);
+                }
 
-            $this->syncFamilyMembers($profileId, $data['family_members'] ?? []);
+                $this->syncContact($user->id, $data['contact'] ?? []);
+                $this->syncEmployment($user->id, $data['employment'] ?? []);
 
-            DB::commit();
+                if (! empty($data['work_unit_id'])) {
+                    $this->syncWorkUnit($user->id, $data['work_unit_id'], $data['employment']['jabatan'] ?? null);
+                }
+
+                // Anggota keluarga dari household lain (karena pasangan sesama
+                // GTK berbagi rumah tangga) tidak boleh terhapus. Hanya kirim
+                // anggota milik profil ini secara eksplisit, atau jangan
+                // disentuh sama sekali bila form tidak memuat bagian itu.
+                if ($request->has('anggota_keluarga')) {
+                    $this->syncFamilyMembers($profileId, $data['family_members'] ?? []);
+                }
+            });
 
             return response()->json([
                 'success' => true,
@@ -518,15 +555,12 @@ class GtkWizardController extends Controller
             ]);
 
         } catch (ValidationException $e) {
-            DB::rollBack();
-
             return response()->json([
                 'success' => false,
                 'message' => 'Validasi gagal',
                 'errors' => $e->errors(),
             ], 422);
         } catch (\Exception $e) {
-            DB::rollBack();
             \Log::error('GtkWizardController@update failed', [
                 'message' => $e->getMessage(),
                 'exception' => get_class($e),
@@ -1377,13 +1411,17 @@ class GtkWizardController extends Controller
             'kontak.facebook' => 'nullable|string|max:100',
             'kontak.twitter' => 'nullable|string|max:100',
 
+            'is_active' => 'nullable|boolean',
+
             'kepegawaian.nupy' => ['required', 'string', 'max:50', Rule::unique('gtk_employments', 'nupy')->ignore($employmentId)],
             'kepegawaian.jenis_gtk' => ['required', Rule::exists('jenis_gtk', 'id')],
             'kepegawaian.jabatan' => [
                 'required',
                 'string',
                 'max:150',
-                Rule::exists('positions', 'id'),
+                // Jabatan master ada di tabel structural_positions (tabel
+                // `positions` sudah di-merge dan dihapus).
+                Rule::exists('structural_positions', 'id'),
             ],
             'kepegawaian.status_kepegawaian' => 'required|in:PTT,PTY,Percobaan,Magang,GTT,GTY,KONTRAK',
             'kepegawaian.tmt' => 'required|date',
@@ -1899,13 +1937,14 @@ class GtkWizardController extends Controller
             'district_code' => $raw['district_code'],
             'village_code' => $raw['village_code'],
             'jalan' => $raw['jalan'],
-            'rt_rw' => $raw['rt_rw'] ?? null,
-            'dusun' => $raw['dusun'] ?? null,
-            'kode_pos' => $raw['kode_pos'] ?? null,
-            'desa' => $this->lookupName(Village::class, $raw['village_code']),
-            'kecamatan' => $this->lookupName(District::class, $raw['district_code']),
-            'kab_kota' => $this->lookupName(City::class, $raw['city_code']),
-            'provinsi' => $this->lookupName(Province::class, $raw['province_code']),
+            'rt_rw' => $raw['rt_rw'] ?? '',
+            // Kolom ini NOT NULL di skema produksi; form boleh mengosongkannya.
+            'dusun' => $raw['dusun'] ?? '',
+            'kode_pos' => $raw['kode_pos'] ?? '',
+            'desa' => $this->lookupName(Village::class, $raw['village_code']) ?? '',
+            'kecamatan' => $this->lookupName(District::class, $raw['district_code']) ?? '',
+            'kab_kota' => $this->lookupName(City::class, $raw['city_code']) ?? '',
+            'provinsi' => $this->lookupName(Province::class, $raw['province_code']) ?? '',
         ];
     }
 
@@ -2019,7 +2058,18 @@ class GtkWizardController extends Controller
      */
     protected function resolveJabatanId(?string $jabatanName, ?string $jenisGtkId = null): ?string
     {
-        $match = $this->positionMatch($jabatanName, $jenisGtkId);
+        $value = trim((string) $jabatanName);
+        if ($value === '') {
+            return null;
+        }
+
+        // Nilai dari dropdown halaman edit adalah UUID jabatan master.
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $value)) {
+            return StructuralPosition::where('id', $value)->value('id');
+        }
+
+        // Teks bebas (import) — gunakan pencocokan longgar yang sudah ada.
+        $match = $this->positionMatch($value, $jenisGtkId);
 
         // Hanya kecocokan yang yakin yang dipakai; yang ragu harus dikonfirmasi
         // lewat halaman import supaya tidak salah menempatkan jabatan.
@@ -2038,16 +2088,22 @@ class GtkWizardController extends Controller
         }
 
         if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $value)) {
-            return StructuralPosition::find($value)?->name;
+            $position = StructuralPosition::find($value);
+
+            if (! $position) {
+                return null;
+            }
+
+            $exists = $position->name;
+        } else {
+            // Teks bebas dinormalkan ke nama jabatan master agar tidak menyimpang.
+            $exists = StructuralPosition::query()
+                ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($value))])
+                ->value('name');
         }
 
-        // Teks bebas dinormalkan ke nama jabatan master agar tidak menyimpang.
-        $name = StructuralPosition::query()
-            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($value))])
-            ->value('name');
-
-        if ($name) {
-            return $name;
+        if ($exists) {
+            return $exists;
         }
 
         return $resolvedId ? (StructuralPosition::find($resolvedId)?->name ?? $value) : $value;

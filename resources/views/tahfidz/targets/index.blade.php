@@ -4,6 +4,7 @@
     @php $userId = $userId ?? auth()->id(); @endphp
     @include('tahfidz._styles')
     @component('components.breadcrumb') @slot('li_1') Tahfidz @endslot @slot('li_2') Operasional @endslot @slot('title') Target Hafalan Santri @endslot @endcomponent
+    @include('tahfidz.progress.nav')
 
     @if(session('success'))<div class="alert alert-success alert-dismissible fade show">{{ session('success') }}<button class="btn-close" data-bs-dismiss="alert"></button></div>@endif
     @if($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
@@ -63,9 +64,9 @@
     @endif
 
     <div class="card">
-        <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between align-items-center gap-2"><div><h5 class="card-title mb-0"><i class="ri-focus-3-line text-primary me-1"></i>Target Hafalan</h5><p class="text-muted mb-0 small">Target bulanan per santri dan halaqah.</p></div><div class="d-flex gap-2"><a href="{{ route('user.tahfidz.progress.index', ['userId'=>$userId]) }}" class="btn btn-soft-info"><i class="ri-line-chart-line me-1"></i>Progres & Rekap</a>@if($inputGroups->isNotEmpty())<button class="btn btn-soft-success" onclick="openBulkModal()"><i class="ri-clipboard-line me-1"></i>Ubah Massal</button><button class="btn btn-primary" onclick="openTargetModal()"><i class="ri-add-line me-1"></i>Tambah Target</button>@endif</div></div>
+        <div class="card-header border-bottom-dashed d-flex flex-wrap justify-content-between align-items-center gap-2"><div><h5 class="card-title mb-0"><i class="ri-focus-3-line text-primary me-1"></i>Target Hafalan</h5><p class="text-muted mb-0 small">Target bulanan per santri dan halaqah.</p></div><div class="d-flex gap-2">@if($inputGroups->isNotEmpty())<button class="btn btn-soft-success" onclick="openBulkModal()"><i class="ri-clipboard-line me-1"></i>Ubah Massal</button><button class="btn btn-primary" onclick="openTargetModal()"><i class="ri-add-line me-1"></i>Tambah Target</button>@endif</div></div>
         <div class="card-body border-bottom"><form method="GET" class="row g-2 align-items-end">
-            <div class="col-md-4"><label class="form-label small">Halaqah</label><select name="group_id" class="form-select" data-searchable onchange="this.form.submit()"><option value="">Semua</option>@foreach($groups as $group)<option value="{{ $group->id }}" @selected(request('group_id')===$group->id)>{{ $group->name }}</option>@endforeach</select></div>
+            <div class="col-md-4"><label class="form-label small">Halaqah</label><select name="group_id" class="form-select" data-searchable onchange="this.form.elements.student_id.value='';this.form.submit()"><option value="">Semua</option>@foreach($groups as $group)<option value="{{ $group->id }}" @selected(request('group_id')===$group->id)>{{ $group->name }}</option>@endforeach</select></div>
             <div class="col-md-3"><label class="form-label small">Semester</label><select name="semester" class="form-select" onchange="this.form.submit()"><option value="">Semua</option><option value="ganjil" @selected(request('semester')==='ganjil')>Ganjil</option><option value="genap" @selected(request('semester')==='genap')>Genap</option></select></div>
             <div class="col-md-4"><label class="form-label small">Santri</label><select name="student_id" class="form-select" data-searchable onchange="this.form.submit()"><option value="">Semua</option>@foreach($students as $student)<option value="{{ $student->id }}" @selected(request('student_id')===$student->id)>{{ $student->name }} ({{ $student->nis }})</option>@endforeach</select></div>
         </form></div>
