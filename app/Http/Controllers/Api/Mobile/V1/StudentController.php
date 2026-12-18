@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Mobile\RegisterStudentRequest;
 use App\Http\Services\WaliSantriService;
 use App\Models\Student;
+use App\Models\StudentClassHistory;
 use App\Models\WaliSantri;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -197,6 +198,15 @@ class StudentController extends Controller
         ];
 
         if ($detailed) {
+            // Kartu santri di aplikasi: kelas aktif + NIS/NISN.
+            $currentClass = StudentClassHistory::with('studyGroup:id,name')
+                ->where('student_id', $s->id)
+                ->where('is_active', true)
+                ->latest('updated_at')
+                ->first();
+            $data['nis'] = $s->nis;
+            $data['nisn'] = $s->nisn;
+            $data['kelas'] = $currentClass?->studyGroup?->name;
             $data['no_kk'] = $s->no_kk;
             $data['address'] = $s->address;
             $data['phone'] = $s->phone;
