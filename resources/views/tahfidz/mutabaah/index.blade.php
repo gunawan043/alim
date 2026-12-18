@@ -17,7 +17,8 @@
     @php
         $userId = $userId ?? auth()->id();
         $monthValue = $month->format('Y-m');
-        $mutabaahRoute = request()->routeIs('user.asrama.mutabaah.*') ? 'user.asrama.mutabaah' : 'user.tahfidz.mutabaah';
+        // Waraqat Mutaba’ah hanya dipakai modul asrama; halaman tahfidz tidak lagi memuatnya.
+        $mutabaahRoute = 'user.asrama.mutabaah';
         $symbol = fn ($value) => match ($value) {
             'berjamaah' => 'B', 'sendiri' => 'S', 'qadha' => 'Q', 'tidak' => 'T', 'uzur' => 'U', default => '–',
         };
@@ -146,8 +147,8 @@
 @push('scripts')
 <script>
     @php
-        $mutabaahStoreUrl = route(request()->routeIs('user.asrama.mutabaah.*') ? 'user.asrama.mutabaah.store' : 'user.tahfidz.mutabaah.store', ['userId'=>$userId]);
-        $mutabaahUpdateUrl = route(request()->routeIs('user.asrama.mutabaah.*') ? 'user.asrama.mutabaah.update' : 'user.tahfidz.mutabaah.update', ['userId'=>$userId,'id'=>'__ID__']);
+        $mutabaahStoreUrl = route('user.asrama.mutabaah.store', ['userId'=>$userId]);
+        $mutabaahUpdateUrl = route('user.asrama.mutabaah.update', ['userId'=>$userId,'id'=>'__ID__']);
     @endphp
     const mutabaahMembers = @json($membersByGroup);
     const mutabaahStoreUrl = @json($mutabaahStoreUrl);

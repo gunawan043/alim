@@ -38,7 +38,11 @@ class TahfidzMutabaahTest extends TestCase
         $unit = WorkUnit::create([
             'name' => 'Sekolah Mutabaah', 'code' => 'SCH-MUT', 'type' => 'Unit Akademik', 'is_active' => true,
         ]);
-        $this->school = School::create(['work_unit_id' => $unit->id, 'npsn' => '80808080', 'name' => 'Sekolah Mutabaah']);
+        // Waraqat Mutaba'ah kini modul asrama: sekolah harus bertipe boarding.
+        $this->school = School::create([
+            'work_unit_id' => $unit->id, 'npsn' => '80808080', 'name' => 'Sekolah Mutabaah',
+            'boarding_type' => 'boarding',
+        ]);
         $this->year = AcademicYear::create([
             'name' => '2026/2027', 'semester' => 'ganjil', 'is_active' => true,
             'start_date' => '2026-07-01', 'end_date' => '2027-06-30',
@@ -88,7 +92,7 @@ class TahfidzMutabaahTest extends TestCase
         $date = now()->toDateString();
 
         $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id])
-            ->post("/{$this->admin->id}/tahfidz/mutabaah", [
+            ->post("/{$this->admin->id}/asrama/mutabaah", [
                 'tahfidz_group_id' => $this->group->id,
                 'student_id' => $this->student->id,
                 'record_date' => $date,
@@ -115,7 +119,7 @@ class TahfidzMutabaahTest extends TestCase
 
         // Hari yang sama harus memperbarui catatan, bukan membuat duplikat.
         $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id])
-            ->post("/{$this->admin->id}/tahfidz/mutabaah", [
+            ->post("/{$this->admin->id}/asrama/mutabaah", [
                 'tahfidz_group_id' => $this->group->id,
                 'student_id' => $this->student->id,
                 'record_date' => $date,
@@ -130,12 +134,12 @@ class TahfidzMutabaahTest extends TestCase
         $this->assertSame(5, $record->tilawah_halaman);
 
         $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id])
-            ->get("/{$this->admin->id}/tahfidz/setoran-harian?tab=mutabaah&date=".now()->format('Y-m-d')."&tahfidz_group_id={$this->group->id}")
+            ->get("/{$this->admin->id}/asrama/mutabaah?month=".now()->format('Y-m')."&group_id={$this->group->id}")
             ->assertOk()
             ->assertSee('Santri Mutabaah');
 
         $print = $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id])
-            ->get("/{$this->admin->id}/tahfidz/mutabaah/{$this->student->id}/print?month=".now()->format('Y-m')."&group_id={$this->group->id}");
+            ->get("/{$this->admin->id}/asrama/mutabaah/{$this->student->id}/print?month=".now()->format('Y-m')."&group_id={$this->group->id}");
         $print->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', (string) $print->getContent());
     }

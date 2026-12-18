@@ -564,9 +564,13 @@
 
     // Label section mengikuti peran yang sedang dipakai, supaya GTK yang
     // merangkap Waka + Wali Kelas + Guru Mapel melihat batas yang jelas.
+    // Guru tahfidz yang juga mengajar mapel lain: menu tahfidznya dan menu
+    // mapelnya cukup satu label topik ("Menu Guru Tahfidz & Mapel"), bukan
+    // dua label berurutan ("Mengajar · Guru Mapel" lalu "Menu Guru Mapel")
+    // yang membuat guru bingung menu mana yang dipakai.
     $mengajarLabel  = $tahfidzOwnsTeacherMenus
         ? 'Menu Guru Tahfidz'
-        : 'Mengajar · Guru Mapel';
+        : ($showTahfidzTeacher ? 'Menu Guru Tahfidz & Mapel' : 'Mengajar · Guru Mapel');
     $managementLabel = $hasStructuralPosition
         ? 'Jabatan'.($structuralLabel !== '' ? ' · '.$structuralLabel : '')
         : 'Tugas Tambahan'.($additionalTaskLabel !== '' ? ' · '.$additionalTaskLabel : '');
@@ -640,9 +644,8 @@
 
     {{-- Guru umum / guru mapel. Guru tahfidz murni tidak perlu section ini. --}}
     @if(! $tahfidzOwnsTeacherMenus)
-        @if($showTahfidzTeacher)
-            <li class="menu-title"><span>Menu Guru Mapel</span></li>
-        @endif
+        {{-- Satu topik guru (guru tahfidz + guru mapel) memakai satu label
+             section di atas; tidak ada label topik kedua berurutan. --}}
         {{-- Absensi: jadwal mengajar, kehadiran guru, dan absensi kelas --}}
         <x-sidebar-section id="sp_sec_guru_absensi" label="Absensi" icon="ri-calendar-check-line"
             :open="$sectionOpen(['user.jadwal-kbm.for-teacher', 'user.teacher-qr.', 'user.absensi.harian.'])">

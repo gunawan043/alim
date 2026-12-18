@@ -117,6 +117,18 @@ class SetoranController extends Controller
                 ->with('success', $message);
         }
 
+        // Disimpan dari modal inline halaman setoran-harian: kembali ke daftar
+        // santri halaqah yang sama pada tanggal yang sama, tanpa pindah halaman.
+        if ($request->input('return_to') === 'setoran-harian') {
+            return redirect()
+                ->route('user.tahfidz.setoran-bulk.index', array_filter([
+                    'userId' => $userId,
+                    'group_id' => $validated['tahfidz_group_id'] ?? null,
+                    'date' => $validated['setoran_date'] ?? null,
+                ]))
+                ->with('success', $message);
+        }
+
         return redirect()->route('user.tahfidz.setoran.index', ['userId' => $userId, 'group_id' => $validated['tahfidz_group_id']])
             ->with('success', $message);
     }
@@ -166,6 +178,16 @@ class SetoranController extends Controller
         if ($request->input('return_to') === 'detail') {
             return redirect()
                 ->route('user.tahfidz.santri.show', ['userId' => $userId, 'studentId' => $validated['student_id']])
+                ->with('success', 'Setoran hafalan diperbarui.');
+        }
+
+        if ($request->input('return_to') === 'setoran-harian') {
+            return redirect()
+                ->route('user.tahfidz.setoran-bulk.index', array_filter([
+                    'userId' => $userId,
+                    'group_id' => $validated['tahfidz_group_id'] ?? null,
+                    'date' => $validated['setoran_date'] ?? null,
+                ]))
                 ->with('success', 'Setoran hafalan diperbarui.');
         }
 

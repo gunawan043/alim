@@ -23,7 +23,6 @@ class TahfidzRouteSmokeTest extends TestCase
             'tahfidz/halaqah',
             'tahfidz/setoran',
             'tahfidz/setoran-harian',
-            'tahfidz/setoran-harian?tab=mutabaah',
             'tahfidz/penilaian-tahfidz',
             'tahfidz/tasmi',
             'tahfidz/monitoring',

@@ -14,7 +14,6 @@
             ['Setoran terverifikasi tanpa progres juz', $verifiedWithoutProgress, 'student_id', 'Tidak ada temuan.', 'user.tahfidz.santri.show', 'santri', 'eye'],
             ['Progres juz tanpa rekap', $recapMissing, 'student_id', 'Tidak ada temuan.', 'user.tahfidz.santri.show', 'santri', 'eye'],
             ['Target belum diatur', $targetMissing, 'tahfidz_group_id', 'Semua santri memiliki target.', 'user.tahfidz.halaqah.show', 'halaqah', 'tambah'],
-            ['Mutaba’ah tertinggal lebih dari 7 hari', $membersWithoutMutabaah, 'student_id', 'Semua mutaba’ah terpantau.', 'user.tahfidz.mutabaah.index', 'mutabaah', 'kalender'],
         ];
     @endphp
     @include('tahfidz._styles')

@@ -100,7 +100,6 @@
                                 <div class="btn-group btn-group-sm">
                                     <a href="{{ route('user.tahfidz.attendance.index', ['userId' => $userId, 'group_id' => $group->id, 'tab' => 'input']) }}" class="btn btn-primary" title="Absensi"><i class="ri-calendar-check-line"></i><span class="d-none d-xl-inline ms-1">Absensi</span></a>
                                     <a href="{{ route('user.tahfidz.input.index', ['userId' => $userId, 'group_id' => $group->id]) }}" class="btn btn-outline-primary" title="Input Setoran"><i class="ri-add-line"></i></a>
-                                    <a href="{{ route('user.tahfidz.mutabaah.index', ['userId' => $userId, 'group_id' => $group->id]) }}" class="btn btn-outline-primary" title="Mutaba’ah"><i class="ri-calendar-todo-line"></i></a>
                                     <a href="{{ route('user.tahfidz.halaqah.show', ['userId' => $userId, 'id' => $group->id]) }}" class="btn btn-outline-secondary" title="Detail Halaqah"><i class="ri-eye-line"></i></a>
                                 </div>
                             </td>
@@ -140,7 +139,6 @@
                             ['Muqorror Tahfizh', 'ri-book-open-line', route('user.tahfidz.muqorror.index', ['userId' => $userId])],
                             ['RPP Tahfizh', 'ri-file-list-3-line', route('user.tahfidz.rpp.index', ['userId' => $userId])],
                             ['RPP Iqro’', 'ri-book-read-line', route('user.tahfidz.rpp.index', ['userId' => $userId, 'type' => 'iqro'])],
-                            ['Waraqat Mutaba’ah', 'ri-calendar-todo-line', route('user.tahfidz.mutabaah.index', ['userId' => $userId])],
                         ] as [$label, $icon, $url])
                             <div class="col-6"><a href="{{ $url }}" class="btn btn-soft-primary w-100 text-start py-2"><i class="{{ $icon }} me-1"></i>{{ $label }}</a></div>
                         @endforeach

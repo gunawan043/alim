@@ -120,21 +120,26 @@ class TahfidzSetoranBulkTest extends TestCase
         $list = $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id])
             ->get(route('user.tahfidz.setoran-bulk.index', ['userId' => $this->teacher->id, 'group_id' => $this->group->id]));
 
-        // Tiap santri punya dua tautan aksi, satu per jenis setoran.
-        $entryBase = "/{$this->teacher->id}/tahfidz/setoran-harian/santri/{$this->santriA->id}";
-        $list->assertOk()->assertSee($entryBase, false);
+        // Tiap santri punya dua tautan aksi yang membuka modal Ziyadah/Rabt
+        // langsung di halaman setoran-harian (query string memilih santri).
+        $listBase = "/{$this->teacher->id}/tahfidz/setoran-harian";
+        $list->assertOk()->assertSee($listBase, false);
 
         $html = $list->getContent();
         $this->assertMatchesRegularExpression(
-            '/'.preg_quote($entryBase, '/').'\?[^"]*jenis=ziyadah/',
+            '/'.preg_quote($listBase, '/').'\?[^"]*modal_student_id='.$this->santriA->id.'[^"]*modal_jenis=ziyadah/',
             $html,
-            'Tautan Ziyadah per santri harus tersedia.',
+            'Tautan Ziyadah per santri harus membuka modal inline.',
         );
         $this->assertMatchesRegularExpression(
-            '/'.preg_quote($entryBase, '/').'\?[^"]*jenis=robet/',
+            '/'.preg_quote($listBase, '/').'\?[^"]*modal_student_id='.$this->santriA->id.'[^"]*modal_jenis=robet/',
             $html,
-            'Tautan Rabt per santri harus tersedia.',
+            'Tautan Rabt per santri harus membuka modal inline.',
         );
+
+        // Tombol Detail tetap mengarah ke halaman input-hafalan santri.
+        $entryBase = "/{$this->teacher->id}/tahfidz/setoran-harian/santri/{$this->santriA->id}";
+        $this->assertStringContainsString($entryBase, $html, 'Tombol Detail harus tersedia per santri.');
 
         // Tombol membuka halaman input santri yang sudah ada, bukan form kedua.
         $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id])
@@ -460,31 +465,14 @@ class TahfidzSetoranBulkTest extends TestCase
             ->assertDontSee('tab=mutabaah', false);
     }
 
-    public function test_halaman_mutabaah_kini_berdiri_sendiri(): void
+    public function test_halaman_mutabaah_tahfidz_sudah_dihapus(): void
     {
+        // Mutaba'ah bukan lagi bagian tahfidz; halaman & route-nya sudah
+        // dihapus agar guru tidak bingung. Modul asrama tetap punya sendiri.
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('user.tahfidz.mutabaah.index'));
+
         $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id])
-            ->get(route('user.tahfidz.mutabaah.index', ['userId' => $this->teacher->id]))
-            ->assertOk();
-    }
-
-    public function test_mutabaah_disimpan_lewat_ajax_tanpa_meninggalkan_halaman(): void
-    {
-        $response = $this->actingAs($this->admin)->withSession(['sa_school_id' => $this->school->id])
-            ->postJson(route('user.tahfidz.mutabaah.store', ['userId' => $this->teacher->id]), [
-                'tahfidz_group_id' => $this->group->id,
-                'student_id' => $this->santriA->id,
-                'record_date' => now()->toDateString(),
-                'sholat_subuh' => 'berjamaah',
-                'sholat_dzuhur' => 'berjamaah',
-                'sholat_tahajud' => 1,
-                'tilawah_halaman' => 3,
-                'tikror_mandiri_halaman' => 2,
-            ]);
-
-        $response->assertOk()->assertJson(['saved' => true]);
-
-        $record = \App\Models\TahfidzMutabaah::where('student_id', $this->santriA->id)->firstOrFail();
-        $this->assertSame('berjamaah', $record->sholat_subuh);
-        $this->assertSame(3, (int) $record->tilawah_halaman);
+            ->get("/{$this->teacher->id}/tahfidz/mutabaah")
+            ->assertNotFound();
     }
 }

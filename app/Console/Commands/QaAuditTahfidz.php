@@ -24,7 +24,6 @@ class QaAuditTahfidz extends Command
             'user.tahfidz.rpp.index',
             'user.tahfidz.halaqah.index',
             'user.tahfidz.setoran.index',
-            'user.tahfidz.mutabaah.index',
             'user.tahfidz.tasmi.index',
             'user.tahfidz.monitoring.index',
             'user.tahfidz.input.index',

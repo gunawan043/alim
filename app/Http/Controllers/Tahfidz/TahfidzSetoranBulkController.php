@@ -9,8 +9,8 @@ use App\Models\AcademicYear;
 use App\Models\Student;
 use App\Models\TahfidzGroup;
 use App\Models\TahfidzGroupMember;
-use App\Models\TahfidzMutabaah;
 use App\Models\TahfidzSetoran;
+use App\Models\TahfidzStudentTarget;
 use App\Models\TahfidzSurahMaster;
 use App\Services\QuranPositionService;
 use App\Services\TahfidzAccess;
@@ -58,6 +58,12 @@ class TahfidzSetoranBulkController extends Controller
                 'date' => null,
                 'search' => '',
                 'kegiatan' => self::KEGIATAN,
+                'santri' => null,
+                'selectedRow' => null,
+                'lastSetoran' => null,
+                'target' => null,
+                'pekanOtomatis' => null,
+                'modalEdit' => null,
             ]);
         }
 
@@ -78,6 +84,67 @@ class TahfidzSetoranBulkController extends Controller
             })->values();
         }
 
+        // Modal setoran inline di halaman setoran-harian: santri dipilih lewat
+        // query dibuka_* (bkn POST) — halaman tetap di setoran-harian, tanpa
+        // pindah ke halaman detail input-hafalan.
+        $modalStudentId = $request->input('modal_student_id');
+        $modalJenis = $request->input('modal_jenis') === 'robet' ? 'robet' : 'ziyadah';
+        $selectedRow = $modalStudentId
+            ? $rows->first(fn ($row) => (string) $row['student']?->id === (string) $modalStudentId)
+            : null;
+
+        $santri = $selectedRow['student'] ?? null;
+        $lastSetoran = null;
+        $target = null;
+        $pekanOtomatis = null;
+        $modalEdit = null;
+
+        if ($santri) {
+            $academicYear = AcademicYear::where('is_active', true)->first()
+                ?? AcademicYear::orderByDesc('start_date')->first();
+
+            $lastSetoran = TahfidzSetoran::query()
+                ->where('student_id', $santri->id)
+                ->where('tahfidz_group_id', $group->id)
+                ->when($academicYear, fn ($query) => $query->where('academic_year_id', $academicYear->id))
+                ->orderByDesc('setoran_date')
+                ->orderByDesc('created_at')
+                ->first();
+
+            if ($academicYear) {
+                $target = TahfidzStudentTarget::where('student_id', $santri->id)
+                    ->where('tahfidz_group_id', $group->id)
+                    ->where('academic_year_id', $academicYear->id)
+                    ->orderByDesc('target_bulan')
+                    ->first();
+
+                $pekanOtomatis = app(TahfidzSetoranTarget::class)->pekanSetoranBaru(
+                    $santri->id,
+                    $group->id,
+                    $academicYear->id,
+                    $santri->school_id ?? $group->school_id,
+                    $date,
+                );
+            }
+
+            // Mode ubah inline: setoran yang dipilih lewat tombol Edit Ziyadah/Rabt
+            // pada baris santri yang sama. Setoran terverifikasi manual terkunci.
+            $modalEditKey = $request->input('modal_edit');
+            if ($modalEditKey) {
+                $ubah = TahfidzSetoran::whereKey($modalEditKey)
+                    ->where('student_id', $santri->id)
+                    ->first();
+                if ($ubah && (! $this->isLocked($ubah))) {
+                    $modalEdit = $ubah;
+                    $modalJenis = $ubah->setoran_type === 'robet' ? 'robet' : 'ziyadah';
+                }
+            } elseif ($modalJenis === 'robet' && $selectedRow['rabt'] ?? null) {
+                $modalEdit = $selectedRow['rabt'];
+            } elseif ($modalJenis === 'ziyadah' && $selectedRow['ziyadah'] ?? null) {
+                $modalEdit = $selectedRow['ziyadah'];
+            }
+        }
+
         return view('tahfidz.setoran.bulk', [
             'userId' => $userId,
             'groups' => $groups,
@@ -87,6 +154,13 @@ class TahfidzSetoranBulkController extends Controller
             'date' => $date,
             'search' => $search,
             'kegiatan' => self::KEGIATAN,
+            'santri' => $santri,
+            'selectedRow' => $selectedRow,
+            'lastSetoran' => $lastSetoran,
+            'target' => $target,
+            'pekanOtomatis' => $pekanOtomatis,
+            'modalEdit' => $modalEdit,
+            'modalJenis' => $modalJenis,
         ]);
     }
 
@@ -151,31 +225,6 @@ class TahfidzSetoranBulkController extends Controller
                 'last' => $lastPosition,
             ];
         });
-    }
-
-    /**
-     * Mutaba'ah harian per santri pada tanggal terpilih.
-     *
-     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
-     */
-    private function mutabaahRows(TahfidzGroup $group, string $date)
-    {
-        $members = $this->activeMembers($group);
-
-        if ($members->isEmpty()) {
-            return collect();
-        }
-
-        $records = TahfidzMutabaah::query()
-            ->whereIn('student_id', $members->pluck('student_id')->all())
-            ->whereDate('record_date', $date)
-            ->get()
-            ->keyBy('student_id');
-
-        return $members->map(fn ($member) => [
-            'student' => $member->student,
-            'record' => $records->get($member->student_id),
-        ]);
     }
 
     private function activeMembers(TahfidzGroup $group)

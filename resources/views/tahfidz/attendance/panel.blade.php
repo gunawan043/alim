@@ -15,7 +15,6 @@
             <a href="{{ route($attendanceRoute, array_merge($baseParams, ['tab' => 'riwayat'])) }}" class="btn {{ $tab === 'riwayat' ? 'btn-primary' : 'btn-outline-secondary' }}">Riwayat</a>
             <a href="{{ route($attendanceRoute, array_merge($baseParams, ['tab' => 'rekap'])) }}" class="btn {{ $tab === 'rekap' ? 'btn-primary' : 'btn-outline-secondary' }}">Rekap Bulanan</a>
             <a href="{{ route('user.tahfidz.setoran.index', ['userId' => $userId, 'group_id' => $group->id]) }}" class="btn btn-outline-secondary ms-md-auto"><i class="ri-file-add-line me-1"></i>Setoran</a>
-            <a href="{{ route('user.tahfidz.mutabaah.index', ['userId' => $userId, 'group_id' => $group->id]) }}" class="btn btn-outline-secondary"><i class="ri-calendar-todo-line me-1"></i>Mutaba’ah</a>
         </div>
     </div>
 

@@ -821,16 +821,6 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                     Route::delete('/{id}/participants/{participantId}', [TasmiController::class, 'removeParticipant'])->name('participants.destroy');
                 });
 
-                Route::prefix('mutabaah')->name('mutabaah.')->group(function () {
-                    // Mutaba'ah kembali menjadi halaman sendiri; halaman input
-                    // setoran harian tidak lagi memuat tab mutaba'ah.
-                    Route::get('/', [MutabaahController::class, 'index'])->name('index');
-                    Route::post('/', [MutabaahController::class, 'store'])->name('store');
-                    Route::put('/{id}', [MutabaahController::class, 'update'])->name('update');
-                    Route::delete('/{id}', [MutabaahController::class, 'destroy'])->name('destroy');
-                    Route::get('/{studentId}/print', [MutabaahController::class, 'print'])->name('print');
-                });
-
                 Route::prefix('halaqah')->name('halaqah.')->group(function () {
                     Route::get('/', [HalaqahController::class, 'index'])->name('index');
                     Route::get('/create', [HalaqahController::class, 'create'])->name('create');

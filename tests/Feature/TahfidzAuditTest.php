@@ -51,8 +51,7 @@ class TahfidzAuditTest extends TestCase
             ->assertSee('Audit Akhir Tahfidz')
             ->assertSee('Santri Audit')
             ->assertSee('Setoran pending')
-            ->assertSee('Target belum diatur')
-            ->assertSee('Mutaba’ah tertinggal');
+            ->assertSee('Target belum diatur');
 
         $export = $this->actingAs($admin)->withSession(['sa_school_id' => $school->id])
             ->get("/{$admin->id}/tahfidz/audit?export=1");
