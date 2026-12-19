@@ -271,7 +271,7 @@ class StudentImport implements ToCollection
                         'student_id' => $existing->id,
                         'error' => $e->getMessage(),
                     ]);
-                    $this->errors[] = "Baris {$rowNumber} ({$nama}): gagal memperbarui data — ".$this->uniqueConflictHint($e);
+                    $this->errors[] = "Baris {$rowNumber} ({$nama}): gagal memperbarui data — ".$this->failureHint($e);
 
                     continue;
                 }
@@ -379,7 +379,7 @@ class StudentImport implements ToCollection
                     'error' => $e->getMessage(),
                 ]);
 
-                $this->errors[] = "Baris {$rowNumber} ({$nama}): data tidak valid — periksa format kolom (tanggal/angka/pilihan).";
+                $this->errors[] = "Baris {$rowNumber} ({$nama}): ".$this->failureHint($e);
             }
         }
 
@@ -812,25 +812,36 @@ class StudentImport implements ToCollection
     }
 
     /**
-     * Ubah pesan exception bentrok unik database menjadi petunjuk yang bisa
-     * ditindaklanjuti di hasil impor.
+     * Ubah pesan exception database menjadi petunjuk yang bisa ditindaklanjuti
+     * di hasil impor: sebutkan kolom dan nilai yang bentrok, bukan "data tidak valid".
      */
-    private function uniqueConflictHint(\Throwable $e): string
+    private function failureHint(\Throwable $e): string
     {
         $message = $e->getMessage();
-        if (stripos($message, 'UNIQUE constraint failed') === false
-            && stripos($message, 'Duplicate entry') === false
-            && stripos($message, 'Integrity constraint violation') === false) {
+        $isUnique = stripos($message, 'UNIQUE constraint failed') !== false
+            || stripos($message, 'Duplicate entry') !== false
+            || stripos($message, 'Integrity constraint violation') !== false;
+
+        if (! $isUnique) {
             return 'periksa format kolom (tanggal/angka/pilihan).';
         }
 
-        if (preg_match('/(?:students\.)?(nisn|nik|nis)\b/i', $message, $m)) {
-            $field = strtolower($m[1]);
-
-            return "{$field} sudah dipakai santri lain — data bentrok perlu dibersihkan lebih dulu.";
+        $fields = [];
+        if (preg_match_all('/(?:students\.)?\b(nisn|nik|nis|school_id)\b/i', $message, $m)) {
+            $fields = array_values(array_unique(array_map(fn ($f) => strtolower($f), $m[1])));
         }
 
-        return 'data bentrok dengan santri lain (NISN/NIK/NIS sudah terdaftar) — periksa data lama.';
+        if (in_array('nisn', $fields, true)) {
+            return 'NISN sudah terdaftar di database (bentrok dengan data santri lain).';
+        }
+        if (in_array('nik', $fields, true)) {
+            return 'NIK sudah terdaftar di database (bentrok dengan data santri lain).';
+        }
+        if (in_array('nis', $fields, true)) {
+            return 'NIS sudah dipakai santri lain di sekolah ini (termasuk data yang sudah dinonaktifkan).';
+        }
+
+        return 'data bentrok dengan santri lain (NISN/NIK/NIS sudah terdaftar).';
     }
 
     private function parseInt(mixed $v): ?int
