@@ -14,6 +14,7 @@
         $faseCount = $cpList->pluck('fase')->filter()->unique()->count();
         $tanpaTp = $cpList->filter(fn ($cp) => (int) ($tpCounts[$cp->id] ?? 0) === 0)->count();
         $filterFase = request('fase');
+        $canCreateCp = ($isKurikulumEditor ?? false) || ! empty($formSubjects ?? []) && $formSubjects->isNotEmpty();
     @endphp
 
     @component('components.breadcrumb')
@@ -147,7 +148,7 @@
                                     </select>
                                     <a href="{{ route('user.kurikulum.cp.index', ['userId' => $userId]) }}" class="btn btn-light" title="Reset"><i class="ri-refresh-line"></i></a>
                                 </form>
-                                @if($isKurikulumEditor ?? false)
+                                @if($canCreateCp)
                                     <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#cp-modal" onclick="openCreate()">
                                         <i class="ri-add-line align-bottom me-1"></i> Tambah CP
                                     </button>
@@ -204,7 +205,7 @@
                                     </td>
                                     <td class="text-center">{{ $cp->urutan }}</td>
                                     <td class="text-end">
-                                        @if($isKurikulumEditor ?? false)
+                                        @if(($isKurikulumEditor ?? false) || in_array((string) $cp->subject_id, array_map('strval', $managedSubjectIds ?? []), true))
                                         <button class="btn btn-sm btn-soft-warning"
                                             data-cp="{{ json_encode([
                                                 'id' => $cp->id,
@@ -234,7 +235,7 @@
                                     <td colspan="7" class="text-center py-5">
                                         <div class="text-muted">
                                             <i class="ri-flag-2-line fs-1 d-block mb-2"></i>
-                                            @if($isKurikulumEditor ?? false)
+                                            @if($canCreateCp)
                                                 Belum ada CP. Klik <strong>Tambah CP</strong> untuk memulai.
                                             @else
                                                 Belum ada CP untuk mapel Anda.
@@ -267,7 +268,7 @@
                                 <label class="form-label">Mata Pelajaran <span class="text-danger">*</span></label>
                                 <select name="subject_id" id="cp-subject" class="form-select" required>
                                     <option value="">-- Pilih Mapel --</option>
-                                    @foreach($subjects as $subject)
+                                    @foreach(($formSubjects ?? $subjects) as $subject)
                                         <option value="{{ $subject->id }}">{{ $subject->name }}</option>
                                     @endforeach
                                 </select>

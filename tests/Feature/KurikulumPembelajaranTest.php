@@ -247,9 +247,22 @@ class KurikulumPembelajaranTest extends TestCase
 
     public function test_akses_kelola_cp_hanya_tim_kurikulum(): void
     {
+        // Guru boleh membuat CP untuk mapel yang diampu...
         $this->actingAs($this->guru);
         $this->post("/{$this->guru->id}/kurikulum/cp", [
             'subject_id' => $this->math->id,
+            'fase' => 'D',
+            'deskripsi' => 'CP oleh guru mapel Matematika.',
+        ])->assertStatus(302);
+        $this->assertDatabaseHas('capaian_pembelajaran', [
+            'subject_id' => $this->math->id,
+            'created_by' => $this->guru->id,
+        ]);
+
+        // ...tetapi tidak untuk mapel yang tidak diampu.
+        $this->actingAs($this->guru);
+        $this->post("/{$this->guru->id}/kurikulum/cp", [
+            'subject_id' => $this->fisika->id,
             'fase' => 'D',
             'deskripsi' => 'CP oleh guru (tidak sah).',
         ])->assertStatus(403);
@@ -668,11 +681,18 @@ class KurikulumPembelajaranTest extends TestCase
         $this->assertStringContainsString('Matematika', $formSelect);
         $this->assertStringNotContainsString('Fisika', $formSelect);
 
-        // Guru murni tidak melihat tombol Tambah CP (CP hanya untuk tim kurikulum).
+        // Guru murni melihat tombol Tambah CP (CP boleh dikelola guru pengampu),
+        // tetapi form hanya menawarkan mapel yang benar-benar diampu.
         $cpPage = $this->actingAs($this->guru)
             ->get("/{$this->guru->id}/kurikulum/cp")
             ->assertOk();
-        $this->assertStringNotContainsString('data-bs-target="#cp-modal"', $cpPage->getContent());
+        $this->assertStringContainsString('data-bs-target="#cp-modal"', $cpPage->getContent());
+        $cpHtml = $cpPage->getContent();
+        $cpFormPos = strpos($cpHtml, 'id="cp-subject"');
+        $this->assertNotFalse($cpFormPos);
+        $cpFormSelect = substr($cpHtml, $cpFormPos, strpos($cpHtml, '</select>', $cpFormPos) - $cpFormPos);
+        $this->assertStringContainsString('Matematika', $cpFormSelect);
+        $this->assertStringNotContainsString('Fisika', $cpFormSelect);
     }
 
     public function test_permintaan_akses_edit_harus_disetujui_sebelum_mengelola(): void

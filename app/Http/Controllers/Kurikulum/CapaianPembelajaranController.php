@@ -7,7 +7,9 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\CapaianPembelajaran;
 use App\Models\GradeLevel;
+use App\Models\KurikulumEditGrant;
 use App\Models\Subject;
+use App\Models\TeachingAssignment;
 use App\Models\TujuanPembelajaran;
 use App\Services\CurriculumProfileFilterService;
 use App\Services\CurriculumProfileService;
@@ -16,7 +18,7 @@ use Illuminate\Http\Request;
 
 /**
  * CP — Capaian Pembelajaran (per mapel + fase + tahun ajaran).
- * Dikelola tim kurikulum; menjadi dasar penyusunan TP.
+ * Dikelola tim kurikulum dan guru pengampu mapel; menjadi dasar penyusunan TP.
  */
 class CapaianPembelajaranController extends Controller
 {
@@ -94,16 +96,27 @@ class CapaianPembelajaranController extends Controller
             ->groupBy('capaian_pembelajaran_id')
             ->map->count();
 
-        $cpUpdateUrlTemplate = route('user.kurikulum.cp.update', ['userId' => $userId, 'id' => '__ID__']);
-
-        // Hanya tim kurikulum (editor) yang boleh menambah/mengubah/menghapus CP.
+        // Editor kurikulum boleh semua mapel; guru hanya mapel yang diampu
+        // (atau diberi izin edit) pada tahun ajaran terpilih.
         $isKurikulumEditor = $this->access->isKurikulumEditor($request->user());
+        $taughtSubjectIds = $this->manageableSubjectIds($request->user()->id, $academicYearId, $schoolId);
+
+        $formSubjects = $isKurikulumEditor
+            ? $subjects
+            : $subjects->whereIn('id', $taughtSubjectIds ?: ['-'])->values();
+        $managedSubjectIds = $isKurikulumEditor
+            ? $subjects->pluck('id')->all()
+            : $taughtSubjectIds;
+
+        $cpUpdateUrlTemplate = route('user.kurikulum.cp.update', ['userId' => $userId, 'id' => '__ID__']);
 
         return view('kurikulum.cp.index', compact(
             'userId',
             'schoolId',
             'cpList',
             'subjects',
+            'formSubjects',
+            'managedSubjectIds',
             'faseOptions',
             'tpCounts',
             'cpUpdateUrlTemplate',
@@ -119,8 +132,6 @@ class CapaianPembelajaranController extends Controller
 
     public function store(Request $request, string $userId)
     {
-        $this->authorizeManage($request);
-
         $schoolId = $request->attributes->get('schoolContextId');
 
         $validated = $request->validate([
@@ -136,6 +147,8 @@ class CapaianPembelajaranController extends Controller
         // ARSIP PERIODE: CP baru menjadi versi TA terpilih (default TA aktif).
         $validated['academic_year_id'] = $validated['academic_year_id']
             ?? AcademicYear::where('is_active', true)->value('id');
+
+        $this->authorizeManage($request, $validated['subject_id'], $validated['academic_year_id'], $schoolId);
 
         $this->assertPeriodNotLocked($validated['academic_year_id'], 'Capaian Pembelajaran');
 
@@ -153,8 +166,8 @@ class CapaianPembelajaranController extends Controller
     public function update(Request $request, string $userId, string $id)
     {
         $cp = CapaianPembelajaran::findOrFail($id);
-        $this->authorizeManage($request, $cp->school_id);
-
+        $schoolId = $request->attributes->get('schoolContextId');
+        $this->authorizeManage($request, $cp->subject_id, $cp->academic_year_id, $cp->school_id);
         $validated = $request->validate([
             'subject_id' => 'required|exists:subjects,id',
             'academic_year_id' => 'nullable|exists:academic_years,id',
@@ -164,6 +177,9 @@ class CapaianPembelajaranController extends Controller
             'urutan' => 'nullable|integer|min:0',
             'is_active' => 'boolean',
         ]);
+
+        $targetAyId = $validated['academic_year_id'] ?? $cp->academic_year_id;
+        $this->authorizeManage($request, $validated['subject_id'], $targetAyId, $schoolId);
 
         $this->assertPeriodNotLocked($cp->academic_year_id, 'Capaian Pembelajaran');
         $this->assertPeriodNotLocked($validated['academic_year_id'] ?? null, 'Capaian Pembelajaran');
@@ -179,7 +195,7 @@ class CapaianPembelajaranController extends Controller
     public function destroy(Request $request, string $userId, string $id)
     {
         $cp = CapaianPembelajaran::findOrFail($id);
-        $this->authorizeManage($request, $cp->school_id);
+        $this->authorizeManage($request, $cp->subject_id, $cp->academic_year_id, $cp->school_id);
 
         $this->assertPeriodNotLocked($cp->academic_year_id, 'Capaian Pembelajaran');
 
@@ -191,18 +207,49 @@ class CapaianPembelajaranController extends Controller
     }
 
     /**
-     * Hanya tim kurikulum (dan Super Admin) yang mengelola CP.
+     * ID mapel yang boleh dikelola pengguna untuk TP/CP pada TA ini:
+     * mapel yang diampu (SK mengajar aktif) + yang diberi izin edit.
+     *
+     * @return array<int, string>
      */
-    private function authorizeManage(Request $request, ?string $resourceSchoolId = null): void
+    private function manageableSubjectIds(string $userId, ?string $academicYearId, ?string $schoolId): array
     {
-        $schoolId = $request->attributes->get('schoolContextId');
+        $taught = TeachingAssignment::query()
+            ->where('teacher_id', $userId)
+            ->where('status', 'active')
+            ->when($academicYearId, fn ($q) => $q->where('academic_year_id', $academicYearId))
+            ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+            ->pluck('subject_id')
+            ->all();
 
-        if ($resourceSchoolId && $schoolId && $resourceSchoolId !== $schoolId) {
-            abort(403, 'Akses ditolak.');
-        }
+        $granted = KurikulumEditGrant::query()
+            ->where('requested_by', $userId)
+            ->where('status', KurikulumEditGrant::STATUS_APPROVED)
+            ->when($academicYearId, fn ($q) => $q->where('academic_year_id', $academicYearId))
+            ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+            ->pluck('subject_id')
+            ->all();
+
+        return array_values(array_unique(array_merge($taught, $granted)));
+    }
+
+    /**
+     * Boleh mengelola CP mapel ini? Editor kurikulum (semua mapel), atau
+     * guru pengampu mapel tersebut pada TA terkait (bukan pengawas).
+     */
+    private function authorizeManage(Request $request, string $subjectId, ?string $academicYearId, ?string $schoolId): void
+    {
+        $schoolId = $schoolId ?? $request->attributes->get('schoolContextId');
 
         if (! $this->access->isKurikulumEditor($request->user())) {
-            abort(403, 'Hanya tim kurikulum yang dapat mengelola Capaian Pembelajaran.');
+            $managed = $this->manageableSubjectIds($request->user()->id, $academicYearId, $schoolId);
+            if (! in_array((string) $subjectId, array_map('strval', $managed), true)) {
+                abort(403, 'Anda tidak berwenang mengelola CP untuk mata pelajaran ini.');
+            }
+        }
+
+        if ($schoolId && $request->attributes->get('schoolContextId') && $schoolId !== $request->attributes->get('schoolContextId')) {
+            abort(403, 'Akses ditolak.');
         }
     }
 }
