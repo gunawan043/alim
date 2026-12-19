@@ -224,8 +224,8 @@ class StudentImport implements ToCollection
 
             $nis = $this->cell($row, 2);
             $gender = $this->normalizeGender($this->cell($row, 3));
-            $nisn = $this->cell($row, 4);
-            $nik = $this->cell($row, 7);
+            $nisn = $this->identifier($this->cell($row, 4));
+            $nik = $this->identifier($this->cell($row, 7));
 
             // ── Kolom wajib (NOT NULL di DB) — beri error yang jelas, bukan 500 ──
             if ($nisn === '') {
@@ -263,7 +263,18 @@ class StudentImport implements ToCollection
                 // Santri sudah tercatat → perbarui datanya dari file. Ini jalur
                 // normal saat sekolah memperbaiki NIS/NISN/NIK atau menyegarkan
                 // data santri lewat impor ulang.
-                $updated = $this->updateExisting($existing, $row, $shiftFrom, $rowNumber, $matchedBy);
+                try {
+                    $updated = $this->updateExisting($existing, $row, $shiftFrom, $rowNumber, $matchedBy);
+                } catch (\Throwable $e) {
+                    Log::error('[StudentImport] Gagal memperbarui santri', [
+                        'row' => $rowNumber,
+                        'student_id' => $existing->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                    $this->errors[] = "Baris {$rowNumber} ({$nama}): gagal memperbarui data — ".$this->uniqueConflictHint($e);
+
+                    continue;
+                }
 
                 $synced = $this->createMahroms($existing, $row, $shiftFrom);
                 $this->mahromCount += $synced;
@@ -385,6 +396,10 @@ class StudentImport implements ToCollection
      * memperbaiki NISN/NIK lewat impor ulang tanpa membuat santri ganda.
      * Kunci cadangan hanya dipakai bila hasilnya satu santri.
      *
+     * Nilai identitas yang tersimpan mungkin masih memuat apostrof dari
+     * impor lama (mis. "'3143614726"); perbandingan membandingkan versi bersih
+     * di kedua sisi agar tidak dianggap santri baru.
+     *
      * @return array{0: ?Student, 1: ?string}
      */
     private function findExistingStudent(string $nama, string $nisn, string $nik, string $nis, ?string $birthDate): array
@@ -392,17 +407,20 @@ class StudentImport implements ToCollection
         $matches = [];
 
         if ($nisn !== '') {
-            $matches['nisn'] = Student::query()->where('nisn', $nisn)
+            $matches['nisn'] = Student::query()
+                ->whereRaw("ltrim(nisn, '''`\" \t') = ?", [$nisn])
                 ->orderByRaw('case when school_id = ? then 0 else 1 end', [(string) $this->schoolId])
                 ->first();
         }
         if ($nik !== '') {
-            $matches['nik'] = Student::query()->where('nik', $nik)->first();
+            $matches['nik'] = Student::query()
+                ->whereRaw("ltrim(nik, '''`\" \t') = ?", [$nik])
+                ->first();
         }
         if ($nis !== '' && $this->schoolId) {
             $matches['nis'] = Student::query()
                 ->where('school_id', $this->schoolId)
-                ->where('nis', $nis)
+                ->whereRaw("ltrim(nis, '''`\" \t') = ?", [$nis])
                 ->first();
         }
 
@@ -441,9 +459,9 @@ class StudentImport implements ToCollection
     private function guardIdentityUniqueness(array $fields, Student $student, int $rowNumber, string $nama): array
     {
         $checks = [
-            'nisn' => ['rule' => 'NISN unik nasional', 'query' => fn ($q) => $q->where('nisn', $fields['nisn'])],
-            'nik' => ['rule' => 'NIK unik nasional', 'query' => fn ($q) => $q->where('nik', $fields['nik'])],
-            'nis' => ['rule' => 'NIS unik per sekolah', 'query' => fn ($q) => $q->where('school_id', $student->school_id)->where('nis', $fields['nis'])],
+            'nisn' => ['rule' => 'NISN unik nasional', 'query' => fn ($q) => $q->whereRaw("ltrim(nisn, '''`\" \t') = ?", [$fields['nisn']])],
+            'nik' => ['rule' => 'NIK unik nasional', 'query' => fn ($q) => $q->whereRaw("ltrim(nik, '''`\" \t') = ?", [$fields['nik']])],
+            'nis' => ['rule' => 'NIS unik per sekolah', 'query' => fn ($q) => $q->where('school_id', $student->school_id)->whereRaw("ltrim(nis, '''`\" \t') = ?", [$fields['nis']])],
         ];
 
         foreach ($checks as $field => $meta) {
@@ -494,6 +512,12 @@ class StudentImport implements ToCollection
             unset($fields['gender']);
         }
 
+        // NISN/NIK cocok lintas satuan pendidikan: santri itu pindah sekolah,
+        // jadi ikut diperbarui (riwayat & relasi lain tetap menempel ke ID yang sama).
+        if ($matchedBy === 'nisn' || $matchedBy === 'nik') {
+            $fields['school_id'] = $this->schoolId;
+        }
+
         $oldNis = (string) ($student->nis ?? '');
         $oldNisn = (string) ($student->nisn ?? '');
         $oldNik = (string) ($student->nik ?? '');
@@ -505,6 +529,14 @@ class StudentImport implements ToCollection
             $current = $student->getAttribute($key);
             if ($current instanceof \DateTimeInterface) {
                 $current = $current->format('Y-m-d');
+            }
+
+            if ($key === 'school_id') {
+                if ((string) ($current ?? '') !== (string) $value) {
+                    $changes[$key] = $value;
+                }
+
+                continue;
             }
 
             if ((string) ($current ?? '') === (string) $value) {
@@ -664,10 +696,10 @@ class StudentImport implements ToCollection
         return array_filter([
             'school_id' => $this->schoolId,
             'name' => $v(1) ?: null,
-            'nis' => $v(2) ?: null,
-            'nisn' => $v(4) ?: null,
+            'nis' => $this->identifier($v(2)) ?: null,
+            'nisn' => $this->identifier($v(4)) ?: null,
             'gender' => $this->normalizeGender($v(3)),
-            'nik' => $v(7) ?: null,
+            'nik' => $this->identifier($v(7)) ?: null,
             'birth_place' => $v(5) ?: null,
             'birth_date' => $this->parseDate($v(6)),
             'religion' => $v(8) ?: 'Islam',
@@ -764,6 +796,41 @@ class StudentImport implements ToCollection
         $v = preg_replace('/[^\d.]/', '', $v);
 
         return $v === '' ? null : (float) $v;
+    }
+
+    /**
+     * Bersihkan nilai identitas dari apostrof/tab pembawa Excel.
+     * Data lama yang tersimpan dengan kutip (mis. "'3143614726")
+     * harus tetap bisa dibandingkan dengan angka bersih di file.
+     */
+    private function identifier(?string $v): string
+    {
+        $v = (string) $v;
+        $v = ltrim($v, "'`\t ");
+
+        return trim($v);
+    }
+
+    /**
+     * Ubah pesan exception bentrok unik database menjadi petunjuk yang bisa
+     * ditindaklanjuti di hasil impor.
+     */
+    private function uniqueConflictHint(\Throwable $e): string
+    {
+        $message = $e->getMessage();
+        if (stripos($message, 'UNIQUE constraint failed') === false
+            && stripos($message, 'Duplicate entry') === false
+            && stripos($message, 'Integrity constraint violation') === false) {
+            return 'periksa format kolom (tanggal/angka/pilihan).';
+        }
+
+        if (preg_match('/(?:students\.)?(nisn|nik|nis)\b/i', $message, $m)) {
+            $field = strtolower($m[1]);
+
+            return "{$field} sudah dipakai santri lain — data bentrok perlu dibersihkan lebih dulu.";
+        }
+
+        return 'data bentrok dengan santri lain (NISN/NIK/NIS sudah terdaftar) — periksa data lama.';
     }
 
     private function parseInt(mixed $v): ?int

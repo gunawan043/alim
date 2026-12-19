@@ -219,6 +219,69 @@ class StudentImportTest extends TestCase
         $this->assertStringContainsString('penuh', implode(' | ', $import->getErrors()));
     }
 
+    public function test_import_mencocokkan_nisn_berapostrof_dan_mengganti_satuan_pendidikan(): void
+    {
+        $workUnitId = (string) Str::uuid();
+        DB::table('work_units')->insert([
+            'id' => $workUnitId, 'name' => 'Unit Uji Import 2', 'code' => 'UUIM2',
+            'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $schoolLain = School::create([
+            'work_unit_id' => $workUnitId, 'npsn' => '55556667', 'name' => 'Sekolah Induk Uji',
+        ]);
+
+        $lama = Student::create([
+            'school_id' => $schoolLain->id,
+            'nisn' => "'990030",
+            'nik' => "'3200000000000030",
+            'name' => 'ALFIAN EL FARROS',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        $import = new StudentImport($this->school->id, $this->group->id);
+        $import->collection($this->makeRows([
+            ['name' => 'ALFIAN EL FARROS', 'nis' => '2809', 'gender' => 'L', 'nisn' => '990030', 'nik' => '3200000000000030'],
+        ]));
+
+        $this->assertSame(0, $import->getSuccessCount(), 'NISN berapostrof harus dianggap santri yang sama, bukan santri baru.');
+        $this->assertSame(1, Student::count());
+
+        $lama->refresh();
+        $this->assertSame($this->school->id, $lama->school_id, 'NISN cocok lintas satuan pendidikan harus memindahkan satuan pendidikan.');
+        $this->assertSame('990030', $lama->nisn, 'NISN berapostrof harus dinormalisasi saat diperbarui.');
+        $this->assertSame('3200000000000030', $lama->nik);
+    }
+
+    public function test_import_nisn_lintas_satuan_pendidikan_memindahkan_school_id(): void
+    {
+        $workUnitId = (string) Str::uuid();
+        DB::table('work_units')->insert([
+            'id' => $workUnitId, 'name' => 'Unit Uji Import 3', 'code' => 'UUIM3',
+            'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $schoolLain = School::create([
+            'work_unit_id' => $workUnitId, 'npsn' => '55556668', 'name' => 'Sekolah Asal Uji',
+        ]);
+
+        $lama = Student::create([
+            'school_id' => $schoolLain->id,
+            'nisn' => '990050',
+            'name' => 'Santri Pindahan',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        $import = new StudentImport($this->school->id, $this->group->id);
+        $import->collection($this->makeRows([
+            ['name' => 'Santri Pindahan', 'nis' => '6001', 'gender' => 'L', 'nisn' => '990050'],
+        ]));
+
+        $this->assertSame(0, $import->getSuccessCount());
+        $this->assertSame(1, Student::count(), 'Tidak boleh membuat santri baru untuk NISN yang sudah ada.');
+        $this->assertSame($this->school->id, $lama->fresh()->school_id);
+    }
+
     // ─────────────────────────────────────────────────────────────
     // HELPERS
     // ─────────────────────────────────────────────────────────────
