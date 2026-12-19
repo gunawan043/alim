@@ -280,12 +280,19 @@ class StudentImport implements ToCollection
                 $this->mahromCount += $synced;
                 $healthSynced = $this->syncHealth($existing, $row, $shiftFrom);
 
+                // Santri pindah satuan pendidikan lewat NISN/NIK: penempatan
+                // rombel lama (di sekolah lama) tidak berlaku lagi, jadi
+                // rombel dari file dipakai untuk menempatkannya di sekolah baru.
+                $pindahSekolah = in_array($matchedBy, ['nisn', 'nik'], true)
+                    && $existing->wasChanged('school_id');
+
                 // Rombel dari kolom/file hanya dipakai bila santri belum punya
-                // penempatan aktif di tahun ajaran ini — jangan memindahkan
-                // santri yang sudah ditempatkan lewat menu rombel.
+                // penempatan aktif di tahun ajaran ini (atau baru pindah
+                // satuan pendidikan) — jangan memindahkan santri yang sudah
+                // ditempatkan lewat menu rombel di sekolah yang sama.
                 $placed = $this->resolveStudyGroupId($row, $rombelColIdx);
                 if ($placed) {
-                    $this->ensurePlacement($existing, $placed, $rowNumber);
+                    $this->ensurePlacement($existing, $placed, $rowNumber, $pindahSekolah);
                 }
 
                 if (! $updated) {
@@ -404,21 +411,26 @@ class StudentImport implements ToCollection
      */
     private function findExistingStudent(string $nama, string $nisn, string $nik, string $nis, ?string $birthDate): array
     {
+        // Cari lintas satuan pendidikan: NISN/NIK unik secara nasional, jadi
+        // santri yang tercatat di sekolah lain harus tetap ditemukan walaupun
+        // permintaan berjalan dalam konteks sekolah tujuan (global scope
+        // 'school_context' menyaring Student ke sekolah aktif).
         $matches = [];
 
         if ($nisn !== '') {
-            $matches['nisn'] = Student::query()
+            $matches['nisn'] = Student::withoutGlobalScope('school_context')
                 ->whereRaw("ltrim(nisn, '''`\" \t') = ?", [$nisn])
                 ->orderByRaw('case when school_id = ? then 0 else 1 end', [(string) $this->schoolId])
                 ->first();
         }
         if ($nik !== '') {
-            $matches['nik'] = Student::query()
+            $matches['nik'] = Student::withoutGlobalScope('school_context')
                 ->whereRaw("ltrim(nik, '''`\" \t') = ?", [$nik])
+                ->orderByRaw('case when school_id = ? then 0 else 1 end', [(string) $this->schoolId])
                 ->first();
         }
         if ($nis !== '' && $this->schoolId) {
-            $matches['nis'] = Student::query()
+            $matches['nis'] = Student::withoutGlobalScope('school_context')
                 ->where('school_id', $this->schoolId)
                 ->whereRaw("ltrim(nis, '''`\" \t') = ?", [$nis])
                 ->first();
@@ -431,7 +443,7 @@ class StudentImport implements ToCollection
         }
 
         if ($nama !== '' && $birthDate && $this->schoolId) {
-            $candidates = Student::query()
+            $candidates = Student::withoutGlobalScope('school_context')
                 ->where('school_id', $this->schoolId)
                 ->where('birth_date', $birthDate)
                 ->whereRaw('upper(trim(name)) = ?', [mb_strtoupper(trim($nama))])
@@ -456,12 +468,16 @@ class StudentImport implements ToCollection
      * @param  array<string, mixed>  $fields
      * @return array<string, mixed>
      */
-    private function guardIdentityUniqueness(array $fields, Student $student, int $rowNumber, string $nama): array
+    private function guardIdentityUniqueness(array $fields, Student $student, int $rowNumber, string $nama, ?string $targetSchoolId = null): array
     {
+        // NIS unik per sekolah: diperiksa terhadap sekolah tujuan bila santri
+        // dipindahkan, bukan sekolah lamanya.
+        $nisSchoolId = $targetSchoolId ?: $student->school_id;
+
         $checks = [
             'nisn' => ['rule' => 'NISN unik nasional', 'query' => fn ($q) => $q->whereRaw("ltrim(nisn, '''`\" \t') = ?", [$fields['nisn']])],
             'nik' => ['rule' => 'NIK unik nasional', 'query' => fn ($q) => $q->whereRaw("ltrim(nik, '''`\" \t') = ?", [$fields['nik']])],
-            'nis' => ['rule' => 'NIS unik per sekolah', 'query' => fn ($q) => $q->where('school_id', $student->school_id)->whereRaw("ltrim(nis, '''`\" \t') = ?", [$fields['nis']])],
+            'nis' => ['rule' => 'NIS unik per sekolah', 'query' => fn ($q) => $q->where('school_id', $nisSchoolId)->whereRaw("ltrim(nis, '''`\" \t') = ?", [$fields['nis']])],
         ];
 
         foreach ($checks as $field => $meta) {
@@ -469,7 +485,9 @@ class StudentImport implements ToCollection
                 continue;
             }
 
-            $conflict = Student::query()
+            // Konflik dicari lintas sekolah (global scope 'school_context'
+            // akan menyembunyikan santri sekolah lain yang memegang NISN/NIK).
+            $conflict = Student::withoutGlobalScope('school_context')
                 ->where('id', '!=', $student->id)
                 ->where($meta['query'])
                 ->first(['id', 'name', 'school_id']);
@@ -522,7 +540,13 @@ class StudentImport implements ToCollection
         $oldNisn = (string) ($student->nisn ?? '');
         $oldNik = (string) ($student->nik ?? '');
 
-        $fields = $this->guardIdentityUniqueness($fields, $student, $rowNumber, $nama);
+        $fields = $this->guardIdentityUniqueness(
+            $fields,
+            $student,
+            $rowNumber,
+            $nama,
+            isset($fields['school_id']) ? (string) $fields['school_id'] : null,
+        );
 
         $changes = [];
         foreach ($fields as $key => $value) {
@@ -580,27 +604,40 @@ class StudentImport implements ToCollection
     }
 
     /**
-     * Tempatkan santri lama ke rombel hanya jika belum punya riwayat kelas
-     * aktif di tahun ajaran berjalan.
+     * Tempatkan santri lama ke rombel.
+     *
+     * Normal: hanya jika belum punya riwayat kelas aktif di tahun ajaran
+     * berjalan — jangan memindahkan santri yang sudah ditempatkan lewat menu
+     * rombel. Saat santri pindah satuan pendidikan ($paksa = true), penempatan
+     * lama di sekolah lama diganti dengan rombel di sekolah baru dari file.
      */
-    private function ensurePlacement(Student $student, string $studyGroupId, int $rowNumber): void
+    private function ensurePlacement(Student $student, string $studyGroupId, int $rowNumber, bool $paksa = false): void
     {
         if (! $this->academicYearId) {
-            return;
-        }
-
-        $active = StudentClassHistory::where('student_id', $student->id)
-            ->where('academic_year_id', $this->academicYearId)
-            ->where('is_active', true)
-            ->exists();
-
-        if ($active) {
             return;
         }
 
         $studyGroup = StudyGroup::find($studyGroupId);
         if (! $studyGroup) {
             return;
+        }
+
+        $active = StudentClassHistory::where('student_id', $student->id)
+            ->where('academic_year_id', $this->academicYearId)
+            ->where('is_active', true);
+
+        if (! $paksa && (clone $active)->exists()) {
+            return;
+        }
+
+        // Pindah sekolah: rombel aktif saat ini di sekolah lain → lepas,
+        // lalu tempatkan ulang di rombel sekolah baru.
+        if ($paksa) {
+            $sudahDiSekolahBaru = (clone $active)->where('study_group_id', $studyGroupId)->exists();
+            if ($sudahDiSekolahBaru) {
+                return;
+            }
+            (clone $active)->update(['is_active' => false]);
         }
 
         $currentCount = StudentClassHistory::where('study_group_id', $studyGroupId)

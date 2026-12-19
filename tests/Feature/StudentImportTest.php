@@ -282,6 +282,99 @@ class StudentImportTest extends TestCase
         $this->assertSame($this->school->id, $lama->fresh()->school_id);
     }
 
+    public function test_import_pindah_satuan_pendidikan_memindahkan_rombel_ke_sekolah_baru(): void
+    {
+        $workUnitId = (string) Str::uuid();
+        DB::table('work_units')->insert([
+            'id' => $workUnitId, 'name' => 'Unit Uji Import 4', 'code' => 'UUIM4',
+            'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $schoolLain = School::create([
+            'work_unit_id' => $workUnitId, 'npsn' => '55556669', 'name' => 'Sekolah Asal Rombel',
+        ]);
+        $gradeLain = GradeLevel::create([
+            'school_id' => $schoolLain->id, 'level' => 7, 'name' => 'Kelas 7', 'is_active' => true,
+        ]);
+        $groupLama = StudyGroup::create([
+            'school_id' => $schoolLain->id, 'academic_year_id' => $this->ay->id,
+            'grade_level_id' => $gradeLain->id, 'name' => '7A', 'code' => '7A',
+            'capacity' => 30, 'is_active' => true,
+        ]);
+
+        $lama = Student::create([
+            'school_id' => $schoolLain->id, 'nisn' => '990060', 'nis' => '6002',
+            'name' => 'Santri Pindah Rombel', 'gender' => 'L', 'status' => 'active',
+        ]);
+        StudentClassHistory::create([
+            'student_id' => $lama->id, 'study_group_id' => $groupLama->id,
+            'academic_year_id' => $this->ay->id, 'is_active' => true,
+            'join_date' => now()->subMonth()->toDateString(), 'attendance_number' => 1,
+        ]);
+
+        $import = new StudentImport($this->school->id, $this->group->id);
+        $import->collection($this->makeRows([
+            ['name' => 'Santri Pindah Rombel', 'nis' => '6002', 'gender' => 'L', 'nisn' => '990060'],
+        ]));
+
+        $this->assertSame(0, $import->getSuccessCount());
+        $this->assertSame($this->school->id, $lama->fresh()->school_id);
+
+        // Penempatan aktif dipindahkan ke rombel sekolah tujuan
+        // (riwayat kelas untuk tahun ajaran ini diarahkan ke rombel baru).
+        $this->assertDatabaseHas('student_class_histories', [
+            'student_id' => $lama->id, 'study_group_id' => $this->group->id,
+            'academic_year_id' => $this->ay->id, 'is_active' => true,
+        ]);
+        $this->assertSame(1, StudentClassHistory::where('student_id', $lama->id)
+            ->where('is_active', true)->count());
+        $this->assertSame($this->group->id, StudentClassHistory::where('student_id', $lama->id)
+            ->where('academic_year_id', $this->ay->id)->value('study_group_id'));
+    }
+
+    public function test_import_dalam_konteks_sekolah_tetap_menemukan_santri_dari_sekolah_lain(): void
+    {
+        // Registrasi reproduksi Insiden Import 19 Des 2026: permintaan HTTP
+        // berjalan dalam konteks sekolah tujuan (global scope 'school_context'
+        // menyaring Student ke sekolah aktif). Santri yang terdaftar di
+        // sekolah lain dengan NISN/NIK sama harus tetap ditemukan dan
+        // dipindahkan, bukan gagal INSERT karena UNIQUE constraint.
+        $workUnitId = (string) Str::uuid();
+        DB::table('work_units')->insert([
+            'id' => $workUnitId, 'name' => 'Unit Uji Import 5', 'code' => 'UUIM5',
+            'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $schoolLain = School::create([
+            'work_unit_id' => $workUnitId, 'npsn' => '55556670', 'name' => 'Sekolah Asal Konteks',
+        ]);
+
+        $santriLama = Student::create([
+            'school_id' => $schoolLain->id,
+            'nisn' => '3143614726',
+            'nik' => '5271040102140002',
+            'nis' => '2809',
+            'name' => 'ALFIAN EL FARROS',
+            'gender' => 'L',
+            'status' => 'active',
+        ]);
+
+        // Simulasikan request HTTP dengan schoolContextId = sekolah tujuan.
+        $this->app->instance('request', tap(request(), function ($req) {
+            $req->attributes->set('schoolContextId', $this->school->id);
+        }));
+        $this->assertSame(0, Student::query()->where('id', $santriLama->id)->count(),
+            'Scope sekolah harus menyaring santri sekolah lain sebelum import.');
+
+        $import = new StudentImport($this->school->id, $this->group->id);
+        $import->collection($this->makeRows([
+            ['name' => 'ALFIAN EL FARROS', 'nis' => '2809', 'gender' => 'L', 'nisn' => '3143614726', 'nik' => '5271040102140002'],
+        ]));
+
+        $this->assertSame(0, $import->getSuccessCount());
+        $this->assertSame([], array_values(array_filter($import->getErrors(), fn ($e) => str_contains($e, 'NIK') || str_contains($e, 'NISN'))));
+        $this->assertSame(1, Student::withoutGlobalScope('school_context')->where('nisn', '3143614726')->count());
+        $this->assertSame($this->school->id, $santriLama->fresh()->school_id);
+    }
+
     // ─────────────────────────────────────────────────────────────
     // HELPERS
     // ─────────────────────────────────────────────────────────────
