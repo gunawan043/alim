@@ -48,6 +48,7 @@ use App\Listeners\RecordVendorAuditListener;
 use App\Listeners\SendVendorNotificationListener;
 use App\Models\AbsensiGtk;
 use App\Models\AdminPresensiHarian;
+use App\Models\TahfidzSetoran;
 use App\Models\BoardingPolicy;
 use App\Models\DokumenIso;
 use App\Models\DormitoryActivityAttendance;
@@ -87,6 +88,7 @@ use App\Observers\StudyGroupObserver;
 use App\Observers\StudentMahromObserver;
 use App\Observers\StudyGroupSubjectObserver;
 use App\Observers\TeachingAssignmentObserver;
+use App\Observers\WaliActivityObserver;
 use App\Services\Ai\AiProviderService;
 use App\Services\ArabicName\AiArabicNameGenerator;
 use App\Services\ArabicName\ArabicNameGenerator;
@@ -323,6 +325,9 @@ class AppServiceProvider extends ServiceProvider
         DormitoryAttendance::observe(DormitoryAttendancePointObserver::class);
         DormitoryActivityAttendance::observe(DormitoryActivityPointObserver::class);
         AdminPresensiHarian::observe(AdminPresensiHarianPointObserver::class);
+        // Setoran tahfidz & kehadiran harian → notifikasi wali (aplikasi ALIM Wali).
+        AdminPresensiHarian::observe(WaliActivityObserver::class);
+        TahfidzSetoran::observe(WaliActivityObserver::class);
         DormitoryPermit::observe(DormitoryPermitPointObserver::class);
 
         // Penugasan mengajar → provisioning buku nilai/SGS + notifikasi + pindah kepemilikan.

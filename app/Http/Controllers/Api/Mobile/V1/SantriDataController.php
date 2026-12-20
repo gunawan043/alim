@@ -12,7 +12,6 @@ use App\Models\DormitoryViolation;
 use App\Models\NilaiFormatif;
 use App\Models\NilaiSumatif;
 use App\Models\StudentAchievement;
-use App\Models\StudentAttendance;
 use App\Models\StudentClassHistory;
 use App\Models\StudentHealthRecord;
 use App\Models\StudentMahrom;
@@ -25,6 +24,7 @@ use App\Models\ViolationPoint;
 use App\Models\WaliSantri;
 use App\Services\GuardianGradeColumnService;
 use App\Services\SumatifHarianService;
+use App\Services\Wali\WaliAttendanceReader;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -44,33 +44,14 @@ class SantriDataController extends Controller
 
         $date = $request->query('date', now()->format('Y-m-d'));
 
-        $attendances = StudentAttendance::with('studyGroup:id,name')
-            ->where('student_id', $id)
-            ->where('attendance_date', $date)
-            ->orderBy('arrival_time')
-            ->get()
-            ->map(fn ($att) => [
-                'id' => $att->id,
-                'date' => $att->attendance_date?->format('Y-m-d'),
-                'status' => $att->status,
-                'status_label' => $att->status_label,
-                'arrival_time' => $att->arrival_time,
-                'leave_time' => $att->leave_time,
-                'study_group' => $att->studyGroup ? [
-                    'id' => $att->studyGroup->id,
-                    'name' => $att->studyGroup->name,
-                ] : null,
-                'notes' => $att->notes,
-            ]);
+        $reader = app(WaliAttendanceReader::class);
+        $attendances = $reader->between($id, $date, $date)
+            ->map(fn (array $row) => $row + ['study_group' => null])
+            ->values();
 
         $monthStart = now()->parse($date)->startOfMonth()->toDateString();
         $monthEnd = now()->parse($date)->endOfMonth()->toDateString();
-
-        $monthly = StudentAttendance::where('student_id', $id)
-            ->whereBetween('attendance_date', [$monthStart, $monthEnd])
-            ->selectRaw('status, COUNT(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status');
+        $monthly = $reader->counts($id, $monthStart, $monthEnd);
 
         return response()->json([
             'success' => true,
@@ -79,11 +60,11 @@ class SantriDataController extends Controller
                 'attendances' => $attendances,
                 'monthly_recap' => [
                     'month' => now()->parse($date)->format('Y-m'),
-                    'hadir' => (int) ($monthly['hadir'] ?? 0),
-                    'izin' => (int) ($monthly['izin'] ?? 0),
-                    'sakit' => (int) ($monthly['sakit'] ?? 0),
-                    'alpa' => (int) ($monthly['alpa'] ?? 0),
-                    'total' => $monthly->sum(),
+                    'hadir' => $monthly['hadir'],
+                    'izin' => $monthly['izin'],
+                    'sakit' => $monthly['sakit'],
+                    'alpa' => $monthly['alpa'],
+                    'total' => array_sum($monthly),
                 ],
             ],
         ]);
@@ -104,19 +85,8 @@ class SantriDataController extends Controller
         $start = sprintf('%04d-%02d-01', $year, $month);
         $end = now()->parse($start)->endOfMonth()->toDateString();
 
-        $records = StudentAttendance::where('student_id', $id)
-            ->whereBetween('attendance_date', [$start, $end])
-            ->orderBy('attendance_date', 'desc')
-            ->get()
-            ->map(fn ($att) => [
-                'id' => $att->id,
-                'date' => $att->attendance_date?->format('Y-m-d'),
-                'status' => $att->status,
-                'status_label' => $att->status_label,
-                'arrival_time' => $att->arrival_time,
-                'leave_time' => $att->leave_time,
-                'notes' => $att->notes,
-            ]);
+        // Presensi harian wali kelas (+ catatan otomatis lama untuk tanggal kosong).
+        $records = app(WaliAttendanceReader::class)->between($id, $start, $end);
 
         return response()->json([
             'success' => true,

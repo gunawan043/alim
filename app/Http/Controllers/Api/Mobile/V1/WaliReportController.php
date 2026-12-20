@@ -8,11 +8,11 @@ use App\Models\DormitoryReward;
 use App\Models\DormitoryVisitLog;
 use App\Models\RaportRegistration;
 use App\Models\StudentAchievement;
-use App\Models\StudentAttendance;
 use App\Models\TahfidzJuzProgress;
 use App\Models\TahfidzSetoran;
 use App\Models\ViolationPoint;
 use App\Models\WaliSantri;
+use App\Services\Wali\WaliAttendanceReader;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -80,20 +80,10 @@ class WaliReportController extends Controller
      */
     private function attendanceSummary(string $studentId, int $month, int $year): array
     {
-        $rows = StudentAttendance::query()
-            ->where('student_id', $studentId)
-            ->whereMonth('attendance_date', $month)
-            ->whereYear('attendance_date', $year)
-            ->selectRaw('status, COUNT(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status');
-
-        $counts = [
-            'hadir' => (int) ($rows['hadir'] ?? 0),
-            'izin' => (int) ($rows['izin'] ?? 0),
-            'sakit' => (int) ($rows['sakit'] ?? 0),
-            'alpa' => (int) ($rows['alpa'] ?? 0),
-        ];
+        $start = sprintf('%04d-%02d-01', $year, $month);
+        $end = now()->parse($start)->endOfMonth()->toDateString();
+        // Presensi harian wali kelas (+ catatan otomatis lama untuk tanggal kosong).
+        $counts = app(WaliAttendanceReader::class)->counts($studentId, $start, $end);
 
         $total = array_sum($counts);
 

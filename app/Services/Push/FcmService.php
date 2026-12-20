@@ -23,6 +23,11 @@ class FcmService
 {
     private const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
+    /** Harus sama dengan ANDROID_CHANNEL_ID & NOTIFICATION_SOUND di aplikasi (push-notifications.ts). */
+    public const ANDROID_CHANNEL_ID = 'alim_notifikasi';
+
+    public const ANDROID_SOUND = 'alim_notification';
+
     public function send(UserDevice $device, NotificationUniversal $notification): bool
     {
         $projectId = FcmConfig::projectId();
@@ -47,8 +52,10 @@ class FcmService
                 'android' => [
                     'priority' => 'HIGH',
                     'notification' => [
-                        'channel_id' => 'alim_default',
-                        'sound' => 'default',
+                        // Kanal aplikasi wali bersuara khas ALIM (res/raw/alim_notification.wav).
+                        // Aplikasi lama tanpa kanal ini memakai kanal bawaan Firebase.
+                        'channel_id' => self::ANDROID_CHANNEL_ID,
+                        'sound' => self::ANDROID_SOUND,
                         // Ikon putih ALIM dari plugin expo-notifications (drawable/notification_icon).
                         'icon' => 'notification_icon',
                         'color' => '#042759',

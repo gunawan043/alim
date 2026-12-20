@@ -94,6 +94,7 @@ class NotificationPreference extends Model
         'humas' => 'pengumuman',
         'announcement' => 'pengumuman',
         'attendance' => 'kehadiran',
+        'tahfidz' => 'akademik',
     ];
 
     /** @return array<string, bool> */
