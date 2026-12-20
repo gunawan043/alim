@@ -41,11 +41,21 @@ class FcmService
                     'body' => Str::limit(strip_tags((string) $notification->message), 500),
                 ],
                 'data' => $this->normalizeData($this->dataPayload($notification)),
+                // Selalu HIGH: setiap push wali tampil di bilah status. Prioritas
+                // NORMAL ditunda Android (Doze / aplikasi jarang dibuka) sehingga
+                // notifikasi tidak muncul di bilah status sampai aplikasi dibuka.
                 'android' => [
-                    'priority' => in_array($notification->priority, ['high', 'urgent'], true) ? 'HIGH' : 'NORMAL',
+                    'priority' => 'HIGH',
                     'notification' => [
                         'channel_id' => 'alim_default',
                         'sound' => 'default',
+                        // Ikon putih ALIM dari plugin expo-notifications (drawable/notification_icon).
+                        'icon' => 'notification_icon',
+                        'color' => '#042759',
+                        'notification_priority' => in_array($notification->priority, ['high', 'urgent'], true)
+                            ? 'PRIORITY_HIGH'
+                            : 'PRIORITY_DEFAULT',
+                        'visibility' => 'PRIVATE',
                     ],
                 ],
             ],
