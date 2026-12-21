@@ -71,7 +71,7 @@ class WaliComplaintController extends Controller
         ]);
 
         $link = WaliSantri::where('user_id', $request->user()->id)
-            ->active()
+            ->operational()
             ->when($validated['student_id'] ?? null, fn ($q) => $q->where('student_id', $validated['student_id']))
             ->first();
 

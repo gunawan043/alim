@@ -3,8 +3,8 @@
 use App\Http\Controllers\Api\Connect\V1\ApprovalCommandController;
 use App\Http\Controllers\Api\Connect\V1\ConnectSsoExchangeController;
 use App\Http\Controllers\Api\Mobile\V1\AcademicController;
-use App\Http\Controllers\Api\Mobile\V1\AnnouncementController;
 use App\Http\Controllers\Api\Mobile\V1\AccountDeletionController;
+use App\Http\Controllers\Api\Mobile\V1\AnnouncementController;
 use App\Http\Controllers\Api\Mobile\V1\AuthController;
 use App\Http\Controllers\Api\Mobile\V1\DashboardController;
 use App\Http\Controllers\Api\Mobile\V1\DeviceController;
@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\Mobile\V1\JadwalController;
 use App\Http\Controllers\Api\Mobile\V1\KalenderController;
 use App\Http\Controllers\Api\Mobile\V1\MobileMahromController;
 use App\Http\Controllers\Api\Mobile\V1\NotificationController;
+use App\Http\Controllers\Api\Mobile\V1\NotificationPreferenceController;
 use App\Http\Controllers\Api\Mobile\V1\PermitController;
 use App\Http\Controllers\Api\Mobile\V1\RaportController;
 use App\Http\Controllers\Api\Mobile\V1\SantriDataController;
@@ -24,6 +25,7 @@ use App\Http\Controllers\Api\Mobile\V1\Sarpras\AssetPredictiveApiController;
 use App\Http\Controllers\Api\Mobile\V1\Sarpras\AssetRepairVsReplaceApiController;
 use App\Http\Controllers\Api\Mobile\V1\Sarpras\AssetTcoApiController;
 use App\Http\Controllers\Api\Mobile\V1\Sarpras\SarprasIntelligenceApiController;
+use App\Http\Controllers\Api\Mobile\V1\SliderController;
 use App\Http\Controllers\Api\Mobile\V1\StudentController;
 use App\Http\Controllers\Api\Mobile\V1\TahfidzController;
 use App\Http\Controllers\Api\Mobile\V1\VersionController;
@@ -31,6 +33,7 @@ use App\Http\Controllers\Api\Mobile\V1\WaliChildInformationController;
 use App\Http\Controllers\Api\Mobile\V1\WaliComplaintController;
 use App\Http\Controllers\Api\Mobile\V1\WaliDocumentController;
 use App\Http\Controllers\Api\Mobile\V1\WaliInformationController;
+use App\Http\Controllers\Api\Mobile\V1\WaliInstagramController;
 use App\Http\Controllers\Api\Mobile\V1\WaliLinkAdminController;
 use App\Http\Controllers\Api\Mobile\V1\WaliLinkController;
 use App\Http\Controllers\Api\Mobile\V1\WaliReportController;
@@ -119,9 +122,12 @@ Route::prefix('mobile/v1')->group(function () {
             Route::put('me', [AuthController::class, 'updateProfile'])->middleware('ability:profile.write');
 
             // ── SESSION MANAGEMENT (Sprint 2) ────────────────────────────────
+            Route::get('security-events', [AuthController::class, 'mobileHistory'])->middleware(['ability:profile.read', 'throttle:30,1']);
             Route::get('sessions', [AuthController::class, 'sessions']);
             Route::patch('sessions/current', [AuthController::class, 'updateCurrentSession']);
             Route::delete('sessions/others', [AuthController::class, 'revokeOtherSessions']);
+            Route::delete('sessions/{sessionId}', [AuthController::class, 'revokeSession'])
+                ->whereUuid('sessionId')->middleware('throttle:12,1');
 
             // ── HAPUS AKUN (kebijakan Google Play) ───────────────────────────
             Route::post('account-deletion', [AccountDeletionController::class, 'store'])
@@ -156,10 +162,10 @@ Route::prefix('mobile/v1')->group(function () {
 
         // Survei kepuasan
         // Instagram resmi pondok (Beranda)
-        Route::get('instagram', [\App\Http\Controllers\Api\Mobile\V1\WaliInstagramController::class, 'index']);
+        Route::get('instagram', [WaliInstagramController::class, 'index']);
 
         // Slider Beranda (rasio 150:61) — global, sekolah, atau asrama anak wali
-        Route::get('sliders', [\App\Http\Controllers\Api\Mobile\V1\SliderController::class, 'index'])->middleware('ability:announcement.read');
+        Route::get('sliders', [SliderController::class, 'index'])->middleware('ability:announcement.read');
 
         Route::get('surveys', [WaliSurveyController::class, 'index'])->middleware('ability:survey.read');
         Route::get('surveys/{id}', [WaliSurveyController::class, 'show'])->whereUuid('id')->middleware('ability:survey.read');
@@ -243,8 +249,8 @@ Route::prefix('mobile/v1')->group(function () {
 
         // ── NOTIFICATIONS ──────────────────────────────────────────────────
         Route::get('notifications', [NotificationController::class, 'index'])->middleware('ability:notification.read');
-        Route::get('notification-preferences', [\App\Http\Controllers\Api\Mobile\V1\NotificationPreferenceController::class, 'show'])->middleware('ability:notification.read');
-        Route::put('notification-preferences', [\App\Http\Controllers\Api\Mobile\V1\NotificationPreferenceController::class, 'update'])->middleware('ability:notification.write');
+        Route::get('notification-preferences', [NotificationPreferenceController::class, 'show'])->middleware('ability:notification.read');
+        Route::put('notification-preferences', [NotificationPreferenceController::class, 'update'])->middleware('ability:notification.write');
         Route::put('notifications/{id}/read', [NotificationController::class, 'markRead'])->middleware('ability:notification.write');
 
         // ── DORMITORY PERMIT ─────────────────────────────────────────────

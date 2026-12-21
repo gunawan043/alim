@@ -4,6 +4,9 @@ namespace Tests\Feature\Mobile;
 
 use App\Models\AcademicYear;
 use App\Models\Dormitory;
+use App\Models\DormitoryDataConsent;
+use App\Models\DormitoryLeavePolicy;
+use App\Models\DormitoryPermit;
 use App\Models\DormitoryResident;
 use App\Models\DormitoryRoom;
 use App\Models\DormitoryWing;
@@ -126,6 +129,15 @@ class MobileMahromIntegrationTest extends TestCase
             'is_active' => true,
         ]);
 
+        DormitoryDataConsent::create([
+            'student_id' => $student->id,
+            'dormitory_id' => $dorm->id,
+            'guardian_name' => 'Wali Uji',
+            'relationship' => 'ayah',
+            'consent_version' => 'v1',
+            'consented_at' => now(),
+        ]);
+
         return DormitoryResident::create([
             'student_id' => $student->id,
             'dormitory_id' => $dorm->id,
@@ -226,6 +238,112 @@ class MobileMahromIntegrationTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('success', true);
+    }
+
+    private function pickupScenario(): array
+    {
+        $wali = $this->createWali();
+        $student = $this->createStudent($this->createSchool());
+        $this->linkWali($wali, $student);
+        $this->createResident($student);
+        $this->asWali($wali);
+
+        return [
+            'student_id' => $student->id,
+            'permit_type' => 'pulang',
+            'destination' => 'Rumah',
+            'purpose' => 'Libur keluarga',
+            'departure_datetime' => now()->addDay()->toDateTimeString(),
+            'expected_return_datetime' => now()->addDays(2)->toDateTimeString(),
+            'companion_name' => 'Penjemput',
+            'companion_relation' => 'Kerabat',
+            'companion_phone' => '081234567890',
+            'companion_is_mahrom' => true,
+        ];
+    }
+
+    public function test_monthly_limit_counts_completed_returns_and_resets_next_month(): void
+    {
+        $payload = $this->pickupScenario();
+        $dormitory = DormitoryResident::where('student_id', $payload['student_id'])->value('dormitory_id');
+        DormitoryLeavePolicy::updateOrCreate(
+            ['dormitory_id' => $dormitory, 'permit_type' => 'pulang'],
+            ['is_enabled' => true, 'quota_per_month' => 1, 'pulang_quota' => 1, 'pulang_quota_period' => 'monthly'],
+        );
+        $url = '/api/mobile/v1/dormitory/permit';
+        $this->postJson($url, $payload)->assertCreated();
+        DormitoryPermit::query()->update(['status' => 'returned']);
+        $this->postJson($url, $payload)->assertUnprocessable();
+        $start = now()->addDay()->startOfMonth()->addMonth()->addDays(2);
+        $payload['departure_datetime'] = $start->toDateTimeString();
+        $payload['expected_return_datetime'] = $start->copy()->addDay()->toDateTimeString();
+        $this->postJson($url, $payload)->assertCreated();
+    }
+
+    public function test_manual_pickup_requires_review_and_duplicate_is_refused(): void
+    {
+        $payload = $this->pickupScenario();
+        StudentMahrom::create([
+            'student_id' => $payload['student_id'],
+            'name' => 'Penjemput',
+            'relationship' => 'ayah',
+            'is_active' => true,
+        ]);
+        $url = '/api/mobile/v1/dormitory/permit';
+        $this->postJson($url, $payload)->assertCreated();
+        $permit = DormitoryPermit::firstOrFail();
+        $this->assertSame('pending', $permit->pickup_authorization_status);
+        $this->assertSame('pending', $permit->status);
+        $this->assertFalse($permit->companion_is_mahrom);
+        $this->postJson($url, $payload)->assertUnprocessable();
+        $this->assertSame(1, DormitoryPermit::count());
+    }
+
+    public function test_card_is_limited_to_correct_student_with_valid_pickup_and_token(): void
+    {
+        $payload = $this->pickupScenario();
+        $this->postJson('/api/mobile/v1/dormitory/permit', $payload)->assertCreated();
+        $permit = DormitoryPermit::firstOrFail();
+        $url = '/api/mobile/v1/dormitory-permits?student_id=';
+        $this->getJson($url.Str::uuid())->assertOk()->assertJsonCount(0, 'data.permits');
+        $url .= $payload['student_id'];
+        $permit->update(['status' => 'approved']);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.permits.0.scan_token', null);
+        $permit->update(['pickup_authorization_status' => 'approved']);
+        $card = $this->getJson($url)->assertOk()->json('data.permits.0');
+        $this->assertNotEmpty($card['scan_token']);
+        $this->assertNotEmpty($card['scan_token_expires_at']);
+        $permit->refresh()->update(['scan_token_expires_at' => now()->subMinute()]);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.permits.0.scan_token', null);
+        $permit->refresh()->update(['scan_token_expires_at' => now()->addHour(), 'scan_token_revoked_at' => now()]);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.permits.0.scan_token', null);
+    }
+
+    public function test_revoked_data_consent_blocks_mobile_submission_when_required(): void
+    {
+        $payload = $this->pickupScenario();
+        config(['asrama.consent_required' => true]);
+        DormitoryDataConsent::query()->update(['revoked_at' => now()]);
+        $this->postJson('/api/mobile/v1/dormitory/permit', $payload)->assertUnprocessable();
+        $this->assertSame(0, DormitoryPermit::count());
+    }
+
+    public function test_medical_permission_needs_uks_approval(): void
+    {
+        $payload = $this->pickupScenario();
+        $payload['permit_type'] = 'sakit';
+        $this->postJson('/api/mobile/v1/dormitory/permit', $payload)->assertUnprocessable();
+        $this->assertSame(0, DormitoryPermit::count());
+    }
+
+    public function test_additional_mobile_types_are_accepted_by_the_workflow(): void
+    {
+        $payload = $this->pickupScenario();
+        foreach (['musibah', 'walimah_keluarga', 'haji_umrah', 'wisuda_keluarga', 'keperluan_penting'] as $type) {
+            $payload['permit_type'] = $type;
+            $this->postJson('/api/mobile/v1/dormitory/permit', $payload)->assertCreated();
+            DormitoryPermit::where('permit_type', $type)->update(['status' => 'cancelled']);
+        }
     }
 
     public function test_visit_log_rejects_inactive_mahrom(): void

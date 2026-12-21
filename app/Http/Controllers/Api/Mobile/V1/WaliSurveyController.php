@@ -111,7 +111,7 @@ class WaliSurveyController extends Controller
     private function schoolIds(string $userId)
     {
         return WaliSantri::where('user_id', $userId)
-            ->active()
+            ->operational()
             ->whereNotNull('school_id')
             ->pluck('school_id')
             ->unique()

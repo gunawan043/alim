@@ -22,6 +22,22 @@ class SecurityNotificationService
         private readonly WhatsAppGatewayService $gateway,
     ) {}
 
+    // Hint for notification deduplication only. Never used as an authorization credential.
+    public static function firstMobileLogin(User $user, Request $request): bool
+    {
+        $id = $request->header('X-ALIM-Installation');
+        if (! is_string($id) || ! preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/iD', $id)) {
+            return true;
+        }
+        try {
+            $key = hash_hmac('sha256', $user->id.'|'.strtolower($id), config('app.key'));
+
+            return Cache::add('mobile-install:'.$key, true, now()->addYear());
+        } catch (\Throwable) {
+            return true;
+        }
+    }
+
     public function login(User $user, Request $request): void
     {
         /*
@@ -33,7 +49,12 @@ class SecurityNotificationService
             return;
         }
 
-        if ((string) setting('security_login_notify_mode', 'all') === 'new_device') {
+        $newOnly = (string) setting('security_login_notify_mode', 'all') === 'new_device';
+        $mobile = $request->is('api/mobile/v1/*');
+        if ($newOnly && $mobile && ! self::firstMobileLogin($user, $request)) {
+            return;
+        }
+        if ($newOnly && ! $mobile) {
             try {
                 $fingerprint = hash('sha256', (string) $request->ip().'|'.(string) $request->userAgent());
                 $cacheKey = "login-device:{$user->id}:{$fingerprint}";
@@ -92,7 +113,7 @@ class SecurityNotificationService
             .'Alasan: '.($reason ?: 'Password salah')."\n"
             ."Status: {$status}\n\n"
             ."Tindak lanjut:\n"
-            ."1. Jika ini bukan Anda, segera ubah password melalui ".route('password.request').".\n"
+            .'1. Jika ini bukan Anda, segera ubah password melalui '.route('password.request').".\n"
             ."2. Hubungi Super Admin untuk membuka akun jika terkunci.\n\n"
             .'Abaikan pesan ini jika percobaan tersebut memang dari Anda.';
 
@@ -120,7 +141,7 @@ class SecurityNotificationService
             ."Jumlah percobaan: {$attempts}x\n"
             ."Waktu: {$this->timestamp()}\n"
             .'Perangkat: '.$this->deviceSummary($request->userAgent())."\n\n"
-            ."Buka menu Super Admin → Log & Monitoring → Aktivitas Login untuk melihat detail dan membuka blokir.";
+            .'Buka menu Super Admin → Log & Monitoring → Aktivitas Login untuk melihat detail dan membuka blokir.';
 
         $this->sendSecurityWhatsApp(null, $message, [
             'event' => 'security_ip_blocked',

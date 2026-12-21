@@ -72,6 +72,27 @@ class MobileWaliCompletionTest extends TestCase
         $this->assertSame(0, PasswordOtp::where('user_id', $user->id)->count());
     }
 
+    public function test_reset_code_cannot_be_used_twice(): void
+    {
+        $user = $this->wali();
+        $otp = null;
+        $this->fakeGateway($otp);
+        $this->postJson('/api/mobile/v1/auth/forgot-password/whatsapp', ['no_hp' => '081234567890'])
+            ->assertOk();
+        $this->assertNotNull($otp);
+        $payload = [
+            'no_hp' => '081234567890',
+            'otp' => $otp,
+            'password' => 'PasswordBaru123',
+            'password_confirmation' => 'PasswordBaru123',
+        ];
+        $this->postJson('/api/mobile/v1/auth/reset-password/whatsapp', $payload)->assertOk();
+        $user->createToken('baru', ['profile.read']);
+        $this->postJson('/api/mobile/v1/auth/reset-password/whatsapp', $payload)
+            ->assertUnprocessable();
+        $this->assertSame(1, $user->tokens()->count());
+    }
+
     public function test_unknown_number_gets_same_generic_response(): void
     {
         $otp = null;

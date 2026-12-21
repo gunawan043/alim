@@ -176,7 +176,7 @@ class WaliInformationController extends Controller
     {
         $allowed = WaliSantri::where('user_id', $request->user()->id)
             ->where('school_id', $schoolId)
-            ->where('status', WaliSantri::STATUS_ACTIVE)
+            ->operational()
             ->exists();
 
         abort_unless($allowed, 403, 'Anda tidak memiliki akses ke sekolah ini.');

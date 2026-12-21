@@ -388,7 +388,8 @@ class DormitoryPermit extends Model
                     $q->where('scan_token', $raw);
                 });
                 if ($permit && ! $permit->scan_token_revoked_at && ! $permit->isScanTokenExpired()) {
-                    return $permit->student_id;
+                    return Student::query()->whereKey($permit->student_id)->where('status', 'active')
+                        ->whereNull('exit_date')->exists() ? $permit->student_id : null;
                 }
             }
         }
@@ -402,7 +403,8 @@ class DormitoryPermit extends Model
             return null;
         }
 
-        return $permit->student_id;
+        return Student::query()->whereKey($permit->student_id)->where('status', 'active')
+            ->whereNull('exit_date')->exists() ? $permit->student_id : null;
     }
 
     /**

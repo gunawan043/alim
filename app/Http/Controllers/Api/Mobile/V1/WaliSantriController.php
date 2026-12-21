@@ -282,7 +282,7 @@ class WaliSantriController extends Controller
 
         // Ambil semua student yang terhubung ke user ini
         $studentIds = WaliSantri::where('user_id', $user->id)
-            ->active()
+            ->operational()
             ->pluck('student_id');
 
         if ($studentIds->isEmpty()) {

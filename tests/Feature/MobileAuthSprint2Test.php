@@ -8,7 +8,6 @@ use App\Support\AbilityRegistry;
 use App\Support\TokenExpiration;
 use App\Support\TokenName;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -230,6 +229,7 @@ class MobileAuthSprint2Test extends TestCase
 
         $wali->refresh();
         $this->assertEquals('gid-link', $wali->google_id);
+        $this->assertDatabaseHas('login_activities', ['user_id' => $wali->id, 'event' => 'login_success']);
     }
 
     public function test_google_login_validation_fails(): void
@@ -291,6 +291,65 @@ class MobileAuthSprint2Test extends TestCase
     }
 
     // ── LOGOUT-ALL / SESSIONS / UPDATE / OTHERS (Sprint 2) ─────────────────
+
+    public function test_logout_all_includes_current_device_and_keeps_foreign_sessions(): void
+    {
+        $wali = $this->createWali(['email' => 'all@test.id']);
+        $other = $this->createWali(['email' => 'foreign@test.id']);
+        $token = $this->makeBearer($wali);
+        $this->makeBearer($wali);
+        $this->makeBearer($other);
+
+        $this->withToken($token)->postJson('/api/mobile/v1/auth/logout-all')
+            ->assertOk()->assertJsonPath('data.revoked', 2);
+
+        $this->assertSame(0, $wali->tokens()->count());
+        $this->assertSame(1, $other->tokens()->count());
+    }
+
+    public function test_session_list_and_revoke_others_are_scoped_to_owner(): void
+    {
+        $wali = $this->createWali(['email' => 'devices@test.id']);
+        $foreign = $this->createWali(['email' => 'second@test.id']);
+        $current = $wali->createToken('mobile:user:password:ios:fp_a', ['profile.read']);
+        $other = $wali->createToken('mobile:user:password:android:fp_b', ['profile.read']);
+        $this->makeBearer($foreign);
+
+        $rows = $this->withToken($current->plainTextToken)->getJson('/api/mobile/v1/auth/sessions')
+            ->assertOk()->assertJsonCount(2, 'data.sessions')->json('data.sessions');
+        $byId = collect($rows)->keyBy('id');
+        $this->assertTrue($byId[$current->accessToken->getKey()]['current_device']);
+        $this->assertFalse($byId[$other->accessToken->getKey()]['current_device']);
+
+        $this->withToken($current->plainTextToken)->deleteJson('/api/mobile/v1/auth/sessions/others')
+            ->assertOk()->assertJsonPath('data.revoked', 1);
+        $this->assertModelExists($current->accessToken);
+        $this->assertModelMissing($other->accessToken);
+        $this->assertSame(1, $foreign->tokens()->count());
+    }
+
+    public function test_single_session_revocation_is_scoped_to_other_devices_of_owner(): void
+    {
+        $wali = $this->createWali(['email' => 'one@test.id']);
+        $other = $this->createWali(['email' => 'two@test.id']);
+        $current = $wali->createToken('mobile:user:password:ios:fp_a', ['profile.read']);
+        $target = $wali->createToken('mobile:user:password:android:fp_b', ['profile.read']);
+        $foreign = $other->createToken('mobile:user:password:android:fp_c', ['profile.read']);
+        $this->withToken($current->plainTextToken);
+        $url = '/api/mobile/v1/auth/sessions/';
+        $this->deleteJson($url.$current->accessToken->getKey())->assertNotFound();
+        $this->deleteJson($url.$foreign->accessToken->getKey())->assertNotFound();
+        $this->deleteJson($url.$target->accessToken->getKey())->assertOk()->assertJsonPath('data.revoked', 1);
+        $this->deleteJson($url.$target->accessToken->getKey())->assertNotFound();
+        $this->assertModelExists($current->accessToken);
+        $this->assertModelExists($foreign->accessToken);
+        $this->assertModelMissing($target->accessToken);
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id' => $wali->getKey(),
+            'action' => 'MOBILE_SESSION_REVOKED',
+            'record_id' => $target->accessToken->getKey(),
+        ]);
+    }
 
     public function test_sessions_endpoint_lists_all_tokens(): void
     {

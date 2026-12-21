@@ -160,7 +160,7 @@ class WaliDocumentController extends Controller
 
         return WaliSantri::where('user_id', $userId)
             ->where('student_id', $studentId)
-            ->active()
+            ->operational()
             ->first();
     }
 

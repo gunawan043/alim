@@ -17,6 +17,8 @@ class CreateDormitoryPermitRequest extends FormRequest
         // Izin pulang bulanan: kembali otomatis = berangkat + 24 jam.
         if ($this->input('permit_type') === 'pulang'
             && $this->filled('departure_datetime')
+            && is_string($this->input('departure_datetime'))
+            && strtotime($this->input('departure_datetime')) !== false
             && ! $this->filled('expected_return_datetime')) {
             $hours = (int) config('asrama.monthly_return_hours', 24);
 
@@ -31,8 +33,8 @@ class CreateDormitoryPermitRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'student_id' => 'required|uuid|exists:students,id',
-            'permit_type' => 'required|in:pulang,keluar_kota,berobat,sakit,keperluan_keluarga,lainnya',
+            'student_id' => 'required|uuid',
+            'permit_type' => 'required|in:pulang,keluar_kota,berobat,sakit,keperluan_keluarga,musibah,walimah_keluarga,haji_umrah,wisuda_keluarga,keperluan_penting,lainnya',
             'destination' => 'required|string|max:255',
             'purpose' => 'required|string|max:500',
             'departure_datetime' => 'required|date|after:now',
@@ -41,7 +43,7 @@ class CreateDormitoryPermitRequest extends FormRequest
             'companion_relation' => 'nullable|string|max:50',
             'companion_phone' => 'nullable|string|min:10|max:20',
             'companion_is_mahrom' => 'nullable|boolean',
-            'mahrom_id' => 'nullable|uuid|exists:student_mahroms,id',
+            'mahrom_id' => 'nullable|uuid',
         ];
     }
 

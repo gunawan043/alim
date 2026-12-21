@@ -25,7 +25,7 @@ class WaliSchoolController extends Controller
     {
         $links = WaliSantri::with(['school:id,name,school_code,is_active'])
             ->where('user_id', $request->user()->id)
-            ->where('status', WaliSantri::STATUS_ACTIVE)
+            ->operational()
             ->whereNotNull('school_id')
             ->get();
 

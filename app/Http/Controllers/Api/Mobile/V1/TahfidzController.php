@@ -22,7 +22,7 @@ class TahfidzController extends Controller
         $schoolId = $request->attributes->get('schoolContextId');
 
         $studentIds = WaliSantri::where('user_id', $user->id)
-            ->active()
+            ->operational()
             ->pluck('student_id');
 
         if ($schoolId) {
@@ -80,7 +80,7 @@ class TahfidzController extends Controller
         $schoolId = $request->attributes->get('schoolContextId');
 
         $studentIds = WaliSantri::where('user_id', $user->id)
-            ->active()
+            ->operational()
             ->pluck('student_id');
 
         if ($schoolId) {

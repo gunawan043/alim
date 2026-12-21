@@ -29,7 +29,7 @@ class KalenderController extends Controller
         $year = (int) $request->query('year');
 
         $studentIds = WaliSantri::where('user_id', $user->id)
-            ->active()
+            ->operational()
             ->pluck('student_id');
 
         // Satuan pendidikan anak (bila sudah punya). Kaldik pondok (work_unit_id = null)

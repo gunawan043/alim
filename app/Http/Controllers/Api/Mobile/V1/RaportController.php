@@ -12,6 +12,7 @@ use App\Models\RaportRegistration;
 use App\Models\StudentHealthCheckup;
 use App\Models\WaliSantri;
 use App\Services\GuardianGradeColumnService;
+use App\Services\SumatifHarianService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -25,7 +26,7 @@ class RaportController extends Controller
         $schoolId = $request->attributes->get('schoolContextId');
 
         $studentIds = WaliSantri::where('user_id', $user->id)
-            ->active()
+            ->operational()
             ->pluck('student_id');
 
         $query = RaportRegistration::whereIn('student_id', $studentIds)
@@ -75,7 +76,7 @@ class RaportController extends Controller
 
         $waliLink = WaliSantri::where('user_id', $user->id)
             ->where('student_id', $studentId)
-            ->active()
+            ->operational()
             ->first();
 
         if (! $waliLink) {
@@ -114,7 +115,7 @@ class RaportController extends Controller
         $regWithRelations = $reg->loadMissing(['academicYear', 'student']);
 
         // Fetch NilaiSumatif entries — tabel: admin_nilai_sumatif, mapel via admin book.
-        $sumatifService = app(\App\Services\SumatifHarianService::class);
+        $sumatifService = app(SumatifHarianService::class);
 
         $nilai = NilaiSumatif::with('adminBook.subject')
             ->where('student_id', $studentId)

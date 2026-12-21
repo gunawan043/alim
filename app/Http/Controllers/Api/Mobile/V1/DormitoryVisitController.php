@@ -26,7 +26,7 @@ class DormitoryVisitController extends Controller
         // Verify wali links to this student
         $link = WaliSantri::where('user_id', $user->id)
             ->where('student_id', $data['student_id'])
-            ->active()
+            ->operational()
             ->first();
 
         if (! $link) {
@@ -114,7 +114,7 @@ class DormitoryVisitController extends Controller
         $schoolId = $request->attributes->get('schoolContextId');
 
         $studentIds = WaliSantri::where('user_id', $user->id)
-            ->active()
+            ->operational()
             ->pluck('student_id');
 
         if ($studentIds->isEmpty()) {
@@ -155,7 +155,7 @@ class DormitoryVisitController extends Controller
         $user = $request->user();
 
         $studentIds = WaliSantri::where('user_id', $user->id)
-            ->active()
+            ->operational()
             ->pluck('student_id');
 
         $visit = DormitoryVisitLog::with([

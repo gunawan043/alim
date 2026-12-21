@@ -2,7 +2,6 @@
 
 namespace App\Services\Boarding;
 
-use App\Support\TransaksiKunci;
 use App\Domain\Events\BoardingPermitDecided;
 use App\Domain\Events\BoardingPermitSubmitted;
 use App\Domain\Exceptions\ActivePermitExistsException;
@@ -26,6 +25,7 @@ use App\Services\DormitoryService;
 use App\Services\Notifications\GuardianWhatsAppNotifier;
 use App\Services\Notifications\WhatsAppGatewayService;
 use App\Services\NotificationUniversalService;
+use App\Support\TransaksiKunci;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -250,6 +250,7 @@ class LeaveWorkflowService
 
         // ── Permit creation is NOT blocked by rules — we record the outcome even on denial. ──
 
+        $mobile = ($data['guardian_approval_channel'] ?? null) === 'wali_mobile';
         // Mahrom resolution (UI already fills some fields, but we validate here)
         if (! empty($data['mahrom_id'])) {
             $mahrom = StudentMahrom::where('id', $data['mahrom_id'])
@@ -259,10 +260,12 @@ class LeaveWorkflowService
             if ($mahrom) {
                 $data['companion_name'] = $mahrom->name;
                 $data['companion_relation'] = $mahrom->relationship_text;
-                $data['companion_phone'] = $mahrom->phone;
+                $data['companion_phone'] = $mahrom->phone ?: ($mobile ? ($data['companion_phone'] ?? null) : $mahrom->phone);
             }
         }
-        $data['companion_is_mahrom'] = isset($data['companion_is_mahrom']);
+        $data['companion_is_mahrom'] = $mobile
+            ? ! empty($data['mahrom_id'])
+            : isset($data['companion_is_mahrom']);
 
         // ── Safeguarding penjemput ──────────────────────────────────
         // Penjemput dari mahrom/orang tua langsung terverifikasi. Keluarga
@@ -378,7 +381,7 @@ class LeaveWorkflowService
             }
         });
 
-        if ($shouldAutoApprove) {
+        if ($shouldAutoApprove && ! $mobile) {
             try {
                 $permit = $this->approve(
                     $permit->id,
@@ -1091,7 +1094,7 @@ class LeaveWorkflowService
             $matched = $mahroms->firstWhere('id', $mahromId);
         }
 
-        if (! $matched && $companionName !== '') {
+        if (! $matched && $companionName !== '' && ($data['guardian_approval_channel'] ?? null) !== 'wali_mobile') {
             $matched = $mahroms->first(function (StudentMahrom $mahrom) use ($companionName, $companionPhone) {
                 $sameName = mb_strtolower(trim((string) $mahrom->name)) === mb_strtolower($companionName);
                 $samePhone = $companionPhone !== ''

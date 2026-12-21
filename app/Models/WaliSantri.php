@@ -133,6 +133,16 @@ class WaliSantri extends Model
         return $query->where('status', self::STATUS_ACTIVE);
     }
 
+    // A current guardian relationship alone does not confer operational access.
+    public function scopeOperational($query)
+    {
+        return $query->active()->whereHas('student', fn ($student) => $student
+            ->withoutGlobalScope('school_context')
+            ->whereColumn('students.school_id', 'wali_santri.school_id')
+            ->where('students.status', 'active')
+            ->whereNull('students.exit_date'));
+    }
+
     public function scopePending($query)
     {
         return $query->where('status', self::STATUS_PENDING);

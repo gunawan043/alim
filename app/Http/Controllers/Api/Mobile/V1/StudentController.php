@@ -31,7 +31,7 @@ class StudentController extends Controller
 
         $links = WaliSantri::with(['student.school'])
             ->where('user_id', $user->id)
-            ->active()
+            ->operational()
             ->get();
 
         $students = $links->map(fn ($link) => $this->formatStudent($link));
@@ -54,7 +54,7 @@ class StudentController extends Controller
         $link = WaliSantri::with(['student.school', 'student.user'])
             ->where('user_id', $user->id)
             ->where('student_id', $id)
-            ->active()
+            ->operational()
             ->first();
 
         if (! $link) {
@@ -215,7 +215,7 @@ class StudentController extends Controller
             $data['mother_name'] = $s->mother_name;
             $data['other_walis'] = WaliSantri::with('user:id,name,email,no_hp')
                 ->where('student_id', $s->id)
-                ->active()
+                ->operational()
                 ->where('user_id', '!=', auth()->id())
                 ->get()
                 ->map(fn ($wl) => [

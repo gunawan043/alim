@@ -43,7 +43,7 @@ class WaliSchoolContextMiddleware
             $hasHint = true;
             $valid = WaliSantri::where('user_id', $user->id)
                 ->where('school_id', $hint)
-                ->where('status', WaliSantri::STATUS_ACTIVE)
+                ->operational()
                 ->exists();
 
             if ($valid) {
@@ -56,7 +56,7 @@ class WaliSchoolContextMiddleware
         // --- Priority 2: Derive from wali_santri relation ---
         if (! $hasHint) {
             $activeSchoolIds = WaliSantri::where('user_id', $user->id)
-                ->where('status', WaliSantri::STATUS_ACTIVE)
+                ->operational()
                 ->whereNotNull('school_id')
                 ->distinct()
                 ->pluck('school_id')

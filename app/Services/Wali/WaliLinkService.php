@@ -2,15 +2,13 @@
 
 namespace App\Services\Wali;
 
-use App\Support\TransaksiKunci;
-
 use App\Exceptions\ServiceErrorCode;
 use App\Models\AuditLog;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\WaliLinkVerification;
 use App\Models\WaliSantri;
-use Illuminate\Support\Facades\DB;
+use App\Support\TransaksiKunci;
 use Illuminate\Support\Str;
 
 /**
@@ -220,7 +218,8 @@ class WaliLinkService
     {
         return WaliSantri::with(['student.school:id,name', 'student.currentClassHistory.studyGroup:id,name'])
             ->where('user_id', $user->id)
-            ->whereIn('status', [WaliSantri::STATUS_ACTIVE, WaliSantri::STATUS_PENDING])
+            ->where(fn ($q) => $q->where('status', WaliSantri::STATUS_PENDING)
+                ->orWhere(fn ($linked) => $linked->operational()))
             ->orderByDesc('is_primary')
             ->get()
             ->map(fn (WaliSantri $link) => [
@@ -242,7 +241,7 @@ class WaliLinkService
     {
         $primaryLink = WaliSantri::where('user_id', $user->id)
             ->where('student_id', $studentId)
-            ->where('status', WaliSantri::STATUS_ACTIVE)
+            ->operational()
             ->first();
 
         if (! $primaryLink) {

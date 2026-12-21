@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Notifications\WhatsAppGatewayService;
 use App\Services\SecurityNotificationService;
 use App\Services\SecurityPolicy;
+use App\Support\TransaksiKunci;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -216,11 +217,28 @@ class ForgotPasswordController extends Controller
         }
 
         if (! Hash::check($validated['otp'], $otpData->otp_hash)) {
-            $otpData->forceFill(['attempts' => $otpData->attempts + 1])->save();
+            PasswordOtp::whereKey($otpData->getKey())
+                ->where('otp_hash', $otpData->otp_hash)
+                ->whereNull('used_at')
+                ->where('attempts', '<', self::MAX_OTP_ATTEMPTS)
+                ->increment('attempts');
             throw $invalid();
         }
 
-        DB::transaction(function () use ($user, $validated) {
+        TransaksiKunci::jalankan(function () use ($user, $validated, $otpData, $invalid) {
+            // Satu permintaan saja yang dapat memakai OTP, termasuk saat dikirim bersamaan.
+            $claimed = PasswordOtp::whereKey($otpData->getKey())
+                ->where('user_id', $user->id)
+                ->where('otp_hash', $otpData->otp_hash)
+                ->whereNull('used_at')
+                ->where('expires_at', '>', now())
+                ->where('attempts', '<', self::MAX_OTP_ATTEMPTS)
+                ->update(['used_at' => now()]);
+
+            if ($claimed !== 1) {
+                throw $invalid();
+            }
+
             $user->forceFill([
                 'password' => Hash::make($validated['password']),
                 'remember_token' => Str::random(60),

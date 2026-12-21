@@ -20,7 +20,7 @@ class AcademicController extends Controller
         $user = $request->user();
         $schoolId = $request->attributes->get('schoolContextId');
 
-        $studentIds = WaliSantri::where('user_id', $user->id)->active()->pluck('student_id');
+        $studentIds = WaliSantri::where('user_id', $user->id)->operational()->pluck('student_id');
 
         // Pembiasaan score
         $pembiasaan = PembiasaanPagi::whereIn('student_id', $studentIds);
@@ -97,7 +97,7 @@ class AcademicController extends Controller
         $user = $request->user();
         $schoolId = $request->attributes->get('schoolContextId');
 
-        $studentIds = WaliSantri::where('user_id', $user->id)->active()->pluck('student_id');
+        $studentIds = WaliSantri::where('user_id', $user->id)->operational()->pluck('student_id');
 
         $query = PenghargaanAkademik::whereIn('student_id', $studentIds)
             ->where('is_active', true);

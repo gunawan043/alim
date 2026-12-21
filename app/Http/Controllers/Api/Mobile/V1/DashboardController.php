@@ -11,6 +11,7 @@ use App\Models\WaliSantri;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
@@ -47,7 +48,7 @@ class DashboardController extends Controller
 
         $studentIds = WaliSantri::where('user_id', $user->id)
             ->where('school_id', $request->attributes->get('schoolContextId'))
-            ->active()
+            ->operational()
             ->pluck('student_id');
 
         if ($studentIds->isEmpty()) {
@@ -93,7 +94,7 @@ class DashboardController extends Controller
     private function getDormitoryStats(object $user): array
     {
         $studentIds = WaliSantri::where('user_id', $user->id)
-            ->active()
+            ->operational()
             ->pluck('student_id')
             ->toArray();
 
@@ -119,7 +120,7 @@ class DashboardController extends Controller
         $pendingPermits += $dpCount;
 
         // Pending returns (DormitoryReturnLog) — tabel opsional pada instalasi lama.
-        $pendingReturns = \Illuminate\Support\Facades\Schema::hasTable('dormitory_return_logs')
+        $pendingReturns = Schema::hasTable('dormitory_return_logs')
             ? \DB::table('dormitory_return_logs')
                 ->whereIn('student_id', $studentIds)
                 ->where('status', 'registered')

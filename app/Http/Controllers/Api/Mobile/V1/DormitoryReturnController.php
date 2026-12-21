@@ -29,7 +29,7 @@ class DormitoryReturnController extends Controller
 
         $link = WaliSantri::where('user_id', $user->id)
             ->where('student_id', $permit->student_id)
-            ->active()
+            ->operational()
             ->first();
 
         if (! $link) {
@@ -71,7 +71,7 @@ class DormitoryReturnController extends Controller
         $user = $request->user();
 
         $studentIds = WaliSantri::where('user_id', $user->id)
-            ->active()
+            ->operational()
             ->pluck('student_id');
 
         if ($studentIds->isEmpty()) {

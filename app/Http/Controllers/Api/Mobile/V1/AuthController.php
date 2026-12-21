@@ -10,6 +10,7 @@ use App\Http\Requests\Mobile\RegisterWaliRequest;
 use App\Http\Services\WaliSantriService;
 use App\Models\AuditLog;
 use App\Models\DormitoryResident;
+use App\Models\LoginActivity;
 use App\Models\LoginOtp;
 use App\Models\TwoFactorRecoveryCode;
 use App\Models\User;
@@ -24,6 +25,7 @@ use App\Services\TotpService;
 use App\Support\AbilityRegistry;
 use App\Support\TokenExpiration;
 use App\Support\TokenName;
+use App\Support\TransaksiKunci;
 use App\Support\WaliLinkAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -268,14 +270,26 @@ class AuthController extends Controller
             }
 
             if (! Hash::check((string) $request->input('code'), $record->otp_hash)) {
-                $record->forceFill(['attempts' => $record->attempts + 1])->save();
+                LoginOtp::whereKey($record->getKey())->whereNull('used_at')->where('attempts', '<', 5)->increment('attempts');
 
                 throw ValidationException::withMessages([
                     'code' => 'Kode OTP salah.',
                 ]);
             }
 
-            $record->forceFill(['used_at' => now()])->save();
+            $claimed = LoginOtp::whereKey($record->getKey())
+                ->where('user_id', $user->id)
+                ->where('otp_hash', $record->otp_hash)
+                ->whereNull('used_at')
+                ->where('expires_at', '>', now())
+                ->where('attempts', '<', 5)
+                ->update(['used_at' => now()]);
+
+            if ($claimed !== 1) {
+                throw ValidationException::withMessages([
+                    'code' => 'Kode OTP sudah digunakan atau kedaluwarsa.',
+                ]);
+            }
         }
 
         RateLimiter::clear($throttleKey);
@@ -518,6 +532,10 @@ class AuthController extends Controller
             'user_agent' => $request->userAgent(),
         ]);
 
+        app(LoginActivityLogger::class)->record('login_success', $request, $user, $user->email, 'Login mobile Google berhasil', [
+            'method' => 'mobile_google',
+        ]);
+
         app(SecurityNotificationService::class)->login($user, $request);
 
         return response()->json([
@@ -563,18 +581,11 @@ class AuthController extends Controller
             return $this->failResponse('Tidak terautentikasi.', 401);
         }
 
-        $current = $user->currentAccessToken();
-        $currentId = $current?->getKey();
-
-        $deleted = PersonalAccessToken::query()
-            ->where('tokenable_type', User::class)
-            ->where('tokenable_id', $user->getKey())
-            ->when($currentId !== null, fn ($q) => $q->where('id', '!=', $currentId))
-            ->delete();
+        $deleted = $user->tokens()->delete();
 
         return response()->json([
             'success' => true,
-            'message' => 'Semua sesi lain berhasil dicabut.',
+            'message' => 'Semua sesi perangkat berhasil dicabut.',
             'data' => ['revoked' => (int) $deleted],
         ]);
     }
@@ -630,6 +641,38 @@ class AuthController extends Controller
         ]);
     }
 
+    public function revokeSession(Request $request, string $sessionId): JsonResponse
+    {
+        $user = $request->user();
+        $current = $user?->currentAccessToken();
+        if (! $current instanceof PersonalAccessToken) {
+            return $this->failResponse('Sesi perangkat ini tidak ditemukan.', 401);
+        }
+
+        $deleted = TransaksiKunci::jalankan(function () use ($user, $current, $sessionId, $request) {
+            $deleted = $user->tokens()->whereKey($sessionId)
+                ->where('id', '!=', $current->getKey())->delete();
+            if ($deleted === 1) {
+                AuditLog::create([
+                    'user_id' => $user->getKey(),
+                    'action' => 'MOBILE_SESSION_REVOKED',
+                    'table_name' => 'personal_access_tokens',
+                    'record_id' => $sessionId,
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                ]);
+            }
+
+            return $deleted;
+        });
+
+        if ($deleted !== 1) {
+            return $this->failResponse('Sesi tidak tersedia.', 404);
+        }
+
+        return response()->json(['success' => true, 'data' => ['revoked' => 1]]);
+    }
+
     // ── DELETE /api/mobile/v1/auth/sessions/others ───────────────────────────
 
     public function revokeOtherSessions(Request $request): JsonResponse
@@ -641,12 +684,14 @@ class AuthController extends Controller
         }
 
         $current = $user->currentAccessToken();
-        $currentId = $current?->getKey();
+        if (! $current instanceof PersonalAccessToken) {
+            return $this->failResponse('Sesi perangkat ini tidak ditemukan.', 401);
+        }
 
         $deleted = PersonalAccessToken::query()
             ->where('tokenable_type', User::class)
             ->where('tokenable_id', $user->getKey())
-            ->when($currentId !== null, fn ($q) => $q->where('id', '!=', $currentId))
+            ->where('id', '!=', $current->getKey())
             ->delete();
 
         return response()->json([
@@ -658,13 +703,53 @@ class AuthController extends Controller
 
     // ── GET /api/mobile/v1/auth/me ───────────────────────────────────────────
 
+    public function mobileHistory(Request $request): JsonResponse
+    {
+        $rows = LoginActivity::query()
+            ->where('user_id', $request->user()->id)
+            ->whereIn('event', ['login_success', 'login_blocked', 'password_reset_completed'])
+            ->where('created_at', '>=', now()->subDays(30))
+            ->latest('created_at')->limit(10)->get()
+            ->map(fn ($row) => ['event' => $row->event, 'at' => $row->created_at->toIso8601String(),
+                'device' => $row->device]);
+
+        return response()->json(['success' => true, 'data' => ['events' => $rows]])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function archivedStudents($user)
+    {
+        return WaliSantri::query()->where('user_id', $user->id)->active()
+            ->whereHas('student', fn ($q) => $q->withoutGlobalScope('school_context')
+                ->whereColumn('students.school_id', 'wali_santri.school_id')
+                ->where(fn ($q) => $q->where('status', '!=', 'active')->orWhereNotNull('exit_date')))
+            ->with(['student' => fn ($q) => $q->withoutGlobalScope('school_context')
+                ->select(['id', 'school_id', 'name', 'status', 'exit_date', 'graduation_date'])])
+            ->get()->filter(fn ($link) => $link->student && $link->student->school_id === $link->school_id)
+            ->unique('student_id')->map(function ($link) {
+                $s = $link->student;
+                $date = $s->exit_date ?? $s->graduation_date;
+                $status = match ($s->status) {
+                    'graduate' => 'graduated',
+                    'transfer', 'transfer_out' => 'transferred',
+                    'dropped', 'inactive' => 'inactive',
+                    default => 'review',
+                };
+                if ($date?->isAfter(today())) {
+                    $status = 'review';
+                }
+
+                return ['name' => $s->name, 'status' => $status,
+                    'effective_on' => $status === 'review' ? null : $date?->toDateString()];
+            })->values();
+    }
+
     public function me(Request $request): JsonResponse
     {
         $user = $request->user();
 
         $links = WaliSantri::with(['student', 'student.school'])
             ->where('user_id', $user->id)
-            ->active()
+            ->operational()
             ->get()
             ->filter(fn ($link) => $link->student !== null);
         // Santri mondok = punya penempatan asrama aktif, atau tercatat boarding/asrama.
@@ -692,19 +777,21 @@ class AuthController extends Controller
         $schools = $this->schoolsFor($user);
         $activeSchoolId = $request->attributes->get('schoolContextId');
         $linkSummary = $this->linkSummaryFor($user, $students->count());
+        $archive = $this->archivedStudents($user);
 
         return response()->json([
             'success' => true,
             'data' => [
                 'user' => $this->formatUser($user),
                 'students' => $students->values(),
+                'archived_students' => $archive,
                 'schools' => $schools,
                 'active_school_id' => $activeSchoolId,
                 'requires_school_selection' => count($schools) > 0 && $activeSchoolId === null,
                 'link_summary' => $linkSummary,
                 // Wali tanpa tautan santri aktif wajib menghubungkan anak dulu
                 // sebelum masuk Beranda. Petugas pengelola tautan dikecualikan.
-                'requires_child_link' => $linkSummary['active'] === 0
+                'requires_child_link' => $archive->isEmpty() && $linkSummary['active'] === 0
                     && (bool) $user->is_wali
                     && ! WaliLinkAccess::canManage($user),
             ],
@@ -862,7 +949,7 @@ class AuthController extends Controller
     {
         return WaliSantri::with(['school:id,name,school_code,is_active'])
             ->where('user_id', $user->id)
-            ->where('status', WaliSantri::STATUS_ACTIVE)
+            ->operational()
             ->whereNotNull('school_id')
             ->get()
             ->groupBy('school_id')

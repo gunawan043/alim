@@ -500,7 +500,7 @@ class WaliChildInformationController extends Controller
         $hasAccess = WaliSantri::where('user_id', $request->user()->id)
             ->where('student_id', $studentId)
             ->where('school_id', $schoolId)
-            ->where('status', WaliSantri::STATUS_ACTIVE)
+            ->operational()
             ->exists();
 
         abort_unless($hasAccess, 404, 'Santri tidak ditemukan atau Anda tidak memiliki akses.');

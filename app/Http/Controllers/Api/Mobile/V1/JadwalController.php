@@ -159,7 +159,7 @@ class JadwalController extends Controller
     private function scopedStudentIds(Request $request, $userId): Collection
     {
         $studentIds = WaliSantri::where('user_id', $userId)
-            ->active()
+            ->operational()
             ->pluck('student_id');
 
         $requested = $request->query('student_id');

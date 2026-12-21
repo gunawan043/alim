@@ -656,7 +656,7 @@ class SantriDataController extends Controller
         return WaliSantri::where('user_id', $userId)
             ->where('student_id', $studentId)
             ->where('school_id', $schoolId)
-            ->active()
+            ->operational()
             ->exists();
     }
 

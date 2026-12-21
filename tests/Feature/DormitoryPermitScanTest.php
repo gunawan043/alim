@@ -5,14 +5,14 @@ namespace Tests\Feature;
 use App\Models\AcademicYear;
 use App\Models\Dormitory;
 use App\Models\DormitoryPermit;
-use App\Models\DormitoryStaffAssignment;
-use App\Models\Role;
 use App\Models\DormitoryRoom;
+use App\Models\DormitoryStaffAssignment;
+use App\Models\DormitoryVisitLog;
 use App\Models\DormitoryWing;
+use App\Models\Role;
 use App\Models\Student;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class DormitoryPermitScanTest extends TestCase
@@ -78,6 +78,13 @@ class DormitoryPermitScanTest extends TestCase
             'created_by' => $admin->id,
         ]);
         $token = $permit->getOrCreateScanToken();
+        $this->assertSame($student->id, DormitoryPermit::verifyScanToken($token));
+        $student->forceFill(['status' => 'graduate'])->save();
+        $this->assertNull(DormitoryPermit::verifyScanToken($token));
+        $this->assertNotNull($permit->fresh()->scan_token_revoked_at);
+        $student->forceFill(['status' => 'active'])->save();
+        $this->assertNull(DormitoryPermit::verifyScanToken($token));
+        $token = $permit->refresh()->getOrCreateScanToken();
 
         $this->actingAs($admin)->withSession(['sa_school_id' => $dormitory->school_id]);
 
@@ -173,6 +180,7 @@ class DormitoryPermitScanTest extends TestCase
             'permitUuid' => $permit->id,
         ]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }
+
     public function test_visit_card_scan_token_moves_visit_to_arrived_then_checked_out(): void
     {
         $dormitory = Dormitory::factory()->create(['is_active' => true]);
@@ -215,7 +223,7 @@ class DormitoryPermitScanTest extends TestCase
             'status' => 'active',
         ]);
 
-        $visit = \App\Models\DormitoryVisitLog::create([
+        $visit = DormitoryVisitLog::create([
             'dormitory_id' => $dormitory->id,
             'room_id' => $room->id,
             'student_id' => $student->id,
@@ -250,5 +258,4 @@ class DormitoryPermitScanTest extends TestCase
 
         $this->assertSame('checked_out', $visit->fresh()->status);
     }
-
 }

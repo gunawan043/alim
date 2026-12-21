@@ -23,6 +23,16 @@ class Student extends Model
     protected static function boot()
     {
         parent::boot();
+        static::updated(function (self $student) {
+            if (! $student->wasChanged(['status', 'school_id', 'exit_date'])) {
+                return;
+            }
+            // A card from an earlier enrollment must never become usable on re-entry.
+            DormitoryPermit::where('student_id', $student->id)
+                ->whereNotNull('scan_token')->whereNull('scan_token_revoked_at')
+                ->whereIn('status', ['approved', 'picked_up', 'overdue'])
+                ->update(['scan_token_revoked_at' => now()]);
+        });
         static::creating(fn ($m) => $m->id = $m->id ?: (string) Str::uuid());
     }
 

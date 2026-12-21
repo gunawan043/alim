@@ -31,7 +31,7 @@ class PermitController extends Controller
 
         $waliLink = WaliSantri::where('user_id', $user->id)
             ->where('student_id', $validated['student_id'])
-            ->active()
+            ->operational()
             ->first();
 
         if (! $waliLink) {

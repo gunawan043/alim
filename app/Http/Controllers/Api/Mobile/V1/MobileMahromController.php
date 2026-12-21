@@ -151,7 +151,7 @@ class MobileMahromController extends Controller
             $query->where('school_id', $schoolId);
         }
 
-        $link = $query->active()->first();
+        $link = $query->operational()->first();
         if (! $link) {
             return false;
         }

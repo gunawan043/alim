@@ -30,7 +30,7 @@ class SliderController extends Controller
     {
         $links = WaliSantri::with('student:id,name,school_id')
             ->where('user_id', $request->user()->id)
-            ->active()
+            ->operational()
             ->get();
 
         if ($request->filled('student_id')) {

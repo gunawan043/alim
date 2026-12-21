@@ -27,14 +27,14 @@ class WaliReportController extends Controller
     public function index(Request $request): JsonResponse
     {
         $request->validate([
-            'student_id' => ['nullable', 'uuid', 'exists:students,id'],
+            'student_id' => ['nullable', 'uuid'],
             'month' => ['nullable', 'integer', 'min:1', 'max:12'],
             'year' => ['nullable', 'integer', 'min:2000', 'max:2100'],
         ]);
 
         $links = WaliSantri::with(['student:id,name,nisn,school_id', 'student.school:id,name'])
             ->where('user_id', $request->user()->id)
-            ->active()
+            ->operational()
             ->when($request->filled('student_id'), fn ($query) => $query->where('student_id', $request->string('student_id')->toString()))
             ->get();
 

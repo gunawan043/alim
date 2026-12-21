@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\PersonalAccessToken as MobileToken;
 use App\Models\User;
 use App\Support\TokenName;
 use Illuminate\Http\Request;
@@ -64,7 +65,7 @@ class MobileSessionIntrospector
             }
         }
 
-        $tokens = PersonalAccessToken::query()
+        $tokens = MobileToken::query()
             ->where('tokenable_type', User::class)
             ->where('tokenable_id', $user->getKey())
             ->orderByDesc('last_used_at')
@@ -104,6 +105,7 @@ class MobileSessionIntrospector
             'created_at' => optional($token->created_at)->toIso8601String(),
             'last_used_at' => optional($token->last_used_at)->toIso8601String(),
             'expires_at' => optional($token->expires_at)->toIso8601String(),
+            'can_revoke' => $currentId !== null && (string) $token->id !== $currentId,
             'current_device' => $currentId !== null && (string) $token->id === $currentId,
         ];
     }
