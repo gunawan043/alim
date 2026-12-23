@@ -89,7 +89,7 @@
         <div class="section">
             <div class="section-title">Konten Peraturan:</div>
             <div class="article">
-                <p>{!! nl2br($regulation->content) !!}</p>
+                <p>{!! nl2br(e($regulation->content)) !!}</p>
             </div>
         </div>
     </div>

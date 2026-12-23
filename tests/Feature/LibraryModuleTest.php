@@ -253,19 +253,23 @@ class LibraryModuleTest extends TestCase
         $unit = LibraryUnit::create(['work_unit_id' => $workUnit->id, 'school_id' => $school->id, 'code' => 'PERPUS-OP', 'name' => 'Perpustakaan Operator', 'gender_scope' => 'P', 'level_scope' => 'sd_smp', 'is_active' => true]);
         $student = Student::create(['school_id' => $school->id, 'name' => 'Santri Operator', 'nis' => 'OP-001', 'nisn' => 'OP-N-001', 'gender' => 'P', 'status' => 'active']);
 
-        $this->actingAs($admin)->post("/{$admin->id}/perpustakaan/operators", [
+        $created = $this->actingAs($admin)->post("/{$admin->id}/perpustakaan/operators", [
             'library_unit_id' => $unit->id,
             'student_id' => $student->id,
             'notes' => 'Petugas piket',
         ])->assertRedirect();
+        $initialPassword = $created->getSession()->get('operator_credentials')['password'];
 
         $operator = User::where('username', 'OP-001')->firstOrFail();
+        $this->assertNotSame('OP-001', $initialPassword, 'Password awal tidak boleh sama dengan NIS.');
+        $this->assertFalse(\Illuminate\Support\Facades\Hash::check('OP-001', $operator->password));
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check($initialPassword, $operator->password));
         $this->assertTrue($operator->must_change_password);
         $this->assertTrue($operator->hasRole('Operator Perpustakaan Santri'));
         $this->assertDatabaseHas('student_operator_assignments', ['student_id' => $student->id, 'library_unit_id' => $unit->id, 'user_id' => $operator->id, 'is_active' => 1]);
 
         $this->post('/logout');
-        $this->post('/login', ['identity' => 'OP-001', 'password' => 'OP-001'])
+        $this->post('/login', ['identity' => 'OP-001', 'password' => $initialPassword])
             ->assertRedirect(route('user.perpustakaan.index', ['userId' => $operator->id]));
 
         $this->actingAs($operator)->get("/{$operator->id}/perpustakaan")->assertRedirect(route('password.force'));
@@ -290,18 +294,27 @@ class LibraryModuleTest extends TestCase
         DormitoryResident::create(['dormitory_id' => $dormitory->id, 'student_id' => $student->id, 'academic_year_id' => $year->id, 'is_active' => true, 'check_in_date' => now()->toDateString()]);
 
         $this->actingAs($admin)->get("/{$admin->id}/asrama/operator-santri")->assertOk()->assertSee('Petugas Santri Asrama');
-        $this->actingAs($admin)->post("/{$admin->id}/asrama/operator-santri", [
+        $created = $this->actingAs($admin)->post("/{$admin->id}/asrama/operator-santri", [
             'dormitory_id' => $dormitory->id,
             'student_id' => $student->id,
         ])->assertRedirect();
+        $initialPassword = $created->getSession()->get('operator_credentials')['password'];
 
         $operator = User::where('username', 'ASR-001')->firstOrFail();
+        $this->assertFalse(\Illuminate\Support\Facades\Hash::check('ASR-001', $operator->password), 'Password awal tidak boleh sama dengan NIS.');
+
+        $assignment = StudentOperatorAssignment::where('user_id', $operator->id)->firstOrFail();
+        $reset = $this->actingAs($admin)->post("/{$admin->id}/asrama/operator-santri/{$assignment->id}/reset-password")->assertRedirect();
+        $resetPassword = $reset->getSession()->get('operator_credentials')['password'];
+        $this->assertNotSame($initialPassword, $resetPassword);
+        $this->assertFalse(\Illuminate\Support\Facades\Hash::check('ASR-001', $operator->fresh()->password));
+        $initialPassword = $resetPassword;
         $this->assertTrue($operator->hasRole('Operator Asrama Santri'));
         $this->assertTrue($operator->must_change_password);
         $this->assertDatabaseHas('student_operator_assignments', ['student_id' => $student->id, 'dormitory_id' => $dormitory->id, 'operator_type' => 'asrama', 'is_active' => 1]);
 
         $this->post('/logout');
-        $this->post('/login', ['identity' => 'ASR-001', 'password' => 'ASR-001'])
+        $this->post('/login', ['identity' => 'ASR-001', 'password' => $initialPassword])
             ->assertRedirect(route('user.asrama.visits.index', ['userId' => $operator->id, 'asramaUuid' => $dormitory->id]));
 
         $this->actingAs($operator)->get("/{$operator->id}/asrama/{$dormitory->id}/kunjungan")->assertRedirect(route('password.force'));

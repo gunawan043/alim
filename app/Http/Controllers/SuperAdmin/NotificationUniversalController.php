@@ -134,7 +134,7 @@ class NotificationUniversalController extends Controller
             ->with('success', 'Notifikasi berhasil dikirim.');
     }
 
-    public function markAsRead(string $id)
+    public function markAsRead(string $userId, string $id)
     {
         // Hanya pemilik notifikasi yang dapat menandai dibaca.
         $notification = NotificationUniversal::where('id', $id)
@@ -168,7 +168,7 @@ class NotificationUniversalController extends Controller
         return response()->json(['success' => true, 'count' => $count, 'unread_count' => $count]);
     }
 
-    public function destroy(Request $request, string $id)
+    public function destroy(Request $request, string $userId, string $id)
     {
         $userId = $request->route('userId');
         $notification = NotificationUniversal::findOrFail($id);

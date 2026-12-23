@@ -15,16 +15,17 @@ use App\Services\Sarpras\GoogleDriveService;
 use App\Services\SystemMailSettingsService;
 use App\Support\ApnsConfig;
 use App\Support\AsramaConfig;
+use App\Support\AuditTrail;
 use App\Support\ConnectApiConfig;
 use App\Support\ConnectApprovalConfig;
 use App\Support\ConnectSsoConfig;
 use App\Support\FcmConfig;
 use App\Support\IntegrationApiConfig;
+use App\Support\NotificationPacing;
 use App\Support\PosApiConfig;
 use App\Support\PosProcurementConfig;
 use App\Support\Qr\QrBranding;
 use App\Support\RecruitmentApiConfig;
-use App\Support\NotificationPacing;
 use App\Support\RecruitmentOutboundConfig;
 use App\Support\ServiceCenter;
 use App\Support\WebPushConfig;
@@ -1584,6 +1585,8 @@ class SystemSettingController extends Controller
         $this->authorizeSystemSettings();
 
         Cache::flush();
+
+        AuditTrail::record('system.cache_cleared', null, ['store' => config('cache.default')]);
 
         return redirect()->back()
             ->with('success', 'Cache berhasil dibersihkan.');

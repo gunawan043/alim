@@ -24,7 +24,7 @@ class GradeLevelApiController extends Controller
         return response()->json(['success' => true, 'data' => $gradeLevels]);
     }
 
-    public function byAcademicYear(Request $request, string $academicYearId)
+    public function byAcademicYear(Request $request, string $userId, string $academicYearId)
     {
         $schoolContextId = $request->attributes->get('schoolContextId');
         $isGlobalView = $request->attributes->get('isGlobalView', false);

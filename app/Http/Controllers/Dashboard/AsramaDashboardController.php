@@ -86,6 +86,22 @@ class AsramaDashboardController extends DashboardController
     }
 
     /**
+     * KPI asrama mengikuti tugas: kepala/staf → asramanya, wali kamar →
+     * kamar binaannya. Kepala asrama tidak dipersempit ke kamar walau juga
+     * membina kamar.
+     */
+    protected function analyticsScope(User $user): array
+    {
+        $scope = $this->getAsramaScope($user);
+        $isHead = Dormitory::where('head_id', $user->id)->where('is_active', true)->exists();
+
+        return [
+            'dormitory_ids' => $scope->dormitoryIds,
+            'room_ids' => $isHead ? [] : $scope->roomIds,
+        ];
+    }
+
+    /**
      * Scope asrama user.
      * Array kosong = tidak dibatasi (melihat semua asrama unit).
      */

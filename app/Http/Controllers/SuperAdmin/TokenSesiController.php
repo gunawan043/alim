@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\SecureAccessToken;
 use App\Models\User;
 use App\Support\AbilityRegistry;
+use App\Support\AuditTrail;
 use App\Support\TokenExpiration;
 use App\Support\TokenName;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -126,24 +128,38 @@ class TokenSesiController extends Controller
             ->with('success', 'Token berhasil dibuat.');
     }
 
-    public function revokeToken(string $id)
+    public function revokeToken(Request $request, string $userId, string $id)
     {
         $token = DB::table('personal_access_tokens')->where('id', $id)->first();
 
         if (! $token) {
-            return back()->with('error', 'Token tidak ditemukan.');
+            return $this->toIndex($request, 'sessions')->with('error', 'Token tidak ditemukan.');
         }
 
         DB::table('personal_access_tokens')->where('id', $id)->delete();
 
-        return back()->with('success', 'Token berhasil dicabut.');
+        AuditTrail::record('token.revoked', 'personal_access_tokens', [
+            'token_id' => (string) $id,
+            'name' => $token->name,
+            'owner_id' => (string) $token->tokenable_id,
+        ]);
+
+        return $this->toIndex($request, 'sessions')->with('success', 'Token berhasil dicabut.');
     }
 
-    public function revokeSecureToken(string $id)
+    public function revokeSecureToken(Request $request, string $userId, string $id)
     {
         $token = SecureAccessToken::findOrFail($id);
+        $snapshot = ['token_id' => (string) $token->getKey(), 'name' => $token->name, 'owner_id' => (string) $token->user_id];
         $token->delete();
 
-        return back()->with('success', 'Secure token berhasil dicabut.');
+        AuditTrail::record('secure_token.revoked', 'secure_access_tokens', $snapshot);
+
+        return $this->toIndex($request, 'secure-tokens')->with('success', 'Secure token berhasil dicabut.');
+    }
+
+    private function toIndex(Request $request, string $tab): RedirectResponse
+    {
+        return redirect()->route('user.sa.tokens.index', ['userId' => $request->route('userId'), 'tab' => $tab]);
     }
 }

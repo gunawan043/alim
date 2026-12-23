@@ -22,6 +22,18 @@ return [
         'cache_minutes' => (int) env('INSTAGRAM_CACHE_MINUTES', 60),
     ],
 
+    /*
+    | Login Google aplikasi mobile wali: daftar client ID OAuth (Android, iOS,
+    | web) yang boleh menjadi `aud` Google ID token, dipisah koma. Kosong =
+    | login Google ditolak (fail closed).
+    */
+    'google_mobile' => [
+        'client_ids' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('GOOGLE_MOBILE_CLIENT_IDS', ''))
+        ))),
+    ],
+
     'mailgun' => [
         'domain' => env('MAILGUN_DOMAIN'),
         'secret' => env('MAILGUN_SECRET'),

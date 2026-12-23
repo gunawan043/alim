@@ -33,7 +33,7 @@ class SuratTemplateController extends Controller
         return back()->with('success', 'Template surat berhasil ditambahkan.');
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $userId, string $id)
     {
         $schoolId = $this->resolveSchoolId($request);
         $template = SuratTemplate::where('school_id', $schoolId)->findOrFail($id);
@@ -43,7 +43,7 @@ class SuratTemplateController extends Controller
         return back()->with('success', 'Template surat berhasil diperbarui.');
     }
 
-    public function destroy(Request $request, string $id)
+    public function destroy(Request $request, string $userId, string $id)
     {
         $schoolId = $this->resolveSchoolId($request);
         SuratTemplate::where('school_id', $schoolId)->findOrFail($id)->delete();

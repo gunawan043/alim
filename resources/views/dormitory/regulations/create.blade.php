@@ -20,7 +20,8 @@
         <div class="col-lg-8">
             <div class="card border-0 shadow-sm">
                 <div class="card-body">
-                    @route('user.boarding-regulations.store')
+                    <form method="POST" action="{{ route('user.boarding-regulations.store') }}">
+                        @csrf
                         {{-- Name Field --}}
                         <div class="mb-3">
                             <label for="name" class="form-label fw-semibold">Nama Peraturan</label>
@@ -71,7 +72,7 @@
                         <button type="submit" class="btn btn-primary btn-lg">
                             <i class="ri-save-fill me-1"></i>Simpan Peraturan
                         </button>
-                    @endroute
+                    </form>
                 </div>
             </div>
         </div>

@@ -14,7 +14,7 @@ use Illuminate\View\View;
 
 class DormitoryStaffAssignmentController extends Controller
 {
-    public function index(Request $request, string $targetUserId): View
+    public function index(Request $request, string $userId, string $targetUserId): View
     {
         abort_unless($this->isAuthorizedToManage($request, $targetUserId), 403);
 

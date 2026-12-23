@@ -205,7 +205,7 @@ class StudyGroupApiController extends Controller
      * Get students enrolled in a specific study group for a given academic year.
      * Used by the student promotion feature.
      */
-    public function getAssignedStudents(Request $request, string $studyGroupId)
+    public function getAssignedStudents(Request $request, string $userId, string $studyGroupId)
     {
         $studyGroup = StudyGroup::with(['gradeLevel', 'school'])->find($studyGroupId);
         if (! $studyGroup) {

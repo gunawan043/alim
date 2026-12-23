@@ -99,7 +99,7 @@ class GtkHealthController extends Controller
         return $this->show(auth()->id());
     }
 
-    public function show(string $gtkUuid)
+    public function show(string $userId, string $gtkUuid)
     {
         $currentUser = auth()->user();
         $roles = $currentUser->getRoleNames();
@@ -140,7 +140,7 @@ class GtkHealthController extends Controller
     /**
      * Update GTK gtkProfile health data (golongan darah, jenis kelamin, dll).
      */
-    public function update(Request $request, string $gtkUuid)
+    public function update(Request $request, string $userId, string $gtkUuid)
     {
         $currentUser = auth()->user();
         $roles = $currentUser->getRoleNames();
@@ -180,7 +180,7 @@ class GtkHealthController extends Controller
     /**
      * Store a new GTK health record (check-up / MCU).
      */
-    public function storeRecord(Request $request, string $gtkUuid)
+    public function storeRecord(Request $request, string $userId, string $gtkUuid)
     {
         $user = User::with(['gtkProfile'])->findOrFail($gtkUuid);
 
@@ -245,7 +245,7 @@ class GtkHealthController extends Controller
     /**
      * Show health records history for a GTK member.
      */
-    public function showRecords(string $gtkUuid)
+    public function showRecords(string $userId, string $gtkUuid)
     {
         $currentUser = auth()->user();
         $roles = $currentUser->getRoleNames();
@@ -288,7 +288,7 @@ class GtkHealthController extends Controller
     /**
      * Store/update medical history for a GTK member.
      */
-    public function storeMedicalHistory(Request $request, string $gtkUuid)
+    public function storeMedicalHistory(Request $request, string $userId, string $gtkUuid)
     {
         $user = User::findOrFail($gtkUuid);
 
@@ -323,7 +323,7 @@ class GtkHealthController extends Controller
     /**
      * Store a vaccination record for a GTK member.
      */
-    public function storeVaccination(Request $request, string $gtkUuid)
+    public function storeVaccination(Request $request, string $userId, string $gtkUuid)
     {
         $user = User::findOrFail($gtkUuid);
 
@@ -346,7 +346,7 @@ class GtkHealthController extends Controller
     /**
      * Destroy a vaccination record.
      */
-    public function destroyVaccination(string $vaccinationId)
+    public function destroyVaccination(string $userId, string $vaccinationId)
     {
         GtkVaccination::findOrFail($vaccinationId)->delete();
 

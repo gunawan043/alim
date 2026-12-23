@@ -903,8 +903,8 @@ class User extends Authenticatable
         );
 
         if ($isStafAsrama && $dormitory !== null) {
-            $schoolId = request()->attributes->get('schoolContextId');
-            if (! $schoolId || (string) $dormitory->school_id === (string) $schoolId) {
+            $schoolId = request()->attributes->get('schoolContextId') ?: $this->employment?->school_id;
+            if ($schoolId && (string) $dormitory->school_id === (string) $schoolId) {
                 return true;
             }
         }

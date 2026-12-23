@@ -54,7 +54,7 @@ class MobileSessionIntrospector
      *
      * @return list<array<string, mixed>>
      */
-    public function listForUser(User $user, ?Request $request = null): array
+    public function listForUser(User $user, ?Request $request = null, bool $lock = false): array
     {
         $currentId = null;
 
@@ -68,6 +68,7 @@ class MobileSessionIntrospector
         $tokens = MobileToken::query()
             ->where('tokenable_type', User::class)
             ->where('tokenable_id', $user->getKey())
+            ->when($lock, fn ($query) => $query->lockForUpdate())
             ->orderByDesc('last_used_at')
             ->orderByDesc('created_at')
             ->get();
@@ -85,6 +86,21 @@ class MobileSessionIntrospector
         }
 
         return $rows;
+    }
+
+    /** @param list<array<string, mixed>> $rows */
+    public function revision(array $rows): string
+    {
+        $identity = [];
+        foreach ($rows as $row) {
+            $identity[$row['id']] = [
+                $row['current_device'], $row['can_revoke'], $row['name'],
+                $row['device_label'], $row['created_at'], $row['expires_at'],
+            ];
+        }
+        ksort($identity);
+
+        return hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
     }
 
     /**

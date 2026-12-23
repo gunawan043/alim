@@ -106,7 +106,7 @@ class BedManagementController extends Controller
             ->with('success', 'Ranjang berhasil ditambahkan.');
     }
 
-    public function show(string $uuid)
+    public function show(string $userId, string $uuid)
     {
         $bed = UksBed::with(['dormitory', 'currentAssignment.patient.student'])
             ->findOrFail($uuid);
@@ -120,7 +120,7 @@ class BedManagementController extends Controller
         return view('uks.beds.show', compact('bed', 'assignmentHistory'));
     }
 
-    public function edit(Request $request, string $uuid)
+    public function edit(Request $request, string $userId, string $uuid)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $bed = UksBed::findOrFail($uuid);
@@ -131,7 +131,7 @@ class BedManagementController extends Controller
         return view('uks.beds.edit', compact('bed', 'dormitories'));
     }
 
-    public function update(Request $request, string $uuid)
+    public function update(Request $request, string $userId, string $uuid)
     {
         $bed = UksBed::findOrFail($uuid);
 
@@ -160,7 +160,7 @@ class BedManagementController extends Controller
             ->with('success', 'Data ranjang berhasil diperbarui.');
     }
 
-    public function destroy(string $uuid)
+    public function destroy(string $userId, string $uuid)
     {
         $bed = UksBed::findOrFail($uuid);
 

@@ -490,6 +490,7 @@ class WaliSantriController extends Controller
             'UNAUTHORIZED' => 'UNAUTHORIZED',
             'LINK_NOT_FOUND' => 'LINK_NOT_FOUND',
             'CANNOT_REMOVE_LAST_WALI' => 'CANNOT_REMOVE_LAST_WALI',
+            'WALI_LINK_VERIFICATION_REQUIRED' => 'WALI_LINK_VERIFICATION_REQUIRED',
             'DB_ERROR' => 'SERVER_ERROR',
         ];
 

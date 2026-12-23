@@ -19,6 +19,9 @@ use Illuminate\Http\Request;
  */
 class HumasSliderController extends Controller
 {
+    /** Sama dengan Api\Mobile\V1\SliderController::MAX_SLIDES. */
+    private const MAX_SLIDES = 10;
+
     public function __construct(private readonly SliderScope $scope) {}
 
     public function index(Request $request, string $userId)
@@ -35,7 +38,7 @@ class HumasSliderController extends Controller
             ->with(['school:id,name', 'dormitory:id,name', 'creator:id,name'])
             ->when($request->filled('status'), fn (Builder $q) => $q->where('status', $request->input('status')))
             ->orderBy('sort_order')
-            ->latest('created_at')
+            ->orderBy('id')
             ->paginate(24)
             ->withQueryString();
 
@@ -45,13 +48,30 @@ class HumasSliderController extends Controller
             'draft' => (clone $base)->where('status', 'draft')->count(),
         ];
 
+        // Urutan dihitung atas seluruh daftar, bukan per halaman: tombol
+        // naik/turun dulu memakai $loop->first/last sehingga item pertama di
+        // halaman 2 tidak bisa dinaikkan.
+        $orderedIds = (clone $base)->orderBy('sort_order')->orderBy('id')->pluck('id')->map(fn ($id) => (string) $id);
+
+        // Aplikasi hanya mengambil MAX_SLIDES slide teratas; slide terbit di
+        // luar itu pasti tidak tampil.
+        $visibleIds = (clone $base)->published()
+            ->orderBy('sort_order')->latest('published_at')
+            ->limit(self::MAX_SLIDES)
+            ->pluck('id')->map(fn ($id) => (string) $id)->all();
+
         return view('humas.sliders.index', [
             'userId' => $userId,
             'sliders' => $sliders,
             'stats' => $stats,
+            'positions' => $orderedIds->flip()->map(fn ($index) => $index + 1)->all(),
+            'firstId' => $orderedIds->first(),
+            'lastId' => $orderedIds->last(),
+            'visibleIds' => $visibleIds,
+            'canReorder' => ! $request->filled('status'),
             'scopeLabel' => $context['label'],
             'isGlobalManager' => $context['global'],
-            'maxSlides' => 10,
+            'maxSlides' => self::MAX_SLIDES,
         ]);
     }
 

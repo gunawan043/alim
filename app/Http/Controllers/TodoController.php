@@ -99,7 +99,7 @@ class TodoController extends Controller
     /**
      * Return a single todo with full relations (for detail modal).
      */
-    public function show(string $id): JsonResponse
+    public function show(string $userId, string $id): JsonResponse
     {
         try {
             $todo = Todo::with([
@@ -213,7 +213,7 @@ class TodoController extends Controller
         }
     }
 
-    public function update(TodoRequest $request, string $id): JsonResponse
+    public function update(TodoRequest $request, string $userId, string $id): JsonResponse
     {
         $todo = $this->findTodoOrFail($id);
         if (! $todo) {
@@ -274,7 +274,7 @@ class TodoController extends Controller
         }
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(string $userId, string $id): JsonResponse
     {
         $todo = $this->findTodoOrFail($id);
         if (! $todo) {
@@ -296,7 +296,7 @@ class TodoController extends Controller
 
     // ─── Subtasks ────────────────────────────────────────────────
 
-    public function subtaskStore(Request $request, string $todoId): JsonResponse
+    public function subtaskStore(Request $request, string $userId, string $todoId): JsonResponse
     {
         $todo = $this->findTodoOrFail($todoId);
         if (! $todo) {
@@ -323,7 +323,7 @@ class TodoController extends Controller
         ], 201);
     }
 
-    public function subtaskToggle(string $todoId, string $subtaskId): JsonResponse
+    public function subtaskToggle(string $userId, string $todoId, string $subtaskId): JsonResponse
     {
         $todo = $this->findTodoOrFail($todoId);
         if (! $todo) {
@@ -347,7 +347,7 @@ class TodoController extends Controller
         ]);
     }
 
-    public function subtaskDestroy(string $todoId, string $subtaskId): JsonResponse
+    public function subtaskDestroy(string $userId, string $todoId, string $subtaskId): JsonResponse
     {
         $todo = $this->findTodoOrFail($todoId);
         if (! $todo) {
@@ -367,7 +367,7 @@ class TodoController extends Controller
 
     // ─── Comments ───────────────────────────────────────────────
 
-    public function commentStore(Request $request, string $todoId): JsonResponse
+    public function commentStore(Request $request, string $userId, string $todoId): JsonResponse
     {
         $todo = $this->findTodoOrFail($todoId);
         if (! $todo) {
@@ -394,7 +394,7 @@ class TodoController extends Controller
         ], 201);
     }
 
-    public function commentDestroy(string $todoId, string $commentId): JsonResponse
+    public function commentDestroy(string $userId, string $todoId, string $commentId): JsonResponse
     {
         $comment = TodoComment::whereHas('todo', fn ($q) => $q->where('id', $todoId))
             ->findOrFail($commentId);
@@ -413,7 +413,7 @@ class TodoController extends Controller
 
     // ─── Attachments ─────────────────────────────────────────────
 
-    public function attachmentStore(Request $request, string $todoId): JsonResponse
+    public function attachmentStore(Request $request, string $userId, string $todoId): JsonResponse
     {
         $todo = $this->findTodoOrFail($todoId);
         if (! $todo) {
@@ -445,7 +445,7 @@ class TodoController extends Controller
         ], 201);
     }
 
-    public function attachmentDestroy(string $todoId, string $attachmentId): JsonResponse
+    public function attachmentDestroy(string $userId, string $todoId, string $attachmentId): JsonResponse
     {
         $attachment = TodoAttachment::where('todo_id', $todoId)->findOrFail($attachmentId);
 

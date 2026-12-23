@@ -280,7 +280,7 @@ class SupervisiController extends Controller
         );
     }
 
-    public function penilaian(Request $request, string $id)
+    public function penilaian(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $supervisi = Supervisi::with(['gtk.user', 'observer.user', 'academicYear', 'instrumen.bagian.items.subItems'])
@@ -312,7 +312,7 @@ class SupervisiController extends Controller
         return view('waka.supervisi.penilaian', compact('supervisi', 'instrumen', 'instrumenOptions', 'penilaian'));
     }
 
-    public function penilaianStore(Request $request, string $id)
+    public function penilaianStore(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $supervisi = Supervisi::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))->findOrFail($id);
@@ -402,7 +402,7 @@ class SupervisiController extends Controller
     /**
      * Cetak instrumen supervisi terisi (format lembar).
      */
-    public function cetak(Request $request, string $id)
+    public function cetak(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $supervisi = Supervisi::with(['gtk.user', 'observer.user', 'academicYear', 'instrumen.bagian.items.subItems', 'school'])
@@ -688,7 +688,7 @@ class SupervisiController extends Controller
             ->values();
     }
 
-    public function show(Request $request, string $id)
+    public function show(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $query = Supervisi::with([
@@ -705,7 +705,7 @@ class SupervisiController extends Controller
         return view('waka.supervisi.show', compact('supervisi'));
     }
 
-    public function edit(Request $request, string $id)
+    public function edit(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $query = Supervisi::when($schoolId, fn ($q) => $q->where('school_id', $schoolId));
@@ -754,7 +754,7 @@ class SupervisiController extends Controller
         ));
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $supervisi = Supervisi::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))->findOrFail($id);
@@ -813,7 +813,7 @@ class SupervisiController extends Controller
             ->with('success', 'Data supervisi berhasil diperbarui.');
     }
 
-    public function markDistributed(Request $request, string $id)
+    public function markDistributed(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $supervisi = Supervisi::where('school_id', $schoolId)->findOrFail($id);
@@ -825,7 +825,7 @@ class SupervisiController extends Controller
         return back()->with('success', 'Jadwal dan instrumen ditandai sudah didistribusikan.');
     }
 
-    public function reportToWadir(Request $request, string $id)
+    public function reportToWadir(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $supervisi = Supervisi::where('school_id', $schoolId)->findOrFail($id);
@@ -834,7 +834,7 @@ class SupervisiController extends Controller
         return back()->with('success', 'Hasil supervisi ditandai sudah dilaporkan ke Wadir Akademik dan Pengasuhan.');
     }
 
-    public function saveReflection(Request $request, string $id)
+    public function saveReflection(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $supervisi = Supervisi::where('school_id', $schoolId)->findOrFail($id);
@@ -848,7 +848,7 @@ class SupervisiController extends Controller
         return back()->with('success', 'Catatan refleksi KSP disimpan.');
     }
 
-    public function destroy(Request $request, string $id)
+    public function destroy(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $supervisi = Supervisi::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))->findOrFail($id);

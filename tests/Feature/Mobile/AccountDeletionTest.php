@@ -83,10 +83,19 @@ class AccountDeletionTest extends TestCase
         $this->postJson('/api/mobile/v1/auth/login', ['email' => $user->email, 'password' => 'password123'])
             ->assertStatus(422);
 
+        $this->mock(\App\Services\Auth\GoogleIdTokenVerifier::class, function ($mock) use ($user): void {
+            $mock->shouldReceive('isConfigured')->andReturnTrue();
+            $mock->shouldReceive('verify')->andReturn([
+                'sub' => 'gid-123',
+                'email' => $user->email,
+                'name' => 'Wali Hapus',
+                'picture' => null,
+            ]);
+        });
+
         $this->postJson('/api/mobile/v1/auth/google', [
-            'google_id' => 'gid-123',
-            'email' => $user->email,
             'name' => 'Wali Hapus',
+            'id_token' => 'token-sah',
         ])->assertStatus(422);
     }
 

@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Dashboard\DashboardAnalyticsService;
 use App\Services\Dashboard\DashboardContextService;
+use App\Services\Dashboard\DashboardPresenter;
+use App\Services\Dashboard\DashboardProfile;
 use App\Services\Pdf\DocumentPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -30,10 +32,11 @@ class DashboardActionController extends Controller
     {
         $user = $request->user();
         abort_unless((string) $userId === (string) $user->id, 403);
+        $this->authorizeRoleExport($user, $role);
         $filters = $this->context->filters($request, $user);
         $data = $this->analytics->build($role, $filters, $user);
 
-        $rows = $this->kpiRows($role, $data);
+        $rows = $this->kpiRows($role, $data, $filters, $user);
 
         return Excel::download(
             new AcademicOperationsExport(
@@ -44,7 +47,7 @@ class DashboardActionController extends Controller
                     ['Jenjang', $filters['grade_level']?->name ?? 'Semua jenjang'],
                     ['Diperbarui', $filters['updated_at'] ? Carbon::parse($filters['updated_at'])->format('d/m/Y H:i') : 'Belum tersedia'],
                 ],
-                ['Indikator', 'Nilai', 'Sumber'],
+                ['Indikator', 'Nilai', 'Keterangan'],
                 $rows,
                 $filters['school']?->name,
             ),
@@ -56,9 +59,10 @@ class DashboardActionController extends Controller
     {
         $user = $request->user();
         abort_unless((string) $userId === (string) $user->id, 403);
+        $this->authorizeRoleExport($user, $role);
         $filters = $this->context->filters($request, $user);
         $data = $this->analytics->build($role, $filters, $user);
-        $rows = $this->kpiRows($role, $data);
+        $rows = $this->kpiRows($role, $data, $filters, $user);
 
         return app(DocumentPdfService::class)->fromView(
             'user.laporan.pdf.akademik-operasional',
@@ -69,7 +73,7 @@ class DashboardActionController extends Controller
                     ['Unit', $filters['school']?->name ?? 'Semua unit'],
                     ['Jenjang', $filters['grade_level']?->name ?? 'Semua jenjang'],
                 ],
-                'headings' => ['Indikator', 'Nilai', 'Sumber'],
+                'headings' => ['Indikator', 'Nilai', 'Keterangan'],
                 'rows' => $rows,
                 'sourceNote' => 'Sumber: data operasional ALIM. Nilai kosong berarti data belum tersedia.',
                 'school' => $filters['school'],
@@ -113,29 +117,47 @@ class DashboardActionController extends Controller
     }
 
     /**
+     * Baris ekspor = KPI yang sama dengan yang tampil di dashboard role itu.
+     *
      * @return array<int, array{0: string, 1: string, 2: string}>
      */
-    private function kpiRows(string $role, array $data): array
+    private function kpiRows(string $role, array $data, array $filters, User $user): array
     {
-        $format = fn ($value) => $value === null ? '—' : (is_numeric($value) ? number_format((float) $value, 2, ',', '.') : $value);
+        $kpis = app(DashboardPresenter::class)->present($role, $data, $filters, $user)['kpis'];
 
-        $rows = [];
-        $students = $data['students'] ?? [];
-        $gtk = $data['gtk'] ?? [];
-        $mutations = $data['mutations'] ?? [];
-        $rombel = $data['rombel'] ?? [];
-        $attendance = $data['attendance'] ?? [];
+        return array_map(function (array $kpi) {
+            $value = $kpi['value'];
+            $formatted = $value === null ? '—' : (is_numeric($value) ? number_format((float) $value, (float) $value == (int) $value ? 0 : 2, ',', '.') : (string) $value);
 
-        $rows[] = ['Santri aktif', $format($students['total'] ?? null), 'students'];
-        $rows[] = ['Santri baru', $format($students['new'] ?? null), 'students.entry_date'];
-        $rows[] = ['Mutasi masuk (12 bln)', $format($mutations['total_in'] ?? null), 'student_mutations_in'];
-        $rows[] = ['Mutasi keluar (12 bln)', $format($mutations['total_out'] ?? null), 'student_mutations_out'];
-        $rows[] = ['GTK', $format($gtk['total'] ?? null), 'gtk_employments'];
-        $rows[] = ['Rombel', $format($rombel['total'] ?? null), 'study_groups'];
-        $rows[] = ['Rombel tanpa wali', $format($rombel['without_homeroom'] ?? null), 'study_groups.homeroom_teacher_id'];
-        $rows[] = ['Kehadiran hari ini (%)', $format($attendance['today_rate'] ?? null), 'admin_presensi_harian'];
+            return [$kpi['label'], $formatted.($value !== null && $kpi['unit'] ? ' '.$kpi['unit'] : ''), (string) ($kpi['note'] ?? '')];
+        }, $kpis);
+    }
 
-        return $rows;
+    /**
+     * Ekspor hanya untuk dashboard yang memang bisa dibuka pengguna.
+     * Sebelumnya slug role bebas, mis. guru mengekspor ringkasan "pimpinan".
+     */
+    private function authorizeRoleExport(User $user, string $role): void
+    {
+        abort_unless(array_key_exists($role, DashboardProfile::GROUPS), 404);
+
+        if ($user->isSystemAdmin() || $user->isSuperAdmin()) {
+            return;
+        }
+
+        $requiredRoles = match ($role) {
+            'super-admin' => [],
+            'pimpinan' => ['Pimpinan'],
+            'personalia' => ['Humas Personalia', 'Personalia'],
+            'keuangan' => ['Keuangan', 'Satuan Pendidikan'],
+            'asrama' => ['Asrama'],
+            'tahfidz' => ['Departemen Tahfidz'],
+            'uks' => ['UKS'],
+            'unit-rumah-tangga' => ['Unit Rumah Tangga'],
+            default => ['Satuan Pendidikan', 'Pimpinan'],
+        };
+
+        abort_unless($requiredRoles !== [] && $user->hasAnyRole($requiredRoles), 403);
     }
 
     private function roleLabel(string $role): string

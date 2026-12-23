@@ -7,6 +7,7 @@ namespace App\Http\Controllers\System;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\ViewAsService;
+use App\Support\AuditTrail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
@@ -14,7 +15,28 @@ use Spatie\Permission\Models\Role;
 
 class ViewAsController extends Controller
 {
+    private const PROTECTED_TARGET_MESSAGE = 'Login As ke akun System Admin / Super Admin tidak diizinkan.';
+
     public function __construct(private readonly ViewAsService $viewAs) {}
+
+    /**
+     * S-18: Login As tidak boleh dipakai untuk mengambil identitas admin lain
+     * (setara atau lebih tinggi). Percobaan ditolak dan dicatat.
+     */
+    private function isProtectedTarget(User $target, Request $request): bool
+    {
+        if ((string) $target->id === (string) $request->user()?->id) {
+            return false;
+        }
+
+        $protected = $target->isSystemAdmin() || $target->isSuperAdmin();
+
+        if ($protected) {
+            AuditTrail::record('view_as.login_as_denied', $target);
+        }
+
+        return $protected;
+    }
 
     private function authorizeSystemAdminOrSuperAdmin(Request $request): void
     {
@@ -71,8 +93,12 @@ class ViewAsController extends Controller
             if (! $target) {
                 return back()->withErrors(['user_id' => 'User not found.']);
             }
+            if ($this->isProtectedTarget($target, $request)) {
+                return back()->withErrors(['user_id' => self::PROTECTED_TARGET_MESSAGE]);
+            }
             $this->viewAs->loginAs($userId, $request->user());
             $this->viewAs->clearCurrentViewContext();
+            AuditTrail::record('view_as.login_as', $target, ['via' => 'set_role']);
 
             return redirect($this->backUrl($request))
                 ->with('status', "Login As: {$target->name}");
@@ -92,8 +118,9 @@ class ViewAsController extends Controller
         // If a role was picked, also bind a target user (first user with role) so
         // routes grouped by {userId} resolve to a valid dashboard.
         if ($roleName !== null && $roleName !== '') {
-            $target = User::role($roleName)->first()
-                ?? User::whereHas('roles', fn ($r) => $r->where('name', $roleName))->first();
+            // Akun System Admin tidak pernah dipakai sebagai identitas View As.
+            $target = User::role($roleName)->where('is_system_admin', false)->first()
+                ?? User::whereHas('roles', fn ($r) => $r->where('name', $roleName))->where('is_system_admin', false)->first();
             if ($target) {
                 $this->viewAs->loginAs($target->id, $request->user());
             } else {
@@ -119,6 +146,12 @@ class ViewAsController extends Controller
             $this->viewAs->clearCurrentViewContext();
         }
 
+        AuditTrail::record($roleName ? 'view_as.role' : 'view_as.restore', $target ?? null, array_filter([
+            'role' => $roleName ?: null,
+            'school_id' => $ctx['school_id'] ?? null,
+            'dormitory_id' => $ctx['dormitory_id'] ?? null,
+        ]));
+
         return redirect($this->backUrl($request))
             ->with('status', $roleName ? "Viewing as: {$roleName}" : 'System Admin mode');
     }
@@ -135,9 +168,13 @@ class ViewAsController extends Controller
         if (! $target) {
             return back()->withErrors(['user_id' => 'User not found.']);
         }
+        if ($this->isProtectedTarget($target, $request)) {
+            return back()->withErrors(['user_id' => self::PROTECTED_TARGET_MESSAGE]);
+        }
 
         $this->viewAs->loginAs($target->id, $request->user());
         $this->viewAs->clearCurrentViewContext();
+        AuditTrail::record('view_as.login_as', $target);
 
         return redirect($this->backUrl($request))
             ->with('status', "Login As: {$target->name}");
@@ -145,7 +182,13 @@ class ViewAsController extends Controller
 
     public function restore(Request $request)
     {
+        $wasViewing = $this->viewAs->isViewingAs();
+        $viewedUserId = $this->viewAs->getCurrentViewUserId();
         $this->viewAs->clearAll();
+
+        if ($wasViewing) {
+            AuditTrail::record('view_as.restore', 'users', array_filter(['viewed_user_id' => $viewedUserId]));
+        }
 
         return redirect($this->backUrl($request))
             ->with('status', 'Restored to System Admin identity.');

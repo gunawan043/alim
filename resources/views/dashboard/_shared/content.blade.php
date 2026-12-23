@@ -44,15 +44,19 @@
         @include('dashboard._shared.partials.kpi-cards', ['kpis' => $dashboard['kpis']])
     @endif
 
-    {{-- ANALYSIS — tren utama lintas jabatan --}}
-    @include('dashboard._shared.partials.analytics-charts', [
-        'charts' => $dashboard['charts'] ?? [],
-        'analytics' => $dashboard['analytics'] ?? [],
-        'user' => $user,
-    ])
+    {{-- ANALYSIS — tren santri se-unit (hanya profil pimpinan/satuan pendidikan) --}}
+    @if(! empty($dashboard['charts']))
+        @include('dashboard._shared.partials.analytics-charts', [
+            'charts' => $dashboard['charts'],
+            'analytics' => $dashboard['analytics'] ?? [],
+            'user' => $user,
+        ])
+    @endif
 
     {{-- DRILL-DOWN — distribusi & keterisian rombel --}}
-    @include('dashboard._shared.partials.distribution', ['dashboard' => $dashboard, 'user' => $user])
+    @if(array_key_exists('distribution', $dashboard['analytics'] ?? []))
+        @include('dashboard._shared.partials.distribution', ['dashboard' => $dashboard, 'user' => $user])
+    @endif
 
     {{-- KALDIK BULAN INI + JADWAL SHALAT --}}
     @include('dashboard._shared.partials.calendar', ['dashboard' => $dashboard])
@@ -122,9 +126,9 @@
 
                     <div class="dash-span" data-widget="{{ $widgetKey }}" style="--span-xl: {{ $spanXl }}; --span-md: {{ $spanMd }};">
                         @if (! empty($widgetData['error']))
-                            <div class="alert alert-danger small mb-0">
-                                <i class="ri-error-warning-line me-1"></i>
-                                Widget <code>{{ $widgetKey }}</code> gagal dimuat.
+                            <div class="alert alert-warning small mb-0" role="status">
+                                <i class="ri-error-warning-line me-1" aria-hidden="true"></i>
+                                Bagian ini belum dapat dimuat. Coba muat ulang halaman beberapa saat lagi.
                             </div>
                         @elseif (View::exists($widgetView))
                             @include($widgetView, ['data' => $widgetData, 'user' => $user])

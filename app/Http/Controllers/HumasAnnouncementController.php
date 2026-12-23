@@ -2,18 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\TransaksiKunci;
-
 use App\Models\HumasAnnouncement;
 use App\Models\HumasAnnouncementImage;
 use App\Models\User;
 use App\Services\Broadcast\AnnouncementNotifier;
 use App\Services\Humas\AnnouncementCalendarService;
 use App\Services\Media\BannerImageService;
+use App\Support\BroadcastAccess;
+use App\Support\TransaksiKunci;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class HumasAnnouncementController extends Controller
@@ -24,6 +23,10 @@ class HumasAnnouncementController extends Controller
 
         $announcements = $this->baseQuery($request)
             ->with(['creator:id,name', 'images'])
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $term = '%'.addcslashes((string) $request->input('search'), '%_\\').'%';
+                $q->where(fn ($sub) => $sub->where('title', 'like', $term)->orWhere('excerpt', 'like', $term));
+            })
             ->when($request->filled('audience'), fn ($q) => $q->where('audience', $request->audience))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
             ->latest()->paginate(20)->withQueryString();
@@ -88,7 +91,7 @@ class HumasAnnouncementController extends Controller
     {
         $this->authorizeManage($request);
 
-        $announcement = HumasAnnouncement::findOrFail($id);
+        $announcement = $this->findManaged($id);
         $this->assertCanManage($request, $announcement);
 
         $data = $this->validateAnnouncement($request);
@@ -127,21 +130,54 @@ class HumasAnnouncementController extends Controller
     {
         $this->authorizeManage($request);
 
-        $announcement = HumasAnnouncement::findOrFail($id);
+        $announcement = $this->findManaged($id);
         $this->assertCanManage($request, $announcement);
 
-        $announcement->update(['status' => 'published', 'published_at' => now()]);
+        if (! self::markPublished($announcement)) {
+            return back()->with('success', 'Pengumuman sudah terbit sebelumnya; notifikasi tidak dikirim ulang.');
+        }
+
         $this->notifyAudience($announcement, $request->user());
         app(AnnouncementCalendarService::class)->sync($announcement->fresh(), $request->user());
 
         return back()->with('success', 'Pengumuman dipublikasikan dan notifikasi dikirim.');
     }
 
+    public function unpublish(Request $request, string $userId, string $id)
+    {
+        $this->authorizeManage($request);
+
+        $announcement = $this->findManaged($id);
+        $this->assertCanManage($request, $announcement);
+
+        $announcement->update(['status' => 'draft']);
+        // Agenda kalender ikut ditarik (sync menghapus bila bukan published).
+        app(AnnouncementCalendarService::class)->sync($announcement->fresh(), $request->user());
+
+        return back()->with('success', 'Pengumuman ditarik kembali menjadi draft.');
+    }
+
+    /**
+     * Ubah status ke published secara atomik. False bila sudah terbit —
+     * klik ganda atau publish ulang tidak boleh mengirim notifikasi lagi.
+     */
+    public static function markPublished(HumasAnnouncement $announcement): bool
+    {
+        $changed = HumasAnnouncement::query()
+            ->whereKey($announcement->getKey())
+            ->where('status', '!=', 'published')
+            ->update(['status' => 'published', 'published_at' => now()]);
+
+        $announcement->refresh();
+
+        return $changed > 0;
+    }
+
     public function destroy(Request $request, string $userId, string $id)
     {
         $this->authorizeManage($request);
 
-        $announcement = HumasAnnouncement::findOrFail($id);
+        $announcement = $this->findManaged($id);
         $this->assertCanManage($request, $announcement);
         $announcement->delete();
 
@@ -215,7 +251,9 @@ class HumasAnnouncementController extends Controller
     {
         return $request->validate([
             'title' => 'required|string|max:200',
-            'category' => 'required|string|max:50',
+            // Kategori broadcast/darurat memicu popup di aplikasi wali; hanya
+            // boleh lewat menu Broadcast (dengan target & kanal yang jelas).
+            'category' => 'required|string|max:50|not_in:broadcast,darurat,emergency',
             'audience' => 'required|in:all,wali,gtk',
             'excerpt' => 'nullable|string|max:500',
             'content' => 'required|string',
@@ -234,10 +272,7 @@ class HumasAnnouncementController extends Controller
         $user = $request->user();
 
         abort_unless(
-            $user->isSystemAdmin()
-            || $user->isSuperAdmin()
-            || $user->hasRole('Humas Personalia')
-            || $user->hasRole('Satuan Pendidikan'),
+            BroadcastAccess::canManage($user),
             403,
             'Anda tidak memiliki akses untuk mengelola pengumuman.'
         );
@@ -266,7 +301,9 @@ class HumasAnnouncementController extends Controller
 
     private function baseQuery(Request $request): Builder
     {
-        $query = HumasAnnouncement::query();
+        // Broadcast punya menu dan riwayatnya sendiri (BroadcastController);
+        // di sini hanya pengumuman biasa, sama seperti Informasi Asrama.
+        $query = HumasAnnouncement::query()->where('category', '!=', 'broadcast');
 
         if (! $this->isGlobalPublisher($request->user())) {
             $schoolId = $this->authorSchoolId($request);
@@ -296,6 +333,11 @@ class HumasAnnouncementController extends Controller
         }
 
         return $query;
+    }
+
+    private function findManaged(string $id): HumasAnnouncement
+    {
+        return HumasAnnouncement::query()->where('category', '!=', 'broadcast')->findOrFail($id);
     }
 
     private function assertCanManage(Request $request, HumasAnnouncement $announcement): void

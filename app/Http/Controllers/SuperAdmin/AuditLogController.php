@@ -57,7 +57,7 @@ class AuditLogController extends Controller
         return view('super-admin.audit-logs.index', compact('logs', 'users', 'actions', 'tables', 'userId', 'stats'));
     }
 
-    public function show(Request $request, string $id)
+    public function show(Request $request, string $userId, string $id)
     {
         $userId = $request->route('userId');
         $log = AuditLog::with('user')->findOrFail($id);

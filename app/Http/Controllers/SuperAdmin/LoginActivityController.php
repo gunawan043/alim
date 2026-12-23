@@ -78,7 +78,7 @@ class LoginActivityController extends Controller
         ));
     }
 
-    public function show(Request $request, string $id)
+    public function show(Request $request, string $userId, string $id)
     {
         $userId = $request->route('userId');
         $activity = LoginActivity::with('user')->findOrFail($id);

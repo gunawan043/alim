@@ -324,6 +324,7 @@ use App\Http\Controllers\SuperAdmin\AuditLogController;
 use App\Http\Controllers\SuperAdmin\CurriculumStructureController;
 use App\Http\Controllers\SuperAdmin\FailedJobController;
 use App\Http\Controllers\SuperAdmin\LoginActivityController;
+use App\Http\Controllers\SuperAdmin\SystemSecurityReportController;
 use App\Http\Controllers\SuperAdmin\NotificationUniversalController;
 use App\Http\Controllers\SuperAdmin\PasswordResetLogController;
 use App\Http\Controllers\SuperAdmin\PermissionController;
@@ -1159,7 +1160,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
             });
 
             // ── MASTER DATA ────────────────────────────────────────
-            Route::prefix('master-data')->name('master-data.')->group(function () {
+            Route::prefix('master-data')->name('master-data.')->middleware('master.write:Humas Personalia,Personalia')->group(function () {
                 Route::get('/jenis-gtk', [MasterDataController::class, 'jenisGtkIndex'])->name('jenis-gtk.index');
                 Route::post('/jenis-gtk', [MasterDataController::class, 'jenisGtkStore'])->name('jenis-gtk.store');
                 Route::put('/jenis-gtk/{id}', [MasterDataController::class, 'jenisGtkUpdate'])->name('jenis-gtk.update');
@@ -1376,7 +1377,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
             });
 
             // ── JENJANG KARIR
-            Route::prefix('jenjang-karir')->name('jenjang-karir.')->group(function () {
+            Route::prefix('jenjang-karir')->name('jenjang-karir.')->middleware('personalia.owner')->group(function () {
                 Route::get('/career-path', [JenjangKarirController::class, 'careerPathIndex'])->name('career-path.index');
                 Route::post('/career-path', [JenjangKarirController::class, 'careerPathStore'])->name('career-path.store');
                 Route::put('/career-path/{id}', [JenjangKarirController::class, 'careerPathUpdate'])->name('career-path.update');
@@ -1385,8 +1386,8 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::get('/mutasi-rotasi', [JenjangKarirController::class, 'mutasiIndex'])->name('mutasi.index');
                 Route::post('/mutasi-rotasi', [JenjangKarirController::class, 'mutasiStore'])->name('mutasi.store');
                 Route::put('/mutasi-rotasi/{id}', [JenjangKarirController::class, 'mutasiUpdate'])->name('mutasi.update');
-                Route::post('/mutasi-rotasi/{id}/approve', [JenjangKarirController::class, 'mutasiApprove'])->name('mutasi.approve');
-                Route::post('/mutasi-rotasi/{id}/reject', [JenjangKarirController::class, 'mutasiReject'])->name('mutasi.reject');
+                Route::post('/mutasi-rotasi/{id}/approve', [JenjangKarirController::class, 'mutasiApprove'])->name('mutasi.approve')->withoutMiddleware('personalia.owner')->middleware('personalia.owner:head');
+                Route::post('/mutasi-rotasi/{id}/reject', [JenjangKarirController::class, 'mutasiReject'])->name('mutasi.reject')->withoutMiddleware('personalia.owner')->middleware('personalia.owner:head');
                 Route::delete('/mutasi-rotasi/{id}', [JenjangKarirController::class, 'mutasiDestroy'])->name('mutasi.destroy');
 
                 Route::get('/promosi-demosi', [JenjangKarirController::class, 'promosiIndex'])->name('promosi.index');
@@ -1408,7 +1409,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
             });
 
             // ── GTK RECRUITMENT ────────────────────────────────────
-            Route::prefix('recruitment')->name('recruitment.')->group(function () {
+            Route::prefix('recruitment')->name('recruitment.')->middleware('recruitment.access')->group(function () {
                 Route::get('/', [GtkRecruitmentController::class, 'index'])->name('index');
                 Route::get('/create', [GtkRecruitmentController::class, 'create'])->name('create');
                 Route::post('/', [GtkRecruitmentController::class, 'store'])->name('store');
@@ -1421,7 +1422,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
             });
 
             // ── ATS RECRUITMENT ────────────────────────────────────
-            Route::prefix('ats')->name('ats.')->group(function () {
+            Route::prefix('ats')->name('ats.')->middleware('recruitment.access')->group(function () {
                 Route::get('/', [AtsDashboardController::class, 'index'])->name('index');
                 Route::resource('jobs', JobController::class);
                 Route::get('jobs/{job}/applications', [JobController::class, 'applications'])->name('jobs.applications');
@@ -1765,6 +1766,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::post('/announcements', [HumasAnnouncementController::class, 'store'])->name('announcements.store');
                 Route::put('/announcements/{id}', [HumasAnnouncementController::class, 'update'])->name('announcements.update');
                 Route::post('/announcements/{id}/publish', [HumasAnnouncementController::class, 'publish'])->name('announcements.publish');
+                Route::post('/announcements/{id}/unpublish', [HumasAnnouncementController::class, 'unpublish'])->name('announcements.unpublish');
                 Route::delete('/announcements/{id}', [HumasAnnouncementController::class, 'destroy'])->name('announcements.destroy');
                 Route::get('/sliders', [HumasSliderController::class, 'index'])->name('sliders.index');
                 Route::post('/sliders', [HumasSliderController::class, 'store'])->name('sliders.store');
@@ -1811,7 +1813,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
             });
 
             // ── ACADEMIC YEARS ─────────────────────────────────────
-            Route::prefix('academic-years')->name('academic-years.')->group(function () {
+            Route::prefix('academic-years')->name('academic-years.')->middleware('master.write')->group(function () {
                 Route::get('/', [AcademicYearController::class, 'index'])->name('index');
                 Route::get('/create', [AcademicYearController::class, 'create'])->name('create');
                 Route::post('/', [AcademicYearController::class, 'store'])->name('store');
@@ -1819,7 +1821,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::get('/{id}/edit', [AcademicYearController::class, 'edit'])->name('edit');
                 Route::put('/{id}', [AcademicYearController::class, 'update'])->name('update');
                 Route::delete('/{id}', [AcademicYearController::class, 'destroy'])->name('destroy');
-                Route::get('/{id}/toggle-active', [AcademicYearController::class, 'toggleActive'])->name('toggle-active');
+                Route::patch('/{id}/toggle-active', [AcademicYearController::class, 'toggleActive'])->name('toggle-active');
             });
 
             // ── ARSIP & PENUTUPAN PERIODE (Inventarisasi Arsip) ────
@@ -2523,13 +2525,13 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                 Route::get('/create', [BoardingRegulationController::class, 'create'])->name('create');
                 Route::post('/', [BoardingRegulationController::class, 'store'])->name('store');
                 Route::get('/export', [BoardingRegulationController::class, 'export'])->name('export');
-                Route::get('/{id}/print', [BoardingRegulationController::class, 'print'])->name('print');
-                Route::get('/{id}', [BoardingRegulationController::class, 'show'])->name('show');
-                Route::get('/{id}/edit', [BoardingRegulationController::class, 'edit'])->name('edit');
-                Route::put('/{id}', [BoardingRegulationController::class, 'update'])->name('update');
-                Route::delete('/{id}', [BoardingRegulationController::class, 'destroy'])->name('destroy');
-                Route::post('/{id}/publish', [BoardingRegulationController::class, 'publish'])->name('publish');
-                Route::post('/{id}/archive', [BoardingRegulationController::class, 'archive'])->name('archive');
+                Route::get('/{id}/print', [BoardingRegulationController::class, 'print'])->whereNumber('id')->name('print');
+                Route::get('/{id}', [BoardingRegulationController::class, 'show'])->whereNumber('id')->name('show');
+                Route::get('/{id}/edit', [BoardingRegulationController::class, 'edit'])->whereNumber('id')->name('edit');
+                Route::put('/{id}', [BoardingRegulationController::class, 'update'])->whereNumber('id')->name('update');
+                Route::delete('/{id}', [BoardingRegulationController::class, 'destroy'])->whereNumber('id')->name('destroy');
+                Route::post('/{id}/publish', [BoardingRegulationController::class, 'publish'])->whereNumber('id')->name('publish');
+                Route::post('/{id}/archive', [BoardingRegulationController::class, 'archive'])->whereNumber('id')->name('archive');
             });
 
             // Calendar: Return (Kalender Kepulangan)
@@ -2644,7 +2646,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
             // ═══════════════════════════════════════════════════════════════
             //  ASRAMA / DORMITORY
             // ═══════════════════════════════════════════════════════════════
-            Route::prefix('asrama')->name('asrama.')->middleware(EnsureBoardingSchool::class)->group(function () {
+            Route::prefix('asrama')->name('asrama.')->middleware([EnsureBoardingSchool::class, \App\Http\Middleware\EnsureDormitoryAccess::class])->group(function () {
                 Route::get('/operator-santri', [DormitoryStudentOperatorController::class, 'index'])->name('operators.index');
                 Route::post('/operator-santri', [DormitoryStudentOperatorController::class, 'store'])->name('operators.store');
                 Route::get('/operator-santri/students', [DormitoryStudentOperatorController::class, 'searchStudents'])->name('operators.students');
@@ -2989,7 +2991,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
             // ═══════════════════════════════════════════════════════════════
             //  UKS — UKS MODULES
             // ═══════════════════════════════════════════════════════════════
-            Route::prefix('uks')->name('uks.')->group(function () {
+            Route::prefix('uks')->name('uks.')->middleware('uks.access')->group(function () {
 
                 // Import data UKS
                 Route::prefix('import')->name('imports.')->group(function () {
@@ -3266,7 +3268,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
             });
 
             // ── WORK UNITS ─────────────────────────────────────────
-            Route::prefix('work-units')->name('work-units.')->group(function () {
+            Route::prefix('work-units')->name('work-units.')->middleware('master.write')->group(function () {
                 Route::get('/', [WorkUnitController::class, 'index'])->name('index');
                 Route::post('/', [WorkUnitController::class, 'store'])->name('store');
                 Route::post('/bulk-delete', [WorkUnitController::class, 'bulkDestroy'])->name('bulk-destroy');
@@ -3335,6 +3337,7 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
             Route::prefix('broadcasts')->name('broadcasts.')->group(function () {
                 Route::get('/', [BroadcastController::class, 'index'])->name('index');
                 Route::post('/', [BroadcastController::class, 'store'])->name('store');
+                Route::post('estimate', [BroadcastController::class, 'estimate'])->name('estimate');
                 Route::get('{id}', [BroadcastController::class, 'show'])->name('show');
             });
 
@@ -3392,6 +3395,8 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                     Route::get('/{id}', [AuditLogController::class, 'show'])->name('show');
                 });
 
+                Route::get('/laporan-keamanan', [SystemSecurityReportController::class, 'index'])->name('security-report.index');
+
                 Route::prefix('login-activities')->name('login-activities.')->group(function () {
                     Route::get('/', [LoginActivityController::class, 'index'])->name('index');
                     Route::get('/export', [LoginActivityController::class, 'export'])->name('export');
@@ -3448,7 +3453,8 @@ Route::middleware(['auth', 'employee.access'])->group(function () {
                     Route::post('/', [SystemSettingController::class, 'update'])->name('update');
                     Route::post('/test-email', [SystemSettingController::class, 'testEmail'])->name('test-email');
                     Route::post('/test-google-drive', [SystemSettingController::class, 'testGoogleDrive'])->name('test-google-drive');
-                    Route::get('/clear-cache', [SystemSettingController::class, 'clearCache'])->name('clear-cache');
+                    // POST + CSRF: mengosongkan cache adalah aksi yang mengubah keadaan.
+                    Route::post('/clear-cache', [SystemSettingController::class, 'clearCache'])->name('clear-cache');
 
                     // Membuka kembali nilai key SSO untuk disalin ke Connect.
                     // POST, bukan GET: tidak boleh ikut cache/proxy/riwayat, dan

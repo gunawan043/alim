@@ -90,7 +90,7 @@ class EkstrakurikulerController extends Controller
             ->with('success', 'Ekstrakurikuler berhasil ditambahkan.');
     }
 
-    public function show(Request $request, string $ekstrakurikuler)
+    public function show(Request $request, string $userId, string $ekstrakurikuler)
     {
         $id = (string) $request->route('ekstrakurikuler');
         $schoolId = $request->attributes->get('schoolContextId');
@@ -105,7 +105,7 @@ class EkstrakurikulerController extends Controller
         return view('waka.ekstrakurikuler.show', compact('ekskul', 'anggota'));
     }
 
-    public function edit(Request $request, string $ekstrakurikuler)
+    public function edit(Request $request, string $userId, string $ekstrakurikuler)
     {
         $id = (string) $request->route('ekstrakurikuler');
         $schoolId = $request->attributes->get('schoolContextId');
@@ -117,7 +117,7 @@ class EkstrakurikulerController extends Controller
         return view('waka.ekstrakurikuler.edit', compact('ekskul', 'gtks'));
     }
 
-    public function update(Request $request, string $ekstrakurikuler)
+    public function update(Request $request, string $userId, string $ekstrakurikuler)
     {
         $id = (string) $request->route('ekstrakurikuler');
         $schoolId = $request->attributes->get('schoolContextId');
@@ -148,7 +148,7 @@ class EkstrakurikulerController extends Controller
             ->with('success', 'Ekstrakurikuler berhasil diperbarui.');
     }
 
-    public function destroy(Request $request, string $ekstrakurikuler)
+    public function destroy(Request $request, string $userId, string $ekstrakurikuler)
     {
         $id = (string) $request->route('ekstrakurikuler');
         $schoolId = $request->attributes->get('schoolContextId');

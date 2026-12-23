@@ -218,11 +218,15 @@
                                                     </a>
                                                 </li>
                                                 <li>
-                                                    <a class="dropdown-item" href="{{ route('user.academic-years.toggle-active', ['userId' => $userId, 'id' => $ay->id]) }}"
-                                                        onclick="return confirm('Yakin ingin {{ $ay->is_active ? 'menonaktifkan' : 'mengaktifkan' }} tahun ajaran ini?')">
-                                                        <i class="ri-{{ $ay->is_active ? 'close' : 'check' }}-line me-2"></i>
-                                                        {{ $ay->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
-                                                    </a>
+                                                    <form method="POST" action="{{ route('user.academic-years.toggle-active', ['userId' => $userId, 'id' => $ay->id]) }}"
+                                                        onsubmit="return confirm('Yakin ingin {{ $ay->is_active ? 'menonaktifkan' : 'mengaktifkan' }} tahun ajaran ini?')">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <button type="submit" class="dropdown-item">
+                                                            <i class="ri-{{ $ay->is_active ? 'close' : 'check' }}-line me-2"></i>
+                                                            {{ $ay->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                                                        </button>
+                                                    </form>
                                                 </li>
                                                 <li><hr class="dropdown-divider"></li>
                                                 <li>

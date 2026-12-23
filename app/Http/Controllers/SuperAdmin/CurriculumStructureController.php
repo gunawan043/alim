@@ -202,7 +202,7 @@ class CurriculumStructureController extends Controller
         return back()->with('success', 'Mapel struktur kurikulum berhasil disimpan ke seluruh satuan pendidikan jenjang tersebut.');
     }
 
-    public function updateSubject(Request $request, string $code)
+    public function updateSubject(Request $request, string $userId, string $code)
     {
         $this->authorizeSuper($request);
         $this->saveSubject($request, $code);
@@ -210,7 +210,7 @@ class CurriculumStructureController extends Controller
         return back()->with('success', 'Mapel struktur kurikulum diperbarui.');
     }
 
-    public function destroySubject(Request $request, string $code)
+    public function destroySubject(Request $request, string $userId, string $code)
     {
         $this->authorizeSuper($request);
 

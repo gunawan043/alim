@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers\SuperAdmin;
 
-use App\Support\TransaksiKunci;
-
 use App\Http\Controllers\Controller;
 use App\Mail\PasswordChangedMail;
 use App\Models\AuditLog;
@@ -11,6 +9,8 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\SecurityNotificationService;
 use App\Services\SecurityPolicy;
+use App\Support\AuditTrail;
+use App\Support\TransaksiKunci;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -90,6 +90,11 @@ class UserController extends Controller
             $user->syncRoles($validated['roles']);
         }
 
+        AuditTrail::record('user.created', $user, [
+            'email' => $user->email,
+            'roles' => $user->getRoleNames()->values()->all(),
+        ]);
+
         return redirect()->route('user.sa.users.index', ['userId' => $request->user()->id])
             ->with('success', 'User berhasil dibuat.');
     }
@@ -122,6 +127,11 @@ class UserController extends Controller
         }
 
         $validated = $request->validate($rules);
+        $before = [
+            'email' => $user->email,
+            'is_active' => (bool) $user->is_active,
+            'roles' => $user->getRoleNames()->sort()->values()->all(),
+        ];
 
         $user->update([
             'name' => $validated['name'],
@@ -134,6 +144,15 @@ class UserController extends Controller
         }
 
         $user->syncRoles($validated['roles'] ?? []);
+
+        $afterRoles = $user->fresh()->getRoleNames()->sort()->values()->all();
+        AuditTrail::record('user.updated', $user, array_filter([
+            'old_email' => $before['email'] !== $user->email ? $before['email'] : null,
+            'is_active' => $before['is_active'] !== (bool) $user->is_active ? (bool) $user->is_active : null,
+            'password_changed' => ! empty($validated['password']) ? true : null,
+            'roles_added' => array_values(array_diff($afterRoles, $before['roles'])),
+            'roles_removed' => array_values(array_diff($before['roles'], $afterRoles)),
+        ], fn ($value) => $value !== null && $value !== []));
 
         return redirect()->route('user.sa.users.index', ['userId' => $request->user()->id])
             ->with('success', 'User berhasil diperbarui.');
@@ -148,7 +167,10 @@ class UserController extends Controller
         }
 
         $user = User::findOrFail($id);
+        $snapshot = ['email' => $user->email, 'roles' => $user->getRoleNames()->values()->all()];
         $user->delete();
+
+        AuditTrail::record('user.deleted', 'users', $snapshot + ['user_id' => $id]);
 
         return redirect()->route('user.sa.users.index', ['userId' => $request->user()->id])
             ->with('success', 'User berhasil dihapus.');
@@ -262,6 +284,8 @@ class UserController extends Controller
 
         $user->update(['is_active' => ! $user->is_active]);
 
+        AuditTrail::record('user.status_changed', $user, ['is_active' => (bool) $user->is_active]);
+
         return response()->json([
             'success' => true,
             'message' => $user->is_active ? 'User diaktifkan.' : 'User dinonaktifkan.',
@@ -281,7 +305,16 @@ class UserController extends Controller
         ]);
 
         $user = User::findOrFail($id);
+        $before = $user->getRoleNames()->sort()->values()->all();
         $user->syncRoles($validated['roles'] ?? []);
+        $after = $user->fresh()->getRoleNames()->sort()->values()->all();
+
+        if ($before !== $after) {
+            AuditTrail::record('user.roles_changed', $user, [
+                'added' => array_values(array_diff($after, $before)),
+                'removed' => array_values(array_diff($before, $after)),
+            ]);
+        }
 
         return response()->json([
             'success' => true,

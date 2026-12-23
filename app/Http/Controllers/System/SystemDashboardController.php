@@ -12,6 +12,7 @@ use App\Models\GtkEmployment;
 use App\Models\Student;
 use App\Models\StudyGroup;
 use App\Models\SystemSetting;
+use App\Services\System\SystemHealthService;
 use App\Services\Uks\UksMode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -198,57 +199,17 @@ class SystemDashboardController extends Controller
             ->with('success', 'Mode operasional UKS berhasil diubah ke '.($validated['uks_mode'] === 'clinic' ? 'Klinik' : 'UKS Sederhana').'.');
     }
 
-    public function monitoring()
+    public function monitoring(SystemHealthService $health)
     {
-        $dbName = DB::getDatabaseName();
+        $monitoring = $health->metrics();
+        $checks = $health->checks();
+        $overall = $health->overall($checks);
+        $activity = $health->dailyActivity(7);
+        $activityLabels = $activity['labels'];
+        $activityData = $activity['data'];
+        $failedJobs = $health->recentFailedJobs(5);
 
-        $tableCount = DB::table('information_schema.tables')
-            ->where('table_schema', $dbName)
-            ->count();
-
-        $dbSizeMb = (float) DB::table('information_schema.tables')
-            ->where('table_schema', $dbName)
-            ->sum(DB::raw('ROUND((data_length + index_length) / 1024 / 1024, 2)'));
-
-        $logPath = storage_path('logs/laravel.log');
-
-        $monitoring = [
-            'php_version' => PHP_VERSION,
-            'laravel_version' => app()->version(),
-            'environment' => app()->environment(),
-            'debug_mode' => config('app.debug'),
-            'timezone' => config('app.timezone'),
-            'db_driver' => config('database.default'),
-            'db_database' => $dbName,
-            'db_tables' => $tableCount,
-            'db_size_mb' => $dbSizeMb,
-            'cache_driver' => config('cache.default'),
-            'session_driver' => config('session.driver'),
-            'queue_driver' => config('queue.default'),
-            'jobs_pending' => DB::table('jobs')->count(),
-            'jobs_failed' => DB::table('failed_jobs')->count(),
-            'sessions_active' => DB::table('sessions')->count(),
-            'log_size_kb' => file_exists($logPath) ? round(filesize($logPath) / 1024, 1) : 0,
-            'log_modified' => file_exists($logPath) ? date('d M Y H:i', filemtime($logPath)) : null,
-            'disk_total_gb' => round(disk_total_space(base_path()) / 1024 / 1024 / 1024, 1),
-            'disk_free_gb' => round(disk_free_space(base_path()) / 1024 / 1024 / 1024, 1),
-        ];
-
-        // Aktivitas 7 hari
-        $activityLabels = [];
-        $activityData = [];
-        for ($i = 6; $i >= 0; $i--) {
-            $day = now()->subDays($i);
-            $activityLabels[] = $day->translatedFormat('d M');
-            $activityData[] = DB::table('activity_log')->whereDate('created_at', $day->toDateString())->count();
-        }
-
-        $failedJobs = DB::table('failed_jobs')
-            ->orderByDesc('failed_at')
-            ->limit(5)
-            ->get(['id', 'queue', 'failed_at']);
-
-        return view('system.monitoring', compact('monitoring', 'activityLabels', 'activityData', 'failedJobs'));
+        return view('system.monitoring', compact('monitoring', 'checks', 'overall', 'activityLabels', 'activityData', 'failedJobs'));
     }
 
     public function maintenance()

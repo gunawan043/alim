@@ -2,8 +2,6 @@
 
 namespace App\Http\Services;
 
-use App\Support\TransaksiKunci;
-
 use App\Authorization\ValueObjects\OrganizationContext;
 use App\Exceptions\ServiceErrorCode;
 use App\Mail\WaliAccessRequestMail;
@@ -15,6 +13,7 @@ use App\Models\User;
 use App\Models\WaliLinkVerification;
 use App\Models\WaliSantri;
 use App\Services\StudentEnrollmentService;
+use App\Support\TransaksiKunci;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -339,26 +338,16 @@ class WaliSantriService
 
             $role = $data['role'] ?? 'wali';
 
-            // Santri belum punya wali sama sekali → langsung link
+            // Santri belum punya wali: JANGAN langsung ditautkan. Mengetahui
+            // NIK/ID santri saja tidak membuktikan hubungan keluarga, jadi
+            // penautan pertama wajib lewat verifikasi /wali-link (NISN/NIK +
+            // nama ibu, validasi staf untuk non-mahrom).
             if ($existingWali->isEmpty()) {
-                // ── Langsung buat link aktif (tenant-scoped) ─────────────────────
-                $waliSantri = WaliSantri::create([
-                    'user_id' => $wali->id,
-                    'student_id' => $student->id,
-                    'school_id' => $schoolId,
-                    'role' => $role,
-                    'is_primary' => true,
-                    'status' => WaliSantri::STATUS_ACTIVE,
-                    'verified_at' => now(),
-                    'verified_by' => $wali->id,
-                ]);
-
-                return [
-                    'student' => $student,
-                    'wali_santri' => $waliSantri,
-                    'new_link' => true,
-                    'message' => 'Santri berhasil terhubung ke akun Anda.',
-                ];
+                throw new ServiceErrorCode(
+                    'Penautan santri harus melalui verifikasi data keluarga. Gunakan menu Hubungkan Anak.',
+                    409,
+                    ['code' => 'WALI_LINK_VERIFICATION_REQUIRED']
+                );
             }
 
             // Santri sudah punya wali → proses otorisasi
@@ -698,10 +687,19 @@ class WaliSantriService
         $links = WaliSantri::with(['student', 'student.school'])
             ->where('user_id', $wali->id)
             ->where('school_id', $schoolId)
-            ->active()
+            ->operational()
             ->get();
 
-        $students = $links->map(fn ($link) => [
+        $otherWalis = WaliSantri::with('user:id,name')
+            ->whereIn('student_id', $links->pluck('student_id'))
+            ->where('school_id', $schoolId)
+            ->where('user_id', '!=', $wali->id)
+            ->active()
+            ->get()
+            ->filter(fn ($link) => $link->user !== null)
+            ->groupBy('student_id');
+
+        $students = $links->filter(fn ($link) => $link->student !== null)->values()->map(fn ($link) => [
             'id' => $link->student->id,
             'nik' => $link->student->nik,
             'name' => $link->student->name,
@@ -714,11 +712,7 @@ class WaliSantriService
                 'id' => $link->student->school->id,
                 'name' => $link->student->school->name,
             ] : null,
-            'other_walis' => WaliSantri::with('user:id,name,email,no_hp')
-                ->where('student_id', $link->student->id)
-                ->where('school_id', $schoolId)
-                ->where('user_id', '!=', $wali->id)
-                ->get()
+            'other_walis' => $otherWalis->get($link->student_id, collect())
                 ->map(fn ($wl) => [
                     'user_id' => $wl->user_id,
                     'name' => $wl->user->name,

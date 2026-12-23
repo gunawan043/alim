@@ -151,6 +151,19 @@ class Kaldik extends Model
         return $query->where('is_active', true);
     }
 
+    /**
+     * Agenda yang boleh dilihat wali santri: hanya entri Kaldik / Agenda Kegiatan
+     * yang dibuat langsung (Kaldik pondok, satuan pendidikan, asrama). Salinan
+     * otomatis dari Info/Broadcast/slider Humas (`source_type` terisi) dan agenda
+     * pribadi staf tidak ikut — pengumuman sudah punya tempat sendiri di aplikasi.
+     */
+    public function scopeForGuardians($query)
+    {
+        return $query->where('is_active', true)
+            ->whereNull('source_type')
+            ->where(fn ($q) => $q->whereNull('visibility')->orWhere('visibility', '!=', self::VISIBILITY_PRIBADI));
+    }
+
     public function scopeByWorkUnit($query, ?string $workUnitId)
     {
         if ($workUnitId) {

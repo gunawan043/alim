@@ -15,6 +15,8 @@ use App\Models\LoginOtp;
 use App\Models\TwoFactorRecoveryCode;
 use App\Models\User;
 use App\Models\WaliSantri;
+use App\Services\Auth\GoogleIdTokenException;
+use App\Services\Auth\GoogleIdTokenVerifier;
 use App\Services\LoginOtpNotifier;
 use App\Services\MobileSessionIntrospector;
 use App\Services\Security\LoginActivityLogger;
@@ -22,11 +24,10 @@ use App\Services\SecurityNotificationService;
 use App\Services\SecurityPolicy;
 use App\Services\SystemMailSettingsService;
 use App\Services\TotpService;
-use App\Support\AbilityRegistry;
 use App\Support\TokenExpiration;
 use App\Support\TokenName;
+use App\Support\WaliMobileAccess;
 use App\Support\TransaksiKunci;
-use App\Support\WaliLinkAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -144,7 +145,7 @@ class AuthController extends Controller
             ]);
         }
 
-        if (! $this->isWaliAccount($user)) {
+        if (! WaliMobileAccess::canSignIn($user)) {
             app(LoginActivityLogger::class)->record('login_failed', $request, $user, $credentials['email'], 'Bukan akun wali santri', [
                 'method' => 'mobile_password',
             ]);
@@ -230,7 +231,7 @@ class AuthController extends Controller
             ]);
         }
 
-        if (! $this->isWaliAccount($user)) {
+        if (! WaliMobileAccess::canSignIn($user)) {
             throw ValidationException::withMessages([
                 'challenge_token' => 'Aplikasi mobile ini hanya untuk akun wali santri.',
             ]);
@@ -466,32 +467,56 @@ class AuthController extends Controller
 
     // ── POST /api/mobile/v1/auth/google ───────────────────────────────────────
 
-    public function google(Request $request): JsonResponse
+    public function google(Request $request, GoogleIdTokenVerifier $verifier): JsonResponse
     {
         $request->validate([
-            'google_id' => 'required|string',
-            'email' => 'required|email',
-            'name' => 'required|string|min:2',
-            'id_token' => 'nullable|string',
+            'google_id' => 'nullable|string|max:255',
+            'email' => 'nullable|email|max:255',
+            'name' => 'required|string|min:2|max:255',
+            'id_token' => 'required|string|max:4096',
         ]);
 
-        $user = User::where('email', $request->email)
-            ->orWhere('google_id', $request->google_id)
-            ->first();
+        if (! $verifier->isConfigured()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Login Google belum tersedia. Silakan masuk dengan email dan kata sandi.',
+            ], 503);
+        }
+
+        try {
+            $google = $verifier->verify((string) $request->input('id_token'));
+        } catch (GoogleIdTokenException $e) {
+            app(LoginActivityLogger::class)->record('login_failed', $request, null, (string) $request->input('email'), 'Token Google mobile ditolak', [
+                'method' => 'mobile_google',
+            ]);
+
+            throw ValidationException::withMessages([
+                'id_token' => ['Login Google gagal diverifikasi. Silakan coba lagi.'],
+            ]);
+        }
+
+        $user = User::where('google_id', $google['sub'])->first()
+            ?? User::where('email', $google['email'])->first();
+
+        if ($user && $user->google_id && $user->google_id !== $google['sub']) {
+            throw ValidationException::withMessages([
+                'email' => ['Email ini sudah terhubung dengan akun Google lain.'],
+            ]);
+        }
 
         $isNewUser = false;
 
         if ($user) {
             if (! $user->google_id) {
-                $user->google_id = $request->google_id;
+                $user->google_id = $google['sub'];
                 $user->save();
             }
         } else {
             $isNewUser = true;
             $user = User::create([
-                'name' => $request->name,
-                'email' => $request->email,
-                'google_id' => $request->google_id,
+                'name' => $google['name'] ?: $request->name,
+                'email' => $google['email'],
+                'google_id' => $google['sub'],
                 'password' => Hash::make(bin2hex(random_bytes(16))),
                 'is_wali' => true,
                 'is_active' => true,
@@ -506,7 +531,7 @@ class AuthController extends Controller
             ]);
         }
 
-        if (! $this->isWaliAccount($user)) {
+        if (! WaliMobileAccess::canSignIn($user)) {
             throw ValidationException::withMessages([
                 'email' => ['Aplikasi mobile ini hanya untuk akun wali santri.'],
             ]);
@@ -605,8 +630,8 @@ class AuthController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Daftar sesi berhasil diambil.',
-            'data' => ['sessions' => $rows],
-        ]);
+            'data' => ['sessions' => $rows, 'revision' => $this->sessions->revision($rows)],
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     // ── PATCH /api/mobile/v1/auth/sessions/current ───────────────────────────
@@ -671,6 +696,61 @@ class AuthController extends Controller
         }
 
         return response()->json(['success' => true, 'data' => ['revoked' => 1]]);
+    }
+
+    public function revokeVerified(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $current = $user?->currentAccessToken();
+        if (! $current instanceof PersonalAccessToken) {
+            return $this->failResponse('Sesi tidak ditemukan.', 401);
+        }
+
+        $input = $request->validate([
+            'revision' => ['required', 'string', 'size:64', 'regex:/^[a-f0-9]+$/'],
+            'target' => ['required', 'string', function ($attribute, $value, $fail) {
+                if ($value !== 'others' && ! Str::isUuid($value)) {
+                    $fail('Target sesi tidak valid.');
+                }
+            }],
+        ]);
+
+        return TransaksiKunci::jalankan(function () use ($user, $current, $request, $input) {
+            $rows = $this->sessions->listForUser($user, $request, lock: true);
+            $active = collect($rows)->firstWhere('current_device', true);
+            if (! $active || $active['id'] !== (string) $current->getKey()) {
+                return $this->failResponse('Sesi telah berakhir.', 401);
+            }
+
+            $targets = collect($rows)->filter(fn ($row) => $row['can_revoke']
+                && ($input['target'] === 'others' || $row['id'] === $input['target']))->pluck('id');
+            if ($targets->isEmpty() || $this->sessions->revision($rows) !== $input['revision']) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Daftar sesi berubah. Periksa kembali perangkat Anda.',
+                    'errors' => ['code' => 'SESSION_LIST_CHANGED'],
+                ], 409);
+            }
+
+            $deleted = $user->tokens()->whereKey($targets->all())
+                ->where('id', '!=', $current->getKey())->delete();
+            if ($deleted !== $targets->count()) {
+                throw new \RuntimeException('Jumlah sesi yang dicabut tidak sesuai.');
+            }
+
+            foreach ($targets as $id) {
+                AuditLog::create([
+                    'user_id' => $user->getKey(),
+                    'action' => 'MOBILE_SESSION_REVOKED',
+                    'table_name' => 'personal_access_tokens',
+                    'record_id' => $id,
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                ]);
+            }
+
+            return response()->json(['success' => true, 'data' => ['revoked' => $deleted]]);
+        });
     }
 
     // ── DELETE /api/mobile/v1/auth/sessions/others ───────────────────────────
@@ -789,11 +869,9 @@ class AuthController extends Controller
                 'active_school_id' => $activeSchoolId,
                 'requires_school_selection' => count($schools) > 0 && $activeSchoolId === null,
                 'link_summary' => $linkSummary,
-                // Wali tanpa tautan santri aktif wajib menghubungkan anak dulu
-                // sebelum masuk Beranda. Petugas pengelola tautan dikecualikan.
-                'requires_child_link' => $archive->isEmpty() && $linkSummary['active'] === 0
-                    && (bool) $user->is_wali
-                    && ! WaliLinkAccess::canManage($user),
+                // Tanpa tautan santri aktif (wali baru atau GTK yang juga orang
+                // tua) wajib menghubungkan anak dulu sebelum masuk Beranda.
+                'requires_child_link' => $archive->isEmpty() && $linkSummary['active'] === 0,
             ],
         ]);
     }
@@ -863,16 +941,10 @@ class AuthController extends Controller
             deviceFp: $deviceFp,
         );
 
-        $roles = $user->effectiveRoles();
-
-        // Legacy guardian accounts may have an active wali_santri link without
-        // the is_wali flag/role. Ensure they still receive the wali surface
-        // abilities now that endpoints enforce domain abilities.
-        if ($this->isWaliAccount($user)) {
-            $roles[] = 'wali';
-        }
-
-        $abilities = AbilityRegistry::forRoles($roles);
+        // Aplikasi mobile = surface wali: token hanya berhak wali. Peran staf
+        // (admin `*`, guru/musyrif tulis) tidak ikut, termasuk untuk GTK yang
+        // juga wali atau yang baru akan menghubungkan anaknya.
+        $abilities = WaliMobileAccess::waliAbilities();
 
         $expiresAt = TokenExpiration::mobileDefaultExpiresAt();
 
@@ -930,15 +1002,6 @@ class AuthController extends Controller
     }
 
     // ── User formatting ──────────────────────────────────────────────────────
-
-    /**
-     * Akun yang boleh memakai surface mobile wali. Relasi aktif tetap
-     * diterima untuk kompatibilitas akun wali lama yang flag-nya belum diisi.
-     */
-    private function isWaliAccount(User $user): bool
-    {
-        return (bool) $user->is_wali || $user->activeWaliSantri()->exists();
-    }
 
     /**
      * Sekolah yang dapat dipilih wali pada aplikasi mobile.

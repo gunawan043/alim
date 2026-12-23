@@ -121,11 +121,14 @@
                     </h5>
                     <div class="d-flex gap-2">
                         @if(!$academicYear->is_active)
-                            <a href="{{ route('user.academic-years.toggle-active', ['userId' => $userId, 'id' => $academicYear->id]) }}"
-                                class="btn btn-sm btn-success"
-                                onclick="return confirm('Yakin ingin mengaktifkan tahun ajaran ini?')">
-                                <i class="ri-check-line me-1"></i> Aktifkan
-                            </a>
+                            <form method="POST" action="{{ route('user.academic-years.toggle-active', ['userId' => $userId, 'id' => $academicYear->id]) }}"
+                                onsubmit="return confirm('Yakin ingin mengaktifkan tahun ajaran ini?')">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit" class="btn btn-sm btn-success">
+                                    <i class="ri-check-line me-1"></i> Aktifkan
+                                </button>
+                            </form>
                         @endif
                         <a href="{{ route('user.academic-years.edit', ['userId' => $userId, 'id' => $academicYear->id]) }}" class="btn btn-sm btn-warning">
                             <i class="ri-pencil-line me-1"></i> Edit

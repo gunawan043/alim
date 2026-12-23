@@ -610,6 +610,13 @@
 <li class="menu-title"><span>Log & Monitoring</span></li>
 
 <li class="nav-item">
+    <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.sa.security-report.']) ? ' active' : '' }}"
+       href="{{ route('user.sa.security-report.index', ['userId' => $userId]) }}">
+        <i class="ri-shield-check-line"></i><span>Laporan Keamanan</span>
+    </a>
+</li>
+
+<li class="nav-item">
     <a class="nav-link menu-link{{ isActiveAny($currentRoute, ['user.sa.login-activities.']) ? ' active' : '' }}"
        href="{{ route('user.sa.login-activities.index', ['userId' => $userId]) }}">
         <i class="ri-shield-keyhole-line"></i><span>Aktivitas Login</span>

@@ -30,7 +30,7 @@ class DashboardController extends Controller
         $data = $this->waliService->getDashboard($user);
 
         // ── Add Dormitory Stats (Sprint 4 - Gap: dashboard stats) ──
-        $dormitoryStats = $this->getDormitoryStats($user);
+        $dormitoryStats = $this->getDormitoryStats(collect($data['students'])->pluck('id')->all());
         $data['dormitory'] = $dormitoryStats;
 
         return response()->json([
@@ -91,13 +91,8 @@ class DashboardController extends Controller
     /**
      * Gather dormitory-related summary stats for the dashboard.
      */
-    private function getDormitoryStats(object $user): array
+    private function getDormitoryStats(array $studentIds): array
     {
-        $studentIds = WaliSantri::where('user_id', $user->id)
-            ->operational()
-            ->pluck('student_id')
-            ->toArray();
-
         if (empty($studentIds)) {
             return [
                 'dormitory_active' => false,

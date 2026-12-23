@@ -35,8 +35,9 @@ class WaliDocumentController extends Controller
 
         $registration = RaportRegistration::with(['student', 'studyGroup.gradeLevel', 'academicYear'])
             ->where('student_id', $student)
+            ->forWaliPeriod($request->query())
             ->where('is_published', true)
-            ->latest('created_at')
+            ->latest('created_at')->orderByDesc('id')
             ->first();
 
         if (! $registration || ! $registration->studyGroup || ! $registration->academicYear) {
@@ -69,6 +70,8 @@ class WaliDocumentController extends Controller
 
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
             'Content-Disposition' => 'inline; filename="'.$filename.'"',
         ]);
     }
@@ -139,17 +142,20 @@ class WaliDocumentController extends Controller
             return $this->notFound('Syahadah tidak ditemukan atau bukan milik anak Anda.');
         }
 
-        $certificate->update([
-            'is_printed' => true,
-            'printed_at' => now(),
-        ]);
-
-        return app(DocumentPdfService::class)->fromView(
+        $response = app(DocumentPdfService::class)->fromView(
             'tahfidz.tasmi.certificate-print',
             compact('certificate'),
             'Syahadah-Tasmi-'.$certificate->student?->name,
             'landscape',
         );
+
+        if ($response->isSuccessful() && str_starts_with((string) $response->getContent(), '%PDF-')) {
+            $certificate->update(['is_printed' => true, 'printed_at' => now()]);
+        } else {
+            return response()->json(['success' => false, 'message' => 'Syahadah gagal dibuat.'], 503);
+        }
+
+        return $response->header('Cache-Control', 'private, no-store');
     }
 
     private function activeLink(string $userId, ?string $studentId): ?WaliSantri

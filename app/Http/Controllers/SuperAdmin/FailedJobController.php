@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Support\AuditTrail;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Throwable;
 
 class FailedJobController extends Controller
 {
@@ -58,75 +62,87 @@ class FailedJobController extends Controller
         }
     }
 
-    public function retry(string $id)
+    public function retry(Request $request, string $userId, string $id)
     {
-        if (! config('queue..failed')) {
-            return back()->with('error', 'Failed job table tidak dikonfigurasi.');
+        if (! config('queue.failed')) {
+            return $this->toIndex($request)->with('error', 'Tabel failed job tidak dikonfigurasi.');
+        }
+
+        $job = DB::table('failed_jobs')->where('id', $id)->first();
+
+        if (! $job) {
+            return $this->toIndex($request)->with('error', 'Job tidak ditemukan.');
         }
 
         try {
-            $job = DB::table('failed_jobs')->where('id', $id)->first();
-
-            if (! $job) {
-                return back()->with('error', 'Job tidak ditemukan.');
-            }
-
-            // Hapus dari failed_jobs
+            Queue::connection($job->connection ?? config('queue.default'))
+                ->pushRaw($job->payload, $job->queue ?? 'default');
             DB::table('failed_jobs')->where('id', $id)->delete();
+        } catch (Throwable $e) {
+            Log::warning('Retry failed job gagal', ['id' => $id, 'error' => $e->getMessage()]);
 
-            // Dispatch ulang job
-            $jobData = json_decode($job->payload, true);
-            $connection = $job->connection ?? config('queue.default');
-            Queue::connection($connection)->pushRaw(
-                $job->payload,
-                $job->queue ?? 'default'
-            );
-
-            return redirect()->route('super-admin.failed-jobs.index')
-                ->with('success', 'Job berhasil di-retry dan dipindahkan ke queue.');
-        } catch (\Exception $e) {
-            return back()->with('error', 'Gagal me-retry job: '.$e->getMessage());
+            return $this->toIndex($request)->with('error', 'Job gagal dimasukkan kembali ke antrean. Lihat log sistem.');
         }
+
+        AuditTrail::record('failed_jobs.retried', 'failed_jobs', ['job_id' => $id, 'queue' => $job->queue]);
+
+        return $this->toIndex($request)->with('success', 'Job dimasukkan kembali ke antrean.');
     }
 
-    public function retryAll()
+    public function retryAll(Request $request)
     {
         if (! config('queue.failed')) {
-            return back()->with('error', 'Failed job table tidak dikonfigurasi.');
+            return $this->toIndex($request)->with('error', 'Tabel failed job tidak dikonfigurasi.');
         }
 
         try {
             $count = DB::table('failed_jobs')->count();
-            Artisan::call('queue:retry', ['all']);
+            Artisan::call('queue:retry', ['id' => ['all']]);
+        } catch (Throwable $e) {
+            Log::warning('Retry semua failed job gagal', ['error' => $e->getMessage()]);
 
-            return redirect()->route('super-admin.failed-jobs.index')
-                ->with('success', "{$count} job berhasil di-retry semua.");
-        } catch (\Exception $e) {
-            return back()->with('error', 'Gagal me-retry semua: '.$e->getMessage());
+            return $this->toIndex($request)->with('error', 'Gagal memasukkan ulang job. Lihat log sistem.');
         }
+
+        AuditTrail::record('failed_jobs.retried_all', 'failed_jobs', ['count' => $count]);
+
+        return $this->toIndex($request)->with('success', "{$count} job dimasukkan kembali ke antrean.");
     }
 
-    public function destroy(string $id)
+    public function destroy(Request $request, string $userId, string $id)
     {
         if (! config('queue.failed')) {
-            return back()->with('error', 'Failed job table tidak dikonfigurasi.');
+            return $this->toIndex($request)->with('error', 'Tabel failed job tidak dikonfigurasi.');
         }
 
-        DB::table('failed_jobs')->where('id', $id)->delete();
+        $deleted = DB::table('failed_jobs')->where('id', $id)->delete();
 
-        return redirect()->route('super-admin.failed-jobs.index')
-            ->with('success', 'Failed job berhasil dihapus.');
+        if ($deleted > 0) {
+            AuditTrail::record('failed_jobs.deleted', 'failed_jobs', ['job_id' => $id]);
+        }
+
+        return $this->toIndex($request)->with(
+            $deleted > 0 ? 'success' : 'error',
+            $deleted > 0 ? 'Failed job dihapus.' : 'Job tidak ditemukan.'
+        );
     }
 
-    public function flush()
+    public function flush(Request $request)
     {
         if (! config('queue.failed')) {
-            return back()->with('error', 'Failed job table tidak dikonfigurasi.');
+            return $this->toIndex($request)->with('error', 'Tabel failed job tidak dikonfigurasi.');
         }
 
-        DB::table('failed_jobs')->truncate();
+        $count = DB::table('failed_jobs')->count();
+        DB::table('failed_jobs')->delete();
 
-        return redirect()->route('super-admin.failed-jobs.index')
-            ->with('success', 'Semua failed job berhasil dihapus.');
+        AuditTrail::record('failed_jobs.flushed', 'failed_jobs', ['count' => $count]);
+
+        return $this->toIndex($request)->with('success', "{$count} failed job dihapus.");
+    }
+
+    private function toIndex(Request $request): RedirectResponse
+    {
+        return redirect()->route('user.sa.failed-jobs.index', ['userId' => $request->route('userId')]);
     }
 }

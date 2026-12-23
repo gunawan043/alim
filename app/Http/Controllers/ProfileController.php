@@ -113,7 +113,7 @@ class ProfileController extends Controller
     /**
      * Download the user's CV document.
      */
-    public function downloadCv(Request $request, string $uuid): RedirectResponse
+    public function downloadCv(Request $request, string $userId, string $uuid): RedirectResponse
     {
         $user = $request->user();
 

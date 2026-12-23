@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -13,6 +14,21 @@ class RaportRegistration extends Model
     protected $keyType = 'string';
 
     public $incrementing = false;
+
+    public function scopeForWaliPeriod(Builder $query, array $filters): Builder
+    {
+        $period = validator($filters, [
+            'semester' => ['sometimes', 'required', 'in:ganjil,genap'],
+            'tahun_ajaran' => ['sometimes', 'required', 'string', 'regex:/^[0-9]{4}\/[0-9]{4}$/'],
+            'registration_id' => ['sometimes', 'required', 'uuid'],
+        ])->validate();
+
+        return $query
+            ->when(isset($period['registration_id']), fn ($q) => $q->whereKey($period['registration_id']))
+            ->when(isset($period['semester']), fn ($q) => $q->where('semester', $period['semester']))
+            ->when(isset($period['tahun_ajaran']), fn ($q) => $q->whereHas('academicYear',
+                fn ($year) => $year->where('name', $period['tahun_ajaran'])));
+    }
 
     protected static function boot()
     {

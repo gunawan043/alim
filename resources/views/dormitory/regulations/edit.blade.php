@@ -20,7 +20,8 @@
         <div class="col-lg-8">
             <div class="card border-0 shadow-sm">
                 <div class="card-body">
-                    @route('user.boarding-regulations.update', $regulation->id)
+                    <form method="POST" action="{{ route('user.boarding-regulations.update', ['id' => $regulation->id]) }}">
+                        @csrf
                         @method('PUT')
 
                         {{-- Name Field --}}
@@ -75,7 +76,7 @@
                         <button type="submit" class="btn btn-primary btn-lg">
                             <i class="ri-save-fill me-1"></i>Simpan Perubahan
                         </button>
-                    @endroute
+                    </form>
                 </div>
             </div>
         </div>

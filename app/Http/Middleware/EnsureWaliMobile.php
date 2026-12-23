@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Support\WaliLinkAccess;
+use App\Support\WaliMobileAccess;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -11,9 +12,11 @@ use Symfony\Component\HttpFoundation\Response;
  * Mobile wali surface guard.
  *
  * The mobile application is for guardians (wali santri). It must not be
- * usable by GTK accounts unless the account is also an active guardian or
- * has the explicit wali-link management permission required by the link
- * administration endpoints.
+ * usable by GTK accounts unless the account is also an active guardian, has
+ * the explicit wali-link management permission required by the link
+ * administration endpoints, or signed in through the mobile app (a GTK who is
+ * also a parent and still has to link a child — that token only carries wali
+ * abilities, see WaliMobileAccess::waliAbilities()).
  */
 class EnsureWaliMobile
 {
@@ -23,8 +26,8 @@ class EnsureWaliMobile
 
         $isWali = $user !== null
             && (
-                (bool) $user->is_wali
-                || $user->activeWaliSantri()->exists()
+                WaliMobileAccess::isWali($user)
+                || (WaliMobileAccess::isStaff($user) && WaliMobileAccess::usesMobileToken($user))
             );
 
         $canManageWaliLinks = $user !== null

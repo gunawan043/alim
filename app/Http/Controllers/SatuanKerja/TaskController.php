@@ -13,6 +13,7 @@ use App\Models\InstitutionDecree;
 use App\Models\OtherTeacherTask;
 use App\Models\User;
 use App\Models\WorkUnit;
+use App\Support\UserJabatan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -89,6 +90,7 @@ class TaskController
 
     public function updateTaskHours(Request $request, string $userId, string $workUnitId)
     {
+        $this->authorizeTaskChange($workUnitId);
         $workUnit = WorkUnit::where('id', $workUnitId)->where('is_active', true)->firstOrFail();
         $this->authorizeWorkUnit($workUnitId);
 
@@ -160,8 +162,41 @@ class TaskController
         abort_unless($allowed || canPermission('institution-decree-all-access'), 403, 'Anda tidak memiliki akses ke satuan kerja ini.');
     }
 
+    /**
+     * Penugasan tambahan memengaruhi JP dan tunjangan, jadi hanya pimpinan
+     * satuan (kepala/wakil/koordinator kurikulum/kepala TU) anggota satuan
+     * kerja itu, Humas Personalia, atau admin yang boleh mengubahnya, dan
+     * tidak boleh untuk dirinya sendiri.
+     */
+    private function authorizeTaskChange(string $workUnitId, ?string $targetUserId = null): void
+    {
+        $user = auth()->user();
+
+        if (canPermission('super-admin-only') || $user->isSystemAdmin() || $user->isSuperAdmin()) {
+            return;
+        }
+
+        $isPersonalia = $user->hasAnyRole(['Humas Personalia', 'Personalia']);
+
+        if (! $isPersonalia) {
+            $this->authorizeWorkUnit($workUnitId);
+            abort_unless(
+                UserJabatan::isSchoolLeader($user) || UserJabatan::hasAnyLoose($user, ['koordinator kurikulum', 'kepala tata usaha']),
+                403,
+                'Hanya pimpinan satuan kerja yang dapat mengatur tugas tambahan.'
+            );
+        }
+
+        abort_if(
+            $targetUserId !== null && (string) $targetUserId === (string) $user->id,
+            403,
+            'Tugas tambahan untuk diri sendiri harus diatur oleh atasan atau administrator.'
+        );
+    }
+
     public function storeAdditionalTask(Request $request, string $userId, string $workUnitId)
     {
+        $this->authorizeTaskChange($workUnitId, $request->input('user_id'));
         $data = $request->validate([
             'user_id' => 'required|exists:users,id',
             'decree_id' => 'nullable|exists:institution_decrees,id',
@@ -193,6 +228,7 @@ class TaskController
 
     public function updateAdditionalTask(Request $request, string $userId, string $workUnitId, string $id)
     {
+        $this->authorizeTaskChange($workUnitId, $request->input('user_id'));
         $task = GtkAdditionalTask::where('id', $id)
             ->where('work_unit_id', $workUnitId)
             ->firstOrFail();
@@ -228,6 +264,7 @@ class TaskController
 
     public function destroyAdditionalTask(string $userId, string $workUnitId, string $id)
     {
+        $this->authorizeTaskChange($workUnitId);
         $task = GtkAdditionalTask::where('id', $id)
             ->where('work_unit_id', $workUnitId)
             ->firstOrFail();
@@ -293,6 +330,7 @@ class TaskController
 
     public function storeOtherTask(Request $request, string $userId, string $workUnitId)
     {
+        $this->authorizeTaskChange($workUnitId, $request->input('teacher_id'));
         $schoolId = $request->attributes->get('schoolContextId');
 
         $data = $request->validate([
@@ -338,6 +376,7 @@ class TaskController
 
     public function updateOtherTask(Request $request, string $userId, string $workUnitId, string $id)
     {
+        $this->authorizeTaskChange($workUnitId, $request->input('teacher_id'));
         $task = OtherTeacherTask::where('id', $id)
             ->where('work_unit_id', $workUnitId)
             ->firstOrFail();
@@ -377,6 +416,7 @@ class TaskController
 
     public function destroyOtherTask(string $userId, string $workUnitId, string $id)
     {
+        $this->authorizeTaskChange($workUnitId);
         $task = OtherTeacherTask::where('id', $id)
             ->where('work_unit_id', $workUnitId)
             ->firstOrFail();
@@ -392,6 +432,7 @@ class TaskController
      */
     public function restoreOtherTask(string $userId, string $workUnitId, string $id)
     {
+        $this->authorizeTaskChange($workUnitId);
         $task = OtherTeacherTask::onlyTrashed()
             ->where('id', $id)
             ->where('work_unit_id', $workUnitId)

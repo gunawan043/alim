@@ -66,17 +66,17 @@
 
                         <div class="mb-3">
                             <label class="form-label">Deskripsi / Kronologi</label>
-                            <textarea name="description" class="form-control" rows="3">{!! old('description', $record->description) !!}</textarea>
+                            <textarea name="description" class="form-control" rows="3">{{ old('description', $record->description) }}</textarea>
                         </div>
 
                         <div class="mb-3">
                             <label class="form-label">Analisis</label>
-                            <textarea name="analysis" class="form-control" rows="3">{!! old('analysis', $record->analysis) !!}</textarea>
+                            <textarea name="analysis" class="form-control" rows="3">{{ old('analysis', $record->analysis) }}</textarea>
                         </div>
 
                         <div class="mb-3">
                             <label class="form-label">Rencana Tindak Lanjut</label>
-                            <textarea name="follow_up_plan" class="form-control" rows="2">{!! old('follow_up_plan', $record->follow_up_plan) !!}</textarea>
+                            <textarea name="follow_up_plan" class="form-control" rows="2">{{ old('follow_up_plan', $record->follow_up_plan) }}</textarea>
                         </div>
 
                         <div class="row">

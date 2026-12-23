@@ -4,8 +4,10 @@ namespace App\Services\Dashboard;
 
 use App\Models\AcademicYear;
 use App\Models\AnnouncementAcknowledgement;
+use App\Models\DormitoryStaffAssignment;
 use App\Models\GradeLevel;
 use App\Models\HumasAnnouncement;
+use App\Models\RoomSupervisor;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
@@ -183,18 +185,28 @@ class DashboardContextService
             ->all();
 
         $classIds = $this->userClassIds($user);
+        $dormitoryIds = $this->userDormitoryIds($user);
 
+        // Semua syarat target dibungkus satu grup: sebelumnya orWhereIn kelas
+        // berada di tingkat atas sehingga draft/kategori lain ikut tampil.
         return HumasAnnouncement::query()
             ->published()
             ->where('category', self::INFO_CATEGORY)
-            ->when($classIds !== [], fn ($query) => $query->orWhereIn('study_group_id', $classIds))
-            ->where(function ($query) use ($schoolIds, $classIds) {
+            ->where(fn ($query) => $query->whereNull('recipient_group')->orWhereIn('recipient_group', ['gtk', 'both']))
+            ->where(fn ($query) => $query->whereNull('audience')->orWhereIn('audience', ['all', 'gtk']))
+            ->where(function ($query) use ($schoolIds, $classIds, $dormitoryIds) {
                 $query->where('target_type', 'global');
 
                 if (! empty($schoolIds)) {
                     $query->orWhere(fn ($sub) => $sub->where('target_type', 'school')->whereIn('school_id', $schoolIds));
+                }
+
+                if ($classIds !== []) {
                     $query->orWhere(fn ($sub) => $sub->where('target_type', 'class')->whereIn('study_group_id', $classIds));
-                    $query->orWhere(fn ($sub) => $sub->where('target_type', 'dormitory')->whereIn('school_id', $schoolIds));
+                }
+
+                if ($dormitoryIds !== []) {
+                    $query->orWhere(fn ($sub) => $sub->where('target_type', 'dormitory')->whereIn('dormitory_id', $dormitoryIds));
                 }
             })
             ->where(fn ($query) => $query->whereNull('created_by')->orWhere('created_by', '!=', $user->id))
@@ -287,13 +299,48 @@ class DashboardContextService
     private function userClassIds(User $user): array
     {
         try {
-            return DB::table('study_groups')
+            $ids = DB::table('study_groups')
                 ->where('homeroom_teacher_id', $user->id)
                 ->where('is_active', 1)
-                ->pluck('id')
-                ->all();
+                ->pluck('id');
+
+            $assigned = DB::table('homeroom_assignments')
+                ->where('teacher_id', $user->id)
+                ->where('status', 'active')
+                ->whereNull('deleted_at')
+                ->pluck('study_group_id');
+
+            return $ids->merge($assigned)->filter()->map(fn ($id) => (string) $id)->unique()->values()->all();
         } catch (\Throwable) {
             return [];
         }
+    }
+
+    /**
+     * Asrama tempat pengguna bertugas (kepala, staf, wali kamar, wali gedung),
+     * untuk broadcast bertarget asrama. Sebelumnya broadcast asrama tampil ke
+     * seluruh pegawai sekolah pemilik asrama.
+     *
+     * @return array<int, string>
+     */
+    private function userDormitoryIds(User $user): array
+    {
+        $ids = collect();
+        $sources = [
+            fn () => DB::table('dormitories')->where('head_id', $user->id)->pluck('id'),
+            fn () => DormitoryStaffAssignment::active()->where('user_id', $user->id)->pluck('dormitory_id'),
+            fn () => RoomSupervisor::active()->where('user_id', $user->id)->pluck('dormitory_id'),
+            fn () => DB::table('dormitory_wings')->where('supervisor_id', $user->id)->pluck('dormitory_id'),
+        ];
+
+        foreach ($sources as $source) {
+            try {
+                $ids = $ids->merge($source());
+            } catch (\Throwable) {
+                // Tabel sumber belum tersedia pada instalasi tertentu.
+            }
+        }
+
+        return $ids->filter()->map(fn ($id) => (string) $id)->unique()->values()->all();
     }
 }

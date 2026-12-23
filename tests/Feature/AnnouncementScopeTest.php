@@ -238,6 +238,11 @@ class AnnouncementScopeTest extends TestCase
         $this->assertTrue($titles->contains('Pengumuman Global'));
         $this->assertFalse($titles->contains('Pengumuman C'));
 
+        $this->getJson('/api/mobile/v1/'.$wali->id.'/wali/announcements?limit=1&offset=1')
+            ->assertOk()->assertJsonCount(1, 'data.announcements')
+            ->assertJsonPath('data.announcements.0.title', $titles[1])
+            ->assertJsonPath('data.total', 3);
+
         $filtered = $this->getJson('/api/mobile/v1/'.$wali->id.'/wali/announcements?student_id='.$studentA->id);
         $filtered->assertOk();
         $filteredTitles = collect($filtered->json('data.announcements'))->pluck('title');

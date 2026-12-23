@@ -2,12 +2,16 @@
 
 namespace App\Services\Broadcast;
 
+use App\Models\DormitoryStaffAssignment;
 use App\Models\HumasAnnouncement;
+use App\Models\RoomSupervisor;
 use App\Models\User;
 use App\Models\WaliSantri;
 use App\Services\NotificationBroadcastService;
+use App\Support\AuditTrail;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -93,7 +97,28 @@ class AnnouncementNotifier
             }
         }
 
+        $this->audit($announcement, $publisher, $sent);
+
         return $sent;
+    }
+
+    /** Jejak audit S-24: siapa menerbitkan/menyiarkan apa, ke target mana, berapa penerima. */
+    private function audit(HumasAnnouncement $announcement, User $publisher, int $sent): void
+    {
+        $isBroadcast = in_array($announcement->category, ['broadcast', 'darurat', 'emergency'], true);
+
+        AuditTrail::record($isBroadcast ? 'broadcast.sent' : 'announcement.published', $announcement, array_filter([
+            'title' => Str::limit((string) $announcement->title, 120),
+            'category' => $announcement->category,
+            'severity' => $announcement->severity,
+            'target_type' => $announcement->target_type ?: ($announcement->school_id ? 'school' : 'global'),
+            'school_id' => $announcement->school_id,
+            'dormitory_id' => $announcement->dormitory_id,
+            'study_group_id' => $announcement->study_group_id,
+            'recipient_group' => $announcement->recipient_group,
+            'channels' => $announcement->channels ?: ['inapp'],
+            'recipients' => $sent,
+        ], fn ($value) => $value !== null && $value !== ''), (string) $publisher->id);
     }
 
     /**
@@ -144,19 +169,110 @@ class AnnouncementNotifier
     }
 
     /**
+     * Perkiraan jumlah penerima tanpa mengirim apa pun (untuk konfirmasi
+     * sebelum broadcast dikirim).
+     *
+     * @return array{wali: int, gtk: int, total: int}
+     */
+    public function estimate(HumasAnnouncement $announcement, ?User $publisher = null): array
+    {
+        $group = $announcement->recipient_group ?: 'wali';
+
+        $wali = in_array($group, ['wali', 'both'], true) ? $this->waliLinks($announcement)->count() : 0;
+        $gtk = in_array($group, ['gtk', 'both'], true)
+            ? $this->gtkUsers($announcement)
+                ->reject(fn ($id) => $publisher && (string) $id === (string) $publisher->id)
+                ->count()
+            : 0;
+
+        return ['wali' => $wali, 'gtk' => $gtk, 'total' => $wali + $gtk];
+    }
+
+    /**
+     * GTK penerima sesuai target. Asrama → pengurus asrama itu (kepala, staf
+     * aktif, wali kamar, pembina gedung); kelas → wali kelasnya. Sebelumnya
+     * target asrama/kelas diabaikan sehingga seluruh GTK sekolah menerima.
+     * Aturan ini sama dengan penyaringan modal broadcast di dashboard.
+     *
      * @return Collection<int, string>
      */
     private function gtkUsers(HumasAnnouncement $announcement)
     {
+        $scopedIds = match ($announcement->target_type) {
+            'dormitory' => $announcement->dormitory_id
+                ? $this->dormitoryStaffIds((string) $announcement->dormitory_id)
+                : [],
+            'class' => $announcement->study_group_id
+                ? $this->homeroomTeacherIds((string) $announcement->study_group_id)
+                : [],
+            default => null,
+        };
+
+        if ($scopedIds === []) {
+            return collect();
+        }
+
         return User::query()
             ->where('is_active', true)
             ->whereHas('employment')
-            ->when($announcement->school_id, fn (Builder $query) => $query->whereHas(
+            ->when($scopedIds !== null, fn (Builder $query) => $query->whereIn('id', $scopedIds))
+            ->when($scopedIds === null && $announcement->school_id, fn (Builder $query) => $query->whereHas(
                 'employment',
                 fn (Builder $employment) => $employment->where('school_id', $announcement->school_id)
             ))
             ->pluck('id')
             ->unique()
             ->values();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function dormitoryStaffIds(string $dormitoryId): array
+    {
+        $sources = [
+            fn () => DB::table('dormitories')->where('id', $dormitoryId)->pluck('head_id'),
+            fn () => DormitoryStaffAssignment::active()->where('dormitory_id', $dormitoryId)->pluck('user_id'),
+            fn () => RoomSupervisor::active()->where('dormitory_id', $dormitoryId)->pluck('user_id'),
+            fn () => DB::table('dormitory_wings')->where('dormitory_id', $dormitoryId)->pluck('supervisor_id'),
+        ];
+
+        return $this->collectIds($sources);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function homeroomTeacherIds(string $studyGroupId): array
+    {
+        $sources = [
+            fn () => DB::table('study_groups')->where('id', $studyGroupId)->pluck('homeroom_teacher_id'),
+            fn () => DB::table('homeroom_assignments')
+                ->where('study_group_id', $studyGroupId)
+                ->where('status', 'active')
+                ->whereNull('deleted_at')
+                ->pluck('teacher_id'),
+        ];
+
+        return $this->collectIds($sources);
+    }
+
+    /**
+     * @param  array<int, callable(): Collection>  $sources
+     * @return array<int, string>
+     */
+    private function collectIds(array $sources): array
+    {
+        $ids = collect();
+
+        foreach ($sources as $source) {
+            try {
+                $ids = $ids->merge($source());
+            } catch (\Throwable) {
+                // Tabel sumber belum tersedia pada instalasi tertentu.
+            }
+        }
+
+        return $ids->filter()->map(fn ($id) => (string) $id)->unique()->values()->all();
     }
 }

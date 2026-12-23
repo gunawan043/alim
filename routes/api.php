@@ -100,21 +100,21 @@ Route::prefix('mobile/v1')->group(function () {
 
     // ── AUTH ─────────────────────────────────────────────────────────────────
     Route::prefix('auth')->group(function () {
-        Route::post('register', [AuthController::class, 'register'])->middleware('throttle:login');
-        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
-        Route::post('two-factor/verify', [AuthController::class, 'verifyMobileTwoFactor'])->middleware('throttle:login');
-        Route::post('two-factor/resend', [AuthController::class, 'resendMobileTwoFactor'])->middleware('throttle:login');
-        Route::post('google', [AuthController::class, 'google'])->middleware('throttle:login');
+        Route::post('register', [AuthController::class, 'register'])->middleware(['ip.blocked:api', 'throttle:login']);
+        Route::post('login', [AuthController::class, 'login'])->middleware(['ip.blocked:api', 'throttle:login']);
+        Route::post('two-factor/verify', [AuthController::class, 'verifyMobileTwoFactor'])->middleware(['ip.blocked:api', 'throttle:login']);
+        Route::post('two-factor/resend', [AuthController::class, 'resendMobileTwoFactor'])->middleware(['ip.blocked:api', 'throttle:login']);
+        Route::post('google', [AuthController::class, 'google'])->middleware(['ip.blocked:api', 'throttle:login']);
         Route::post('logout', [AuthController::class, 'logout'])
             ->middleware('auth:sanctum');
         Route::post('logout-all', [AuthController::class, 'logoutAll'])
             ->middleware('auth:sanctum');
 
         // ── FORGOT / RESET PASSWORD (Sprint 2) ───────────────────────
-        Route::post('forgot-password', [ForgotPasswordController::class, 'forgotPassword'])->middleware('throttle:login');
-        Route::post('reset-password', [ForgotPasswordController::class, 'resetPassword'])->middleware('throttle:login');
-        Route::post('forgot-password/whatsapp', [ForgotPasswordController::class, 'forgotPasswordWhatsApp'])->middleware('throttle:login');
-        Route::post('reset-password/whatsapp', [ForgotPasswordController::class, 'resetPasswordWhatsApp'])->middleware('throttle:login');
+        Route::post('forgot-password', [ForgotPasswordController::class, 'forgotPassword'])->middleware(['ip.blocked:api', 'throttle:login']);
+        Route::post('reset-password', [ForgotPasswordController::class, 'resetPassword'])->middleware(['ip.blocked:api', 'throttle:login']);
+        Route::post('forgot-password/whatsapp', [ForgotPasswordController::class, 'forgotPasswordWhatsApp'])->middleware(['ip.blocked:api', 'throttle:login']);
+        Route::post('reset-password/whatsapp', [ForgotPasswordController::class, 'resetPasswordWhatsApp'])->middleware(['ip.blocked:api', 'throttle:login']);
 
         // Authenticated routes
         Route::middleware('auth:sanctum')->group(function () {
@@ -125,6 +125,8 @@ Route::prefix('mobile/v1')->group(function () {
             Route::get('security-events', [AuthController::class, 'mobileHistory'])->middleware(['ability:profile.read', 'throttle:30,1']);
             Route::get('sessions', [AuthController::class, 'sessions']);
             Route::patch('sessions/current', [AuthController::class, 'updateCurrentSession']);
+            Route::post('sessions/revoke-verified', [AuthController::class, 'revokeVerified'])
+                ->middleware(['ability:profile.read', 'throttle:12,1']);
             Route::delete('sessions/others', [AuthController::class, 'revokeOtherSessions']);
             Route::delete('sessions/{sessionId}', [AuthController::class, 'revokeSession'])
                 ->whereUuid('sessionId')->middleware('throttle:12,1');

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Models\School;
 use App\Models\User;
+use App\Services\Dashboard\DashboardProfile;
 use Illuminate\Support\Facades\DB;
 
 class SatuanPendidikanDashboardController extends DashboardController
@@ -49,5 +50,22 @@ class SatuanPendidikanDashboardController extends DashboardController
         }
 
         return parent::detectJabatanCode($user);
+    }
+
+    /**
+     * Kepala/Waka/TU melihat ringkasan sekolah; guru melihat kelas yang
+     * diajar; wali kelas mendapat KPI kelas binaan; bendahara melihat keuangan.
+     */
+    protected function presentationProfiles(User $user, string $jabatanCode, array $tugasTambahan): array
+    {
+        if (School::where('principal_user_id', $user->id)->exists()) {
+            return ['satuan-pendidikan'];
+        }
+
+        return DashboardProfile::forSchoolJabatan(
+            $jabatanCode,
+            $tugasTambahan,
+            $this->getHomeroomStudyGroup($user) !== null,
+        );
     }
 }

@@ -40,6 +40,10 @@ class BroadcastController extends Controller
             ->where('category', 'broadcast')
             ->whereIn('target_type', ['global', 'school', 'dormitory', 'class'])
             ->when(! $isGlobal, fn ($query) => $query->where('school_id', $schoolId))
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $term = '%'.addcslashes((string) $request->input('search'), '%_\\').'%';
+                $query->where('title', 'like', $term);
+            })
             ->latest('published_at')
             ->latest()
             ->paginate(20)
@@ -69,111 +73,38 @@ class BroadcastController extends Controller
     {
         $this->authorizeManage($request);
 
-        $validated = $request->validate([
-            'title' => 'required|string|max:200',
-            'content' => 'required|string',
-            'target_type' => ['required', Rule::in(['global', 'school', 'dormitory', 'class'])],
-            'target_id' => 'nullable|uuid',
-            'recipient_group' => ['required', Rule::in(['wali', 'gtk', 'both'])],
-            'channels' => 'required|array|min:1',
-            'channels.*' => [Rule::in(['inapp', 'push', 'wa'])],
-            'severity' => ['required', Rule::in(['info', 'warning', 'urgent', 'emergency'])],
-            'ack_required' => 'boolean',
-            'expires_at' => 'nullable|date|after:now',
-            'banner' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
-            'activity_start_date' => 'nullable|date|required_with:activity_end_date',
-            'activity_end_date' => 'nullable|date|required_with:activity_start_date|after_or_equal:activity_start_date',
-        ]);
-
+        $validated = $request->validate($this->rules());
         $user = $request->user();
-        $isGlobal = BroadcastAccess::isGlobal($user);
-        $ownSchoolId = $this->authorSchoolId($request);
+        $target = $this->resolveTarget($request, $validated);
 
-        if (! $isGlobal && ! $ownSchoolId) {
-            return back()->withInput()->with('error', 'Satuan pendidikan untuk akun Anda belum ditentukan.');
+        if (is_string($target)) {
+            return back()->withInput()->with('error', $target);
         }
 
-        $schoolId = null;
-        $dormitoryId = null;
-        $studyGroupId = null;
+        // Klik ganda / kirim ulang form yang sama dalam 2 menit tidak boleh
+        // mengirim WhatsApp/push dua kali.
+        $duplicate = HumasAnnouncement::query()
+            ->where('category', 'broadcast')
+            ->where('created_by', $user->id)
+            ->where('title', $validated['title'])
+            ->where('target_type', $validated['target_type'])
+            ->where('created_at', '>=', now()->subMinutes(self::DUPLICATE_WINDOW_MINUTES))
+            ->latest()
+            ->first();
 
-        switch ($validated['target_type']) {
-            case 'global':
-                if (! $isGlobal) {
-                    return back()->withInput()->with('error', 'Hanya Personalia/Super Admin yang dapat mengirim broadcast global.');
-                }
-                break;
-
-            case 'school':
-                $school = School::find($validated['target_id'] ?? null);
-
-                if (! $school) {
-                    return back()->withInput()->with('error', 'Sekolah target tidak ditemukan.');
-                }
-
-                if (! $isGlobal && $school->id !== $ownSchoolId) {
-                    return back()->withInput()->with('error', 'Anda hanya dapat mengirim broadcast untuk sekolah Anda.');
-                }
-
-                $schoolId = $school->id;
-                break;
-
-            case 'dormitory':
-                $dormitory = Dormitory::find($validated['target_id'] ?? null);
-
-                if (! $dormitory) {
-                    return back()->withInput()->with('error', 'Asrama target tidak ditemukan.');
-                }
-
-                if (! $isGlobal && $dormitory->school_id !== $ownSchoolId) {
-                    return back()->withInput()->with('error', 'Anda hanya dapat mengirim broadcast untuk asrama di sekolah Anda.');
-                }
-
-                $schoolId = $dormitory->school_id;
-                $dormitoryId = $dormitory->id;
-                break;
-
-            case 'class':
-                $studyGroup = StudyGroup::find($validated['target_id'] ?? null);
-
-                if (! $studyGroup) {
-                    return back()->withInput()->with('error', 'Kelas target tidak ditemukan.');
-                }
-
-                if (! $isGlobal && $studyGroup->school_id !== $ownSchoolId) {
-                    return back()->withInput()->with('error', 'Anda hanya dapat mengirim broadcast untuk kelas di sekolah Anda.');
-                }
-
-                $schoolId = $studyGroup->school_id;
-                $studyGroupId = $studyGroup->id;
-                break;
+        if ($duplicate) {
+            return redirect()->route('user.broadcasts.show', ['userId' => $userId, 'id' => $duplicate->id])
+                ->with('success', 'Broadcast yang sama baru saja dikirim; tidak dikirim ulang.');
         }
-
-        $channels = array_values(array_unique(array_merge(['inapp'], $validated['channels'])));
-        $audience = match ($validated['recipient_group']) {
-            'wali' => 'wali',
-            'gtk' => 'gtk',
-            default => 'all',
-        };
 
         $bannerPath = $request->hasFile('banner')
             ? app(BannerImageService::class)->store($request->file('banner'))
             : null;
 
-        $broadcast = HumasAnnouncement::create([
-            'school_id' => $schoolId,
+        $broadcast = HumasAnnouncement::create($this->attributes($validated, $target) + [
             'banner_path' => $bannerPath,
-            'target_type' => $validated['target_type'],
-            'dormitory_id' => $dormitoryId,
-            'study_group_id' => $studyGroupId,
-            'title' => $validated['title'],
             'slug' => Str::slug($validated['title']).'-'.Str::lower(Str::random(5)),
-            'category' => 'broadcast',
-            'severity' => $validated['severity'],
-            'channels' => $channels,
             'ack_required' => $request->boolean('ack_required'),
-            'recipient_group' => $validated['recipient_group'],
-            'audience' => $audience,
             'content' => $validated['content'],
             'excerpt' => Str::limit(strip_tags($validated['content']), 180),
             'status' => 'published',
@@ -189,6 +120,142 @@ class BroadcastController extends Controller
 
         return redirect()->route('user.broadcasts.show', ['userId' => $userId, 'id' => $broadcast->id])
             ->with('success', "Broadcast terkirim ke {$sent} penerima.");
+    }
+
+    /**
+     * Perkiraan jumlah penerima untuk dialog konfirmasi. Tidak menyimpan dan
+     * tidak mengirim apa pun.
+     */
+    public function estimate(Request $request, string $userId)
+    {
+        $this->authorizeManage($request);
+
+        $validated = $request->validate([
+            'target_type' => ['required', Rule::in(['global', 'school', 'dormitory', 'class'])],
+            'target_id' => 'nullable|uuid',
+            'recipient_group' => ['required', Rule::in(['wali', 'gtk', 'both'])],
+        ]);
+
+        $target = $this->resolveTarget($request, $validated);
+
+        if (is_string($target)) {
+            return response()->json(['message' => $target], 422);
+        }
+
+        $draft = new HumasAnnouncement($this->attributes($validated + ['severity' => 'info', 'channels' => ['inapp']], $target));
+
+        return response()->json(app(AnnouncementNotifier::class)->estimate($draft, $request->user()));
+    }
+
+    private const DUPLICATE_WINDOW_MINUTES = 2;
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function rules(): array
+    {
+        return [
+            'title' => 'required|string|max:200',
+            'content' => 'required|string',
+            'target_type' => ['required', Rule::in(['global', 'school', 'dormitory', 'class'])],
+            'target_id' => 'nullable|uuid',
+            'recipient_group' => ['required', Rule::in(['wali', 'gtk', 'both'])],
+            'channels' => 'required|array|min:1',
+            'channels.*' => [Rule::in(['inapp', 'push', 'wa'])],
+            'severity' => ['required', Rule::in(['info', 'warning', 'urgent', 'emergency'])],
+            'ack_required' => 'boolean',
+            'expires_at' => 'nullable|date|after:now',
+            'banner' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
+            'activity_start_date' => 'nullable|date|required_with:activity_end_date',
+            'activity_end_date' => 'nullable|date|required_with:activity_start_date|after_or_equal:activity_start_date',
+        ];
+    }
+
+    /**
+     * Cocokkan target dengan wewenang pengirim. Mengembalikan pesan galat
+     * (string) bila target tidak sah.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array{school_id: ?string, dormitory_id: ?string, study_group_id: ?string}|string
+     */
+    private function resolveTarget(Request $request, array $validated): array|string
+    {
+        $isGlobal = BroadcastAccess::isGlobal($request->user());
+        $ownSchoolId = $this->authorSchoolId($request);
+
+        if (! $isGlobal && ! $ownSchoolId) {
+            return 'Satuan pendidikan untuk akun Anda belum ditentukan.';
+        }
+
+        $targetId = $validated['target_id'] ?? null;
+
+        switch ($validated['target_type']) {
+            case 'global':
+                return $isGlobal
+                    ? ['school_id' => null, 'dormitory_id' => null, 'study_group_id' => null]
+                    : 'Hanya Personalia/Super Admin yang dapat mengirim broadcast global.';
+
+            case 'school':
+                $school = School::find($targetId);
+
+                if (! $school) {
+                    return 'Sekolah target tidak ditemukan.';
+                }
+
+                if (! $isGlobal && $school->id !== $ownSchoolId) {
+                    return 'Anda hanya dapat mengirim broadcast untuk sekolah Anda.';
+                }
+
+                return ['school_id' => $school->id, 'dormitory_id' => null, 'study_group_id' => null];
+
+            case 'dormitory':
+                $dormitory = Dormitory::find($targetId);
+
+                if (! $dormitory) {
+                    return 'Asrama target tidak ditemukan.';
+                }
+
+                if (! $isGlobal && $dormitory->school_id !== $ownSchoolId) {
+                    return 'Anda hanya dapat mengirim broadcast untuk asrama di sekolah Anda.';
+                }
+
+                return ['school_id' => $dormitory->school_id, 'dormitory_id' => $dormitory->id, 'study_group_id' => null];
+
+            default:
+                $studyGroup = StudyGroup::find($targetId);
+
+                if (! $studyGroup) {
+                    return 'Kelas target tidak ditemukan.';
+                }
+
+                if (! $isGlobal && $studyGroup->school_id !== $ownSchoolId) {
+                    return 'Anda hanya dapat mengirim broadcast untuk kelas di sekolah Anda.';
+                }
+
+                return ['school_id' => $studyGroup->school_id, 'dormitory_id' => null, 'study_group_id' => $studyGroup->id];
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @param  array{school_id: ?string, dormitory_id: ?string, study_group_id: ?string}  $target
+     * @return array<string, mixed>
+     */
+    private function attributes(array $validated, array $target): array
+    {
+        return $target + [
+            'target_type' => $validated['target_type'],
+            'title' => $validated['title'] ?? 'Broadcast',
+            'category' => 'broadcast',
+            'severity' => $validated['severity'],
+            'channels' => array_values(array_unique(array_merge(['inapp'], (array) $validated['channels']))),
+            'recipient_group' => $validated['recipient_group'],
+            'audience' => match ($validated['recipient_group']) {
+                'wali' => 'wali',
+                'gtk' => 'gtk',
+                default => 'all',
+            },
+        ];
     }
 
     public function show(Request $request, string $userId, string $id)
@@ -213,7 +280,12 @@ class BroadcastController extends Controller
                 ->count(),
         ];
 
-        $recipients = $notifications->latest()->paginate(50);
+        $recipients = $notifications
+            ->when($request->input('read') === 'unread', fn ($query) => $query->where('is_read', false))
+            ->when($request->input('read') === 'read', fn ($query) => $query->where('is_read', true))
+            ->latest()
+            ->paginate(50)
+            ->withQueryString();
 
         return view('broadcasts.show', compact('userId', 'broadcast', 'stats', 'recipients'));
     }

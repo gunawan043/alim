@@ -354,7 +354,7 @@ class StudyGroupSubjectController extends Controller
      * GET /api/study-groups/{id}/subjects/available
      * List subjects available to be assigned (not yet active in this rombel).
      */
-    public function available(Request $request, string $studyGroupId): JsonResponse
+    public function available(Request $request, string $userId, string $studyGroupId): JsonResponse
     {
         $studyGroup = StudyGroup::findOrFail($studyGroupId);
         $schoolId = $request->attributes->get('schoolContextId');

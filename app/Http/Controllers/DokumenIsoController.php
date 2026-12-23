@@ -72,7 +72,7 @@ class DokumenIsoController extends Controller
         return redirect()->back()->with('success', 'Dokumen ISO berhasil ditambahkan.');
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $userId, string $id)
     {
         $dokumen = DokumenIso::findOrFail($id);
 
@@ -96,7 +96,7 @@ class DokumenIsoController extends Controller
         return redirect()->back()->with('success', 'Dokumen ISO berhasil diperbarui.');
     }
 
-    public function destroy(string $id)
+    public function destroy(string $userId, string $id)
     {
         DokumenIso::findOrFail($id)->delete();
 

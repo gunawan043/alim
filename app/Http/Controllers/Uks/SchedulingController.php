@@ -74,7 +74,7 @@ class SchedulingController extends Controller
     /**
      * Display detailed weekly schedule.
      */
-    public function show(string $uuid)
+    public function show(string $userId, string $uuid)
     {
         $assignment = UkShiftAssignment::with(['assignedTo', 'createdBy'])->findOrFail($uuid);
 
@@ -127,7 +127,7 @@ class SchedulingController extends Controller
     /**
      * Update an existing shift assignment.
      */
-    public function update(Request $request, string $uuid)
+    public function update(Request $request, string $userId, string $uuid)
     {
         $assignment = UkShiftAssignment::findOrFail($uuid);
 
@@ -170,7 +170,7 @@ class SchedulingController extends Controller
     /**
      * Delete a shift assignment.
      */
-    public function destroy(string $uuid)
+    public function destroy(string $userId, string $uuid)
     {
         $assignment = UkShiftAssignment::findOrFail($uuid);
         $assignment->delete();

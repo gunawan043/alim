@@ -52,7 +52,7 @@ class MasterDataController extends Controller
             ->with('success', 'Jenis GTK berhasil ditambahkan.');
     }
 
-    public function jenisGtkUpdate(Request $request, string $id)
+    public function jenisGtkUpdate(Request $request, string $userId, string $id)
     {
         $jenis = JenisGtk::findOrFail($id);
 
@@ -69,7 +69,7 @@ class MasterDataController extends Controller
             ->with('success', 'Jenis GTK berhasil diperbarui.');
     }
 
-    public function jenisGtkDestroy(string $id)
+    public function jenisGtkDestroy(string $userId, string $id)
     {
         JenisGtk::findOrFail($id)->delete();
 

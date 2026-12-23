@@ -124,23 +124,13 @@ class SliderScope
      * di sekolah). Dipakai sebagai syarat awal; satuan kerjanya tetap harus
      * ditemukan agar slider bisa dibuat.
      */
+    /**
+     * Pengelola slider sekolah = pimpinan satuan atau Tata Usaha
+     * (lihat BroadcastAccess). Guru biasa tidak boleh menerbitkan slide.
+     */
     public function isSchoolManager(User $user): bool
     {
-        $roles = [
-            'Satuan Pendidikan',
-            'Kepala Sekolah',
-            'Wakil Kepala Sekolah',
-            'Tata Usaha',
-            'Admin Tata Usaha',
-        ];
-
-        foreach ($roles as $role) {
-            if ($user->hasRole($role)) {
-                return true;
-            }
-        }
-
-        return false;
+        return BroadcastAccess::isSchoolPublisher($user);
     }
 
     /**

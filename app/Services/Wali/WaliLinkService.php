@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\WaliLinkVerification;
 use App\Models\WaliSantri;
 use App\Support\TransaksiKunci;
+use App\Support\WaliLinkAccess;
 use Illuminate\Support\Str;
 
 /**
@@ -409,6 +410,18 @@ class WaliLinkService
         return TransaksiKunci::jalankan(function () use ($actor, $linkId) {
             $link = WaliSantri::where('status', WaliSantri::STATUS_PENDING)->findOrFail($linkId);
 
+            // Petugas (mis. GTK Tata Usaha yang juga orang tua) tidak boleh
+            // menyetujui pengajuan tautannya sendiri.
+            if ((string) $link->user_id === (string) $actor->id) {
+                throw new ServiceErrorCode(
+                    'Pengajuan Anda sendiri harus disetujui petugas lain.',
+                    403,
+                    ['code' => 'WALI_LINK_SELF_APPROVAL']
+                );
+            }
+
+            $this->assertActorManagesLink($actor, $link);
+
             $activeCount = $this->activeGuardianCount($link->student);
 
             if ($activeCount >= self::MAX_WALI_PER_STUDENT) {
@@ -435,6 +448,7 @@ class WaliLinkService
     public function reject(User $actor, string $linkId): WaliSantri
     {
         $link = WaliSantri::where('status', WaliSantri::STATUS_PENDING)->findOrFail($linkId);
+        $this->assertActorManagesLink($actor, $link);
 
         $link->update([
             'status' => WaliSantri::STATUS_REVOKED,
@@ -450,6 +464,7 @@ class WaliLinkService
     public function suspend(User $actor, string $linkId, string $action = 'WALI_LINK_SUSPENDED'): WaliSantri
     {
         $link = WaliSantri::findOrFail($linkId);
+        $this->assertActorManagesLink($actor, $link);
 
         $link->update(['status' => WaliSantri::STATUS_SUSPENDED]);
 
@@ -461,12 +476,38 @@ class WaliLinkService
     public function revoke(User $actor, string $linkId): WaliSantri
     {
         $link = WaliSantri::findOrFail($linkId);
+        $this->assertActorManagesLink($actor, $link);
 
         $link->update(['status' => WaliSantri::STATUS_REVOKED]);
 
         $this->audit($actor, 'WALI_LINK_REVOKED', $link->id);
 
         return $link->fresh(['user', 'student']);
+    }
+
+    /**
+     * Petugas hanya boleh memproses tautan santri di sekolah tempat ia
+     * bertugas. Sekolah diambil dari data santri (bukan `school_id` tautan
+     * yang bisa berbeda), sehingga pemeriksaan ini tetap berlaku walau
+     * controller lupa menyaring atau konteks sekolah dikirim klien.
+     *
+     * @throws ServiceErrorCode 404 bila tautan berada di luar sekolah petugas.
+     */
+    private function assertActorManagesLink(User $actor, WaliSantri $link): void
+    {
+        if ($actor->isSystemAdmin() || $actor->isSuperAdmin()) {
+            return;
+        }
+
+        $studentSchoolId = (string) ($link->student()->withoutGlobalScopes()->value('school_id') ?? $link->school_id ?? '');
+
+        if ($studentSchoolId === '' || ! WaliLinkAccess::canValidate($actor, $studentSchoolId)) {
+            throw new ServiceErrorCode(
+                'Data penghubungan tidak ditemukan pada sekolah Anda.',
+                404,
+                ['code' => 'WALI_LINK_NOT_FOUND']
+            );
+        }
     }
 
     /**

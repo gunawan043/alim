@@ -49,7 +49,7 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Data career path berhasil disimpan.');
     }
 
-    public function careerPathUpdate(Request $request, $id)
+    public function careerPathUpdate(Request $request, string $userId, $id)
     {
         $careerPath = GtkCareerPath::findOrFail($id);
 
@@ -66,7 +66,7 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Data career path berhasil diperbarui.');
     }
 
-    public function careerPathDestroy($id)
+    public function careerPathDestroy(string $userId, $id)
     {
         GtkCareerPath::findOrFail($id)->delete();
 
@@ -118,7 +118,7 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Permintaan mutasi/rotasi berhasil diajukan.');
     }
 
-    public function mutasiUpdate(Request $request, $id)
+    public function mutasiUpdate(Request $request, string $userId, $id)
     {
         $mutasi = GtkTransferRequest::findOrFail($id);
 
@@ -136,7 +136,7 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Data mutasi/rotasi berhasil diperbarui.');
     }
 
-    public function mutasiApprove(Request $request, $id)
+    public function mutasiApprove(Request $request, string $userId, $id)
     {
         $mutasi = GtkTransferRequest::findOrFail($id);
         $request->validate(['approval_note' => 'nullable|string']);
@@ -146,7 +146,7 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Mutasi/rotasi telah disetujui.');
     }
 
-    public function mutasiReject(Request $request, $id)
+    public function mutasiReject(Request $request, string $userId, $id)
     {
         $mutasi = GtkTransferRequest::findOrFail($id);
         $request->validate(['approval_note' => 'nullable|string']);
@@ -156,7 +156,7 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Mutasi/rotasi telah ditolak.');
     }
 
-    public function mutasiDestroy($id)
+    public function mutasiDestroy(string $userId, $id)
     {
         GtkTransferRequest::findOrFail($id)->delete();
 
@@ -206,7 +206,7 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Data promosi/demosi berhasil disimpan.');
     }
 
-    public function promosiUpdate(Request $request, $id)
+    public function promosiUpdate(Request $request, string $userId, $id)
     {
         $promosi = PromosiDemosi::findOrFail($id);
 
@@ -229,7 +229,7 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Data promosi/demosi berhasil diperbarui.');
     }
 
-    public function promosiDestroy($id)
+    public function promosiDestroy(string $userId, $id)
     {
         PromosiDemosi::findOrFail($id)->delete();
 
@@ -279,7 +279,7 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Talent berhasil ditambahkan ke pool.');
     }
 
-    public function talentPoolUpdate(Request $request, $id)
+    public function talentPoolUpdate(Request $request, string $userId, $id)
     {
         $talent = TalentPool::findOrFail($id);
 
@@ -303,7 +303,7 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Data talent pool berhasil diperbarui.');
     }
 
-    public function talentPoolDestroy($id)
+    public function talentPoolDestroy(string $userId, $id)
     {
         TalentPool::findOrFail($id)->delete();
 
@@ -352,7 +352,7 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Succession plan berhasil dibuat.');
     }
 
-    public function successionUpdate(Request $request, $id)
+    public function successionUpdate(Request $request, string $userId, $id)
     {
         $plan = SuccessionPlan::findOrFail($id);
 
@@ -373,14 +373,14 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Succession plan berhasil diperbarui.');
     }
 
-    public function successionDestroy($id)
+    public function successionDestroy(string $userId, $id)
     {
         SuccessionPlan::findOrFail($id)->delete();
 
         return back()->with('success', 'Succession plan berhasil dihapus.');
     }
 
-    public function successionKandidatStore(Request $request, $planId)
+    public function successionKandidatStore(Request $request, string $userId, $planId)
     {
         $plan = SuccessionPlan::findOrFail($planId);
 
@@ -402,7 +402,7 @@ class JenjangKarirController extends Controller
         return back()->with('success', 'Kandidat berhasil ditambahkan.');
     }
 
-    public function successionKandidatDestroy($id)
+    public function successionKandidatDestroy(string $userId, $id)
     {
         SuccessionPlanKandidat::findOrFail($id)->delete();
 

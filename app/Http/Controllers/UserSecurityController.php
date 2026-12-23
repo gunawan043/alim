@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Mail;
 
 class UserSecurityController extends Controller
 {
-    public function unlock(User $user)
+    public function unlock(string $userId, User $user)
     {
         $user->forceFill([
             'failed_login_attempts' => 0,

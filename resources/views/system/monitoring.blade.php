@@ -12,11 +12,49 @@
         @slot('title') Monitoring @endslot
     @endcomponent
 
+    @php
+        $statusMeta = [
+            'ok' => ['label' => 'Baik', 'color' => 'success', 'icon' => 'ri-checkbox-circle-line'],
+            'info' => ['label' => 'Info', 'color' => 'info', 'icon' => 'ri-information-line'],
+            'warning' => ['label' => 'Perlu dicek', 'color' => 'warning', 'icon' => 'ri-error-warning-line'],
+            'danger' => ['label' => 'Bermasalah', 'color' => 'danger', 'icon' => 'ri-close-circle-line'],
+        ];
+        $overallMeta = $statusMeta[$overall] ?? $statusMeta['ok'];
+        $fmt = fn ($value, $suffix = '') => $value === null ? '–' : (is_numeric($value) ? number_format((float) $value, is_float($value) && floor($value) != $value ? 1 : 0, ',', '.') : $value).$suffix;
+    @endphp
+
     <div class="dashboard-role" data-role="super-admin">
+        <section class="dash-section" aria-labelledby="health-checks-title">
+            <div class="dash-section-header">
+                <span class="dash-section-icon"><i class="ri-shield-check-line"></i></span>
+                <h6 class="dash-section-title" id="health-checks-title">Pemeriksaan Kesehatan</h6>
+                <span class="dash-section-line"></span>
+                <span class="badge bg-{{ $overallMeta['color'] }}-subtle text-{{ $overallMeta['color'] }} fs-12" data-health-overall="{{ $overall }}">
+                    <i class="{{ $overallMeta['icon'] }} me-1"></i>{{ $overallMeta['label'] }}
+                </span>
+            </div>
+
+            <div class="card">
+                <ul class="list-group list-group-flush">
+                    @foreach ($checks as $check)
+                        @php($meta = $statusMeta[$check['status']] ?? $statusMeta['info'])
+                        <li class="list-group-item d-flex align-items-start gap-3" data-health-check="{{ $check['key'] }}" data-status="{{ $check['status'] }}">
+                            <i class="{{ $meta['icon'] }} text-{{ $meta['color'] }} fs-18 flex-shrink-0" aria-hidden="true"></i>
+                            <div class="flex-grow-1" style="min-width: 0;">
+                                <p class="mb-0 fw-medium">{{ $check['label'] }}</p>
+                                <small class="text-muted">{{ $check['detail'] }}</small>
+                            </div>
+                            <span class="badge bg-{{ $meta['color'] }}-subtle text-{{ $meta['color'] }} flex-shrink-0">{{ $meta['label'] }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        </section>
+
         <section class="dash-section">
             <div class="dash-section-header">
                 <span class="dash-section-icon"><i class="ri-pulse-line"></i></span>
-                <h6 class="dash-section-title">Kesehatan Sistem</h6>
+                <h6 class="dash-section-title">Ringkasan Server</h6>
                 <span class="dash-section-line"></span>
             </div>
 
@@ -24,10 +62,10 @@
                 @foreach ([
                     ['label' => 'PHP', 'value' => $monitoring['php_version'], 'icon' => 'ri-code-s-slash-line', 'color' => 'primary', 'sub' => 'Laravel ' . $monitoring['laravel_version']],
                     ['label' => 'Environment', 'value' => strtoupper($monitoring['environment']), 'icon' => 'ri-server-line', 'color' => $monitoring['environment'] === 'production' ? 'danger' : 'warning', 'sub' => 'Debug: ' . ($monitoring['debug_mode'] ? 'AKTIF' : 'nonaktif')],
-                    ['label' => 'Tabel Database', 'value' => $monitoring['db_tables'], 'icon' => 'ri-database-2-line', 'color' => 'info', 'sub' => $monitoring['db_driver'] . ' · ' . $monitoring['db_size_mb'] . ' MB'],
-                    ['label' => 'Disk Tersisa', 'value' => $monitoring['disk_free_gb'] . ' GB', 'icon' => 'ri-hard-drive-2-line', 'color' => 'success', 'sub' => 'dari ' . $monitoring['disk_total_gb'] . ' GB'],
+                    ['label' => 'Tabel Database', 'value' => $monitoring['db_tables'], 'icon' => 'ri-database-2-line', 'color' => 'info', 'sub' => $monitoring['db_driver'] . ' · ' . $fmt($monitoring['db_size_mb'], ' MB')],
+                    ['label' => 'Disk Tersisa', 'value' => $fmt($monitoring['disk_free_gb'], ' GB'), 'icon' => 'ri-hard-drive-2-line', 'color' => 'success', 'sub' => 'dari ' . $fmt($monitoring['disk_total_gb'], ' GB')],
                     ['label' => 'Antrean Job', 'value' => $monitoring['jobs_pending'], 'icon' => 'ri-stack-line', 'color' => 'primary', 'sub' => $monitoring['queue_driver'] . ' driver'],
-                    ['label' => 'Job Gagal', 'value' => $monitoring['jobs_failed'], 'icon' => 'ri-error-warning-line', 'color' => $monitoring['jobs_failed'] > 0 ? 'danger' : 'success', 'sub' => 'failed_jobs'],
+                    ['label' => 'Job Gagal', 'value' => $monitoring['jobs_failed'], 'icon' => 'ri-error-warning-line', 'color' => ($monitoring['jobs_failed'] ?? 0) > 0 ? 'danger' : 'success', 'sub' => 'failed_jobs'],
                     ['label' => 'Sesi Aktif', 'value' => $monitoring['sessions_active'], 'icon' => 'ri-user-voice-line', 'color' => 'info', 'sub' => $monitoring['session_driver'] . ' driver'],
                     ['label' => 'Ukuran Log', 'value' => $monitoring['log_size_kb'] . ' KB', 'icon' => 'ri-file-text-line', 'color' => 'secondary', 'sub' => $monitoring['log_modified'] ?? 'belum ada log'],
                 ] as $kpi)
@@ -37,7 +75,7 @@
                                 <div class="d-flex justify-content-between align-items-start gap-2">
                                     <div class="flex-grow-1" style="min-width: 0;">
                                         <p class="dash-label">{{ $kpi['label'] }}</p>
-                                        <h4 class="widget-stat-value mb-1">{{ is_numeric($kpi['value']) ? number_format((float) $kpi['value']) : $kpi['value'] }}</h4>
+                                        <h4 class="widget-stat-value mb-1">{{ $kpi['value'] === null ? '–' : (is_numeric($kpi['value']) ? number_format((float) $kpi['value'], 0, ',', '.') : $kpi['value']) }}</h4>
                                         <p class="mb-0 text-muted fs-13">{{ $kpi['sub'] }}</p>
                                     </div>
                                     <span class="avatar-title bg-{{ $kpi['color'] }}-subtle flex-shrink-0">

@@ -79,8 +79,9 @@
             var target = parseFloat(el.getAttribute('data-dash-count'));
             if (!isFinite(target)) { return; }
 
-            if (reduceMotion) {
-                el.textContent = window.dashFormat(target);
+            // Tab di latar belakang menunda requestAnimationFrame: biarkan
+            // nilai akhir dari server tetap tampil.
+            if (reduceMotion || document.hidden) {
                 return;
             }
 

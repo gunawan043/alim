@@ -298,7 +298,7 @@ class WaliSurveyComplaintTest extends TestCase
             'name' => '7A',
             'is_active' => true,
         ]);
-        RaportRegistration::create([
+        $registration = RaportRegistration::create([
             'id' => (string) Str::uuid(),
             'student_id' => $student->id,
             'study_group_id' => $studyGroup->id,
@@ -315,9 +315,19 @@ class WaliSurveyComplaintTest extends TestCase
 
         Sanctum::actingAs($wali, ['*']);
 
-        $this->get("/api/mobile/v1/{$wali->id}/wali/raport/{$student->id}/pdf")
+        $url = "/api/mobile/v1/{$wali->id}/wali/raport/{$student->id}/pdf";
+        $detail = "/api/mobile/v1/raport/{$student->id}";
+        $period = '?tahun_ajaran=2026%2F2027&semester=ganjil';
+        $this->getJson($detail.$period)->assertOk()->assertJsonPath('data.registrasi.id', $registration->id);
+        $this->getJson($detail.'?semester=genap')->assertNotFound();
+        $this->getJson($url.'?semester=genap')->assertNotFound();
+        $this->getJson($url.'?tahun_ajaran=2025%2F2026')->assertNotFound();
+        $this->getJson($url.'?semester=typo')->assertUnprocessable();
+        $this->getJson($url.$period.'&registration_id='.Str::uuid())->assertNotFound();
+        $this->get($url.$period.'&registration_id='.$registration->id)
             ->assertOk()
-            ->assertHeader('content-type', 'application/pdf');
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 
     public function test_wali_can_download_achievement_certificate_only_for_own_child(): void
@@ -397,11 +407,12 @@ class WaliSurveyComplaintTest extends TestCase
             ->assertJsonPath('data.certificates.0.id', $certificate->id);
 
         $this->mock(DocumentPdfService::class, function ($mock) {
-            $mock->shouldReceive('fromView')->once()->andReturn(response('PDF', 200, ['Content-Type' => 'application/pdf']));
+            $mock->shouldReceive('fromView')->once()->andReturn(response('%PDF-1.4 test', 200, ['Content-Type' => 'application/pdf']));
         });
 
         $this->get("/api/mobile/v1/{$wali->id}/wali/tahfidz/certificates/{$certificate->id}/pdf")
-            ->assertOk();
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertTrue((bool) $certificate->fresh()->is_printed);
     }
 
     public function test_wali_api_rejects_mismatched_user_id_path(): void

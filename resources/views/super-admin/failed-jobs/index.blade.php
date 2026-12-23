@@ -86,9 +86,13 @@
                         </div>
                         @if($hasTable && $jobs->total() > 0)
                             <div class="col-sm-auto">
-                                <a href="{{ route('user.sa.failed-jobs.retry-all', ['userId' => $userId]) }}" class="btn btn-success btn-sm me-1" id="retryAllBtn">
-                                    <i class="ri-restart-line align-bottom me-1"></i> Retry Semua
-                                </a>
+                                <form method="POST" action="{{ route('user.sa.failed-jobs.retry-all', ['userId' => $userId]) }}"
+                                      class="d-inline" data-confirm="Masukkan kembali semua failed job ke antrean?">
+                                    @csrf
+                                    <button type="submit" class="btn btn-success btn-sm me-1">
+                                        <i class="ri-restart-line align-bottom me-1"></i> Retry Semua
+                                    </button>
+                                </form>
                                 <button class="btn btn-danger btn-sm" id="flushAllBtn">
                                     <i class="ri-delete-bin-line align-bottom me-1"></i> Flush Semua
                                 </button>
@@ -141,15 +145,22 @@
                                                     </button>
                                                     <ul class="dropdown-menu dropdown-menu-end">
                                                         <li>
-                                                            <a class="dropdown-item" href="{{ route('user.sa.failed-jobs.retry', ['userId' => $userId, 'id' => $job->id]) }}">
-                                                                <i class="ri-restart-line text-success me-2"></i>Retry
-                                                            </a>
+                                                            <form method="POST" action="{{ route('user.sa.failed-jobs.retry', ['userId' => $userId, 'id' => $job->id]) }}">
+                                                                @csrf
+                                                                <button type="submit" class="dropdown-item">
+                                                                    <i class="ri-restart-line text-success me-2"></i>Retry
+                                                                </button>
+                                                            </form>
                                                         </li>
                                                         <li>
-                                                            <button class="dropdown-item text-danger delete-failed-job"
-                                                                data-id="{{ $job->id }}">
-                                                                <i class="ri-delete-bin-line text-danger me-2"></i>Hapus
-                                                            </button>
+                                                            <form method="POST" action="{{ route('user.sa.failed-jobs.destroy', ['userId' => $userId, 'id' => $job->id]) }}"
+                                                                  data-confirm="Hapus failed job #{{ $job->id }}?">
+                                                                @csrf
+                                                                @method('DELETE')
+                                                                <button type="submit" class="dropdown-item text-danger">
+                                                                    <i class="ri-delete-bin-line text-danger me-2"></i>Hapus
+                                                                </button>
+                                                            </form>
                                                         </li>
                                                     </ul>
                                                 </div>
@@ -206,25 +217,6 @@
     document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('flushAllBtn')?.addEventListener('click', function () {
             new bootstrap.Modal(document.getElementById('flushModal')).show();
-        });
-
-        document.querySelectorAll('.delete-failed-job').forEach(btn => {
-            btn.addEventListener('click', function () {
-                const id = this.dataset.id;
-                fetch(`/{{ $userId }}/sa/failed-jobs/${id}`, {
-                    method: 'DELETE',
-                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'json' }
-                }).then(r => r.json()).then(data => {
-                    if (data.success || data.message) {
-                        Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Failed job dihapus.', timer: 1500, showConfirmButton: false })
-                            .then(() => location.reload());
-                    }
-                });
-            });
-        });
-
-        document.getElementById('retryAllBtn')?.addEventListener('click', function (e) {
-            if (!confirm('Retry semua failed job?')) e.preventDefault();
         });
     });
     </script>

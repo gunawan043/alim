@@ -10,7 +10,7 @@ use Illuminate\View\View;
 
 class StudentViolationController extends Controller
 {
-    public function index(Request $request, string $studentId): View
+    public function index(Request $request, string $userId, string $studentId): View
     {
         $student = Student::with(['dormitory', 'room'])->findOrFail($studentId);
 

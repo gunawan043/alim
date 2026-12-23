@@ -17,27 +17,36 @@ class NotificationController extends Controller
     {
         $user = $request->user();
 
-        $limit = min((int) $request->query('limit', 20), 100);
+        $limit = min(max(1, (int) $request->query('limit', 20)), 100);
         $offset = max((int) $request->query('offset', 0), 0);
         $unreadOnly = filter_var($request->query('unread_only', false), FILTER_VALIDATE_BOOLEAN);
 
         $query = NotificationUniversal::where('user_id', $user->id)
             ->notArchived()
-            ->notExpired()
-            ->orderByDesc('created_at');
+            ->notExpired();
+        if ($request->has('notification_id')) {
+            $validated = $request->validate(['notification_id' => ['required', 'uuid']]);
+            $query->whereKey($validated['notification_id']);
+        }
+        $unreadCount = (clone $query)->unread()->count();
+
+        if ($request->boolean('summary_only')) {
+            return response()->json([
+                'success' => true,
+                'data' => ['unread_count' => $unreadCount],
+            ])->header('Cache-Control', 'private, no-store');
+        }
 
         if ($unreadOnly) {
             $query->unread();
         }
 
-        $total = $query->count();
-        $unreadCount = NotificationUniversal::where('user_id', $user->id)
-            ->unread()
-            ->notArchived()
-            ->notExpired()
-            ->count();
-
-        $records = $query->offset($offset)->limit($limit)->get()
+        $total = $unreadOnly ? $unreadCount : $query->count();
+        $records = $query->orderByDesc('created_at')->orderByDesc('id')
+            ->offset($offset)->limit($limit)->get([
+                'id', 'module', 'type', 'title', 'message', 'data', 'priority', 'is_read',
+                'read_at', 'action_url', 'action_text', 'reference_type', 'reference_id', 'created_at',
+            ])
             ->map(fn ($n) => [
                 'id' => $n->id,
                 'module' => $n->module,

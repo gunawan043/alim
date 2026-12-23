@@ -84,7 +84,7 @@ class BoardingPolicyController extends Controller
             ->with('success', 'Kebijakan asrama berhasil dibuat.');
     }
 
-    public function updateQuota(Request $request, string $id)
+    public function updateQuota(Request $request, string $userId, string $id)
     {
         $this->authorizeGlobalPolicyManager();
 
@@ -104,7 +104,7 @@ class BoardingPolicyController extends Controller
         return back()->with('success', 'Kuota berhasil diperbarui.');
     }
 
-    public function show(Request $request, string $id)
+    public function show(Request $request, string $userId, string $id)
     {
         $policy = BoardingPolicy::with([
             'assignments.dormitory',
@@ -163,7 +163,7 @@ class BoardingPolicyController extends Controller
         return view('dormitory.policies.show', compact('policy', 'userId', 'sampleStudent', 'visitUsage', 'leaveUsage', 'remainingVisit', 'remainingLeave', 'sampleStudentId', 'sampleDormId'));
     }
 
-    public function edit(Request $request, string $id)
+    public function edit(Request $request, string $userId, string $id)
     {
         $policy = BoardingPolicy::with('assignments.dormitory')->findOrFail($id);
         $dormitories = Dormitory::where('is_active', true)->orderBy('name')->get();
@@ -174,7 +174,7 @@ class BoardingPolicyController extends Controller
         return view('dormitory.policies.edit', compact('policy', 'dormitories', 'assignedDormIds', 'userId'));
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $userId, string $id)
     {
         $this->authorizeGlobalPolicyManager();
 
@@ -235,7 +235,7 @@ class BoardingPolicyController extends Controller
             ->with('success', 'Kebijakan asrama berhasil diperbarui.');
     }
 
-    public function destroy(string $id)
+    public function destroy(string $userId, string $id)
     {
         $this->authorizeGlobalPolicyManager();
 

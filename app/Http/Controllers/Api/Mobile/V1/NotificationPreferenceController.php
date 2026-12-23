@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\NotificationPreference;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Preferensi notifikasi wali (milik akun yang login saja).
@@ -35,29 +36,33 @@ class NotificationPreferenceController extends Controller
         }
         $validated = $request->validate($rules);
 
-        $prefs = NotificationPreference::forUser($request->user());
-        $changes = [];
+        return DB::transaction(function () use ($request, $validated) {
+            $user = $request->user();
+            $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            $prefs = NotificationPreference::forUser($request->user());
+            $changes = [];
 
-        if (isset($validated['topics'])) {
-            $topics = $prefs->topicMap();
-            foreach (NotificationPreference::TOPICS as $topic) {
-                if (array_key_exists($topic, $validated['topics'])) {
-                    $topics[$topic] = (bool) $validated['topics'][$topic];
+            if (isset($validated['topics'])) {
+                $topics = $prefs->topicMap();
+                foreach (NotificationPreference::TOPICS as $topic) {
+                    if (array_key_exists($topic, $validated['topics'])) {
+                        $topics[$topic] = (bool) $validated['topics'][$topic];
+                    }
+                }
+                $changes['topics'] = $topics;
+            }
+            foreach (self::CHANNELS as $channel) {
+                if (array_key_exists($channel, $validated)) {
+                    $changes[$channel] = (bool) $validated[$channel];
                 }
             }
-            $changes['topics'] = $topics;
-        }
-        foreach (self::CHANNELS as $channel) {
-            if (array_key_exists($channel, $validated)) {
-                $changes[$channel] = (bool) $validated[$channel];
+
+            if ($changes !== []) {
+                $prefs->update($changes);
             }
-        }
 
-        if ($changes !== []) {
-            $prefs->update($changes);
-        }
-
-        return $this->respond($prefs->refresh());
+            return $this->respond($prefs->refresh());
+        }, 3);
     }
 
     private function respond(NotificationPreference $prefs): JsonResponse

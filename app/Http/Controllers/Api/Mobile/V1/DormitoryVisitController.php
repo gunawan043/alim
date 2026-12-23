@@ -176,7 +176,10 @@ class DormitoryVisitController extends Controller
     // ── PATCH /api/mobile/v1/dormitory/visits/{id}/check-in ───────────
     public function checkIn(Request $request, string $id): JsonResponse
     {
-        $visit = DormitoryVisitLog::findOrFail($id);
+        $visit = $this->ownedVisit($request, $id);
+        if ($visit->status !== 'approved') {
+            return $this->invalidTransition('Check-in hanya untuk kunjungan yang sudah disetujui.');
+        }
         $visit->update([
             'status' => 'arrived',
             'check_in_at' => now(),
@@ -193,7 +196,10 @@ class DormitoryVisitController extends Controller
     // ── PATCH /api/mobile/v1/dormitory/visits/{id}/check-out ──────────
     public function checkOut(Request $request, string $id): JsonResponse
     {
-        $visit = DormitoryVisitLog::findOrFail($id);
+        $visit = $this->ownedVisit($request, $id);
+        if ($visit->status !== 'arrived') {
+            return $this->invalidTransition('Check-out hanya untuk kunjungan yang sudah check-in.');
+        }
         $visit->update([
             'status' => 'checked_out',
             'check_out_at' => now(),
@@ -208,6 +214,28 @@ class DormitoryVisitController extends Controller
     }
 
     // ── Helpers ──────────────────────────────────────────────────────
+
+    /**
+     * Kunjungan milik santri yang terhubung (operasional) dengan wali ini;
+     * selain itu 404 agar ID kunjungan wali lain tidak bisa ditebak.
+     */
+    private function ownedVisit(Request $request, string $id): DormitoryVisitLog
+    {
+        $studentIds = WaliSantri::where('user_id', $request->user()->id)
+            ->operational()
+            ->pluck('student_id');
+
+        return DormitoryVisitLog::whereIn('student_id', $studentIds)->findOrFail($id);
+    }
+
+    private function invalidTransition(string $message): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'error' => ['code' => 'INVALID_VISIT_STATUS', 'message' => $message],
+        ], 422);
+    }
+
     private function formatVisit(DormitoryVisitLog $v, bool $withStudent = false, bool $full = false): array
     {
         $payload = [

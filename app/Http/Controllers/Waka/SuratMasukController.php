@@ -98,7 +98,7 @@ class SuratMasukController extends Controller
             ->with('success', 'Surat masuk berhasil dicatat.');
     }
 
-    public function show(Request $request, string $id)
+    public function show(Request $request, string $userId, string $id)
     {
         $schoolId = $this->resolveSchoolId($request);
         $query = SuratMasuk::when($schoolId, fn ($q) => $q->where('school_id', $schoolId));
@@ -107,7 +107,7 @@ class SuratMasukController extends Controller
         return view('waka.surat-masuk.show', compact('surat'));
     }
 
-    public function edit(Request $request, string $id)
+    public function edit(Request $request, string $userId, string $id)
     {
         $schoolId = $this->resolveSchoolId($request);
         $query = SuratMasuk::when($schoolId, fn ($q) => $q->where('school_id', $schoolId));
@@ -116,7 +116,7 @@ class SuratMasukController extends Controller
         return view('waka.surat-masuk.edit', compact('surat'));
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $userId, string $id)
     {
         $schoolId = $this->resolveSchoolId($request);
         $surat = SuratMasuk::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))->findOrFail($id);
@@ -150,7 +150,7 @@ class SuratMasukController extends Controller
             ->with('success', 'Surat masuk berhasil diperbarui.');
     }
 
-    public function destroy(Request $request, string $id)
+    public function destroy(Request $request, string $userId, string $id)
     {
         $schoolId = $this->resolveSchoolId($request);
         $surat = SuratMasuk::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))->findOrFail($id);

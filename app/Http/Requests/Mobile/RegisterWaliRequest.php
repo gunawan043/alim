@@ -28,7 +28,7 @@ class RegisterWaliRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'email.unique' => 'Email ini sudah terdaftar. Gunakan email lain atau login.',
+            'email.unique' => 'Email ini sudah terdaftar di ALIM. Silakan masuk dengan email tersebut — guru dan karyawan bisa memakai akun ALIM-nya — atau daftar dengan email lain.',
             'password.confirmed' => 'Konfirmasi password tidak cocok.',
             'no_kk.size' => 'No KK harus 16 digit.',
             'no_kk.regex' => 'No KK harus berupa 16 digit angka.',

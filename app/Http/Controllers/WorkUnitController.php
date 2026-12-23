@@ -101,8 +101,12 @@ class WorkUnitController extends Controller
         }
     }
 
-    public function show($id)
+    public function show(Request $request)
     {
+        // Dua route memakai method ini: {userId}/…/{id} dan wadir …/{workUnitUuid}.
+        // Ambil dari nama parameter agar keduanya benar (argumen diisi per posisi).
+        $id = (string) ($request->route('id') ?? $request->route('workUnitUuid'));
+
         try {
             $workUnit = WorkUnit::with('divisi')->findOrFail($id);
 
@@ -118,7 +122,7 @@ class WorkUnitController extends Controller
         }
     }
 
-    public function update(Request $request, $id)
+    public function update(Request $request, string $userId, $id)
     {
         try {
             $workUnit = WorkUnit::findOrFail($id);
@@ -168,7 +172,7 @@ class WorkUnitController extends Controller
         }
     }
 
-    public function destroy($id)
+    public function destroy(string $userId, $id)
     {
         try {
             $workUnit = WorkUnit::findOrFail($id);
@@ -243,7 +247,7 @@ class WorkUnitController extends Controller
         }
     }
 
-    public function toggleStatus($id)
+    public function toggleStatus(string $userId, $id)
     {
         try {
             $workUnit = WorkUnit::findOrFail($id);

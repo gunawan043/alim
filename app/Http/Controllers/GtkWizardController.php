@@ -413,8 +413,10 @@ class GtkWizardController extends Controller
         }
     }
 
-    public function show(Request $request, string $userId, string $uuid)
+    public function show(Request $request)
     {
+        // Dipakai route {userId}/gtk/{uuid} dan route tanpa {userId}; ambil per nama.
+        $uuid = (string) $request->route('uuid');
         $gtk = User::with([
             'gtkProfile.addresses.province',
             'gtkProfile.addresses.city',

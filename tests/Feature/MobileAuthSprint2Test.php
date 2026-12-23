@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Models\NotificationUniversal;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Auth\GoogleIdTokenVerifier;
 use App\Support\AbilityRegistry;
 use App\Support\TokenExpiration;
 use App\Support\TokenName;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
 use Tests\TestCase;
@@ -197,12 +200,29 @@ class MobileAuthSprint2Test extends TestCase
 
     // ── GOOGLE LOGIN ────────────────────────────────────────────────────────
 
+    /**
+     * Menganggap Google ID token sah dengan klaim yang diberikan.
+     */
+    private function fakeGoogleToken(string $sub, string $email, string $name = 'Google Wali'): void
+    {
+        $this->mock(GoogleIdTokenVerifier::class, function ($mock) use ($sub, $email, $name): void {
+            $mock->shouldReceive('isConfigured')->andReturnTrue();
+            $mock->shouldReceive('verify')->andReturn([
+                'sub' => $sub,
+                'email' => $email,
+                'name' => $name,
+                'picture' => null,
+            ]);
+        });
+    }
+
     public function test_google_login_returns_sanctum_token_for_new_user(): void
     {
+        $this->fakeGoogleToken('gid-new', 'g-new@test.id');
+
         $response = $this->postJson('/api/mobile/v1/auth/google', [
-            'google_id' => 'gid-'.Str::random(12),
-            'email' => 'g-new@test.id',
             'name' => 'Google Wali',
+            'id_token' => 'token-sah',
         ]);
 
         $response->assertOk()
@@ -212,16 +232,17 @@ class MobileAuthSprint2Test extends TestCase
 
         $row = PersonalAccessToken::query()->where('name', 'like', 'mobile:user:google:%')->latest('created_at')->first();
         $this->assertNotNull($row);
+        $this->assertDatabaseHas('users', ['email' => 'g-new@test.id', 'google_id' => 'gid-new']);
     }
 
     public function test_google_login_links_existing_user(): void
     {
         $wali = $this->createWali(['email' => 'g-existing@test.id']);
+        $this->fakeGoogleToken('gid-link', 'g-existing@test.id');
 
         $response = $this->postJson('/api/mobile/v1/auth/google', [
-            'google_id' => 'gid-link',
-            'email' => 'g-existing@test.id',
             'name' => 'Existing Wali',
+            'id_token' => 'token-sah',
         ]);
 
         $response->assertOk()
@@ -232,6 +253,60 @@ class MobileAuthSprint2Test extends TestCase
         $this->assertDatabaseHas('login_activities', ['user_id' => $wali->id, 'event' => 'login_success']);
     }
 
+    public function test_google_login_uses_verified_email_not_request_email(): void
+    {
+        $victim = $this->createWali(['email' => 'korban@test.id']);
+        $this->fakeGoogleToken('gid-penyerang', 'penyerang@test.id', 'Penyerang');
+
+        $this->postJson('/api/mobile/v1/auth/google', [
+            'google_id' => 'gid-penyerang',
+            'email' => 'korban@test.id',
+            'name' => 'Penyerang',
+            'id_token' => 'token-penyerang',
+        ])->assertOk()->assertJsonPath('data.is_new_user', true);
+
+        $this->assertNull($victim->fresh()->google_id);
+        $this->assertSame(0, PersonalAccessToken::query()->where('tokenable_id', $victim->id)->count());
+    }
+
+    public function test_google_login_rejects_account_bound_to_other_google_id(): void
+    {
+        $this->createWali(['email' => 'terikat@test.id', 'google_id' => 'gid-asli']);
+        $this->fakeGoogleToken('gid-lain', 'terikat@test.id');
+
+        $this->postJson('/api/mobile/v1/auth/google', [
+            'name' => 'Wali',
+            'id_token' => 'token-sah',
+        ])->assertStatus(422)->assertJsonValidationErrors(['email']);
+    }
+
+    public function test_google_login_rejects_invalid_token(): void
+    {
+        $wali = $this->createWali(['email' => 'g-target@test.id']);
+        config(['services.google_mobile.client_ids' => ['client-alim.apps.googleusercontent.com']]);
+
+        $this->postJson('/api/mobile/v1/auth/google', [
+            'google_id' => 'gid-x',
+            'email' => 'g-target@test.id',
+            'name' => 'Penyerang',
+            'id_token' => 'bukan.jwt.sah',
+        ])->assertStatus(422)->assertJsonValidationErrors(['id_token']);
+
+        $this->assertSame(0, PersonalAccessToken::query()->where('tokenable_id', $wali->id)->count());
+    }
+
+    public function test_google_login_is_unavailable_without_client_ids(): void
+    {
+        config(['services.google_mobile.client_ids' => []]);
+
+        $this->postJson('/api/mobile/v1/auth/google', [
+            'google_id' => 'gid-1',
+            'email' => 'siapa@test.id',
+            'name' => 'Siapa',
+            'id_token' => 'apa-saja',
+        ])->assertStatus(503);
+    }
+
     public function test_google_login_validation_fails(): void
     {
         $response = $this->postJson('/api/mobile/v1/auth/google', [
@@ -239,7 +314,7 @@ class MobileAuthSprint2Test extends TestCase
         ]);
 
         $response->assertStatus(422)
-            ->assertJsonValidationErrors(['email', 'name']);
+            ->assertJsonValidationErrors(['id_token', 'name']);
     }
 
     // ── ME ──────────────────────────────────────────────────────────────────
@@ -326,6 +401,97 @@ class MobileAuthSprint2Test extends TestCase
         $this->assertModelExists($current->accessToken);
         $this->assertModelMissing($other->accessToken);
         $this->assertSame(1, $foreign->tokens()->count());
+    }
+
+    public function test_notification_pagination_and_detail_are_scoped_to_owner(): void
+    {
+        $wali = $this->createWali(['email' => 'pages@test.id']);
+        $other = $this->createWali(['email' => 'other-pages@test.id']);
+        $token = $wali->createToken('mobile:user:password:android:fp_a', ['notification.read']);
+        $ids = [];
+        foreach ([$wali, $wali, $other] as $owner) {
+            $ids[] = NotificationUniversal::withoutEvents(fn () => NotificationUniversal::create([
+                'user_id' => $owner->id, 'module' => 'academic', 'type' => 'info',
+                'action' => 'nilai_published', 'title' => 'Nilai', 'message' => 'Pesan', 'priority' => 'high',
+            ]))->id;
+        }
+        $url = '/api/mobile/v1/notifications?';
+        $first = $this->withToken($token->plainTextToken)->getJson($url.'limit=-1')
+            ->assertOk()->assertJsonCount(1, 'data.notifications')->assertJsonPath('data.total', 2)
+            ->json('data.notifications.0.id');
+        $second = $this->getJson($url.'offset=1&limit=1')->assertOk()->json('data.notifications.0.id');
+        $this->assertEqualsCanonicalizing([$ids[0], $ids[1]], [$first, $second]);
+        $this->getJson($url.'notification_id='.$ids[0])->assertOk()
+            ->assertJsonCount(1, 'data.notifications')->assertJsonPath('data.notifications.0.id', $ids[0]);
+        $this->getJson($url.'notification_id='.$ids[2])->assertOk()->assertJsonCount(0, 'data.notifications');
+        $this->getJson($url.'notification_id=invalid')->assertStatus(422);
+        $this->assertTrue(Schema::hasIndex('notifications_universal', 'notif_mobile_feed_idx'));
+    }
+
+    public function test_notification_summary_counts_only_visible_unread_rows_in_one_query(): void
+    {
+        $wali = $this->createWali(['email' => 'badge@test.id']);
+        $foreign = $this->createWali(['email' => 'another-badge@test.id']);
+        $token = $wali->createToken('mobile:user:password:android:fp_a', ['notification.read']);
+        foreach ([[], ['is_read' => true], ['is_archived' => true], ['expires_at' => now()->subDay()], ['user_id' => $foreign->id]] as $override) {
+            NotificationUniversal::withoutEvents(fn () => NotificationUniversal::create($override + [
+                'user_id' => $wali->id, 'module' => 'academic', 'type' => 'info',
+                'action' => 'nilai_published', 'title' => 'Nilai', 'message' => 'Pesan', 'priority' => 'high',
+            ]));
+        }
+        $db = app('db')->connection();
+        $db->enableQueryLog();
+        $this->withToken($token->plainTextToken)->getJson('/api/mobile/v1/notifications?summary_only=1')
+            ->assertOk()->assertJsonPath('success', true)->assertJsonPath('data', ['unread_count' => 1]);
+        $queries = collect($db->getQueryLog())->filter(fn ($row) => str_contains($row['query'], 'notifications_universal'));
+        $db->disableQueryLog();
+        $this->assertCount(1, $queries);
+        $this->getJson('/api/mobile/v1/notifications?unread_only=1')->assertOk()
+            ->assertJsonCount(1, 'data.notifications')->assertJsonPath('data.total', 1);
+        $this->getJson('/api/mobile/v1/notifications')->assertOk()
+            ->assertJsonCount(2, 'data.notifications')->assertJsonPath('data.unread_count', 1);
+    }
+
+    public function test_verified_session_revocation_rejects_stale_list_and_preserves_other_accounts(): void
+    {
+        $wali = $this->createWali(['email' => 'verified@test.id']);
+        $foreign = $this->createWali(['email' => 'unrelated@test.id']);
+        $token = $this->makeBearer($wali);
+        $this->makeBearer($wali);
+        $this->makeBearer($foreign);
+        $url = '/api/mobile/v1/auth/sessions';
+        $revision = $this->withToken($token)->getJson($url)->assertOk()->json('data.revision');
+        $this->makeBearer($wali);
+        $this->postJson($url.'/revoke-verified', ['revision' => $revision, 'target' => 'others'])
+            ->assertStatus(409)->assertJsonPath('errors.code', 'SESSION_LIST_CHANGED');
+        $this->assertSame(3, $wali->tokens()->count());
+
+        $fresh = $this->getJson($url)->assertOk()->json('data');
+        $this->postJson($url.'/revoke-verified', ['revision' => $fresh['revision'], 'target' => 'others'])
+            ->assertOk()->assertJsonPath('data.revoked', 2);
+        $this->assertSame(1, $wali->tokens()->count());
+        $this->assertSame(1, $foreign->tokens()->count());
+        $this->assertTrue($wali->tokens()->whereKey(collect($fresh['sessions'])->firstWhere('current_device', true)['id'])->exists());
+    }
+
+    public function test_verified_session_requires_explicit_target_and_never_revokes_current(): void
+    {
+        $wali = $this->createWali(['email' => 'verified-one@test.id']);
+        $token = $this->makeBearer($wali);
+        $this->makeBearer($wali);
+        $this->makeBearer($wali);
+        $url = '/api/mobile/v1/auth/sessions';
+        $data = $this->withToken($token)->getJson($url)->assertOk()->json('data');
+        $current = collect($data['sessions'])->firstWhere('current_device', true)['id'];
+        $other = collect($data['sessions'])->firstWhere('can_revoke', true)['id'];
+        $payload = ['revision' => $data['revision']];
+        $this->postJson($url.'/revoke-verified', $payload)->assertStatus(422);
+        $this->postJson($url.'/revoke-verified', $payload + ['target' => $current])->assertStatus(409);
+        $this->assertSame(3, $wali->tokens()->count());
+        $this->postJson($url.'/revoke-verified', $payload + ['target' => $other])
+            ->assertOk()->assertJsonPath('data.revoked', 1);
+        $this->assertFalse($wali->tokens()->whereKey($other)->exists());
+        $this->assertSame(2, $wali->tokens()->count());
     }
 
     public function test_single_session_revocation_is_scoped_to_other_devices_of_owner(): void

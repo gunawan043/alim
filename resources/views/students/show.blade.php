@@ -967,13 +967,13 @@
                                                 <div class="col-md-6">
                                                     <div class="mb-3">
                                                         <label class="form-label detail-label">Penerima KPS</label>
-                                                        <div class="detail-value">{!! $student->is_kps_receiver ? 'Ya <code>' . $student->kps_number . '</code>' : 'Tidak' !!}</div>
+                                                        <div class="detail-value">@if($student->is_kps_receiver)Ya <code>{{ $student->kps_number }}</code>@else Tidak @endif</div>
                                                     </div>
                                                 </div>
                                                 <div class="col-md-6">
                                                     <div class="mb-3">
                                                         <label class="form-label detail-label">Penerima KIP</label>
-                                                        <div class="detail-value">{!! $student->is_kip_receiver ? 'Ya <code>' . $student->kip_number . '</code> — ' . $student->kip_name : 'Tidak' !!}</div>
+                                                        <div class="detail-value">@if($student->is_kip_receiver)Ya <code>{{ $student->kip_number }}</code> — {{ $student->kip_name }}@else Tidak @endif</div>
                                                     </div>
                                                 </div>
                                                 <div class="col-md-6">
@@ -985,7 +985,7 @@
                                                 <div class="col-md-6">
                                                     <div class="mb-3">
                                                         <label class="form-label detail-label">Layak PIP</label>
-                                                        <div class="detail-value">{!! $student->is_pip_eligible ? 'Ya' . ($student->pip_reason ? ': ' . $student->pip_reason : '') : 'Tidak' !!}</div>
+                                                        <div class="detail-value">{{ $student->is_pip_eligible ? 'Ya'.($student->pip_reason ? ': '.$student->pip_reason : '') : 'Tidak' }}</div>
                                                     </div>
                                                 </div>
                                                 <div class="col-md-6">

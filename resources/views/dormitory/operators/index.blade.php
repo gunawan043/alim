@@ -25,9 +25,9 @@
     @if(session('operator_credentials'))
         @php $credential = session('operator_credentials'); @endphp
         <div class="alert alert-warning alert-dismissible fade show" role="alert">
-            <div class="fw-semibold mb-1"><i class="ri-key-2-line me-1"></i>Akun petugas asrama dibuat</div>
+            <div class="fw-semibold mb-1"><i class="ri-key-2-line me-1"></i>{{ $credential['title'] ?? 'Akun petugas asrama dibuat' }}</div>
             <div class="small">Nama: <strong>{{ $credential['name'] }}</strong> · Asrama: {{ $credential['unit'] }}</div>
-            <div class="small">Username/NIS: <code>{{ $credential['username'] }}</code> · Password awal: <code>{{ $credential['password'] }}</code></div>
+            <div class="small">Username: <code>{{ $credential['username'] }}</code> · Password sementara: <code>{{ $credential['password'] }}</code></div>
             <div class="small mt-1">Santri wajib mengganti password saat login pertama.</div>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
         </div>
@@ -181,7 +181,7 @@
                                                 <form method="POST"
                                                       action="{{ route('user.asrama.operators.reset-password', ['userId' => $userId, 'id' => $assignment->id]) }}"
                                                       class="d-inline"
-                                                      onsubmit="return confirm('Reset password ke NIS/NISN?');">
+                                                      onsubmit="return confirm('Buat password sementara baru untuk petugas ini?');">
                                                     @csrf
                                                     <button type="submit" class="btn btn-sm btn-outline-warning" title="Reset password">
                                                         <i class="ri-key-2-line"></i>
@@ -243,7 +243,7 @@
                             </div>
                             <div class="col-12">
                                 <div class="alert alert-info py-2 mb-0 small">
-                                    <i class="ri-information-line me-1"></i>Username memakai NIS, password awal NIS, wajib diganti saat login.
+                                    <i class="ri-information-line me-1"></i>Username memakai NIS. Password sementara dibuat acak, tampil sekali setelah disimpan, dan wajib diganti saat login pertama.
                                 </div>
                             </div>
                         </div>

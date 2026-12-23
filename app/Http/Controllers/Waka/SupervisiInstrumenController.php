@@ -72,7 +72,7 @@ class SupervisiInstrumenController extends Controller
             ->with('success', 'Instrumen dibuat. Tambahkan bagian dan item yang dinilai.');
     }
 
-    public function edit(Request $request, string $id)
+    public function edit(Request $request, string $userId, string $id)
     {
         $instrumen = $this->findScoped($request, $id, true);
 
@@ -83,7 +83,7 @@ class SupervisiInstrumenController extends Controller
         return view('waka.supervisi.instrumen.edit', compact('instrumen', 'canEditInstrumen'));
     }
 
-    public function duplicate(Request $request, string $id)
+    public function duplicate(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         abort_unless($schoolId, 403, 'Konteks satuan pendidikan tidak ditemukan.');
@@ -136,7 +136,7 @@ class SupervisiInstrumenController extends Controller
             ->with('success', 'Instrumen berhasil diduplikasi ke satuan. Silakan atur item & poinnya.');
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $userId, string $id)
     {
         $instrumen = $this->findScoped($request, $id);
 
@@ -159,7 +159,7 @@ class SupervisiInstrumenController extends Controller
 
     // ── BAGIAN ──────────────────────────────────────────────────
 
-    public function storeBagian(Request $request, string $id)
+    public function storeBagian(Request $request, string $userId, string $id)
     {
         $instrumen = $this->findScoped($request, $id);
 
@@ -180,7 +180,7 @@ class SupervisiInstrumenController extends Controller
         return back()->with('success', 'Bagian ditambahkan.');
     }
 
-    public function updateBagian(Request $request, string $bagianId)
+    public function updateBagian(Request $request, string $userId, string $bagianId)
     {
         $bagian = SupervisiInstrumenBagian::with('instrumen')->findOrFail($bagianId);
         $this->assertEditable($request, $bagian->instrumen);
@@ -202,7 +202,7 @@ class SupervisiInstrumenController extends Controller
         return back()->with('success', 'Bagian diperbarui.');
     }
 
-    public function destroyBagian(Request $request, string $bagianId)
+    public function destroyBagian(Request $request, string $userId, string $bagianId)
     {
         $bagian = SupervisiInstrumenBagian::with('instrumen')->findOrFail($bagianId);
         $this->assertEditable($request, $bagian->instrumen);
@@ -214,7 +214,7 @@ class SupervisiInstrumenController extends Controller
 
     // ── ITEM (list yang dinilai + poin) ─────────────────────────
 
-    public function storeItem(Request $request, string $bagianId)
+    public function storeItem(Request $request, string $userId, string $bagianId)
     {
         $bagian = SupervisiInstrumenBagian::with('instrumen')->findOrFail($bagianId);
         $this->assertEditable($request, $bagian->instrumen);
@@ -241,7 +241,7 @@ class SupervisiInstrumenController extends Controller
         return back()->with('success', 'Item ditambahkan.');
     }
 
-    public function updateItem(Request $request, string $itemId)
+    public function updateItem(Request $request, string $userId, string $itemId)
     {
         $item = SupervisiInstrumenItem::with('bagian.instrumen')->findOrFail($itemId);
         $this->assertEditable($request, $item->bagian?->instrumen);
@@ -263,7 +263,7 @@ class SupervisiInstrumenController extends Controller
         return back()->with('success', 'Item diperbarui.');
     }
 
-    public function destroyItem(Request $request, string $itemId)
+    public function destroyItem(Request $request, string $userId, string $itemId)
     {
         $item = SupervisiInstrumenItem::with('bagian.instrumen')->findOrFail($itemId);
         $this->assertEditable($request, $item->bagian?->instrumen);
@@ -275,7 +275,7 @@ class SupervisiInstrumenController extends Controller
         return back()->with('success', 'Item dihapus.');
     }
 
-    public function moveItem(Request $request, string $itemId)
+    public function moveItem(Request $request, string $userId, string $itemId)
     {
         $item = SupervisiInstrumenItem::with('bagian.instrumen')->findOrFail($itemId);
         $this->assertEditable($request, $item->bagian?->instrumen);

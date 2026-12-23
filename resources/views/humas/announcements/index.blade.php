@@ -7,11 +7,28 @@
         'store' => 'user.humas.announcements.store',
         'update' => 'user.humas.announcements.update',
         'publish' => 'user.humas.announcements.publish',
+        'unpublish' => 'user.humas.announcements.unpublish',
         'destroy' => 'user.humas.announcements.destroy',
     ];
     $announcementRouteParams = $announcementRouteParams ?? ['userId' => $userId];
     $announcementRouteId = $announcementRouteId ?? 'id';
     $lockedAudience = $lockedAudience ?? null;
+
+    $audienceLabels = ['all' => 'Wali & GTK', 'wali' => 'Wali Santri', 'gtk' => 'GTK'];
+    // Kategori broadcast/darurat sengaja tidak tersedia: keduanya memunculkan
+    // popup di aplikasi wali dan hanya boleh dikirim lewat menu Broadcast.
+    $categoryOptions = ['umum' => 'Umum', 'akademik' => 'Akademik', 'kegiatan' => 'Kegiatan',
+        'keasramaan' => 'Keasramaan', 'kesehatan' => 'Kesehatan', 'keuangan' => 'Keuangan', 'prestasi' => 'Prestasi'];
+    $statusOf = function ($announcement) {
+        if ($announcement->status !== 'published') {
+            return ['label' => 'Draft', 'tone' => 'secondary'];
+        }
+        if ($announcement->expires_at && $announcement->expires_at->isPast()) {
+            return ['label' => 'Kedaluwarsa', 'tone' => 'warning'];
+        }
+
+        return ['label' => 'Terbit', 'tone' => 'success'];
+    };
 @endphp
 
 @include('personalia._gtk-ui')
@@ -175,10 +192,10 @@
                                 <span class="filter-badge active"><i class="ri-search-line"></i> "{{ request('search') }}"</span>
                             @endif
                             @if(request('audience'))
-                                <span class="filter-badge active"><i class="ri-group-line"></i> {{ request('audience') === 'all' ? 'Wali & GTK' : ucfirst(request('audience')) }}</span>
+                                <span class="filter-badge active"><i class="ri-group-line"></i> {{ $audienceLabels[request('audience')] ?? request('audience') }}</span>
                             @endif
                             @if(request('status'))
-                                <span class="filter-badge active"><i class="ri-flag-line"></i> {{ ucfirst(request('status')) }}</span>
+                                <span class="filter-badge active"><i class="ri-flag-line"></i> {{ request('status') === 'published' ? 'Terbit' : 'Draft' }}</span>
                             @endif
                         </div>
                     @endif
@@ -209,22 +226,40 @@
                                 @forelse($announcements as $i => $announcement)
                                     <tr>
                                         <td class="text-center text-muted">{{ $announcements->firstItem() + $i }}</td>
+                                        @php($status = $statusOf($announcement))
+                                        @php($cover = $announcement->images->sortBy('sort_order')->first())
                                         <td>
-                                            <div class="fw-semibold">
-                                                {{ $announcement->title }}
-                                                @if($announcement->images->count())
-                                                    <span class="badge bg-primary-subtle text-primary ms-1">{{ $announcement->images->count() }} banner</span>
+                                            <div class="d-flex align-items-center gap-2">
+                                                @if($cover)
+                                                    <img src="{{ $cover->url }}" alt="" class="announcement-thumb" loading="lazy" width="36" height="45">
+                                                @else
+                                                    <span class="announcement-thumb is-empty" aria-hidden="true"><i class="ri-image-line"></i></span>
                                                 @endif
+                                                <div class="min-w-0">
+                                                    <div class="fw-semibold">
+                                                        {{ $announcement->title }}
+                                                        @if($announcement->is_pinned)
+                                                            <span class="badge bg-warning-subtle text-warning ms-1"><i class="ri-pushpin-2-line"></i> Disematkan</span>
+                                                        @endif
+                                                        @if($announcement->images->count() > 1)
+                                                            <span class="badge bg-primary-subtle text-primary ms-1">{{ $announcement->images->count() }} gambar</span>
+                                                        @endif
+                                                    </div>
+                                                    <div class="text-muted small">
+                                                        <span class="text-body-secondary">{{ $categoryOptions[$announcement->category] ?? \Illuminate\Support\Str::headline((string) $announcement->category) }}</span>
+                                                        · {{ \Illuminate\Support\Str::limit($announcement->excerpt ?: strip_tags($announcement->content), 80) }}
+                                                    </div>
+                                                </div>
                                             </div>
-                                            <div class="text-muted small">{{ \Illuminate\Support\Str::limit($announcement->excerpt ?: strip_tags($announcement->content), 80) }}</div>
                                         </td>
                                         <td class="text-center">
-                                            <span class="badge bg-info-subtle text-info">{{ $announcement->audience === 'all' ? 'Wali & GTK' : ucfirst($announcement->audience) }}</span>
+                                            <span class="badge bg-info-subtle text-info">{{ $audienceLabels[$announcement->audience] ?? $announcement->audience }}</span>
                                         </td>
                                         <td class="text-center">
-                                            <span class="badge bg-{{ $announcement->status === 'published' ? 'success' : 'secondary' }}-subtle text-{{ $announcement->status === 'published' ? 'success' : 'secondary' }}">
-                                                {{ ucfirst($announcement->status) }}
-                                            </span>
+                                            <span class="badge bg-{{ $status['tone'] }}-subtle text-{{ $status['tone'] }}">{{ $status['label'] }}</span>
+                                            @if($announcement->expires_at)
+                                                <div class="text-muted fs-11 mt-1">s.d. {{ $announcement->expires_at->format('d/m/Y') }}</div>
+                                            @endif
                                         </td>
                                         <td>{{ $announcement->published_at?->format('d/m/Y H:i') ?? '—' }}</td>
                                         <td>{{ $announcement->creator?->name ?? '—' }}</td>
@@ -245,29 +280,39 @@
                                                             'activity_end_date' => $announcement->activity_end_date?->format('Y-m-d'),
                                                             'images' => $announcement->images->map(fn($image) => ['id' => $image->id, 'url' => $image->url])->values(),
                                                         ], JSON_HEX_APOS|JSON_HEX_QUOT) }}"
-                                                        onclick="openAnnouncementEdit(this)" title="Edit">
+                                                        onclick="openAnnouncementEdit(this)" title="Edit" aria-label="Edit {{ $announcement->title }}">
                                                     <i class="ri-pencil-line"></i>
                                                 </button>
 
                                                 @if($announcement->status !== 'published')
                                                     <form method="POST"
                                                           action="{{ route($announcementRoutes['publish'], $announcementRouteParams + [$announcementRouteId => $announcement->id]) }}"
-                                                          onsubmit="return confirm('Publikasikan pengumuman ini?');"
-                                                          class="d-inline">
+                                                          data-confirm="Terbitkan &quot;{{ $announcement->title }}&quot;? Notifikasi dikirim ke {{ $audienceLabels[$announcement->audience] ?? 'penerima' }} dan tidak bisa ditarik dari HP penerima."
+                                                          class="d-inline js-once">
                                                         @csrf
-                                                        <button type="submit" class="btn btn-sm btn-outline-success" title="Terbitkan">
+                                                        <button type="submit" class="btn btn-sm btn-outline-success" title="Terbitkan" aria-label="Terbitkan {{ $announcement->title }}">
                                                             <i class="ri-send-plane-line"></i>
+                                                        </button>
+                                                    </form>
+                                                @elseif(! empty($announcementRoutes['unpublish']))
+                                                    <form method="POST"
+                                                          action="{{ route($announcementRoutes['unpublish'], $announcementRouteParams + [$announcementRouteId => $announcement->id]) }}"
+                                                          data-confirm="Tarik &quot;{{ $announcement->title }}&quot; menjadi draft? Pengumuman hilang dari aplikasi dan agenda kalendernya ikut dihapus."
+                                                          class="d-inline js-once">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn-sm btn-outline-secondary" title="Tarik ke draft" aria-label="Tarik {{ $announcement->title }} ke draft">
+                                                            <i class="ri-arrow-go-back-line"></i>
                                                         </button>
                                                     </form>
                                                 @endif
 
                                                 <form method="POST"
                                                       action="{{ route($announcementRoutes['destroy'], $announcementRouteParams + [$announcementRouteId => $announcement->id]) }}"
-                                                      onsubmit="return confirm('Hapus pengumuman?');"
-                                                      class="d-inline">
+                                                      data-confirm="Hapus &quot;{{ $announcement->title }}&quot;?"
+                                                      class="d-inline js-once">
                                                     @csrf
                                                     @method('DELETE')
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus" aria-label="Hapus {{ $announcement->title }}">
                                                         <i class="ri-delete-bin-line"></i>
                                                     </button>
                                                 </form>
@@ -296,7 +341,7 @@
     <div class="modal fade" id="announcementModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">
-                <form method="POST" enctype="multipart/form-data" id="announcementForm" action="{{ route($announcementRoutes['store'], $announcementRouteParams) }}">
+                <form method="POST" enctype="multipart/form-data" id="announcementForm" class="js-once" action="{{ route($announcementRoutes['store'], $announcementRouteParams) }}">
                     @csrf
                     <input type="hidden" name="_method" id="announcementMethod" value="POST">
                     <div class="modal-header">
@@ -310,8 +355,13 @@
                                 <input name="title" id="announcementTitleInput" class="form-control" required>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label fs-12 text-muted mb-1">Kategori</label>
-                                <input name="category" id="announcementCategory" class="form-control" value="umum" required>
+                                <label class="form-label fs-12 text-muted mb-1" for="announcementCategory">Kategori</label>
+                                <select name="category" id="announcementCategory" class="form-select" required>
+                                    @foreach($categoryOptions as $value => $label)
+                                        <option value="{{ $value }}">{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <small class="text-muted">Pesan mendesak/popup → menu Broadcast.</small>
                             </div>
                             <div class="col-md-6">
                                 @if($lockedAudience)
@@ -365,6 +415,7 @@
                         </div>
                     </div>
                     <div class="modal-footer">
+                        <small class="text-muted me-auto"><i class="ri-information-line"></i> Tersimpan sebagai draft; terbitkan dari daftar.</small>
                         <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
                         <button type="submit" class="btn btn-primary">
                             <i class="ri-save-line me-1"></i> Simpan Draft
@@ -377,7 +428,41 @@
 @endsection
 
 @section('script')
+<style>
+    .announcement-thumb { width: 36px; height: 45px; object-fit: cover; border-radius: 6px; border: 1px solid var(--vz-border-color); flex-shrink: 0; }
+    .announcement-thumb.is-empty { display: inline-flex; align-items: center; justify-content: center; background: var(--vz-light); color: var(--vz-secondary-color); }
+</style>
 <script>
+// Kategori lama (teks bebas) tetap bisa disunting tanpa dipaksa berubah.
+function setAnnouncementCategory(value) {
+    const select = document.getElementById('announcementCategory');
+    if (value && !Array.from(select.options).some(o => o.value === value)) {
+        const option = new Option(value, value);
+        option.dataset.legacy = '1';
+        select.add(option);
+    }
+    select.value = value || 'umum';
+}
+
+// Konfirmasi + kunci tombol: klik ganda tidak mengirim notifikasi dua kali.
+document.addEventListener('submit', function (event) {
+    const form = event.target;
+    if (!form.classList || !form.classList.contains('js-once')) return;
+    if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
+        event.preventDefault();
+        return;
+    }
+    if (form.dataset.submitting === '1') {
+        event.preventDefault();
+        return;
+    }
+    form.dataset.submitting = '1';
+    form.querySelectorAll('button[type=submit]').forEach(function (button) {
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+    });
+});
+
 const announcementStore = @json(route($announcementRoutes['store'], $announcementRouteParams));
 const announcementUpdate = @json(route($announcementRoutes['update'], $announcementRouteParams + [$announcementRouteId => '__ID__']));
 
@@ -421,7 +506,8 @@ function openAnnouncementCreate() {
     document.getElementById('announcementForm').action = announcementStore;
     document.getElementById('announcementMethod').value = 'POST';
     ['announcementTitleInput', 'announcementExcerpt', 'announcementContent', 'announcementExpires', 'announcementActivityStart', 'announcementActivityEnd'].forEach(id => document.getElementById(id).value = '');
-    document.getElementById('announcementCategory').value = 'umum';
+    document.querySelectorAll('#announcementCategory option[data-legacy]').forEach(o => o.remove());
+    setAnnouncementCategory('umum');
     document.getElementById('announcementAudience').value = 'all';
     document.getElementById('announcementPinned').checked = false;
     document.getElementById('announcementBanners').value = '';
@@ -449,7 +535,7 @@ function openAnnouncementEdit(btn) {
     document.getElementById('announcementForm').action = announcementUpdate.replace('__ID__', d.id);
     document.getElementById('announcementMethod').value = 'PUT';
     document.getElementById('announcementTitleInput').value = d.title;
-    document.getElementById('announcementCategory').value = d.category;
+    setAnnouncementCategory(d.category);
     document.getElementById('announcementAudience').value = d.audience;
     document.getElementById('announcementExcerpt').value = d.excerpt || '';
     document.getElementById('announcementContent').value = d.content;

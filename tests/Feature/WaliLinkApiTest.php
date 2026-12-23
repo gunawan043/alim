@@ -570,6 +570,38 @@ class WaliLinkApiTest extends TestCase
             ->assertJsonPath('data.status', 'active');
     }
 
+    public function test_staff_cannot_process_link_of_student_from_other_school(): void
+    {
+        $schoolA = $this->school('Sekolah A');
+        $schoolB = $this->school('Sekolah B');
+        $studentB = $this->student($schoolB);
+        $wali = $this->wali();
+        $tuA = $this->tataUsaha($schoolA);
+
+        $link = WaliSantri::create([
+            'user_id' => $wali->id,
+            'student_id' => $studentB->id,
+            'school_id' => $schoolA->id,
+            'role' => 'wali',
+            'status' => WaliSantri::STATUS_PENDING,
+        ]);
+        $service = app(\App\Services\Wali\WaliLinkService::class);
+
+        foreach (['approve', 'reject', 'suspend', 'revoke'] as $action) {
+            try {
+                $service->{$action}($tuA, $link->id);
+                $this->fail("{$action} lintas sekolah seharusnya ditolak.");
+            } catch (\App\Exceptions\ServiceErrorCode $e) {
+                $this->assertSame(404, $e->getStatus());
+            }
+        }
+
+        $this->assertSame(WaliSantri::STATUS_PENDING, $link->fresh()->status);
+
+        $tuB = $this->tataUsaha($schoolB);
+        $this->assertSame(WaliSantri::STATUS_ACTIVE, $service->approve($tuB, $link->id)->status);
+    }
+
     public function test_tu_can_suspend_and_revoke_link(): void
     {
         $school = $this->school();

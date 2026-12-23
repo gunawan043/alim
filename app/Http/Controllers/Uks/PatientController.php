@@ -315,7 +315,7 @@ class PatientController extends Controller
     /**
      * Administer medication to a patient.
      */
-    public function administerMedication(Request $request, string $uuid)
+    public function administerMedication(Request $request, string $userId, string $uuid)
     {
         $patient = UksPatient::findOrFail($uuid);
 
@@ -356,7 +356,7 @@ class PatientController extends Controller
     /**
      * Record a new treatment/vitals check for a patient.
      */
-    public function recordTreatment(Request $request, string $uuid)
+    public function recordTreatment(Request $request, string $userId, string $uuid)
     {
         $patient = UksPatient::with('student')->findOrFail($uuid);
 
@@ -393,7 +393,7 @@ class PatientController extends Controller
     /**
      * Assign bed to patient.
      */
-    public function assignBed(Request $request, string $uuid)
+    public function assignBed(Request $request, string $userId, string $uuid)
     {
         $patient = UksPatient::with('student')->findOrFail($uuid);
 
@@ -411,7 +411,7 @@ class PatientController extends Controller
     /**
      * Release patient from bed (stand up bed).
      */
-    public function releaseBed(Request $request, string $uuid)
+    public function releaseBed(Request $request, string $userId, string $uuid)
     {
         $patient = UksPatient::findOrFail($uuid);
 

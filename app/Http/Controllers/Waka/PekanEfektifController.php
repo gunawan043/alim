@@ -153,7 +153,7 @@ class PekanEfektifController extends Controller
             ->with('success', 'Pekan efektif berhasil ditambahkan.');
     }
 
-    public function show(Request $request, string $id)
+    public function show(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $query = PekanEfektif::with(['academicYear:id,name'])
@@ -164,7 +164,7 @@ class PekanEfektifController extends Controller
         return view('waka.pekan-efektif.show', compact('pekan', 'minEffectiveDays'));
     }
 
-    public function edit(Request $request, string $id)
+    public function edit(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $query = PekanEfektif::when($schoolId, fn ($q) => $q->where('school_id', $schoolId));
@@ -174,7 +174,7 @@ class PekanEfektifController extends Controller
         return view('waka.pekan-efektif.edit', compact('pekan', 'academicYears'));
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $pekan = PekanEfektif::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))->findOrFail($id);
@@ -195,7 +195,7 @@ class PekanEfektifController extends Controller
             ->with('success', 'Pekan efektif berhasil diperbarui.');
     }
 
-    public function destroy(Request $request, string $id)
+    public function destroy(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $pekan = PekanEfektif::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))->findOrFail($id);

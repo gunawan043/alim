@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\TransaksiKunci;
-
 use App\Models\AnnouncementAcknowledgement;
 use App\Models\Dormitory;
 use App\Models\DormitoryActivityTemplate;
@@ -14,9 +12,9 @@ use App\Services\Broadcast\AnnouncementNotifier;
 use App\Services\Dormitory\DormitoryAudit;
 use App\Services\Humas\AnnouncementCalendarService;
 use App\Services\Media\BannerImageService;
+use App\Support\TransaksiKunci;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -43,6 +41,11 @@ class DormitoryPostController extends Controller
 
         if ($request->filled('status')) {
             $query->where('status', $request->string('status'));
+        }
+
+        if ($request->filled('search')) {
+            $term = '%'.addcslashes((string) $request->input('search'), '%_\\').'%';
+            $query->where(fn ($sub) => $sub->where('title', 'like', $term)->orWhere('excerpt', 'like', $term));
         }
 
         $announcements = $query->latest()->paginate(20)->withQueryString();
@@ -199,7 +202,10 @@ class DormitoryPostController extends Controller
             ->where('category', '!=', 'broadcast')
             ->findOrFail($postUuid);
 
-        $announcement->update(['status' => 'published', 'published_at' => now()]);
+        if (! HumasAnnouncementController::markPublished($announcement)) {
+            return back()->with('success', 'Informasi asrama sudah terbit sebelumnya; notifikasi tidak dikirim ulang.');
+        }
+
         app(AnnouncementNotifier::class)->notify($announcement, $request->user());
         app(AnnouncementCalendarService::class)->sync($announcement->fresh(), $request->user());
 
@@ -340,7 +346,12 @@ class DormitoryPostController extends Controller
                 ->count(),
         ];
 
-        $recipients = $notifications->latest()->paginate(50);
+        $recipients = $notifications
+            ->when($request->input('read') === 'unread', fn ($query) => $query->where('is_read', false))
+            ->when($request->input('read') === 'read', fn ($query) => $query->where('is_read', true))
+            ->latest()
+            ->paginate(50)
+            ->withQueryString();
 
         return view('broadcasts.show', [
             'userId' => $userId,
@@ -375,7 +386,8 @@ class DormitoryPostController extends Controller
     {
         return $request->validate([
             'title' => 'required|string|max:200',
-            'category' => 'required|string|max:50',
+            // Kategori broadcast/darurat memicu popup di aplikasi wali.
+            'category' => 'required|string|max:50|not_in:broadcast,darurat,emergency',
             'audience' => 'required|in:all,wali,gtk',
             'excerpt' => 'nullable|string|max:500',
             'content' => 'required|string',

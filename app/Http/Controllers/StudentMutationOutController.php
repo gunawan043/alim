@@ -19,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Pharaonic\Hijri\Hijri;
+use App\Support\UserJabatan;
 
 class StudentMutationOutController extends Controller
 {
@@ -200,6 +201,7 @@ class StudentMutationOutController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorizeMutationWrite();
         $this->abortIfOperationalUnit();
         $userId = request()->route('userId');
         $schoolContextId = $request->attributes->get('schoolContextId');
@@ -299,6 +301,7 @@ class StudentMutationOutController extends Controller
 
     public function submit(string $userId, string $mutationUuid)
     {
+        $this->authorizeMutationWrite();
         $this->abortIfOperationalUnit();
         $mutation = $this->findScopedMutation($mutationUuid);
 
@@ -313,6 +316,7 @@ class StudentMutationOutController extends Controller
 
     public function approve(Request $request, string $userId, string $mutationUuid)
     {
+        $this->authorizeMutationDecision();
         $this->abortIfOperationalUnit();
         $mutation = $this->findScopedMutation($mutationUuid)->load('student');
 
@@ -341,6 +345,8 @@ class StudentMutationOutController extends Controller
             'ids.*' => 'string',
             'rejection_reason' => 'nullable|string|max:500',
         ]);
+
+        $data['action'] === 'submit' ? $this->authorizeMutationWrite() : $this->authorizeMutationDecision();
 
         $schoolContextId = $request->attributes->get('schoolContextId');
 
@@ -418,6 +424,7 @@ class StudentMutationOutController extends Controller
      */
     public function updateLetter(Request $request, string $userId, string $mutationUuid)
     {
+        $this->authorizeMutationWrite();
         $mutation = $this->findScopedMutation($mutationUuid);
 
         $data = $request->validate([
@@ -443,6 +450,7 @@ class StudentMutationOutController extends Controller
 
     public function reject(Request $request, string $userId, string $mutationUuid)
     {
+        $this->authorizeMutationDecision();
         $mutation = $this->findScopedMutation($mutationUuid);
 
         if (in_array($mutation->status, ['approved', 'rejected'], true)) {
@@ -461,6 +469,7 @@ class StudentMutationOutController extends Controller
 
     public function destroy(string $userId, string $mutationUuid)
     {
+        $this->authorizeMutationWrite();
         $mutation = $this->findScopedMutation($mutationUuid);
         if ($mutation->status !== 'draft') {
             return back()->with('error', 'Data yang sudah diajukan tidak bisa dihapus.');
@@ -474,6 +483,7 @@ class StudentMutationOutController extends Controller
 
     public function saveLayout(Request $request, string $userId)
     {
+        $this->authorizeMutationWrite();
         $schoolId = $request->attributes->get('schoolContextId') ?: $request->input('school_id');
         abort_unless($schoolId && School::whereKey($schoolId)->exists(), 422, 'Satuan pendidikan tidak ditemukan.');
 
@@ -659,6 +669,44 @@ class StudentMutationOutController extends Controller
 
             return null;
         }
+    }
+
+    /**
+     * Mutasi keluar/lulus/DO menonaktifkan santri. Penyusunan data hanya oleh
+     * pimpinan satuan atau Tata Usaha pada konteks sekolahnya.
+     */
+    private function authorizeMutationWrite(): void
+    {
+        if ($this->isMutationAdmin()) {
+            return;
+        }
+
+        $user = auth()->user();
+        abort_unless(request()->attributes->get('schoolContextId'), 403, 'Pilih satuan pendidikan terlebih dahulu.');
+        abort_unless(
+            UserJabatan::isSchoolLeader($user)
+                || UserJabatan::hasAnyLoose($user, ['kepala tata usaha', 'kepala staf tata usaha', 'tata usaha', 'staf tata usaha'])
+                || $user->hasRole('Admin Tata Usaha'),
+            403,
+            'Hanya pimpinan satuan atau Tata Usaha yang dapat mengelola mutasi.'
+        );
+    }
+
+    /**
+     * Saat ini Staf TU juga memproses persetujuan (alur kelulusan berjalan
+     * begitu), jadi aturan persetujuan sama dengan aturan penyusunan.
+     * Pemisahan pengusul/penyetuju menunggu keputusan produk.
+     */
+    private function authorizeMutationDecision(): void
+    {
+        $this->authorizeMutationWrite();
+    }
+
+    private function isMutationAdmin(): bool
+    {
+        $user = auth()->user();
+
+        return $user->isSystemAdmin() || $user->isSuperAdmin() || canPermission('super-admin-only');
     }
 
     private function abortIfOperationalUnit(): void

@@ -9,7 +9,7 @@ use Illuminate\View\View;
 
 class StudentRoomHistoryController extends Controller
 {
-    public function show(Request $request, string $studentId): View
+    public function show(Request $request, string $userId, string $studentId): View
     {
         $student = Student::with(['dormitory', 'room'])->findOrFail($studentId);
 

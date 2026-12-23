@@ -45,7 +45,7 @@ class DormitoryReturnCalendarController extends Controller
         ]);
     }
 
-    public function show(string $id): View
+    public function show(string $userId, string $id): View
     {
         $permit = DormitoryPermit::with(['student', 'dormitory', 'room'])
             ->findOrFail($id);
@@ -53,7 +53,7 @@ class DormitoryReturnCalendarController extends Controller
         return view('dormitory.calendars.return-detail', compact('permit'));
     }
 
-    public function markReturned(Request $request, string $id)
+    public function markReturned(Request $request, string $userId, string $id)
     {
         $permit = DormitoryPermit::findOrFail($id);
 

@@ -47,7 +47,8 @@
                     @else
                         <p class="dash-kpi-value">
                             @if($canCount)
-                                <span data-dash-count="{{ (float) $raw }}">0</span>
+                                {{-- Nilai akhir dicetak di server; skrip hanya menganimasikannya. --}}
+                                <span data-dash-count="{{ (float) $raw }}">{{ $display }}</span>
                             @else
                                 {{ $display }}
                             @endif

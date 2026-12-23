@@ -71,10 +71,6 @@ class HomeController extends Controller
             return redirect()->route('user.dashboard.asrama', ['userId' => $user->id]);
         }
 
-        if ($roles->contains('Satuan Pendidikan Pendidikan')) {
-            return redirect()->route('dashboard.boarding-education');
-        }
-
         if ($roles->contains('UKS')) {
             return redirect()->route('user.uks.dashboard', ['userId' => $user->id]);
         }
@@ -116,6 +112,20 @@ class HomeController extends Controller
 
         if ($roles->contains('Administrator')) {
             return redirect()->route('dashboard.administrator');
+        }
+
+        // Unit pondok yang punya beranda sendiri. Sebelumnya jatuh ke
+        // '/dashboard/gtk' tanpa {userId} sehingga mendarat di 404.
+        if ($roles->contains('Departemen Bahasa')) {
+            return redirect()->route('user.bahasa.dashboard', ['userId' => $user->id]);
+        }
+
+        if ($roles->contains('Perpustakaan')) {
+            return redirect()->route('user.perpustakaan.index', ['userId' => $user->id]);
+        }
+
+        if ($roles->contains('Teknologi Informasi') || $roles->contains('Unit Pelayanan Gizi')) {
+            return redirect()->route('sarpras.user.dashboard', ['userId' => $user->id]);
         }
 
         // Role-based dashboard routing (role + jabatan)
@@ -174,7 +184,7 @@ class HomeController extends Controller
         }
 
         // Default → GTK dashboard for any remaining role (Guru/Tendik/GTK)
-        return redirect('/dashboard/gtk');
+        return redirect()->route('user.dashboard.gtk', ['userId' => $user->id]);
     }
 
     /**

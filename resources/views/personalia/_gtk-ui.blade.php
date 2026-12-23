@@ -4,6 +4,9 @@
     .page-content .card-animate:hover { transform: translateY(-3px); box-shadow: 0 10px 28px rgba(15, 23, 42, .10); }
     .page-content .table-responsive { width: 100%; overflow-x: auto; border-radius: .375rem; }
     .page-content .table-responsive > .table { margin-bottom: 0; }
+    /* Tabel lebar di dalam .table-container digeser di dalam kartu, bukan
+       membuat seluruh halaman bisa digeser ke samping di HP. */
+    .page-content .table-container { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .page-content .table-responsive thead th {
         position: sticky; top: 0; z-index: 5;
         background: var(--vz-table-bg, #f8fafc);

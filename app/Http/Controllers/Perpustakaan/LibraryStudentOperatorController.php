@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Perpustakaan;
 
+use App\Support\TemporaryPassword;
 use App\Support\TransaksiKunci;
 
 use App\Http\Controllers\Controller;
@@ -63,7 +64,7 @@ class LibraryStudentOperatorController extends Controller
 
         $username = trim((string) ($student->nis ?: $student->nisn));
         abort_if($username === '', 422, 'Santri belum memiliki NIS/NISN untuk login.');
-        $initialPassword = $username;
+        $initialPassword = TemporaryPassword::generate();
 
         $user = TransaksiKunci::jalankan(function () use ($student, $unit, $request, $username, $initialPassword, $validated) {
             $user = $student->user_id ? User::find($student->user_id) : null;
@@ -153,15 +154,22 @@ class LibraryStudentOperatorController extends Controller
         abort_unless($this->access->canManage($request->user()), 403);
         $assignment = StudentOperatorAssignment::with(['unit', 'student', 'user'])->findOrFail($id);
         abort_unless($this->access->canManageUnit($request->user(), $assignment->unit), 403);
-        $student = $assignment->student;
-        $password = trim((string) ($student?->nis ?: $student?->nisn));
-        abort_if($password === '', 422, 'Santri belum memiliki NIS/NISN.');
-        $assignment->user?->update([
+        abort_if($assignment->user === null, 422, 'Petugas belum memiliki akun login.');
+        $password = TemporaryPassword::generate();
+        $assignment->user->update([
             'password' => Hash::make($password),
             'must_change_password' => true,
         ]);
 
-        return back()->with('success', 'Password petugas direset ke NIS/NISN. Wajib diganti saat login.');
+        return back()
+            ->with('success', 'Password petugas direset dan wajib diganti saat login.')
+            ->with('operator_credentials', [
+                'name' => $assignment->student?->name ?? $assignment->user->name,
+                'username' => $assignment->user->username,
+                'password' => $password,
+                'unit' => $assignment->unit?->name ?? '—',
+                'title' => 'Password petugas perpustakaan direset',
+            ]);
     }
 
     private function assertEligible(Student $student, LibraryUnit $unit): void

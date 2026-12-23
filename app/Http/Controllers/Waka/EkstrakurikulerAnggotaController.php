@@ -109,7 +109,7 @@ class EkstrakurikulerAnggotaController extends Controller
         ]);
     }
 
-    public function store(Request $request, string $ekstrakurikulerId)
+    public function store(Request $request, string $userId, string $ekstrakurikulerId)
     {
         $ekskul = Ekstrakurikuler::findOrFail($ekstrakurikulerId);
 
@@ -141,7 +141,7 @@ class EkstrakurikulerAnggotaController extends Controller
         return back()->with('success', 'Anggota berhasil ditambahkan.');
     }
 
-    public function update(Request $request, string $ekstrakurikulerId, string $id)
+    public function update(Request $request, string $userId, string $ekstrakurikulerId, string $id)
     {
         $ekskul = Ekstrakurikuler::findOrFail($ekstrakurikulerId);
         $anggota = EkstrakurikulerAnggota::where('ekstrakurikuler_id', $ekskul->id)->findOrFail($id);

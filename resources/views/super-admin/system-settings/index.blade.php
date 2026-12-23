@@ -2146,11 +2146,16 @@
                                         <div class="card-header bg-light"><h6 class="mb-0">Cache Management</h6></div>
                                         <div class="card-body">
                                             <p class="text-muted small">Hapus semua cache aplikasi. Ini akan memaksa aplikasi memuat ulang konfigurasi.</p>
-                                            <a href="{{ route('user.sa.system-settings.clear-cache', ['userId' => $userId]) }}"
+                                            {{-- Tombol ini berada di dalam form pengaturan; formaction mengirim
+                                                 token CSRF form tersebut ke route clear-cache (POST). --}}
+                                            <button type="submit"
+                                                formaction="{{ route('user.sa.system-settings.clear-cache', ['userId' => $userId]) }}"
+                                                formmethod="post"
+                                                formnovalidate
                                                 class="btn btn-warning"
                                                 onclick="return confirm('Bersihkan semua cache?')">
-                                                <i class="ri-delete-database-2-line me-1"></i> Clear All Cache
-                                            </a>
+                                                <i class="ri-delete-database-2-line me-1"></i> Bersihkan semua cache
+                                            </button>
                                         </div>
                                     </div>
                                 </div>

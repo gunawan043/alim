@@ -100,7 +100,7 @@ class SuratKeluarController extends Controller
             ->with('success', 'Surat keluar berhasil dibuat.');
     }
 
-    public function show(Request $request, string $id)
+    public function show(Request $request, string $userId, string $id)
     {
         $schoolId = $this->resolveSchoolId($request);
         $query = SuratKeluar::when($schoolId, fn ($q) => $q->where('school_id', $schoolId));
@@ -109,7 +109,7 @@ class SuratKeluarController extends Controller
         return view('waka.surat-keluar.show', compact('surat'));
     }
 
-    public function edit(Request $request, string $id)
+    public function edit(Request $request, string $userId, string $id)
     {
         $schoolId = $this->resolveSchoolId($request);
         $query = SuratKeluar::when($schoolId, fn ($q) => $q->where('school_id', $schoolId));
@@ -119,7 +119,7 @@ class SuratKeluarController extends Controller
         return view('waka.surat-keluar.edit', compact('surat', 'templates'));
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $userId, string $id)
     {
         $schoolId = $this->resolveSchoolId($request);
         $surat = SuratKeluar::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))->findOrFail($id);
@@ -152,7 +152,7 @@ class SuratKeluarController extends Controller
             ->with('success', 'Surat keluar berhasil diperbarui.');
     }
 
-    public function cetak(Request $request, string $id)
+    public function cetak(Request $request, string $userId, string $id)
     {
         $schoolId = $this->resolveSchoolId($request);
         $surat = SuratKeluar::with('school')
@@ -166,7 +166,7 @@ class SuratKeluarController extends Controller
         );
     }
 
-    public function destroy(Request $request, string $id)
+    public function destroy(Request $request, string $userId, string $id)
     {
         $schoolId = $this->resolveSchoolId($request);
         $surat = SuratKeluar::when($schoolId, fn ($q) => $q->where('school_id', $schoolId))->findOrFail($id);

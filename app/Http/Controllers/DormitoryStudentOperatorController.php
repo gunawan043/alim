@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TemporaryPassword;
 use App\Support\TransaksiKunci;
 
 use App\Models\Dormitory;
@@ -53,7 +54,9 @@ class DormitoryStudentOperatorController extends Controller
         $username = trim((string) ($student->nis ?: $student->nisn));
         abort_if($username === '', 422, 'Santri belum memiliki NIS/NISN untuk login.');
 
-        $user = TransaksiKunci::jalankan(function () use ($student, $dormitory, $request, $username, $validated) {
+        $initialPassword = TemporaryPassword::generate();
+
+        $user = TransaksiKunci::jalankan(function () use ($student, $dormitory, $request, $username, $initialPassword, $validated) {
             $user = $student->user_id ? User::find($student->user_id) : null;
             if (! $user) {
                 $existing = User::where('username', $username)->first();
@@ -64,13 +67,13 @@ class DormitoryStudentOperatorController extends Controller
                     'name' => $student->name,
                     'username' => $username,
                     'email' => 'student-'.$student->id.'@student.alim.local',
-                    'password' => Hash::make($username),
+                    'password' => Hash::make($initialPassword),
                     'is_active' => true,
                     'must_change_password' => true,
                 ]);
                 $student->update(['user_id' => $user->id]);
             } else {
-                $user->update(['name' => $student->name, 'username' => $user->username ?: $username, 'password' => Hash::make($username), 'is_active' => true, 'must_change_password' => true]);
+                $user->update(['name' => $student->name, 'username' => $user->username ?: $username, 'password' => Hash::make($initialPassword), 'is_active' => true, 'must_change_password' => true]);
             }
 
             $role = Role::where('name', 'Operator Asrama Santri')->where('guard_name', 'web')->first();
@@ -99,7 +102,7 @@ class DormitoryStudentOperatorController extends Controller
         return back()->with('success', 'Petugas asrama berhasil ditambahkan.')->with('operator_credentials', [
             'name' => $student->name,
             'username' => $user->username,
-            'password' => $username,
+            'password' => $initialPassword,
             'unit' => $dormitory->name,
         ]);
     }
@@ -117,11 +120,17 @@ class DormitoryStudentOperatorController extends Controller
     {
         $assignment = StudentOperatorAssignment::with(['student', 'user'])->findOrFail($id);
         abort_unless($request->user()->canAccessDormitory($assignment->dormitory_id), 403);
-        $password = trim((string) ($assignment->student?->nis ?: $assignment->student?->nisn));
-        abort_if($password === '', 422, 'Santri belum memiliki NIS/NISN.');
-        $assignment->user?->update(['password' => Hash::make($password), 'must_change_password' => true]);
+        abort_if($assignment->user === null, 422, 'Petugas belum memiliki akun login.');
+        $password = TemporaryPassword::generate();
+        $assignment->user->update(['password' => Hash::make($password), 'must_change_password' => true]);
 
-        return back()->with('success', 'Password petugas direset ke NIS/NISN dan wajib diganti.');
+        return back()->with('success', 'Password petugas direset dan wajib diganti saat login.')->with('operator_credentials', [
+            'name' => $assignment->student?->name ?? $assignment->user->name,
+            'username' => $assignment->user->username,
+            'password' => $password,
+            'unit' => $assignment->dormitory?->name ?? '—',
+            'title' => 'Password petugas asrama direset',
+        ]);
     }
 
     public function searchStudents(Request $request, string $userId)

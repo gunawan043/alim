@@ -118,7 +118,7 @@ class SupervisiPengaturanController extends Controller
         return back()->with('success', 'Pengaturan supervisor berhasil ditambahkan.');
     }
 
-    public function toggle(Request $request, string $id)
+    public function toggle(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $pengaturan = SupervisiPengaturan::where('school_id', $schoolId)->findOrFail($id);
@@ -127,7 +127,7 @@ class SupervisiPengaturanController extends Controller
         return back()->with('success', 'Status pengaturan supervisor diperbarui.');
     }
 
-    public function destroy(Request $request, string $id)
+    public function destroy(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $pengaturan = SupervisiPengaturan::where('school_id', $schoolId)->findOrFail($id);

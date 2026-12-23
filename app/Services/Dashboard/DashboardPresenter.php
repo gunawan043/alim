@@ -15,17 +15,37 @@ class DashboardPresenter
     public function __construct(private DashboardAnalyticsService $analytics) {}
 
     /**
+     * @param  string|array<int, string>  $profiles  profil jabatan (lihat DashboardProfile)
      * @param  array<string, mixed>  $data
-     * @return array{kpis: array, charts: array, findings: array, drilldowns: array}
+     * @return array{kpis: array, charts: array, findings: array}
      */
-    public function present(string $roleSlug, array $data, array $filters, User $user): array
+    public function present(string|array $profiles, array $data, array $filters, User $user): array
     {
-        $kpis = $this->kpis($roleSlug, $data, $filters, $user);
-        $findings = $this->findings($roleSlug, $data, $filters, $user);
+        $profiles = array_values(array_unique((array) $profiles));
+
+        // KPI beberapa profil (mis. guru + wali kelas) digabung tanpa label ganda.
+        $kpis = collect($profiles)
+            ->flatMap(fn (string $profile) => $this->kpis($profile, $data, $filters, $user))
+            ->unique('label')
+            ->values()
+            ->all();
+
+        $allowed = DashboardProfile::findings($profiles);
+        $findings = array_values(array_map(
+            fn (array $finding) => array_diff_key($finding, ['key' => true]),
+            array_filter(
+                $this->findings($data, $filters, $user),
+                fn (array $finding) => in_array($finding['key'], $allowed, true),
+            ),
+        ));
+
+        $charts = array_intersect($profiles, DashboardProfile::SCHOOL_TREND_PROFILES) !== []
+            ? $this->charts($profiles[0], $data)
+            : [];
 
         return [
             'kpis' => $kpis,
-            'charts' => $this->charts($roleSlug, $data),
+            'charts' => $charts,
             'findings' => $findings,
         ];
     }
@@ -101,7 +121,11 @@ class DashboardPresenter
                 $this->kpi('Rasio Penerimaan', $finance['collection_rate'] ?? null, 'ri-pie-chart-line', 'info', 'Dari total tagihan', null, null, null, '%'),
             ],
             'asrama' => [
-                $this->kpi('Santri Asrama', $boarding['santri'] ?? null, 'ri-home-smile-2-line', 'primary', 'Penghuni aktif'),
+                $this->kpi('Santri Asrama', $boarding['santri'] ?? null, 'ri-home-smile-2-line', 'primary', match ($boarding['scope'] ?? 'school') {
+                    'room' => 'Penghuni kamar binaan Anda',
+                    'dormitory' => 'Penghuni asrama Anda',
+                    default => 'Penghuni aktif',
+                }),
                 $this->kpi('Di Asrama', $boarding['di_asrama'] ?? null, 'ri-user-location-line', 'success', 'Masih di dalam asrama'),
                 $this->kpi('Izin Sedang Keluar', $boarding['izin_aktif'] ?? null, 'ri-walk-line', 'warning', 'Sudah keluar asrama'),
                 $this->kpi('Izin Belum Berangkat', $boarding['belum_keluar'] ?? null, 'ri-file-check-line', 'info', 'Disetujui, belum keluar'),
@@ -147,7 +171,7 @@ class DashboardPresenter
     /**
      * @return array<int, array<string, mixed>>
      */
-    private function findings(string $role, array $data, array $filters, User $user): array
+    private function findings(array $data, array $filters, User $user): array
     {
         $findings = [];
         $rombel = $data['rombel'] ?? [];
@@ -165,6 +189,7 @@ class DashboardPresenter
 
         if (($rombel['without_homeroom'] ?? 0) > 0) {
             $findings[] = [
+                'key' => 'rombel_without_homeroom',
                 'title' => 'Rombel tanpa wali kelas',
                 'description' => 'Rombel aktif yang belum memiliki wali kelas dapat menghambat publikasi rapor dan tindak lanjut.',
                 'count' => $rombel['without_homeroom'],
@@ -175,6 +200,7 @@ class DashboardPresenter
 
         if (($rombel['over_capacity'] ?? 0) > 0) {
             $findings[] = [
+                'key' => 'rombel_over_capacity',
                 'title' => 'Rombel melebihi kapasitas',
                 'description' => 'Jumlah santri melampaui kapasitas rombel yang tercatat.',
                 'count' => $rombel['over_capacity'],
@@ -184,6 +210,7 @@ class DashboardPresenter
 
         if (($academic['jurnal_kosong'] ?? 0) > 0) {
             $findings[] = [
+                'key' => 'jurnal_kosong',
                 'title' => 'Buku ajar tanpa jurnal',
                 'description' => 'Buku pengajaran aktif yang belum memiliki catatan jurnal pembelajaran.',
                 'count' => $academic['jurnal_kosong'],
@@ -194,6 +221,7 @@ class DashboardPresenter
 
         if (($gtk['contract_ending'] ?? 0) > 0) {
             $findings[] = [
+                'key' => 'contract_ending',
                 'title' => 'Kontrak GTK berakhir dalam 60 hari',
                 'description' => 'Perlu ditinjau untuk perpanjangan atau proses rekrutmen pengganti.',
                 'count' => $gtk['contract_ending'],
@@ -203,6 +231,7 @@ class DashboardPresenter
 
         if (($sarpras['tiket_lewat_sla'] ?? 0) > 0) {
             $findings[] = [
+                'key' => 'sarpras_sla',
                 'title' => 'Tiket perbaikan melewati SLA',
                 'description' => 'Tiket terbuka lebih dari 7 hari tanpa penyelesaian.',
                 'count' => $sarpras['tiket_lewat_sla'],
@@ -212,6 +241,7 @@ class DashboardPresenter
 
         if (($system['failed_job'] ?? 0) > 0) {
             $findings[] = [
+                'key' => 'failed_job',
                 'title' => 'Job gagal diproses',
                 'description' => 'Proses latar belakang gagal dan perlu ditinjau pada log antrean.',
                 'count' => $system['failed_job'],
@@ -221,9 +251,30 @@ class DashboardPresenter
 
         if (($system['tanpa_role'] ?? 0) > 0) {
             $findings[] = [
+                'key' => 'users_without_role',
                 'title' => 'Akun tanpa role',
                 'description' => 'Pengguna tanpa role tidak dapat mengakses modul sesuai jabatan.',
                 'count' => $system['tanpa_role'],
+                'severity' => 'warning',
+            ];
+        }
+
+        if (($teacher['nilai_kosong'] ?? 0) > 0) {
+            $findings[] = [
+                'key' => 'teacher_nilai_kosong',
+                'title' => 'Nilai santri belum lengkap',
+                'description' => 'Baris nilai sumatif pada kelas yang Anda ajar masih kosong.',
+                'count' => $teacher['nilai_kosong'],
+                'severity' => 'warning',
+            ];
+        }
+
+        if (($teacher['jurnal_kosong'] ?? 0) > 0) {
+            $findings[] = [
+                'key' => 'teacher_jurnal_kosong',
+                'title' => 'Buku ajar Anda belum berjurnal',
+                'description' => 'Buku pengajaran aktif milik Anda yang belum memiliki catatan jurnal.',
+                'count' => $teacher['jurnal_kosong'],
                 'severity' => 'warning',
             ];
         }

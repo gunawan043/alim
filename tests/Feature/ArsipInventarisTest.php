@@ -1424,8 +1424,11 @@ class ArsipInventarisTest extends TestCase
     {
         app(AcademicPeriodService::class)->lock($this->oldAy, $this->kepala);
 
-        $this->actingAs($this->kepala)
-            ->get("/{$this->kepala->id}/academic-years/{$this->oldAy->id}/toggle-active")
+        $admin = $this->makeUser('Admin Sistem', 'admin.sistem.arsip@test.local', 'Operator');
+        $admin->forceFill(['is_system_admin' => true])->save();
+
+        $this->actingAs($admin)
+            ->patch("/{$admin->id}/academic-years/{$this->oldAy->id}/toggle-active")
             ->assertRedirect()
             ->assertSessionHas('error');
 

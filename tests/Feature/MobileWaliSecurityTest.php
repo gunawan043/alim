@@ -88,7 +88,7 @@ class MobileWaliSecurityTest extends TestCase
         }
     }
 
-    public function test_gtk_account_cannot_login_to_wali_mobile(): void
+    public function test_account_without_staff_role_or_wali_link_cannot_login_to_wali_mobile(): void
     {
         $gtk = User::factory()->create([
             'email' => 'gtk-mobile@example.test',
@@ -96,6 +96,9 @@ class MobileWaliSecurityTest extends TestCase
             'is_active' => true,
             'password' => Hash::make('password123'),
         ]);
+        // GTK dengan peran staf boleh masuk (lihat MobileStaffGuardianLoginTest);
+        // akun tanpa peran dan tanpa tautan wali tetap ditolak.
+        $gtk->syncRoles([]);
 
         $response = $this->postJson('/api/mobile/v1/auth/login', [
             'email' => $gtk->email,

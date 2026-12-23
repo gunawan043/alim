@@ -647,7 +647,7 @@ class DormitoryPermitController extends Controller
     }
 
     /** Generate QR image for a permit (public, no auth required). */
-    public function qrImage(string $asramaUuid, string $permitUuid): Response
+    public function qrImage(string $userId, string $asramaUuid, string $permitUuid): Response
     {
         $permit = DormitoryPermit::where('dormitory_id', $asramaUuid)
             ->findOrFail($permitUuid);
@@ -2069,7 +2069,7 @@ class DormitoryPermitController extends Controller
      * Public verify by token — direct URL open from mobile/camera scan.
      * Handles both first scan (pickup) and second scan (return) automatically based on current status.
      */
-    public function publicVerify(string $token)
+    public function publicVerify(string $userId, string $token)
     {
         if (! DormitoryPermit::verifyScanToken($token)) {
             return view('dormitory.permits.verify', [

@@ -15,9 +15,11 @@
     {{-- Actions Button --}}
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-body">
+            @if($canManage ?? false)
             <a href="{{ route('user.boarding-regulations.create') }}" class="btn btn-primary btn-lg float-end">
                 <i class="ri-add-circle-fill me-1"></i>Buat Baru
             </a>
+            @endif
 
             {{-- Export Print Button --}}
             <a href="{{ route('user.boarding-regulations.export') }}" class="btn btn-outline-secondary btn-lg me-3">
@@ -61,12 +63,14 @@
                                 @endif
                             </td>
                             <td>
-                                <a href="{{ route('user.boarding-regulations.show', $regulation->id) }}" class="text-primary me-2">
+                                <a href="{{ route('user.boarding-regulations.show', ['id' => $regulation->id]) }}" class="text-primary me-2">
                                     <i class="ri-eye-line"></i>
                                 </a>
-                                <a href="{{ route('user.boarding-regulations.edit', $regulation->id) }}" class="text-warning">
+                                @if($canManage ?? false)
+                                <a href="{{ route('user.boarding-regulations.edit', ['id' => $regulation->id]) }}" class="text-warning" aria-label="Sunting peraturan">
                                     <i class="ri-edit-line"></i>
                                 </a>
+                                @endif
                             </td>
                         </tr>
                         @empty

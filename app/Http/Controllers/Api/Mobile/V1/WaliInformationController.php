@@ -57,7 +57,7 @@ class WaliInformationController extends Controller
     {
         $schoolId = $this->schoolId($request);
 
-        $records = Kaldik::active()
+        $records = Kaldik::forGuardians()
             ->where('category', Kaldik::CATEGORY_AGENDA)
             ->whereHas('workUnit', fn ($query) => $query->whereHas('schools', fn ($school) => $school->where('id', $schoolId)))
             ->whereDate('end_date', '>=', now()->toDateString())

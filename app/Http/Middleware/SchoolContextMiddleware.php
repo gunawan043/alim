@@ -163,6 +163,14 @@ class SchoolContextMiddleware
             }
         }
 
+        // Fail-closed untuk pegawai tingkat sekolah: tanpa sekolah terdeteksi,
+        // schoolContextId kosong berarti "tanpa filter" di banyak controller,
+        // sehingga ia melihat data semua sekolah. Unit tingkat pondok (URT,
+        // Keuangan, UKS, Humas, ...) memang lintas sekolah dan tidak terkena.
+        if (! $school && $this->isSchoolLevelOnly($user) && ! $this->isSchoollessAllowedRoute($request)) {
+            abort(403, 'Data kepegawaian Anda belum terhubung ke satuan pendidikan. Hubungi Tata Usaha atau administrator.');
+        }
+
         $request->attributes->set('schoolContext', $school);
         $request->attributes->set('schoolContextId', $school?->id);
         $request->attributes->set('schoolGender', $school?->school_gender);
@@ -170,4 +178,39 @@ class SchoolContextMiddleware
 
         return $next($request);
     }
+
+    /**
+     * Pegawai yang seluruh perannya bertingkat sekolah dan tidak punya
+     * penempatan satuan kerja apa pun (data kepegawaiannya belum lengkap).
+     */
+    private function isSchoolLevelOnly(User $user): bool
+    {
+        $roles = $user->getRoleNames()->all();
+
+        if ($roles === [] || array_diff($roles, self::SCHOOL_LEVEL_ROLES) !== []) {
+            return false;
+        }
+
+        // Ditempatkan di satuan kerja non-sekolah (unit pondok) = bukan
+        // pegawai sekolah yang datanya hilang; jangan dikunci.
+        return ! \App\Models\GtkWorkUnit::where('user_id', $user->id)->exists();
+    }
+
+    private function isSchoollessAllowedRoute(Request $request): bool
+    {
+        $name = (string) $request->route()?->getName();
+
+        foreach (self::SCHOOLLESS_ROUTE_PREFIXES as $prefix) {
+            if (str_starts_with($name, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private const SCHOOL_LEVEL_ROLES = ['Satuan Pendidikan'];
+
+    /** Rute yang tetap terbuka agar pegawai bisa melengkapi profil & membaca notifikasi. */
+    private const SCHOOLLESS_ROUTE_PREFIXES = ['user.profile.my', 'user.notifications.'];
 }

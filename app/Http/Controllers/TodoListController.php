@@ -73,7 +73,7 @@ class TodoListController extends Controller
     /**
      * Update a todo list (rename or change color).
      */
-    public function update(Request $request, string $id): JsonResponse
+    public function update(Request $request, string $userId, string $id): JsonResponse
     {
         $list = TodoList::where('user_id', auth()->id())->findOrFail($id);
 
@@ -102,7 +102,7 @@ class TodoListController extends Controller
     /**
      * Delete a todo list.
      */
-    public function destroy(string $id): JsonResponse
+    public function destroy(string $userId, string $id): JsonResponse
     {
         $list = TodoList::where('user_id', auth()->id())->findOrFail($id);
 
@@ -129,7 +129,7 @@ class TodoListController extends Controller
     /**
      * Set a todo list as the default.
      */
-    public function setDefault(string $id): JsonResponse
+    public function setDefault(string $userId, string $id): JsonResponse
     {
         $list = TodoList::where('user_id', auth()->id())->findOrFail($id);
 

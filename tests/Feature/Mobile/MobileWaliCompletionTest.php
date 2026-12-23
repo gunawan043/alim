@@ -148,6 +148,8 @@ class MobileWaliCompletionTest extends TestCase
             ->assertJsonPath('data.topics.akademik', false)
             ->assertJsonPath('data.topics.pengumuman', true);
 
+        $this->withToken($token)->putJson('/api/mobile/v1/notification-preferences', ['topics' => ['kehadiran' => false]])
+            ->assertOk()->assertJsonPath('data.topics.akademik', false)->assertJsonPath('data.topics.kehadiran', false);
         $prefs = NotificationPreference::forUser($user);
         $this->assertFalse($prefs->allowsModule('academic'));
         $this->assertTrue($prefs->allowsModule('dormitory'));

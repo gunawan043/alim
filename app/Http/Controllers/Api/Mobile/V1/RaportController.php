@@ -89,14 +89,14 @@ class RaportController extends Controller
             ], 403);
         }
 
-        $query = RaportRegistration::where('student_id', $studentId);
+        $query = RaportRegistration::where('student_id', $studentId)->forWaliPeriod($request->query());
 
         if ($schoolId) {
             $query->whereHas('student', fn ($q) => $q->where('school_id', $schoolId));
         }
 
         // Hanya rapor yang sudah dipublikasikan yang boleh dilihat wali.
-        $reg = (clone $query)->where('is_published', true)->orderByDesc('created_at')->first();
+        $reg = (clone $query)->where('is_published', true)->latest('created_at')->orderByDesc('id')->first();
 
         if (! $reg) {
             $hasRegistration = (clone $query)->exists();

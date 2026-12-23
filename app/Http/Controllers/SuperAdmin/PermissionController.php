@@ -4,6 +4,8 @@ namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Permission;
+use App\Support\AuditTrail;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class PermissionController extends Controller
@@ -35,18 +37,20 @@ class PermissionController extends Controller
             'group' => 'nullable|string|max:100',
         ]);
 
-        Permission::create([
+        $permission = Permission::create([
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
             'group' => $validated['group'] ?? null,
             'guard_name' => 'web',
         ]);
 
-        return redirect()->route('super-admin.permissions.index')
+        AuditTrail::record('permission.created', $permission, ['name' => $permission->name]);
+
+        return $this->toIndex($request)
             ->with('success', 'Permission berhasil dibuat.');
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $userId, string $id)
     {
         $permission = Permission::findOrFail($id);
 
@@ -56,17 +60,24 @@ class PermissionController extends Controller
             'group' => 'nullable|string|max:100',
         ]);
 
+        $oldName = $permission->name;
+
         $permission->update([
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
             'group' => $validated['group'] ?? null,
         ]);
 
-        return redirect()->route('super-admin.permissions.index')
+        AuditTrail::record('permission.updated', $permission, array_filter([
+            'name' => $permission->name,
+            'old_name' => $oldName !== $permission->name ? $oldName : null,
+        ]));
+
+        return $this->toIndex($request)
             ->with('success', 'Permission berhasil diperbarui.');
     }
 
-    public function destroy(string $id)
+    public function destroy(Request $request, string $userId, string $id)
     {
         $permission = Permission::findOrFail($id);
 
@@ -75,9 +86,17 @@ class PermissionController extends Controller
             return back()->with('error', 'Permission digunakan oleh '.$permission->roles()->count().' role. Lepaskan terlebih dahulu.');
         }
 
+        $name = $permission->name;
         $permission->delete();
 
-        return redirect()->route('super-admin.permissions.index')
+        AuditTrail::record('permission.deleted', 'permissions', ['name' => $name, 'permission_id' => $id]);
+
+        return $this->toIndex($request)
             ->with('success', 'Permission berhasil dihapus.');
+    }
+
+    private function toIndex(Request $request): RedirectResponse
+    {
+        return redirect()->route('user.sa.permissions.index', ['userId' => $request->route('userId')]);
     }
 }

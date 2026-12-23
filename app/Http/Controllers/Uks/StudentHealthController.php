@@ -61,7 +61,7 @@ class StudentHealthController extends Controller
     /**
      * Show detailed health profile for a student.
      */
-    public function show(string $studentUuid)
+    public function show(string $userId, string $studentUuid)
     {
         $studentModel = Student::with('user')->findOrFail($studentUuid);
 

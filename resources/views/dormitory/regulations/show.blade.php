@@ -9,9 +9,11 @@
             <div class="page-title-box d-sm-flex align-items-center justify-content-between">
                 <h4 class="mb-sm-0"><i class="ri-book-line me-2"></i>Detail Peraturan Asrama</h4>
                 <div>
-                    <a href="{{ route('user.boarding-regulations.edit', $regulation->id) }}" class="btn btn-warning btn-lg me-2">
+                    @if($canManage ?? false)
+                    <a href="{{ route('user.boarding-regulations.edit', ['id' => $regulation->id]) }}" class="btn btn-warning btn-lg me-2">
                         <i class="ri-edit-line me-1"></i>Sunting
                     </a>
+                    @endif
                     <a href="{{ route('user.boarding-regulations.index') }}" class="btn btn-secondary btn-lg">
                         <i class="ri-arrow-left-circle-line me-1"></i>Kembali
                     </a>

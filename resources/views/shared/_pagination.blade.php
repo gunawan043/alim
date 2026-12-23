@@ -13,12 +13,14 @@
         $to = $paginator->lastItem() ?? 0;
         $total = $paginator->total();
     @endphp
-    <div class="d-flex justify-content-between align-items-center mt-3">
+    {{-- flex-wrap: di layar sempit nomor halaman turun ke baris berikutnya
+         alih-alih membuat halaman bisa digeser ke samping. --}}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
         <div class="text-muted" style="font-size:0.75rem;">
             Menampilkan {{ $from }} - {{ $to }} dari {{ $total }} data
         </div>
-        <nav>
-            <ul class="pagination pagination-rounded mb-0">
+        <nav aria-label="Navigasi halaman">
+            <ul class="pagination pagination-rounded flex-wrap mb-0">
                 {{-- First --}}
                 @if($currentPage > 3)
                     <li class="page-item">

@@ -30,7 +30,7 @@
             <div style="margin-bottom: 10px;"><strong>Deskripsi:</strong> {{ $regulation->description }}</div>
         @endif
         <div class="regulation-content">
-            {!! nl2br($regulation->content) !!}
+            {!! nl2br(e($regulation->content)) !!}
         </div>
     </div>
     @endforeach

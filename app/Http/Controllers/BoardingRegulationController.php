@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\BoardingRegulation;
 use App\Models\RegulationCategory;
+use App\Support\BoardingRegulationAccess;
 use Illuminate\Http\Request;
 
 class BoardingRegulationController extends Controller
@@ -11,12 +12,15 @@ class BoardingRegulationController extends Controller
     public function index(Request $request)
     {
         $regulations = BoardingRegulation::with(['category'])->orderBy('name')->paginate(20);
+        $canManage = BoardingRegulationAccess::canManage($request->user());
 
-        return view('dormitory.regulations.index', compact('regulations'));
+        return view('dormitory.regulations.index', compact('regulations', 'canManage'));
     }
 
     public function create(Request $request)
     {
+        $this->authorizeManage();
+
         $categories = RegulationCategory::all();
         $userId = $request->route('userId');
 
@@ -25,6 +29,8 @@ class BoardingRegulationController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorizeManage();
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
@@ -39,16 +45,19 @@ class BoardingRegulationController extends Controller
             ->with('success', 'Peraturan asrama berhasil dibuat.');
     }
 
-    public function show(Request $request, string $id)
+    public function show(Request $request, string $userId, string $id)
     {
         $regulation = BoardingRegulation::with(['category'])->findOrFail($id);
         $userId = $request->route('userId');
+        $canManage = BoardingRegulationAccess::canManage($request->user());
 
-        return view('dormitory.regulations.show', compact('regulation', 'userId'));
+        return view('dormitory.regulations.show', compact('regulation', 'userId', 'canManage'));
     }
 
-    public function edit(Request $request, string $id)
+    public function edit(Request $request, string $userId, string $id)
     {
+        $this->authorizeManage();
+
         $regulation = BoardingRegulation::findOrFail($id);
         $categories = RegulationCategory::all();
         $userId = $request->route('userId');
@@ -56,8 +65,10 @@ class BoardingRegulationController extends Controller
         return view('dormitory.regulations.edit', compact('regulation', 'categories', 'userId'));
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $userId, string $id)
     {
+        $this->authorizeManage();
+
         $regulation = BoardingRegulation::findOrFail($id);
 
         $validated = $request->validate([
@@ -74,8 +85,10 @@ class BoardingRegulationController extends Controller
             ->with('success', 'Peraturan asrama berhasil diperbarui.');
     }
 
-    public function destroy(string $id)
+    public function destroy(string $userId, string $id)
     {
+        $this->authorizeManage();
+
         $regulation = BoardingRegulation::findOrFail($id);
         $regulation->delete();
 
@@ -83,16 +96,20 @@ class BoardingRegulationController extends Controller
             ->with('success', 'Peraturan asrama berhasil dihapus.');
     }
 
-    public function publish(Request $request, string $id)
+    public function publish(Request $request, string $userId, string $id)
     {
+        $this->authorizeManage();
+
         $regulation = BoardingRegulation::findOrFail($id);
         $regulation->update(['is_active' => true]);
 
         return back()->with('success', 'Peraturan berhasil dipublikasikan.');
     }
 
-    public function archive(Request $request, string $id)
+    public function archive(Request $request, string $userId, string $id)
     {
+        $this->authorizeManage();
+
         $regulation = BoardingRegulation::findOrFail($id);
         $regulation->update(['is_active' => false]);
 
@@ -108,7 +125,7 @@ class BoardingRegulationController extends Controller
             ->header('Content-Disposition', 'attachment; filename="peraturan-asrama-'.date('Y-m-d').'.html"');
     }
 
-    public function print(Request $request, string $id)
+    public function print(Request $request, string $userId, string $id)
     {
         $regulation = BoardingRegulation::with(['category'])->findOrFail($id);
 
@@ -116,6 +133,15 @@ class BoardingRegulationController extends Controller
             'dormitory.regulations.print',
             compact('regulation'),
             'Peraturan-Asrama-'.$regulation->name,
+        );
+    }
+
+    private function authorizeManage(): void
+    {
+        abort_unless(
+            BoardingRegulationAccess::canManage(auth()->user()),
+            403,
+            'Hanya pimpinan, pengelola asrama, atau keamanan yang dapat mengubah peraturan asrama.'
         );
     }
 }

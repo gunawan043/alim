@@ -481,7 +481,7 @@ class CandidateController extends Controller
      * Sync dokumen kandidat dari recruitment.abuhurairah.id
      * Fetch data dokumen & foto via API lalu simpan/upsert ke recruitment_documents.
      */
-    public function syncDocuments(string $candidate): RedirectResponse
+    public function syncDocuments(string $userId, string $candidate): RedirectResponse
     {
         try {
             $profile = RecruitmentProfile::with('documents')->where('id', $candidate)->firstOrFail();

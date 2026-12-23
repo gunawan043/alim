@@ -9,6 +9,7 @@ use App\Services\Dashboard\DashboardAnalyticsService;
 use App\Services\Dashboard\DashboardCalendarService;
 use App\Services\Dashboard\DashboardContextService;
 use App\Services\Dashboard\DashboardPresenter;
+use App\Services\Dashboard\DashboardProfile;
 use App\Services\SchoolGroupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -47,6 +48,12 @@ abstract class DashboardController extends Controller
     /** Fingerprint scope (jabatan + tugas) — dipakai di cache key. */
     protected string $activeScopeKey = '';
 
+    /** Config role aktif; dipakai memilih jabatan yang relevan saat rangkap. */
+    protected array $activeConfig = [];
+
+    /** @var array<string, array<int, string>> */
+    protected array $jabatanCodeMemo = [];
+
     /** Slug role, dipakai untuk config + view path. Contoh: 'satuan-pendidikan' */
     abstract protected function getRoleSlug(): string;
 
@@ -64,13 +71,19 @@ abstract class DashboardController extends Controller
 
         // 2. Load config role
         $config = $this->loadConfig();
+        $this->activeConfig = $config;
 
         // 3. Deteksi jabatan struktural + tugas tambahan
         $jabatanCode = $this->detectJabatanCode($user);
         $tugasTambahan = $this->detectTugasTambahan($user);
 
-        // 4. Resolve widget = jabatan + tugas tambahan (deduplicated)
+        // 4. Resolve widget = jabatan utama + jabatan rangkap + tugas tambahan (deduplicated)
         $widgets = $this->resolveWidgets($config, $jabatanCode, $tugasTambahan);
+        foreach ($this->jabatanCodes($user) as $extraCode) {
+            if ($extraCode !== $jabatanCode && isset($config['jabatan'][$extraCode]['widgets'])) {
+                $widgets = array_values(array_unique(array_merge($widgets, $config['jabatan'][$extraCode]['widgets'])));
+            }
+        }
 
         $jabatanLabel = $config['jabatan'][$jabatanCode]['label']
             ?? $config['default']['label']
@@ -88,7 +101,8 @@ abstract class DashboardController extends Controller
         $sections = $this->groupWidgets($widgets, $data, $config);
 
         // 8. Konteks analitik bersama (filter, info carousel, broadcast, KPI)
-        $dashboard = $this->buildAnalyticsContext($request, $user, $jabatanLabel);
+        $profiles = $this->presentationProfiles($user, $jabatanCode, $tugasTambahan);
+        $dashboard = $this->buildAnalyticsContext($request, $user, $jabatanLabel, $profiles);
 
         return view("dashboard.{$this->getRoleSlug()}.index", [
             'user' => $user,
@@ -109,18 +123,20 @@ abstract class DashboardController extends Controller
      * Bangun konteks analitik: filter, carousel info, broadcast, dan paket data.
      * Gagal pada satu bagian tidak boleh mematikan dashboard.
      */
-    protected function buildAnalyticsContext(Request $request, User $user, string $jabatanLabel): array
+    protected function buildAnalyticsContext(Request $request, User $user, string $jabatanLabel, ?array $profiles = null): array
     {
+        $profiles ??= [$this->getRoleSlug()];
+
         $contextService = app(DashboardContextService::class);
         $analyticsService = app(DashboardAnalyticsService::class);
 
         try {
-            $filters = $contextService->filters($request, $user);
+            $filters = array_merge($contextService->filters($request, $user), $this->analyticsScope($user));
             $infoSlides = $contextService->infoSlides($user, $filters);
             $broadcasts = $contextService->pendingBroadcasts($user, $filters);
-            $analytics = $analyticsService->build($this->getRoleSlug(), $filters, $user);
+            $analytics = $analyticsService->build($this->getRoleSlug(), $filters, $user, DashboardProfile::groups($profiles));
             $presented = app(DashboardPresenter::class)
-                ->present($this->getRoleSlug(), $analytics, $filters, $user);
+                ->present($profiles, $analytics, $filters, $user);
 
             $calendarService = app(DashboardCalendarService::class);
             $calendar = [
@@ -156,6 +172,7 @@ abstract class DashboardController extends Controller
             'findings' => $presented['findings'] ?? [],
             'calendar' => $calendar,
             'role_label' => $jabatanLabel,
+            'profiles' => $profiles,
             'export_url' => route('user.dashboard.export', array_merge(
                 ['userId' => $user->id, 'role' => $this->getRoleSlug()],
                 array_filter([
@@ -166,6 +183,29 @@ abstract class DashboardController extends Controller
                 ]),
             )),
         ];
+    }
+
+    /**
+     * Profil tampilan (KPI, grafik, temuan) untuk jabatan ini.
+     * Default satu profil = slug role; controller turunan dapat membedakan
+     * jabatan di dalam role yang sama (lihat DashboardProfile).
+     *
+     * @param  array<int, string>  $tugasTambahan
+     * @return array<int, string>
+     */
+    protected function presentationProfiles(User $user, string $jabatanCode, array $tugasTambahan): array
+    {
+        return [$this->getRoleSlug()];
+    }
+
+    /**
+     * Cakupan tambahan untuk analitik (mis. asrama/kamar binaan).
+     *
+     * @return array<string, mixed>
+     */
+    protected function analyticsScope(User $user): array
+    {
+        return [];
     }
 
     /**
@@ -200,17 +240,55 @@ abstract class DashboardController extends Controller
      */
     protected function detectJabatanCode(User $user): string
     {
-        try {
-            $code = DB::table('gtk_employments')
-                ->join('structural_positions', 'structural_positions.id', '=', 'gtk_employments.jabatan_id')
-                ->where('gtk_employments.user_id', $user->id)
-                ->value('structural_positions.code');
-        } catch (\Throwable $e) {
-            Log::warning('detectJabatanCode failed: '.$e->getMessage());
-            $code = null;
+        $codes = $this->jabatanCodes($user);
+
+        // Rangkap jabatan: pilih jabatan pertama yang punya konfigurasi di
+        // dashboard ini (mis. guru + musyrif membuka dashboard asrama →
+        // memakai konfigurasi musyrif, bukan konfigurasi kosong "guru").
+        foreach ($codes as $code) {
+            if (isset($this->activeConfig['jabatan'][$code])) {
+                return $code;
+            }
         }
 
-        return $code ?: 'default';
+        return $codes[0] ?? 'default';
+    }
+
+    /**
+     * Semua kode jabatan struktural user: seluruh baris kepegawaian lalu
+     * penempatan satuan kerja (jabatan utama lebih dulu).
+     *
+     * @return array<int, string>
+     */
+    protected function jabatanCodes(User $user): array
+    {
+        if (isset($this->jabatanCodeMemo[$user->id])) {
+            return $this->jabatanCodeMemo[$user->id];
+        }
+
+        $codes = collect();
+
+        try {
+            $codes = $codes->merge(DB::table('gtk_employments')
+                ->join('structural_positions', 'structural_positions.id', '=', 'gtk_employments.jabatan_id')
+                ->where('gtk_employments.user_id', $user->id)
+                ->orderBy('gtk_employments.created_at')
+                ->pluck('structural_positions.code'));
+        } catch (\Throwable $e) {
+            Log::warning('jabatanCodes (employment) failed: '.$e->getMessage());
+        }
+
+        try {
+            $codes = $codes->merge(DB::table('gtk_work_unit')
+                ->join('structural_positions', 'structural_positions.id', '=', 'gtk_work_unit.position_id')
+                ->where('gtk_work_unit.user_id', $user->id)
+                ->orderByDesc('gtk_work_unit.is_primary')
+                ->pluck('structural_positions.code'));
+        } catch (\Throwable) {
+            // Kolom position_id belum tersedia pada instalasi lama.
+        }
+
+        return $this->jabatanCodeMemo[$user->id] = $codes->filter()->unique()->values()->all();
     }
 
     /**
@@ -229,6 +307,7 @@ abstract class DashboardController extends Controller
                 })
                 ->orderBy('tmt')
                 ->pluck('nama_tugas')
+                ->merge($this->otherTeacherTaskNames($user))
                 ->filter()
                 ->unique()
                 ->values()
@@ -236,6 +315,26 @@ abstract class DashboardController extends Controller
         } catch (\Throwable $e) {
             Log::warning('detectTugasTambahan failed: '.$e->getMessage());
 
+            return [];
+        }
+    }
+
+    /**
+     * Tugas guru dari SK (other_teacher_tasks) yang aktif; sebelumnya diabaikan
+     * sehingga mis. wali kelas dari SK tugas guru tidak mendapat widgetnya.
+     *
+     * @return array<int, string>
+     */
+    protected function otherTeacherTaskNames(User $user): array
+    {
+        try {
+            return DB::table('other_teacher_tasks')
+                ->where('teacher_id', $user->id)
+                ->where('is_active', 1)
+                ->whereNull('deleted_at')
+                ->pluck('task_name')
+                ->all();
+        } catch (\Throwable) {
             return [];
         }
     }
@@ -398,7 +497,7 @@ abstract class DashboardController extends Controller
                     : $this->runPartial($partialFile, $user);
             } catch (\Throwable $e) {
                 Log::error("Widget [{$widgetKey}] failed: ".$e->getMessage());
-                $data[$widgetKey] = ['error' => true, 'message' => $e->getMessage()];
+                $data[$widgetKey] = ['error' => true, 'message' => 'Data belum dapat dimuat.'];
             }
         }
 

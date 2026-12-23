@@ -1,0 +1,151 @@
+controllers 150 routes 707 writes 335
+JenjangKarirController total=24 write=19 :: careerPathStore:37 careerPathUpdate:52 careerPathDestroy:69 mutasiStore:101 mutasiUpdate:121 mutasiDestroy:159 mutasiApprove:139 mutasiReject:149 promosiStore:186 promosiUpdate:209 promosiDestroy:232 successionKandidatDestroy:405 | GET careerPathIndex:24 mutasiIndex:82 promosiIndex:172 successionIndex:319 talentPoolIndex:245
+MasterDataController total=21 write=15 :: jabatanStore:108 jabatanUpdate:132 jabatanDestroy:157 jenisGtkStore:39 jenisGtkUpdate:55 jenisGtkDestroy:72 satuanKerjaStore:332 satuanKerjaBulkDestroy:423 satuanKerjaGenerateCode:410 satuanKerjaUpdate:365 satuanKerjaDestroy:387 satuanKerjaToggleStatus:448 | GET jabatanIndex:83 getJabatanByJenis:286 jenisGtkIndex:22 satuanKerjaIndex:300 satuanKerjaShow:358 tugasTambahanIndex:168
+StudentMutationOutController total=22 write=12 :: bulk:336 destroy:462 updateLetter:419 reject:444 bulk:336 destroy:462 updateLetter:419 reject:444 bulk:336 destroy:462 updateLetter:419 reject:444 | GET index:25 findStudent:741 show:292 index:25 findStudent:741 show:292 index:25 findStudent:741 hijriConvert:730 show:292
+ApplicationController total=19 write=11 :: store:450 announceAdminResults:678 bulkAction:352 update:508 destroy:558 addNote:334 doConvert:0 pushNilaiToRecruitment:593 sendMessage:299 updateNilai:129 updateStatus:184 | GET index:30 create:433 exportExcel:403 exportPdf:637 show:97 convertToEmployee:739 edit:494 stages:120
+DormitoryRoomApiController total=15 write=10 :: assignRoomLeader:555 releaseRoomLeader:674 removeResident:1011 bulkAddResidents:338 assignStudents:98 approveMove:946 rejectMove:991 checkoutResident:839 requestMove:868 updateBoardingStatus:797 | GET searchRoomLeaderCandidates:464 availableResidents:216 pendingMoves:924 pullableStudents:24 studentsStatus:708
+TodoController total=11 write=10 :: store:143 update:216 destroy:277 attachmentStore:416 attachmentDestroy:448 commentStore:370 commentDestroy:397 subtaskStore:299 subtaskDestroy:350 subtaskToggle:326 | GET index:44
+Uks\PatientController total=13 write=10 :: store:126 datatable:438 update:261 assignBed:396 discharge:237 administerMedication:318 releaseBed:414 markReturn:289 changeStatus:219 recordTreatment:359 | GET index:41 create:108 show:171
+InterviewController total=17 write=8 :: store:129 announceAll:587 saveAllResults:524 update:287 destroy:339 addFeedback:505 markComplete:418 reschedule:371 | GET calendarEvents:85 dataNilai:699 dataNilaiDatatable:721 dataNilaiExport:815 index:30 create:244 exportResults:654 show:230 edit:266
+Uks\ClinicController total=13 write=8 :: call:287 cancel:313 storeEncounter:151 finish:305 storePrescription:192 storeReferral:216 start:295 markReferralReturned:271 | GET queue:29 workspace:94 printPrescription:333 referralsIndex:239 printReferral:321
+DormitoryPostController total=15 write=7 :: broadcastStore:263 store:89 update:153 destroy:209 publish:195 templateStore:454 templateToggle:470 | GET broadcastIndex:223 broadcastShow:322 index:31 create:82 show:123 edit:141 activityLogIndex:483 templateIndex:447
+CandidateController total=14 write=7 :: update:344 destroy:405 addSkill:204 removeSkill:225 syncDocuments:484 syncPhoto:441 verifyPassword:239 | GET index:23 create:267 show:78 candidateApplications:118 downloadCv:137 edit:334 timeline:162
+SatuanKerja\TaskController total=7 write=7 :: storeOtherTask:294 updateOtherTask:339 destroyOtherTask:378 restoreOtherTask:393 storeAdditionalTask:163 updateAdditionalTask:194 destroyAdditionalTask:229 | GET 
+StudentCounselingRecordController total=14 write=6 :: store:113 update:189 destroy:222 store:113 update:189 destroy:222 | GET index:15 create:83 show:148 edit:157 index:15 create:83 show:148 edit:157
+StudentHealthPermitController total=10 write=6 :: store:111 update:181 destroy:280 approve:204 notifyParent:265 reject:245 | GET index:19 create:77 show:136 edit:146
+WorkUnitController total=8 write=6 :: store:60 bulkDestroy:201 generateCode:267 update:121 destroy:171 toggleStatus:246 | GET index:13 show:104
+ProfileController total=8 write=5 :: update:141 destroy:157 updateMyProfile:50 uploadPhoto:72 deletePhoto:98 | GET edit:131 myProfile:19 editMyProfile:40
+JobController total=10 write=5 :: store:94 update:170 destroy:240 duplicate:327 toggleStatus:355 | GET index:26 create:80 show:294 applications:374 edit:315
+BoardingRegulationController total=11 write=5 :: store:26 update:59 destroy:77 archive:94 publish:86 | GET index:11 create:18 export:102 show:42 edit:50 print:111
+DokumenIsoController total=5 write=5 :: store:52 subscribe:128 unsubscribe:137 update:75 destroy:99 | GET 
+TodoListController total=6 write=5 :: store:41 reorder:150 setDefault:132 update:76 destroy:105 | GET index:18
+Uks\GtkHealthController total=9 write=5 :: destroyVaccination:349 update:143 storeMedicalHistory:291 storeRecord:183 storeVaccination:326 | GET index:21 show:102 showRecords:248 selfProfile:97
+Api\Mobile\V1\AuthController total=5 write=4 :: logout:560 logoutAll:576 updateCurrentSession:614 revokeSession:644 | GET sessions:595
+WebPushSubscriptionController total=5 write=4 :: subscribe:26 unsubscribe:78 subscribe:26 unsubscribe:78 | GET publicKey:13
+AiChatController total=7 write=4 :: send:20 destroy:200 feedback:146 resumeAi:171 | GET conversations:93 latest:114 show:133
+RoomSupervisorController total=9 write=4 :: store:99 update:186 destroy:209 endAssignmentAction:221 | GET supervisorProfile:237 index:22 create:78 show:126 edit:168
+DormitoryResidentController total=8 write=4 :: store:147 checkout:309 storeConsent:260 revokeConsent:294 | GET index:34 findStudent:332 create:129 show:198
+Personalia\CutiController total=8 write=4 :: store:62 datatable:432 update:135 destroy:165 | GET index:25 create:51 show:108 edit:123
+SanitationInspectionController total=9 write=4 :: store:115 update:163 destroy:199 markComplete:189 | GET index:13 create:105 dashboard:61 show:144 edit:153
+Uks\TreatmentStatusController total=5 write=4 :: assignBed:120 storeNote:96 releaseBed:144 updateStatus:77 | GET show:53
+AcademicYearController total=8 write=3 :: store:52 update:98 destroy:129 | GET index:13 create:44 show:78 edit:88 toggleActive:141
+AlumniController total=8 write=3 :: bulkVerify:190 update:121 verify:170 | GET index:18 export:211 statistics:267 show:91 edit:107
+DormitoryPermitController total=6 write=3 :: inspectQuota:866 pickup:1620 returnRecord:904 | GET publicVerify:2072 verify:1981 qrImage:650
+DormitoryWingController total=7 write=3 :: store:49 update:102 destroy:142 | GET index:13 create:40 show:75 edit:92
+DormitoryInventoryController total=6 write=3 :: store:119 update:145 destroy:158 | GET index:15 create:100 edit:135
+DormitoryRoomController total=8 write=3 :: store:124 update:238 destroy:265 | GET index:19 create:108 show:182 edit:226 placement:67
+DormitoryRewardController total=7 write=3 :: store:110 update:173 destroy:233 | GET index:23 create:89 show:142 edit:152
+RecruitmentPipelineController total=6 write=3 :: moveToNextStage:66 moveToStage:111 createPipeline:140 | GET index:18 board:41 getStatistics:186
+SettingController total=4 write=3 :: update:32 updateEmailTemplates:83 updateStages:54 | GET index:14
+DivisiController total=3 write=3 :: store:30 update:46 destroy:63 | GET 
+GtkRequestController total=5 write=3 :: store:51 update:208 destroy:245 | GET create:40 edit:193
+Dormitory\NightActivityController total=4 write=3 :: store:48 destroy:98 updateStatus:85 | GET index:17
+StudentMutationInController total=7 write=3 :: bulk:462 destroy:609 reject:584 | GET index:27 findStudent:749 hijriConvert:738 show:423
+SuperAdmin\NotificationUniversalController total=5 write=3 :: markAllRead:154 destroy:171 markAsRead:137 | GET index:12 unreadCount:163
+GtkRecruitmentController total=7 write=3 :: store:15 update:109 destroy:130 | GET index:43 create:75 show:86 edit:97
+SubjectController total=7 write=3 :: store:186 gabungMapelKembar:743 storePemadatan:112 | GET index:24 create:81 mapelKembar:731 createPemadatan:97
+Uks\InsuranceController total=4 write=3 :: store:82 update:102 destroy:121 | GET index:22
+Uks\BedManagementController total=7 write=3 :: store:84 update:134 destroy:163 | GET index:15 create:73 show:109 edit:123
+FacilityReferralController total=7 write=3 :: store:46 update:89 destroy:117 | GET index:10 create:41 show:75 edit:82
+StudentHealthCheckupController total=7 write=3 :: store:108 update:182 destroy:215 | GET index:14 create:76 show:142 edit:149
+StudentHealthMetricController total=9 write=3 :: store:150 update:216 destroy:239 | GET index:14 create:118 dashboard:71 studentChart:105 show:176 edit:183
+StudentImmunizationController total=8 write=3 :: store:92 update:154 destroy:178 | GET index:12 create:61 byStudent:188 show:117 edit:124
+StudentMedicineInventoryController total=7 write=3 :: store:54 update:98 destroy:126 | GET index:10 create:47 show:84 edit:91
+ViolationPointController total=12 write=3 :: store:71 update:120 destroy:143 | GET index:15 create:56 dashboard:155 exportPdf:312 findStudent:355 recap:252 recapDetail:296 show:95 edit:103
+Api\Mobile\V1\DeviceController total=3 write=2 :: store:36 destroy:90 | GET index:21
+Personalia\AnalisisGtkController total=7 write=2 :: jalankanAnalisis:81 jalankanAnalisis:81 | GET bebanKerja:26 gap:202 proyeksi:187 rasioIdeal:156 bebanKerja:26
+DormitoryAttendanceController total=5 write=2 :: store:135 verify:197 | GET index:23 create:88 recap:211
+BoardingApprovalCenterController total=3 write=2 :: approve:49 reject:86 | GET index:28
+DormitoryVisitCalendarController total=4 write=2 :: checkIn:53 checkOut:64 | GET index:13 show:46
+Kesiswaan\LatenessController total=3 write=2 :: store:102 destroy:165 | GET index:24
+Kesiswaan\DutyScheduleController total=3 write=2 :: store:54 destroy:92 | GET index:17
+Dormitory\MealConsumptionController total=3 write=2 :: store:67 destroy:104 | GET index:17
+MasterData\MataPelajaranController total=3 write=2 :: store:40 toggle:71 | GET index:15
+SatuanKerja\PositionController total=2 write=2 :: massUpdate:102 update:54 | GET 
+StudentMedicineLogController total=5 write=2 :: store:110 destroy:152 | GET index:18 create:78 show:145
+Uks\PharmacyController total=3 write=2 :: cancel:97 dispense:78 | GET index:21
+Api\Mobile\V1\AccountDeletionController total=1 write=1 :: store:24 | GET 
+Sarpras\SarprasMobileSyncController total=2 write=1 :: push:55 | GET pull:29
+Auth\AccessValidatorController total=1 write=1 :: verify:42 | GET 
+Auth\EmailVerificationNotificationController total=1 write=1 :: store:14 | GET 
+ImpersonateController total=1 write=1 :: stop:95 | GET 
+AcademicIntegrationController total=2 write=1 :: sync:55 | GET index:19
+AiWorkspaceController total=1 write=1 :: stream:96 | GET 
+DormitoryStaffAssignmentController total=1 write=1 :: update:31 | GET 
+DormitoryReturnController total=4 write=1 :: record:76 | GET index:19 history:98 statistics:130
+DormitoryRoomMoveController total=4 write=1 :: reject:195 | GET index:22 create:66 show:141
+DormitoryViolationController total=4 write=1 :: notifyParent:145 | GET index:28 create:71 show:135
+ReportController total=6 write=1 :: schedule:57 | GET index:13 dashboard:20 hiringFunnel:27 sourceEffectiveness:42 timeToHire:35
+Evaluasi\SoalController total=1 write=1 :: approve:828 | GET 
+BulkGraduationController total=2 write=1 :: store:75 | GET index:17
+DormitoryReturnCalendarController total=3 write=1 :: markReturned:56 | GET index:13 show:48
+AppFeedbackController total=2 write=1 :: store:73 | GET create:68
+GradeLevelController total=3 write=1 :: store:63 | GET index:19 create:50
+PositionProposalController total=1 write=1 :: cancel:216 | GET 
+HumasComplaintController total=1 write=1 :: store:29 | GET 
+Kesiswaan\EkskulScheduleController total=2 write=1 :: update:56 | GET index:25
+PensionController total=3 write=1 :: datatable:202 | GET index:17 show:118
+ClassQrController total=6 write=1 :: regenerate:110 | GET index:28 printAll:163 show:92 qrImage:69 print:128
+Evaluasi\SoalSayaController total=2 write=1 :: destroyBulk:383 | GET search:169
+StudentPromotionController total=3 write=1 :: store:129 | GET index:27 create:83
+GraduationCertificateController total=1 write=1 :: bulkPrint:353 | GET 
+StudentMahromImportController total=4 write=1 :: store:75 | GET index:24 template:43 templateFilled:56
+StudyGroupController total=3 write=1 :: store:362 | GET index:26 create:335
+HumasSatisfactionController total=2 write=1 :: submit:75 | GET feed:65
+Tahfidz\TahfidzAttendanceController total=1 write=1 :: store:34 | GET 
+TahfidzSubjectFormatController total=1 write=1 :: update:125 | GET 
+Uks\CareLocationController total=2 write=1 :: update:94 | GET index:23
+Uks\ImportController total=3 write=1 :: store:65 | GET form:58 template:129
+Uks\MedicationAdministrationController total=1 write=1 :: store:21 | GET 
+Uks\GuardianNotificationController total=2 write=1 :: store:52 | GET index:18
+WaliSantriPortalController total=2 write=1 :: requestPermit:82 | GET index:44
+SuperAdmin\SchoolSwitchController total=5 write=0 ::  | GET apiAcademicYears:139 apiDormitories:94 apiRooms:125 apiSchools:64 apiWings:111
+Api\Sarpras\AssetPassportController total=1 write=0 ::  | GET qrPublicLookup:97
+Auth\ConfirmablePasswordController total=1 write=0 ::  | GET show:17
+Auth\ForcePasswordController total=1 write=0 ::  | GET show:13
+Auth\EmailVerificationPromptController total=1 write=0 ::  | GET __invoke:15
+TeacherQrScanController total=2 write=0 ::  | GET scanIndex:38 scanProcess:143
+AbsensiHarianController total=1 write=0 ::  | GET show:1168
+GradeLevelApiController total=1 write=0 ::  | GET byAcademicYear:27
+ApprovalController total=4 write=0 ::  | GET index:22 history:100 show:121 track:128
+Evaluasi\AsesmenController total=2 write=0 ::  | GET index:18 cetak:219
+DormitoryMasterController total=2 write=0 ::  | GET apiRoomsByWing:0 apiWingsByDormitory:0
+DormitoryBoardingController total=1 write=0 ::  | GET index:21
+AtsDashboardController total=1 write=0 ::  | GET index:13
+Bahasa\BahasaStandardController total=1 write=0 ::  | GET index:19
+Evaluasi\BankSoalController total=1 write=0 ::  | GET index:173
+BoardingPolicyController total=1 write=0 ::  | GET create:31
+BulkPromotionController total=1 write=0 ::  | GET getStudyGroups:290
+Personalia\PersonaliaDashboardController total=1 write=0 ::  | GET dashboard:18
+AdminTUDashboardController total=1 write=0 ::  | GET index:11
+Boarding\BoardingEducationDashboardController total=1 write=0 ::  | GET index:16
+Boarding\BoardingHeadDashboardController total=1 write=0 ::  | GET index:18
+Boarding\BoardingHealthDashboardController total=1 write=0 ::  | GET index:15
+Personalia\KalenderKegiatanController total=4 write=0 ::  | GET akademik:23 evaluasi:101 kontrak:74 training:118
+Personalia\KehadiranController total=4 write=0 ::  | GET cutiIzin:170 pergantianJam:35 pergantianJamExport:45 rekap:105
+AcademicReportController total=3 write=0 ::  | GET exportExcel:68 pdf:80 history:99
+UserLaporanController total=4 write=0 ::  | GET asrama:193 keuangan:183 presensi:55 santri:115
+NotificationPageController total=1 write=0 ::  | GET index:22
+WakaController total=1 write=0 ::  | GET dashboard:18
+OtherTeacherTaskController total=2 write=0 ::  | GET index:78 pendampingHours:321
+Evaluasi\PaketSoalController total=2 write=0 ::  | GET index:91 naskah:695
+Personalia\PayrollController total=3 write=0 ::  | GET slipIndex:450 slipShow:459 slipPdf:466
+Personalia\RaporGtkController total=5 write=0 ::  | GET administrasi:90 akademik:13 disiplin:36 kepribadian:63 tahunan:115
+Evaluasi\ReviewSoalController total=1 write=0 ::  | GET index:24
+SchoolsGlobalController total=3 write=0 ::  | GET index:20 index:20 index:20
+SchoolUnitController total=2 write=0 ::  | GET show:17 edit:42
+GlobalSearchController total=1 write=0 ::  | GET index:19
+StudentAchievementController total=1 write=0 ::  | GET findStudent:516
+StudentController total=1 write=0 ::  | GET findStudent:932
+StudentHealthController total=1 write=0 ::  | GET show:13
+StudentRoomHistoryController total=1 write=0 ::  | GET show:12
+StudentTimelineController total=1 write=0 ::  | GET show:13
+StudentViolationController total=1 write=0 ::  | GET index:13
+StudyGroupApiController total=1 write=0 ::  | GET bySchool:274
+StudyGroupSubjectController total=3 write=0 ::  | GET available:357 show:91 edit:284
+Tahfidz\TahfidzStandardController total=2 write=0 ::  | GET mapping:54 index:20
+Tahfidz\TahfidzQuranPositionController total=1 write=0 ::  | GET __invoke:11
+Tahfidz\SetoranController total=1 write=0 ::  | GET create:67
+TeachingAssignmentController total=3 write=0 ::  | GET index:20 bulkCreate:119 create:81
+Uks\ReportController total=11 write=0 ::  | GET index:21 exportCsv:150 inventories:140 sanitation:255 exportPdf:168 violations:120 rewards:130 occupancy:69 permits:85 attendance:42 studentDetail:102
+DormitoryVisitLogController total=1 write=0 ::  | GET findMahrom:341

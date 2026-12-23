@@ -53,8 +53,8 @@ class PositionController
 
     public function update(Request $request, string $userId, string $workUnitId, string $id)
     {
-        $user = auth()->user();
         $workUnit = WorkUnit::where('id', $workUnitId)->where('is_active', true)->firstOrFail();
+        $this->authorizePositionChange($workUnitId, [$id]);
 
         $validated = $request->validate([
             'jabatan_id' => 'nullable|exists:structural_positions,id',
@@ -106,6 +106,8 @@ class PositionController
             'ids.*' => 'required|uuid',
             'jabatan_id' => 'nullable|exists:structural_positions,id',
         ]);
+        WorkUnit::where('id', $workUnitId)->where('is_active', true)->firstOrFail();
+        $this->authorizePositionChange($workUnitId, $validated['ids']);
 
         $updated = 0;
 
@@ -153,5 +155,32 @@ class PositionController
             'message' => "Berhasil memperbarui {$updated} GTK",
             'updated' => $updated,
         ]);
+    }
+
+    /**
+     * Mengubah jabatan memicu sinkron role (GtkEmploymentObserver), jadi aksi
+     * ini wajib berizin `gtk-update`, hanya untuk anggota satuan kerja yang
+     * sama, dan tidak boleh dipakai mengubah jabatan diri sendiri (kecuali
+     * System/Super Admin).
+     *
+     * @param  list<string>  $targetUserIds
+     */
+    private function authorizePositionChange(string $workUnitId, array $targetUserIds): void
+    {
+        abort_unless(canPermission('gtk-update'), 403, 'Anda tidak memiliki izin untuk mengelola jabatan GTK.');
+
+        if (canPermission('super-admin-only')) {
+            return;
+        }
+
+        $actorId = (string) auth()->id();
+        $isMember = GtkWorkUnit::where('user_id', $actorId)->where('work_unit_id', $workUnitId)->exists();
+        abort_unless($isMember, 403, 'Anda tidak memiliki akses ke satuan kerja ini.');
+
+        abort_if(
+            in_array($actorId, array_map('strval', $targetUserIds), true),
+            403,
+            'Jabatan Anda sendiri hanya dapat diubah oleh atasan atau administrator.'
+        );
     }
 }

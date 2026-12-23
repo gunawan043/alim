@@ -727,7 +727,7 @@ class StudentController extends Controller
      * kehadiran, dan audit tetap tersimpan, dan data dapat dipulihkan kembali.
      * Foto juga tidak dihapus agar ikut pulih bersama datanya.
      */
-    public function destroy(Request $request, string $santriUuid)
+    public function destroy(Request $request, string $userId, string $santriUuid)
     {
         $this->abortIfDormitoryUser($request);
         $this->abortIfLimitedHomeroom($request);
@@ -744,7 +744,7 @@ class StudentController extends Controller
     /**
      * Pulihkan data santri dari arsip.
      */
-    public function restore(Request $request, string $santriUuid)
+    public function restore(Request $request, string $userId, string $santriUuid)
     {
         $this->abortIfDormitoryUser($request);
         $this->abortIfLimitedHomeroom($request);

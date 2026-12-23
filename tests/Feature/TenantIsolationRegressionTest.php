@@ -139,6 +139,34 @@ class TenantIsolationRegressionTest extends TestCase
     // Scenario A — Dashboard Cross-Tenant Isolation
     // ═══════════════════════════════════════════════════════════════════
 
+    public function test_dashboard_batches_other_guardians_for_siblings(): void
+    {
+        extract($this->setUpTenants());
+        $second = $this->createWali(['name' => 'Second guardian']);
+        $this->linkActive($second, $studentA, $schoolA->id, 'ibu');
+        $this->asSanctumUser($guardianA);
+        $headers = ['X-Active-School-Id' => $schoolA->id];
+        $url = '/api/mobile/v1/dashboard';
+        $this->getJson($url, $headers)->assertOk();
+        $db = app('db')->connection();
+        $db->enableQueryLog();
+        $this->getJson($url, $headers)->assertOk()->assertJsonPath('data.students.0.other_walis.0.name', 'Second guardian');
+        $baseline = count($db->getQueryLog());
+        for ($i = 0; $i < 3; $i++) {
+            $student = $this->createStudentAt($schoolA, ['name' => 'Sibling '.$i]);
+            $this->linkActive($guardianA, $student, $schoolA->id);
+            $this->linkActive($second, $student, $schoolA->id, 'ibu');
+        }
+        $db->flushQueryLog();
+        $result = $this->getJson($url, $headers)->assertOk()->assertJsonCount(4, 'data.students');
+        $count = count($db->getQueryLog());
+        $db->disableQueryLog();
+        $this->assertLessThanOrEqual($baseline, $count);
+        foreach ($result->json('data.students') as $row) {
+            $this->assertSame([$second->id], array_column($row['other_walis'], 'user_id'));
+        }
+    }
+
     public function test_guardian_a_dashboard_shows_only_school_a_students(): void
     {
         extract($this->setUpTenants());
@@ -286,6 +314,72 @@ class TenantIsolationRegressionTest extends TestCase
         // matches the active tenant. Student B belongs to school B → 404.
         $response->assertStatus(404)
             ->assertJsonPath('error.code', 'STUDENT_NOT_FOUND');
+    }
+
+    public function test_unclaimed_student_cannot_be_linked_without_family_verification(): void
+    {
+        extract($this->setUpTenants());
+        $unclaimed = $this->createStudentAt($schoolA, ['name' => 'Santri Tanpa Wali']);
+        $attacker = $guardianA;
+
+        $this->asSanctumUser($attacker);
+
+        $this->postJson('/api/mobile/v1/wali-santri/link', [
+            'student_id' => $unclaimed->id,
+            'role' => 'ayah',
+        ], ['X-Active-School-Id' => $schoolA->id])
+            ->assertStatus(409)
+            ->assertJsonPath('error.code', 'WALI_LINK_VERIFICATION_REQUIRED');
+
+        $this->postJson('/api/mobile/v1/wali-santri/start-registration', [
+            'intent' => 'link_santri',
+            'nik_santri' => $unclaimed->nik,
+            'student_id' => $unclaimed->id,
+            'role' => 'ibu',
+        ], ['X-Active-School-Id' => $schoolA->id])
+            ->assertStatus(409);
+
+        $this->assertFalse(WaliSantri::query()
+            ->where('user_id', $attacker->id)
+            ->where('student_id', $unclaimed->id)
+            ->exists());
+    }
+
+    public function test_guardian_cannot_check_in_or_out_other_guardians_visit(): void
+    {
+        extract($this->setUpTenants());
+        $dormB = \App\Models\Dormitory::create([
+            'work_unit_id' => $schoolB->work_unit_id, 'school_id' => $schoolB->id, 'code' => 'VB-01', 'name' => 'Asrama Beta',
+            'gender' => 'putra', 'capacity' => 10, 'is_active' => true,
+        ]);
+        $dormA = \App\Models\Dormitory::create([
+            'work_unit_id' => $schoolA->work_unit_id, 'school_id' => $schoolA->id, 'code' => 'VA-01', 'name' => 'Asrama Alpha',
+            'gender' => 'putra', 'capacity' => 10, 'is_active' => true,
+        ]);
+        $visitB = \App\Models\DormitoryVisitLog::create([
+            'dormitory_id' => $dormB->id, 'student_id' => $studentB->id, 'visitor_name' => 'Tamu B', 'created_by' => $guardianB->id,
+            'expected_arrival_datetime' => now()->addDay(), 'status' => 'approved',
+        ]);
+        $visitA = \App\Models\DormitoryVisitLog::create([
+            'dormitory_id' => $dormA->id, 'student_id' => $studentA->id, 'visitor_name' => 'Tamu A', 'created_by' => $guardianA->id,
+            'expected_arrival_datetime' => now()->addDay(), 'status' => 'pending',
+        ]);
+
+        $this->asSanctumUser($guardianA);
+        $headers = ['X-Active-School-Id' => $schoolA->id];
+
+        $this->patchJson("/api/mobile/v1/dormitory/visits/{$visitB->id}/check-in", [], $headers)->assertNotFound();
+        $this->patchJson("/api/mobile/v1/dormitory/visits/{$visitB->id}/check-out", [], $headers)->assertNotFound();
+        $this->assertSame('approved', $visitB->fresh()->status);
+
+        $this->patchJson("/api/mobile/v1/dormitory/visits/{$visitA->id}/check-out", [], $headers)
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 'INVALID_VISIT_STATUS');
+        $this->assertSame('pending', $visitA->fresh()->status);
+
+        $visitA->update(['status' => 'approved']);
+        $this->patchJson("/api/mobile/v1/dormitory/visits/{$visitA->id}/check-in", [], $headers)->assertOk();
+        $this->assertSame('arrived', $visitA->fresh()->status);
     }
 
     // ═══════════════════════════════════════════════════════════════════

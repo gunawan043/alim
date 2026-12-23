@@ -14,7 +14,7 @@ class SchoolUnitController extends Controller
      * Display a specific school within a work unit context.
      * URL: /{roleId}/satuan-kerja/{workUnitId}/schools/{schoolId}
      */
-    public function show(Request $request, string $workUnitId, string $schoolId)
+    public function show(Request $request, string $userId, string $workUnitId, string $schoolId)
     {
         $workUnit = WorkUnit::findOrFail($workUnitId);
         $school = School::with([
@@ -39,7 +39,7 @@ class SchoolUnitController extends Controller
     /**
      * Edit a specific school within a work unit context.
      */
-    public function edit(Request $request, string $workUnitId, string $schoolId)
+    public function edit(Request $request, string $userId, string $workUnitId, string $schoolId)
     {
         $workUnit = WorkUnit::findOrFail($workUnitId);
         $school = School::findOrFail($schoolId);

@@ -72,7 +72,7 @@ class SupervisiSkController extends Controller
             ->with('success', 'SK dibuat. Tambahkan anggota tim supervisi.');
     }
 
-    public function edit(Request $request, string $id)
+    public function edit(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $sk = SupervisiSk::with(['academicYear:id,name', 'anggota.gtk.user:id,name'])
@@ -85,7 +85,7 @@ class SupervisiSkController extends Controller
         return view('waka.supervisi.sk-edit', compact('sk', 'academicYears', 'gtks'));
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $sk = SupervisiSk::where('school_id', $schoolId)->findOrFail($id);
@@ -117,7 +117,7 @@ class SupervisiSkController extends Controller
         return back()->with('success', 'Identitas SK diperbarui dan disinkronkan ke database SK/surat.');
     }
 
-    public function destroy(Request $request, string $id)
+    public function destroy(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $sk = SupervisiSk::where('school_id', $schoolId)->findOrFail($id);
@@ -126,7 +126,7 @@ class SupervisiSkController extends Controller
         return redirect()->route('waka.supervisi-sk.index', ['userId' => $request->user()?->id])->with('success', 'SK dihapus.');
     }
 
-    public function storeMember(Request $request, string $id)
+    public function storeMember(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $sk = SupervisiSk::where('school_id', $schoolId)->findOrFail($id);
@@ -159,7 +159,7 @@ class SupervisiSkController extends Controller
         return back()->with('success', 'Anggota tim ditambahkan.');
     }
 
-    public function syncMembers(Request $request, string $id)
+    public function syncMembers(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $sk = SupervisiSk::where('school_id', $schoolId)->findOrFail($id);
@@ -225,7 +225,7 @@ class SupervisiSkController extends Controller
         return back()->with('success', 'Anggota tim berhasil disimpan.');
     }
 
-    public function storeMemberBulk(Request $request, string $id)
+    public function storeMemberBulk(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $sk = SupervisiSk::where('school_id', $schoolId)->findOrFail($id);
@@ -282,7 +282,7 @@ class SupervisiSkController extends Controller
         return back()->with('success', $added.' anggota tim ditambahkan. '.count($existingIds).' anggota sudah ada.');
     }
 
-    public function destroyMember(Request $request, string $id, string $memberId)
+    public function destroyMember(Request $request, string $userId, string $id, string $memberId)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $sk = SupervisiSk::where('school_id', $schoolId)->findOrFail($id);
@@ -292,7 +292,7 @@ class SupervisiSkController extends Controller
         return back()->with('success', 'Anggota tim dihapus.');
     }
 
-    public function cetak(Request $request, string $id)
+    public function cetak(Request $request, string $userId, string $id)
     {
         $schoolId = $request->attributes->get('schoolContextId');
         $sk = SupervisiSk::with(['academicYear', 'anggota.gtk.user', 'school'])

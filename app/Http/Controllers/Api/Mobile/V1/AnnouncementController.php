@@ -56,8 +56,8 @@ class AnnouncementController extends Controller
             ->published();
 
         $humasTotal = (clone $humasQuery)->count();
-        $humas = $humasQuery->orderByDesc('is_pinned')->latest('published_at')
-            ->limit($offset + $limit)->get()
+        $humas = $humasQuery->orderByDesc('is_pinned')->latest('published_at')->orderByDesc('id')
+            ->offset($offset)->limit($limit)->get()
             ->map(fn (HumasAnnouncement $announcement) => $this->formatHumas(
                 $announcement,
                 $links,
@@ -65,23 +65,21 @@ class AnnouncementController extends Controller
                 $context['class_by_student']
             ));
 
-        $merged = $humas;
-
-        $allIds = $merged->pluck('id')->unique()->values();
+        $allIds = $humas->pluck('id')->unique()->values();
         $readMap = NotificationUniversal::where('user_id', $request->user()->id)
             ->whereIn('reference_id', $allIds)
-            ->get()
+            ->get(['reference_type', 'reference_id', 'is_read'])
             ->mapWithKeys(fn (NotificationUniversal $notification) => [
                 $notification->reference_type.'|'.$notification->reference_id => (bool) $notification->is_read,
             ]);
         $ackMap = AnnouncementAcknowledgement::where('user_id', $request->user()->id)
             ->whereIn('reference_id', $allIds)
-            ->get()
+            ->get(['reference_type', 'reference_id'])
             ->mapWithKeys(fn (AnnouncementAcknowledgement $ack) => [
                 $ack->reference_type.'|'.$ack->reference_id => true,
             ]);
 
-        $items = $merged->slice($offset, $limit)
+        $items = $humas
             ->map(function (array $item) use ($readMap, $ackMap) {
                 $key = $item['_reference_type'].'|'.$item['id'];
                 $item['is_read'] = (bool) ($readMap[$key] ?? false);

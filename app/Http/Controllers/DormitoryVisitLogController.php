@@ -338,8 +338,10 @@ class DormitoryVisitLogController extends Controller
     /**
      * AJAX endpoint: auto-match visitor to student's mahrom record.
      */
-    public function findMahrom(string $asramaUuid, string $studentId): JsonResponse
+    public function findMahrom(string $userId, string $studentId): JsonResponse
     {
+        // Route: {userId}/uks/visits/find-mahrom/{studentId} (tanpa {asramaUuid});
+        // dulu argumen tergeser sehingga studentId kosong dan selalu 500.
         $student = Student::where('id', $studentId)->firstOrFail();
 
         $mahroms = $student->mahroms()

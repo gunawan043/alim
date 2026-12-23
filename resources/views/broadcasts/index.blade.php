@@ -6,12 +6,29 @@
     $broadcastRoutes = $broadcastRoutes ?? [
         'store' => 'user.broadcasts.store',
         'show' => 'user.broadcasts.show',
+        'estimate' => 'user.broadcasts.estimate',
     ];
+
+    $severityLabels = [
+        'info' => ['label' => 'Info', 'tone' => 'info'],
+        'warning' => ['label' => 'Peringatan', 'tone' => 'warning'],
+        'urgent' => ['label' => 'Penting', 'tone' => 'danger'],
+        'emergency' => ['label' => 'Darurat', 'tone' => 'danger'],
+    ];
+    $channelLabels = ['inapp' => 'Aplikasi', 'push' => 'Push', 'wa' => 'WhatsApp'];
+    $recipientLabels = ['wali' => 'Wali Santri', 'gtk' => 'GTK', 'both' => 'Wali & GTK'];
     $broadcastRouteParams = $broadcastRouteParams ?? ['userId' => $userId];
+    $estimateUrl = ! empty($broadcastRoutes['estimate']) ? route($broadcastRoutes['estimate'], $broadcastRouteParams) : null;
     $broadcastRouteId = $broadcastRouteId ?? 'id';
     $lockedTarget = $lockedTarget ?? null;
     $lockedRecipient = $lockedRecipient ?? null;
 @endphp
+
+@section('css')
+    <style>
+        .table-container { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    </style>
+@endsection
 
 @section('content')
     @component('components.breadcrumb')
@@ -54,7 +71,7 @@
                     <p class="text-muted mb-0 small">Kirim pengumuman ke target terpilih.</p>
                 </div>
                 <div class="card-body">
-                    <form method="POST" enctype="multipart/form-data" action="{{ route($broadcastRoutes['store'], $broadcastRouteParams) }}">
+                    <form method="POST" enctype="multipart/form-data" id="broadcastForm" action="{{ route($broadcastRoutes['store'], $broadcastRouteParams) }}" data-estimate-url="{{ $estimateUrl }}">
                         @csrf
                         <div class="mb-3">
                             <label class="form-label fs-12 text-muted mb-1">Judul <span class="text-danger">*</span></label>
@@ -126,16 +143,15 @@
                             <div class="col-md-6">
                                 <label class="form-label fs-12 text-muted mb-1">Tingkat</label>
                                 <select name="severity" class="form-select form-select-sm" required>
-                                    <option value="info">Info</option>
-                                    <option value="warning">Peringatan</option>
-                                    <option value="urgent">Urgent</option>
-                                    <option value="emergency">Darurat</option>
+                                    @foreach($severityLabels as $value => $meta)
+                                        <option value="{{ $value }}" @selected(old('severity', 'info') === $value)>{{ $meta['label'] }}</option>
+                                    @endforeach
                                 </select>
                             </div>
                             <div class="col-12">
                                 <label class="form-label fs-12 text-muted mb-1">Kanal</label>
-                                <div class="d-flex flex-wrap gap-3">
-                                    @foreach(['inapp' => 'In-app', 'push' => 'Push', 'wa' => 'WhatsApp'] as $value => $label)
+                                <div class="d-flex flex-wrap gap-3" id="broadcastChannels">
+                                    @foreach($channelLabels as $value => $label)
                                         <div class="form-check">
                                             <input class="form-check-input" type="checkbox" name="channels[]" value="{{ $value }}"
                                                    id="channel-{{ $value }}" {{ $value === 'inapp' || in_array($value, old('channels', [])) ? 'checked' : '' }}>
@@ -164,9 +180,12 @@
                                 </div>
                             </div>
                         </div>
-                        <button type="submit" class="btn btn-primary btn-sm mt-3">
-                            <i class="ri-send-plane-line me-1"></i> Kirim Broadcast
-                        </button>
+                        <div class="d-flex align-items-center gap-2 mt-3">
+                            <button type="submit" class="btn btn-primary btn-sm" id="broadcastSubmit">
+                                <i class="ri-send-plane-line me-1"></i> Tinjau &amp; Kirim
+                            </button>
+                            <small class="text-muted">Ringkasan penerima ditampilkan sebelum dikirim.</small>
+                        </div>
                     </form>
                 </div>
             </div>
@@ -184,6 +203,14 @@
                             <p class="text-muted mb-0 small">
                                 <span class="badge bg-primary-subtle text-primary">{{ $broadcasts->total() }} broadcast</span>
                             </p>
+                        </div>
+                        <div class="col-sm-auto">
+                            <form method="GET" class="d-flex gap-1" role="search">
+                                <label class="visually-hidden" for="broadcastSearch">Cari judul broadcast</label>
+                                <input type="search" name="search" id="broadcastSearch" class="form-control form-control-sm"
+                                       placeholder="Cari judul…" value="{{ request('search') }}">
+                                <button type="submit" class="btn btn-sm btn-light" aria-label="Cari"><i class="ri-search-line"></i></button>
+                            </form>
                         </div>
                     </div>
                 </div>
@@ -218,7 +245,14 @@
                                                 @endif
                                                 <div>
                                                     <div class="fw-semibold">{{ $broadcast->title }}</div>
-                                                    <div class="small text-muted">{{ $broadcast->severity }} · {{ implode(', ', $broadcast->channels ?? []) }}</div>
+                                                    @php($severity = $severityLabels[$broadcast->severity] ?? ['label' => $broadcast->severity, 'tone' => 'secondary'])
+                                                    <div class="small text-muted d-flex flex-wrap align-items-center gap-1">
+                                                        <span class="badge bg-{{ $severity['tone'] }}-subtle text-{{ $severity['tone'] }}">{{ $severity['label'] }}</span>
+                                                        {{ collect($broadcast->channels ?? [])->map(fn ($c) => $channelLabels[$c] ?? $c)->implode(' · ') }}
+                                                        @if($broadcast->ack_required)
+                                                            <span class="badge bg-light text-body"><i class="ri-checkbox-circle-line"></i> Wajib konfirmasi</span>
+                                                        @endif
+                                                    </div>
                                                 </div>
                                             </div>
                                         </td>
@@ -233,12 +267,12 @@
                                                 Kelas {{ $broadcast->studyGroup?->name }}
                                             @endif
                                         </td>
-                                        <td class="small text-capitalize">{{ $broadcast->recipient_group }}</td>
+                                        <td class="small">{{ $recipientLabels[$broadcast->recipient_group] ?? $broadcast->recipient_group }}</td>
                                         <td class="small text-muted">{{ $broadcast->published_at?->format('d/m/Y H:i') }}</td>
                                         <td class="text-center">
                                             <div class="d-flex gap-1 justify-content-center">
                                                 <a href="{{ route($broadcastRoutes['show'], $broadcastRouteParams + [$broadcastRouteId => $broadcast->id]) }}"
-                                                   class="btn btn-sm btn-outline-primary" title="Detail">
+                                                   class="btn btn-sm btn-outline-primary" title="Detail" aria-label="Detail {{ $broadcast->title }}">
                                                     <i class="ri-eye-line"></i>
                                                 </a>
                                                 @if(! empty($broadcastRoutes['destroy']))
@@ -257,18 +291,8 @@
                                         </td>
                                     </tr>
                                 @empty
-                                    <tr>
-                                        <td colspan="5" class="text-center py-5">
-                                            <lord-icon
-                                                src="https://cdn.lordicon.com/msoeawqm.json"
-                                                trigger="loop"
-                                                colors="primary:#121331,secondary:#08a88a"
-                                                style="width:75px;height:75px">
-                                            </lord-icon>
-                                            <h6 class="text-muted mb-1 mt-3">Belum ada broadcast</h6>
-                                            <p class="text-muted mb-0 small">Belum ada broadcast yang dikirim.</p>
-                                        </td>
-                                    </tr>
+                                    <x-empty-state colspan="5" title="{{ request('search') ? 'Tidak ada broadcast yang cocok' : 'Belum ada broadcast' }}"
+                                        message="{{ request('search') ? 'Coba kata kunci lain.' : 'Broadcast yang dikirim akan tercatat di sini beserta status bacanya.' }}" />
                                 @endforelse
                             </tbody>
                         </table>
@@ -281,10 +305,129 @@
             </div>
         </div>
     </div>
+    <div class="modal fade" id="broadcastConfirm" tabindex="-1" aria-labelledby="broadcastConfirmTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="broadcastConfirmTitle"><i class="ri-send-plane-line me-1 text-primary"></i>Kirim broadcast?</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="fw-semibold mb-1" data-summary="title"></p>
+                    <dl class="row small mb-0 broadcast-summary">
+                        <dt class="col-4 text-muted fw-normal">Target</dt><dd class="col-8" data-summary="target"></dd>
+                        <dt class="col-4 text-muted fw-normal">Penerima</dt><dd class="col-8" data-summary="recipient"></dd>
+                        <dt class="col-4 text-muted fw-normal">Kanal</dt><dd class="col-8" data-summary="channels"></dd>
+                        <dt class="col-4 text-muted fw-normal">Perkiraan</dt><dd class="col-8" data-summary="estimate" aria-live="polite">—</dd>
+                    </dl>
+                    <div class="alert alert-warning small mt-3 mb-0 d-none" data-summary="wa-warning">
+                        <i class="ri-whatsapp-line me-1"></i>WhatsApp langsung terkirim ke nomor penerima dan tidak bisa ditarik kembali.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Periksa lagi</button>
+                    <button type="button" class="btn btn-primary" id="broadcastConfirmSend">
+                        <i class="ri-send-plane-line me-1"></i> Kirim sekarang
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @section('script')
 <script>
+// Tinjau sebelum kirim: ringkasan target, kanal, dan perkiraan penerima.
+// Setelah dikonfirmasi tombol dikunci agar klik ganda tidak mengirim ulang.
+document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('broadcastForm');
+    const modalEl = document.getElementById('broadcastConfirm');
+    if (!form || !modalEl || !window.bootstrap) return;
+
+    const modal = new bootstrap.Modal(modalEl);
+    const sendBtn = document.getElementById('broadcastConfirmSend');
+    const summary = key => modalEl.querySelector('[data-summary="' + key + '"]');
+    let confirmed = false;
+
+    function selectedText(name) {
+        const field = form.elements[name];
+        if (!field) return '';
+        if (field.tagName === 'SELECT') return field.options[field.selectedIndex]?.text || '';
+        return field.value || '';
+    }
+
+    function targetLabel() {
+        const type = form.elements['target_type'];
+        if (type && type.type === 'hidden') {
+            return form.querySelector('.form-control.bg-light')?.textContent.trim() || '';
+        }
+        const typeText = selectedText('target_type');
+        const target = form.elements['target_id'];
+        return type.value === 'global' ? typeText : (target && target.value ? selectedText('target_id') : typeText);
+    }
+
+    async function loadEstimate() {
+        const box = summary('estimate');
+        const url = form.dataset.estimateUrl;
+        if (!url) { box.textContent = 'Tidak tersedia'; return; }
+        box.textContent = 'Menghitung…';
+        const body = new FormData();
+        ['target_type', 'target_id', 'recipient_group'].forEach(function (name) {
+            const field = form.elements[name];
+            if (field && !field.disabled) body.append(name, field.value);
+        });
+        body.append('_token', form.elements['_token'].value);
+        try {
+            const response = await fetch(url, { method: 'POST', body: body, headers: { 'Accept': 'application/json' } });
+            const data = await response.json();
+            if (!response.ok) { box.textContent = data.message || 'Target belum lengkap'; return; }
+            const parts = [];
+            if (data.wali) parts.push(data.wali.toLocaleString('id-ID') + ' wali');
+            if (data.gtk) parts.push(data.gtk.toLocaleString('id-ID') + ' GTK');
+            box.textContent = data.total ? parts.join(' + ') : 'Tidak ada penerima pada target ini';
+            sendBtn.disabled = !data.total;
+        } catch (error) {
+            box.textContent = 'Belum dapat dihitung';
+        }
+    }
+
+    form.addEventListener('submit', function (event) {
+        if (confirmed) {
+            if (form.dataset.submitting === '1') { event.preventDefault(); return; }
+            form.dataset.submitting = '1';
+            document.getElementById('broadcastSubmit').disabled = true;
+            sendBtn.disabled = true;
+            return;
+        }
+        if (!form.checkValidity()) return;
+        event.preventDefault();
+
+        summary('title').textContent = form.elements['title'].value;
+        summary('target').textContent = targetLabel();
+        summary('recipient').textContent = form.elements['recipient_group'].tagName === 'SELECT'
+            ? selectedText('recipient_group')
+            : 'Wali Santri penghuni asrama';
+        const channels = Array.from(form.querySelectorAll('input[name="channels[]"]:checked'))
+            .map(input => form.querySelector('label[for="' + input.id + '"]').textContent.trim());
+        summary('channels').textContent = channels.join(' · ');
+        summary('wa-warning').classList.toggle('d-none', !channels.includes('WhatsApp'));
+        sendBtn.disabled = false;
+        modal.show();
+        loadEstimate();
+    });
+
+    sendBtn.addEventListener('click', function () {
+        confirmed = true;
+        sendBtn.disabled = true;
+        sendBtn.setAttribute('aria-busy', 'true');
+        form.requestSubmit ? form.requestSubmit() : form.submit();
+    });
+
+    modalEl.addEventListener('hidden.bs.modal', function () {
+        if (form.dataset.submitting !== '1') confirmed = false;
+    });
+});
+
 function previewBroadcastBanner(input) {
     const preview = document.getElementById('broadcastBannerPreview');
     const file = input.files && input.files[0];

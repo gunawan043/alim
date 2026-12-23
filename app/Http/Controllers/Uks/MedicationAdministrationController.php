@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Auth;
  */
 class MedicationAdministrationController extends Controller
 {
-    public function store(Request $request, string $uuid)
+    public function store(Request $request, string $userId, string $uuid)
     {
         $patient = UksPatient::findOrFail($uuid);
 

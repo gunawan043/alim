@@ -37,10 +37,10 @@ class KalenderController extends Controller
         $schoolIds = Student::whereIn('id', $studentIds)->whereNotNull('school_id')->pluck('school_id');
         $workUnitIds = School::whereIn('id', $schoolIds)->whereNotNull('work_unit_id')->pluck('work_unit_id')->unique();
 
-        // Agenda pribadi staf (visibility=pribadi) hanya untuk pemiliknya — jangan ke wali.
+        // Hanya Kaldik & Agenda Kegiatan yang dibuat langsung; tanpa salinan
+        // pengumuman/broadcast/slider dan tanpa agenda pribadi staf.
         $query = Kaldik::with(['workUnit:id,name'])
-            ->where('is_active', true)
-            ->where(fn ($q) => $q->whereNull('visibility')->orWhere('visibility', '!=', Kaldik::VISIBILITY_PRIBADI))
+            ->forGuardians()
             ->where(fn ($q) => $q->whereNull('work_unit_id')->orWhereIn('work_unit_id', $workUnitIds));
 
         // Rentang tanggal, bukan satu tahun ajaran: tahun ajaran disimpan per semester,

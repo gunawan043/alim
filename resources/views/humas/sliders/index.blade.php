@@ -5,6 +5,9 @@
     $userId = $userId ?? request()->route('userId') ?? auth()->id();
     $routeParams = ['userId' => $userId];
     $templateUrl = $templateUrl ?? 'https://canva.link/pbusyfnftse0c6v';
+    $positions = $positions ?? [];
+    $visibleIds = $visibleIds ?? [];
+    $canReorder = $canReorder ?? true;
 @endphp
 
 @include('personalia._gtk-ui')
@@ -133,6 +136,9 @@
                         </div>
                     </div>
 
+                    @unless($canReorder)
+                        <p class="small text-muted mb-2"><i class="ri-information-line"></i> Hapus saringan status untuk mengubah urutan.</p>
+                    @endunless
                     <form method="GET" class="mb-3">
                         <div class="row g-2 align-items-end">
                             <div class="col-12 col-md-3">
@@ -172,26 +178,31 @@
                                     <tr>
                                         <td class="text-center">
                                             <div class="d-flex flex-column gap-1 align-items-center">
-                                                <form method="POST" action="{{ route('user.humas.sliders.reorder', $routeParams + ['id' => $slider->id]) }}">
-                                                    @csrf
-                                                    <input type="hidden" name="direction" value="up">
-                                                    <button type="submit" class="btn btn-sm btn-light py-0 px-1" title="Naikkan" {{ $loop->first ? 'disabled' : '' }}>
-                                                        <i class="ri-arrow-up-s-line"></i>
-                                                    </button>
-                                                </form>
-                                                <span class="text-muted small">{{ $slider->sort_order }}</span>
-                                                <form method="POST" action="{{ route('user.humas.sliders.reorder', $routeParams + ['id' => $slider->id]) }}">
-                                                    @csrf
-                                                    <input type="hidden" name="direction" value="down">
-                                                    <button type="submit" class="btn btn-sm btn-light py-0 px-1" title="Turunkan" {{ $loop->last ? 'disabled' : '' }}>
-                                                        <i class="ri-arrow-down-s-line"></i>
-                                                    </button>
-                                                </form>
+                                                @php($position = $positions[(string) $slider->id] ?? null)
+                                                @if($canReorder)
+                                                    <form method="POST" action="{{ route('user.humas.sliders.reorder', $routeParams + ['id' => $slider->id]) }}" class="js-once">
+                                                        @csrf
+                                                        <input type="hidden" name="direction" value="up">
+                                                        <button type="submit" class="btn btn-sm btn-light py-0 px-1" title="Naikkan" aria-label="Naikkan urutan {{ $slider->title ?: 'slider' }}" @disabled((string) $slider->id === (string) ($firstId ?? ''))>
+                                                            <i class="ri-arrow-up-s-line"></i>
+                                                        </button>
+                                                    </form>
+                                                @endif
+                                                <span class="fw-semibold small" title="Urutan tampil">{{ $position ?? '—' }}</span>
+                                                @if($canReorder)
+                                                    <form method="POST" action="{{ route('user.humas.sliders.reorder', $routeParams + ['id' => $slider->id]) }}" class="js-once">
+                                                        @csrf
+                                                        <input type="hidden" name="direction" value="down">
+                                                        <button type="submit" class="btn btn-sm btn-light py-0 px-1" title="Turunkan" aria-label="Turunkan urutan {{ $slider->title ?: 'slider' }}" @disabled((string) $slider->id === (string) ($lastId ?? ''))>
+                                                            <i class="ri-arrow-down-s-line"></i>
+                                                        </button>
+                                                    </form>
+                                                @endif
                                             </div>
                                         </td>
                                         <td>
                                             <div style="aspect-ratio:150/61;overflow:hidden;border-radius:.5rem;background:#f3f4f6;">
-                                                <img src="{{ $slider->image_url }}" alt="{{ $slider->title ?: 'Slider' }}"
+                                                <img src="{{ $slider->image_url }}" alt="{{ $slider->title ?: 'Slider' }}" loading="lazy" width="200" height="81"
                                                      style="width:100%;height:100%;object-fit:cover;">
                                             </div>
                                         </td>
@@ -215,8 +226,10 @@
                                             @endif
                                         </td>
                                         <td class="text-center">
-                                            @if($slider->is_scheduled)
+                                            @if($slider->is_scheduled && in_array((string) $slider->id, $visibleIds, true))
                                                 <span class="badge bg-success-subtle text-success">Tampil</span>
+                                            @elseif($slider->is_scheduled)
+                                                <span class="badge bg-warning-subtle text-warning" title="Aplikasi hanya menampilkan {{ $maxSlides }} slide teratas">Di luar {{ $maxSlides }} teratas</span>
                                             @elseif($slider->status === 'published')
                                                 <span class="badge bg-warning-subtle text-warning">Di luar jadwal</span>
                                             @else
@@ -242,7 +255,7 @@
 
                                                 @if($slider->status === 'published')
                                                     <form method="POST" action="{{ route('user.humas.sliders.unpublish', $routeParams + ['id' => $slider->id]) }}"
-                                                          onsubmit="return confirm('Tarik slider ini dari Beranda mobile?');" class="d-inline">
+                                                          data-confirm="Tarik slider ini dari Beranda mobile?" class="d-inline js-once">
                                                         @csrf
                                                         <button type="submit" class="btn btn-sm btn-outline-secondary" title="Tarik dari Beranda">
                                                             <i class="ri-eye-off-line"></i>
@@ -250,7 +263,7 @@
                                                     </form>
                                                 @else
                                                     <form method="POST" action="{{ route('user.humas.sliders.publish', $routeParams + ['id' => $slider->id]) }}"
-                                                          onsubmit="return confirm('Terbitkan slider ini ke Beranda mobile?');" class="d-inline">
+                                                          data-confirm="Terbitkan slider ini ke Beranda mobile?" class="d-inline js-once">
                                                         @csrf
                                                         <button type="submit" class="btn btn-sm btn-outline-success" title="Terbitkan">
                                                             <i class="ri-send-plane-line"></i>
@@ -259,7 +272,7 @@
                                                 @endif
 
                                                 <form method="POST" action="{{ route('user.humas.sliders.destroy', $routeParams + ['id' => $slider->id]) }}"
-                                                      onsubmit="return confirm('Hapus slider ini?');" class="d-inline">
+                                                      data-confirm="Hapus slider ini?" class="d-inline js-once">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus">
@@ -289,7 +302,7 @@
     <div class="modal fade" id="sliderModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">
-                <form method="POST" enctype="multipart/form-data" id="sliderForm" action="{{ route('user.humas.sliders.store', $routeParams) }}">
+                <form method="POST" enctype="multipart/form-data" id="sliderForm" class="js-once" action="{{ route('user.humas.sliders.store', $routeParams) }}">
                     @csrf
                     <input type="hidden" name="_method" id="sliderMethod" value="POST">
                     <div class="modal-header">
@@ -368,6 +381,22 @@
 
 @push('script')
 <script>
+    // Konfirmasi + kunci tombol: klik ganda tidak menjalankan aksi dua kali.
+    document.addEventListener('submit', function (event) {
+        const form = event.target;
+        if (!form.classList || !form.classList.contains('js-once')) return;
+        if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
+            event.preventDefault();
+            return;
+        }
+        if (form.dataset.submitting === '1') {
+            event.preventDefault();
+            return;
+        }
+        form.dataset.submitting = '1';
+        form.querySelectorAll('button[type=submit]').forEach(function (button) { button.disabled = true; });
+    });
+
     const sliderStoreUrl = @json(route('user.humas.sliders.store', $routeParams));
     const sliderUpdateUrlTemplate = @json(route('user.humas.sliders.update', $routeParams + ['id' => '__ID__']));
 

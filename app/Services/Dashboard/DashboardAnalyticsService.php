@@ -25,36 +25,42 @@ class DashboardAnalyticsService
      * @param  array<string, mixed>  $filters  hasil DashboardContextService::filters()
      * @return array<string, mixed>
      */
-    public function build(string $roleSlug, array $filters, ?User $user = null): array
+    public function build(string $roleSlug, array $filters, ?User $user = null, ?array $groups = null): array
     {
         $schoolIds = $filters['school_ids'] ?? [];
         $academicYearId = $filters['academic_year_id'] ?? null;
+        $groups ??= DashboardProfile::groups([$roleSlug]);
 
-        $students = $this->studentStats($schoolIds, $academicYearId, $filters);
-        $attendance = $this->attendanceTrend($schoolIds);
-        $mutations = $this->mutationTrend($schoolIds);
-
-        return [
-            'students' => $students,
-            'distribution' => $this->distribution($schoolIds, $academicYearId, $filters),
-            'attendance' => $attendance,
-            'mutations' => $mutations,
-            'gtk' => $this->gtkStats($schoolIds),
-            'rombel' => $this->rombelStats($schoolIds, $academicYearId, $filters),
-            'academic_health' => $this->academicHealth($schoolIds, $academicYearId),
-            'finance' => $this->financeStats($schoolIds),
-            'boarding' => $this->boardingStats($schoolIds),
-            'tahfidz' => $this->tahfidzStats($schoolIds),
-            'health' => $this->healthStats($schoolIds),
-            'sdm' => $this->sdmStats($schoolIds),
-            'sarpras' => $this->sarprasStats($schoolIds),
-            'system' => $this->systemStats(),
-            'teacher' => $this->teacherStats($schoolIds, $academicYearId, $user?->id),
-            'homeroom' => $this->homeroomStats($schoolIds, $academicYearId, $filters, $user?->id),
-            'findings' => [],
-            'kpis' => [],
-            'series' => [],
+        // Hanya kelompok yang dipakai profil jabatan yang dihitung. Sebelumnya
+        // seluruh ±16 kelompok dihitung untuk setiap pegawai, termasuk data
+        // sistem dan SDM yang lalu ikut tampil sebagai temuan.
+        $builders = [
+            'students' => fn () => $this->studentStats($schoolIds, $academicYearId, $filters),
+            'distribution' => fn () => $this->distribution($schoolIds, $academicYearId, $filters),
+            'attendance' => fn () => $this->attendanceTrend($schoolIds),
+            'mutations' => fn () => $this->mutationTrend($schoolIds),
+            'gtk' => fn () => $this->gtkStats($schoolIds),
+            'rombel' => fn () => $this->rombelStats($schoolIds, $academicYearId, $filters),
+            'academic_health' => fn () => $this->academicHealth($schoolIds, $academicYearId),
+            'finance' => fn () => $this->financeStats($schoolIds),
+            'boarding' => fn () => $this->boardingStats($schoolIds, $filters['dormitory_ids'] ?? [], $filters['room_ids'] ?? []),
+            'tahfidz' => fn () => $this->tahfidzStats($schoolIds),
+            'health' => fn () => $this->healthStats($schoolIds),
+            'sdm' => fn () => $this->sdmStats($schoolIds),
+            'sarpras' => fn () => $this->sarprasStats($schoolIds),
+            'system' => fn () => $this->systemStats(),
+            'teacher' => fn () => $this->teacherStats($schoolIds, $academicYearId, $user?->id),
+            'homeroom' => fn () => $this->homeroomStats($schoolIds, $academicYearId, $filters, $user?->id),
         ];
+
+        $data = [];
+        foreach ($builders as $key => $builder) {
+            if (in_array($key, $groups, true)) {
+                $data[$key] = $builder();
+            }
+        }
+
+        return $data + ['findings' => [], 'kpis' => [], 'series' => []];
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -305,13 +311,29 @@ class DashboardAnalyticsService
     public function gtkStats(array $schoolIds): array
     {
         try {
-            $base = DB::table('gtk_employments')
-                ->when($schoolIds !== [], fn ($q) => $q->whereIn('school_id', $schoolIds));
+            // Penempatan sekolah dibaca dari unit kerja (gtk_work_unit lewat
+            // schools.work_unit_id), sama dengan Laporan GTK: kolom
+            // gtk_employments.school_id kosong pada data produksi sehingga
+            // KPI GTK dulu selalu 0. school_id tetap dipakai sebagai cadangan.
+            $base = DB::table('gtk_employments as e')
+                ->join('users as u', 'u.id', '=', 'e.user_id')
+                ->where('u.is_active', 1)
+                ->when($schoolIds !== [], function ($q) use ($schoolIds) {
+                    $q->where(function ($scope) use ($schoolIds) {
+                        $scope->whereIn('e.school_id', $schoolIds)
+                            ->orWhereIn('e.user_id', function ($sub) use ($schoolIds) {
+                                $sub->select('w.user_id')
+                                    ->from('gtk_work_unit as w')
+                                    ->join('schools as s', 's.work_unit_id', '=', 'w.work_unit_id')
+                                    ->whereIn('s.id', $schoolIds);
+                            });
+                    });
+                });
 
             return [
-                'total' => (clone $base)->count(),
-                'guru' => (clone $base)->where(fn ($q) => $q->where('jenis_gtk', 'like', '%guru%')->orWhere('jabatan', 'like', '%guru%'))->count(),
-                'tendik' => (clone $base)->where(fn ($q) => $q->where('jenis_gtk', 'like', '%tendik%')->orWhere('jenis_gtk', 'like', '%tu%'))->count(),
+                'total' => (clone $base)->distinct()->count('e.user_id'),
+                'guru' => (clone $base)->where(fn ($q) => $q->where('e.jenis_gtk', 'like', '%guru%')->orWhere('e.jabatan', 'like', '%guru%'))->distinct()->count('e.user_id'),
+                'tendik' => (clone $base)->where(fn ($q) => $q->where('e.jenis_gtk', 'like', '%tendik%')->orWhere('e.jenis_gtk', 'like', '%tu%'))->distinct()->count('e.user_id'),
                 'pending' => null,
                 'contract_ending' => null,
                 'source' => 'gtk_employments',
@@ -458,7 +480,11 @@ class DashboardAnalyticsService
     /**
      * @return array{santri: ?int, kamar: ?int, di_asrama: ?int, izin_aktif: ?int, belum_keluar: ?int, di_luar: ?int, pelanggaran_bulan: ?int, source: string}
      */
-    public function boardingStats(array $schoolIds): array
+    /**
+     * @param  array<int, string>  $scopeDormitoryIds  asrama tempat pengguna bertugas (kosong = semua asrama unit)
+     * @param  array<int, string>  $scopeRoomIds  kamar binaan wali kamar (kosong = seluruh kamar asrama)
+     */
+    public function boardingStats(array $schoolIds, array $scopeDormitoryIds = [], array $scopeRoomIds = []): array
     {
         $result = ['santri' => null, 'kamar' => null, 'di_asrama' => null, 'izin_aktif' => null, 'belum_keluar' => null, 'di_luar' => null, 'pelanggaran_bulan' => null, 'source' => 'dormitories, dormitory_residents, dormitory_permits'];
 
@@ -469,14 +495,24 @@ class DashboardAnalyticsService
                 ->pluck('id')
                 ->all();
 
+            $result['scope'] = $scopeRoomIds !== [] ? 'room' : ($scopeDormitoryIds !== [] ? 'dormitory' : 'school');
+
+            // Kepala/staf asrama hanya melihat asramanya; wali kamar hanya
+            // kamar binaannya (sebelumnya semua angka se-sekolah).
+            if ($scopeDormitoryIds !== []) {
+                $dormitoryIds = array_values(array_intersect($dormitoryIds, $scopeDormitoryIds)) ?: ['-'];
+            }
+
             // Jumlah kamar aktif, bukan jumlah unit asrama.
             $result['kamar'] = DB::table('dormitory_rooms')
                 ->when($dormitoryIds !== [], fn ($q) => $q->whereIn('dormitory_id', $dormitoryIds))
+                ->when($scopeRoomIds !== [], fn ($q) => $q->whereIn('id', $scopeRoomIds))
                 ->where('is_active', 1)
                 ->count();
 
             $residentIds = DB::table('dormitory_residents')
                 ->when($dormitoryIds !== [], fn ($q) => $q->whereIn('dormitory_id', $dormitoryIds))
+                ->when($scopeRoomIds !== [], fn ($q) => $q->whereIn('room_id', $scopeRoomIds))
                 ->where('is_active', 1)
                 ->distinct()
                 ->pluck('student_id');
@@ -504,8 +540,11 @@ class DashboardAnalyticsService
             $result['di_luar'] = $outCount;
 
             // Hanya izin yang benar-benar sudah keluar.
+            $roomStudents = fn ($q) => $q->when($scopeRoomIds !== [], fn ($q) => $q->whereIn('student_id', $residentIds->all() ?: ['-']));
+
             $result['izin_aktif'] = DB::table('dormitory_permits')
                 ->whereIn('dormitory_id', $dormitoryIds)
+                ->tap($roomStudents)
                 ->whereIn('status', ['picked_up', 'overdue'])
                 ->whereNull('actual_return_datetime')
                 ->count();
@@ -513,12 +552,14 @@ class DashboardAnalyticsService
             // Disetujui tetapi belum berangkat — bukan "sedang di luar".
             $result['belum_keluar'] = DB::table('dormitory_permits')
                 ->whereIn('dormitory_id', $dormitoryIds)
+                ->tap($roomStudents)
                 ->where('status', 'approved')
                 ->whereNull('actual_return_datetime')
                 ->count();
 
             $result['terlambat'] = DB::table('dormitory_permits')
                 ->whereIn('dormitory_id', $dormitoryIds)
+                ->tap($roomStudents)
                 ->whereNull('actual_return_datetime')
                 ->whereNotNull('expected_return_datetime')
                 ->where('expected_return_datetime', '<', now())
@@ -526,6 +567,7 @@ class DashboardAnalyticsService
 
             $result['pelanggaran_bulan'] = DB::table('dormitory_violations')
                 ->when($dormitoryIds !== [], fn ($q) => $q->whereIn('dormitory_id', $dormitoryIds))
+                ->tap($roomStudents)
                 ->whereBetween('violation_date', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])
                 ->count();
         } catch (\Throwable $e) {

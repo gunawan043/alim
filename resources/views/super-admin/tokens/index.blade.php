@@ -129,10 +129,15 @@
                                                 @endif
                                             </td>
                                             <td class="text-center">
-                                                <button class="btn btn-sm btn-soft-danger revoke-token"
-                                                    data-id="{{ $token->id }}" data-name="{{ $token->name }}">
-                                                    <i class="ri-delete-bin-line"></i>
-                                                </button>
+                                                <form method="POST" class="d-inline"
+                                                      action="{{ route('user.sa.tokens.sessions.revoke', ['userId' => $userId, 'id' => $token->id]) }}"
+                                                      data-confirm="Cabut token &quot;{{ $token->name }}&quot;? Perangkat yang memakainya harus masuk ulang.">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-sm btn-soft-danger" aria-label="Cabut token {{ $token->name }}">
+                                                        <i class="ri-delete-bin-line"></i>
+                                                    </button>
+                                                </form>
                                             </td>
                                         </tr>
                                     @empty
@@ -184,10 +189,15 @@
                                                 @endif
                                             </td>
                                             <td class="text-center">
-                                                <button class="btn btn-sm btn-soft-danger revoke-secure-token"
-                                                    data-id="{{ $st->id }}" data-name="{{ $st->name }}">
-                                                    <i class="ri-delete-bin-line"></i>
-                                                </button>
+                                                <form method="POST" class="d-inline"
+                                                      action="{{ route('user.sa.tokens.secure.revoke', ['userId' => $userId, 'id' => $st->id]) }}"
+                                                      data-confirm="Cabut secure token &quot;{{ $st->name }}&quot;?">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-sm btn-soft-danger" aria-label="Cabut secure token {{ $st->name }}">
+                                                        <i class="ri-delete-bin-line"></i>
+                                                    </button>
+                                                </form>
                                             </td>
                                         </tr>
                                     @empty
@@ -249,27 +259,5 @@
         document.execCommand('copy');
         Swal.fire({ icon: 'success', title: 'Disalin!', text: 'Token berhasil disalin.', timer: 1500, showConfirmButton: false });
     }
-
-    document.addEventListener('DOMContentLoaded', function () {
-        document.querySelectorAll('.revoke-token').forEach(btn => {
-            btn.addEventListener('click', function () {
-                if (!confirm(`Revoke token "${this.dataset.name}"?`)) return;
-                fetch(`/{{ $userId }}/sa/tokens/sessions/${this.dataset.id}/revoke`, {
-                    method: 'DELETE',
-                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'json' }
-                }).then(r => r.json()).then(() => location.reload());
-            });
-        });
-
-        document.querySelectorAll('.revoke-secure-token').forEach(btn => {
-            btn.addEventListener('click', function () {
-                if (!confirm(`Revoke token "${this.dataset.name}"?`)) return;
-                fetch(`/{{ $userId }}/sa/tokens/secure/${this.dataset.id}/revoke`, {
-                    method: 'DELETE',
-                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'json' }
-                }).then(r => r.json()).then(() => location.reload());
-            });
-        });
-    });
     </script>
 @endsection

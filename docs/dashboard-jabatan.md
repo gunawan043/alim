@@ -365,3 +365,71 @@ grafik tersebut tidak informatif.
   `table-rekap-siswa-tingkat`.
 - Dengan begitu satu indikator hanya muncul sekali: KPI untuk ringkasan,
   grafik analitik untuk tren, dan tabel distribusi untuk rincian.
+
+## 7. Profil isi per jabatan dan satuan kerja (2026-12-23)
+
+Satu URL dashboard per role tetap dipakai, tetapi **isinya kini mengikuti profil jabatan**, bukan hanya slug role.
+
+### 7.1 Profil (`app/Services/Dashboard/DashboardProfile.php`)
+
+| Profil | Grup data yang dihitung | Grafik tren sekolah |
+|---|---|---|
+| `satuan-pendidikan` (kepala, waka, TU, koordinator) | santri, distribusi, kehadiran, mutasi, GTK, rombel, kesehatan akademik | ya |
+| `pimpinan` | sama dengan satuan-pendidikan, ditambah sarpras | ya |
+| `guru` | kelas/mapel yang diampu (Buku Ajar, Santri Diajar, Nilai & Jurnal kosong) | tidak |
+| `wali-kelas` (ditambahkan bila wali kelas aktif atau ada tugas "Wali Kelas …") | kelas binaan dan kehadiran | tidak |
+| `keuangan` (kode jabatan berisi `bendah`/`kasir`) | keuangan | tidak |
+| `personalia`, `asrama`, `tahfidz`, `uks`, `unit-rumah-tangga` | grup unitnya masing-masing | tidak |
+| `super-admin` | info sistem | tidak |
+
+- **Rangkap jabatan.** Profil digabung, dan KPI dengan label yang sama hanya tampil sekali. Contohnya guru yang juga wali kelas.
+- **Sumber jabatan.** Kode diambil dari `gtk_employments` dan dari `gtk_work_unit.position_id` (penempatan utama didahulukan). Kode pertama yang ada di config role menjadi jabatan utama, dan widget dari jabatan rangkap ikut digabung. Tugas tambahan juga dibaca dari `other_teacher_tasks` yang aktif.
+- **Temuan per profil.** Setiap profil hanya melihat temuan miliknya. `failed_job` dan "Akun tanpa role" hanya tampil untuk Super Admin.
+- **Grup data.** Analytics hanya menghitung grup milik profil (`DashboardAnalyticsService::build(..., $groups)`). Dashboard guru tidak lagi menjalankan query seluruh sekolah.
+
+### 7.2 Lingkup asrama dan musyrif
+
+`AsramaDashboardController::analyticsScope()` mengirim `dormitory_ids` dan, kecuali untuk kepala asrama, juga `room_ids`.
+
+- `boardingStats()` memfilter kamar, penghuni, izin dan pelanggaran sesuai lingkup itu.
+- Musyrif/wali kamar hanya melihat kamar binaannya. Catatan KPI-nya menjadi "Penghuni kamar binaan Anda".
+
+### 7.3 Broadcast di dashboard
+
+`DashboardContextService::pendingBroadcasts()` diperbaiki dalam tiga hal:
+
+- Semua syarat target kini dikelompokkan dalam satu grup. Sebelumnya ada `orWhere` rombel di level atas yang membocorkan draf dan kategori lain.
+- Broadcast hanya diambil untuk penerima GTK/keduanya.
+- Broadcast asrama hanya muncul bagi pegawai asrama tersebut: kepala, staf aktif, musyrif kamar, atau pembina sayap.
+
+### 7.4 Aksi dan ekspor
+
+- **Blok "Tindak lanjut"** (`_shared/partials/actions.blade.php`) mengikuti profil. Guru mendapat "Buku nilai saya" dan "Jadwal mengajar", tidak lagi diberi aksi kepala seperti "Kirim broadcast", "Mutasi & populasi" atau "Data rombel".
+- **Ekspor Excel/PDF** (`DashboardActionController`) memeriksa role pemilik slug: slug tidak dikenal → 404; `super-admin` khusus admin. Ekspor memakai KPI yang sama dengan layar, dengan kolom Indikator / Nilai / Keterangan.
+- **Pesan error widget** tidak lagi menampilkan teks exception; yang tampil "Bagian ini belum dapat dimuat".
+
+### 7.5 Pengalihan setelah login (`HomeController::root`)
+
+- Departemen Bahasa diarahkan ke dashboard Bahasa.
+- Perpustakaan diarahkan ke halaman perpustakaan.
+- TI dan Unit Pelayanan Gizi diarahkan ke dashboard Sarpras.
+- Fallback-nya kini `user.dashboard.gtk` dengan `userId`; sebelumnya `/dashboard/gtk` tanpa userId memberi 404.
+
+### 7.6 Angka KPI
+
+Nilai KPI kini dicetak langsung oleh server, dan animasi hitung hanya menjadi hiasan. Sebelumnya kartu berisi "0" sampai `requestAnimationFrame` berjalan, sehingga tab di latar belakang atau JS yang gagal dimuat menampilkan angka 0 palsu.
+
+### 7.7 Jumlah GTK
+
+`gtkStats()` kini membaca penempatan dari `gtk_work_unit` (lewat `schools.work_unit_id`) ditambah `gtk_employments.school_id` sebagai cadangan, dan menghitung pengguna aktif yang unik. Sebelumnya hanya `school_id`, padahal kolom itu kosong di data produksi (lihat `ResolvesReportScope::applyGtkScope`), sehingga KPI GTK selalu 0. Tes: `GtkCountFromWorkUnitTest`.
+
+### 7.8 Tes
+
+File tes ada di `tests/Feature/Dashboard/`:
+
+- `DashboardProfilePerJabatanTest`
+- `DashboardBroadcastTargetingTest`
+- `BoardingScopeStatsTest`
+- `HomeRedirectTest`
+
+Pengecekan visual dijalankan di database demo lokal (`database/dashboard-demo.sqlite`, data rekaan). Dashboard kepala menampilkan ringkasan sekolah dan grafik; dashboard guru menampilkan KPI mengajar dan kelas binaan tanpa grafik sekolah. Pop-up broadcast tampil untuk keduanya.

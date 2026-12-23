@@ -85,7 +85,7 @@ class GtkRequestController extends Controller
             ->with('success', 'Request GTK berhasil dibuat.');
     }
 
-    public function show(Request $request, string $requestUuid)
+    public function show(Request $request, string $userId, string $requestUuid)
     {
         $userId = $request->route('userId');
         $gtkRequest = GtkRequest::with(['workUnit', 'academicYear', 'requestedBy', 'items'])->findOrFail($requestUuid);
@@ -95,7 +95,7 @@ class GtkRequestController extends Controller
         return view('gtk-requests.show', compact('gtkRequest', 'userId'));
     }
 
-    public function submit(Request $request, string $id)
+    public function submit(Request $request, string $userId, string $id)
     {
         $gtkRequest = GtkRequest::with(['items', 'workUnit', 'requestedBy'])->findOrFail($id);
         abort_unless($gtkRequest->requested_by === $request->user()->id || $request->user()->hasRole('Humas Personalia') || $request->user()->isSystemAdmin() || $request->user()->isSuperAdmin(), 403);
@@ -110,7 +110,7 @@ class GtkRequestController extends Controller
         return back()->with('success', 'Request GTK berhasil diajukan dan notifikasi dikirim ke Personalia.');
     }
 
-    public function approve(Request $request, string $id)
+    public function approve(Request $request, string $userId, string $id)
     {
         $gtkRequest = GtkRequest::findOrFail($id);
         $this->authorizePersonalia($request);
@@ -125,7 +125,7 @@ class GtkRequestController extends Controller
         return back()->with('success', 'Request GTK disetujui.');
     }
 
-    public function reject(Request $request, string $id)
+    public function reject(Request $request, string $userId, string $id)
     {
         $validated = $request->validate(['rejection_reason' => 'required|string|max:1000']);
         $gtkRequest = GtkRequest::findOrFail($id);
@@ -190,7 +190,7 @@ class GtkRequestController extends Controller
         ]);
     }
 
-    public function edit(string $requestUuid)
+    public function edit(string $userId, string $requestUuid)
     {
         $gtkRequest = GtkRequest::with('items')->findOrFail($requestUuid);
 
@@ -205,7 +205,7 @@ class GtkRequestController extends Controller
         return view('gtk-requests.edit', compact('gtkRequest', 'workUnits', 'academicYears', 'gtkProfiles'));
     }
 
-    public function update(Request $request, string $requestUuid)
+    public function update(Request $request, string $userId, string $requestUuid)
     {
         $type = $request->input('type');
 
@@ -242,7 +242,7 @@ class GtkRequestController extends Controller
             ->with('success', 'Request GTK berhasil diperbarui.');
     }
 
-    public function destroy(string $requestUuid)
+    public function destroy(string $userId, string $requestUuid)
     {
         $gtkRequest = GtkRequest::findOrFail($requestUuid);
         GtkRequestItem::where('gtk_request_id', $gtkRequest->id)->delete();

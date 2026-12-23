@@ -43,14 +43,14 @@ class DormitoryVisitCalendarController extends Controller
         ]);
     }
 
-    public function show(string $id): View
+    public function show(string $userId, string $id): View
     {
         $visit = DormitoryVisitLog::with(['student', 'dormitory', 'room'])->findOrFail($id);
 
         return view('dormitory.calendars.visit-detail', compact('visit'));
     }
 
-    public function checkIn(Request $request, string $id)
+    public function checkIn(Request $request, string $userId, string $id)
     {
         $visit = DormitoryVisitLog::findOrFail($id);
         $visit->update([
@@ -61,7 +61,7 @@ class DormitoryVisitCalendarController extends Controller
         return back()->with('success', 'Check-in berhasil.');
     }
 
-    public function checkOut(Request $request, string $id)
+    public function checkOut(Request $request, string $userId, string $id)
     {
         $visit = DormitoryVisitLog::findOrFail($id);
         $visit->update([
